@@ -244,11 +244,17 @@ export function parseInline(text: string): Inline[] {
 const NBSP_BLANK_LINE = /^[ \t]*(?:&(?:amp;)*nbsp;|&#160;|&#xa0;|\u00a0)[ \t]*$/i;
 
 /**
- * Strip blank-line `&nbsp;` / `&amp;nbsp;` artifacts outside fenced code blocks
- * so Markdown source stays clean and never accumulates entity noise.
+ * Tidy what the editor writes, outside fenced code blocks:
+ *
+ * - blank-line `&nbsp;` / `&amp;nbsp;` artifacts go, so the source never
+ *   gathers entity noise;
+ * - a space left at the end of a line goes. Typing "word " and then Enter left
+ *   that space in the file, where only the Markdown view showed it. Exactly two
+ *   spaces are kept where they mean something: a line break (Shift+Enter) in
+ *   front of more text of the same paragraph.
  */
 export function cleanNoteMarkdown(markdown: string): string {
-  if (!markdown || !/(?:nbsp|&#160;|&#xa0;|\u00a0)/i.test(markdown)) return markdown;
+  if (!markdown || !/(?:nbsp|&#160;|&#xa0;|\u00a0|[ \t]$)/im.test(markdown)) return markdown;
   const lines = markdown.split("\n");
   let fence: "`" | "~" | null = null;
   let fenceLen = 0;
@@ -267,9 +273,21 @@ export function cleanNoteMarkdown(markdown: string): string {
       }
       continue;
     }
-    if (!fence && NBSP_BLANK_LINE.test(line)) {
+    if (fence) continue;
+    if (NBSP_BLANK_LINE.test(line)) {
       lines[i] = "";
+      continue;
     }
+    const trailing = /[ \t]+$/.exec(line);
+    if (!trailing) continue;
+    const body = line.slice(0, trailing.index);
+    // Four spaces of indent make a code block; its lines are left as written.
+    if (/^(?: {4}|\t)/.test(line) && body.trim()) continue;
+    const next = lines[i + 1];
+    const breaksLine =
+      trailing[0].length >= 2 && !trailing[0].includes("\t") && body.trim() !== "" && next !== undefined && next.trim() !== "" &&
+      !/^\s*(?:`{3,}|~{3,})/.test(next);
+    lines[i] = breaksLine ? `${body}  ` : body;
   }
   return lines.join("\n");
 }

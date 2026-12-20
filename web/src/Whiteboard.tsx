@@ -1130,6 +1130,7 @@ export function Whiteboard({
     const element = stage.current;
     if (!element) return;
     return trackConnectorDots(element, ".whiteboard-item", {
+      resizeHandles: ".whiteboard-resize",
       // A shape's controls float just above it, where a dot on the top edge would cover them.
       sides: (card) =>
         card.classList.contains("whiteboard-shape") ? ["right", "bottom", "left"] : undefined,

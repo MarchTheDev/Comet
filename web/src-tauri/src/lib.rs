@@ -232,11 +232,52 @@ async fn rename_entry(vault: String, path: String, new_name: String) -> Result<(
         return Ok(());
     }
     match std::fs::symlink_metadata(&destination) {
+        // "notes.md" to "Notes.md": where names ignore case (Windows, macOS,
+        // some Linux mounts) the new name already resolves, to the very item
+        // being renamed. That is a change of spelling, not a clash.
+        Ok(_) if only_case_differs(&source, &destination) => {
+            return std::fs::rename(&source, &destination).map_err(|e| e.to_string());
+        }
         Ok(_) => return Err("An item with that name already exists.".to_string()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(error.to_string()),
     }
     rename_without_replace(&source, &destination).map_err(|e| e.to_string())
+}
+
+/// True when both paths name one item on disk and differ only in letter case.
+///
+/// The names are compared first, so two different files that happen to be hard
+/// links of each other are never mistaken for one. Then the item itself is
+/// compared, so that on a file system where case matters "a.md" and "A.md",
+/// which are two files there, still count as a clash.
+fn only_case_differs(source: &std::path::Path, destination: &std::path::Path) -> bool {
+    let (Some(from), Some(to)) = (source.file_name().and_then(|n| n.to_str()), destination.file_name().and_then(|n| n.to_str())) else {
+        return false;
+    };
+    if from == to || from.to_lowercase() != to.to_lowercase() || source.parent() != destination.parent() {
+        return false;
+    }
+    same_item(source, destination)
+}
+
+#[cfg(unix)]
+fn same_item(a: &std::path::Path, b: &std::path::Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (std::fs::symlink_metadata(a), std::fs::symlink_metadata(b)) {
+        (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+        _ => false,
+    }
+}
+
+// Resolving a path on Windows gives back the spelling that is on disk, so two
+// spellings of one item resolve to the same path and two items never do.
+#[cfg(not(unix))]
+fn same_item(a: &std::path::Path, b: &std::path::Path) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
 }
 
 // A drag must never replace an existing item, including if another process
@@ -615,6 +656,40 @@ mod tests {
             assert_eq!(fs::read(&binary).unwrap(), vec![0, 255, 1]);
 
         });
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn renaming_only_the_letter_case_is_not_a_clash() {
+        use super::{only_case_differs, rename_entry};
+        let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let base = std::env::temp_dir().join(format!("comet-case-test-{}-{unique}", std::process::id()));
+        let vault = base.join("vault");
+        fs::create_dir_all(&vault).unwrap();
+        fs::write(vault.join("note.md"), "kept").unwrap();
+        fs::write(vault.join("other.md"), "other").unwrap();
+        let path = |item: &std::path::Path| item.to_string_lossy().to_string();
+        let root = path(&vault);
+        let names = |folder: &std::path::Path| {
+            let mut names: Vec<String> = fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().to_string()).collect();
+            names.sort();
+            names
+        };
+        tauri::async_runtime::block_on(async {
+            // Works whether or not this file system tells the two spellings apart.
+            rename_entry(root.clone(), path(&vault.join("note.md")), "Note.md".into()).await.unwrap();
+            assert_eq!(names(&vault), vec!["Note.md".to_string(), "other.md".to_string()]);
+            assert_eq!(fs::read_to_string(vault.join("Note.md")).unwrap(), "kept");
+            // A name that belongs to another item is still refused, in any spelling.
+            assert!(rename_entry(root.clone(), path(&vault.join("Note.md")), "other.md".into()).await.is_err());
+            if vault.join("OTHER.md").exists() {
+                assert!(rename_entry(root.clone(), path(&vault.join("Note.md")), "OTHER.md".into()).await.is_err());
+            }
+            assert_eq!(fs::read_to_string(vault.join("other.md")).unwrap(), "other");
+        });
+        // Two different names for one file are not a change of case.
+        assert!(!only_case_differs(&vault.join("Note.md"), &vault.join("other.md")));
+        assert!(!only_case_differs(&vault.join("Note.md"), &vault.join("Note.md")));
         fs::remove_dir_all(base).unwrap();
     }
 

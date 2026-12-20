@@ -399,6 +399,22 @@ export function RssView({
   const [fullLoadError, setFullLoadError] = useState<string>("");
   const [readerExpanded, setReaderExpanded] = useState(false);
 
+  // Escape leaves the expanded reader, unless something on top of it (a dialog,
+  // a menu, a field being typed in) has first claim on the key.
+  useEffect(() => {
+    if (!readerExpanded) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (document.querySelector(".modal-backdrop, [role='dialog'], [role='menu']")) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      event.preventDefault();
+      setReaderExpanded(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [readerExpanded]);
+
   const feedListRef = useRef<HTMLDivElement>(null);
   const readerRef = useRef<HTMLElement>(null);
   const opmlInputRef = useRef<HTMLInputElement>(null);
@@ -1461,7 +1477,7 @@ export function RssView({
                           className={`icon-button rss-expand-reader-btn${readerExpanded ? " active" : ""}`}
                           onClick={() => setReaderExpanded((v) => !v)}
                           aria-label={readerExpanded ? "Show feed list" : "Expand article reader"}
-                          title={readerExpanded ? "Show feed list" : "Expand article reader"}
+                          title={readerExpanded ? "Show feed list (Esc)" : "Expand article reader"}
                         >
                           {readerExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
                         </button>

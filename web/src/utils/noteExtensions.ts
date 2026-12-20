@@ -283,6 +283,12 @@ function createListLineInputRule(options: {
       }
 
       // Case 3: Standard top-level / blockquote paragraph wrapping.
+      // A list item holds a paragraph, never a heading, so a marker typed in
+      // front of a heading line did nothing at all. The line becomes ordinary
+      // text first, and then a list item like any other line.
+      if ($start.parent.type.name === "heading" && $start.depth >= 1) {
+        state.tr.setNodeMarkup($start.before(), paragraphType);
+      }
       const standardMatch = Object.assign([match[0], ...groups], {
         index: 0,
         input: match[0],

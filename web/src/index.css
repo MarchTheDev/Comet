@@ -3479,6 +3479,15 @@ input[type="checkbox"]:not(.setting-toggle):disabled {
   justify-items: start;
   gap: 12px;
 }
+/* The row's "button { display: inline-flex }" rule dropped the centring that an
+   icon button gets from its grid, which left the glyph against the left edge. */
+.rss-reader-actions .rss-expand-reader-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  gap: 0;
+}
 .rss-expand-reader-btn.active {
   color: var(--accent-ink);
   background: var(--accent-soft);
@@ -3677,6 +3686,8 @@ input[type="checkbox"]:not(.setting-toggle):disabled {
    it is still there for the keyboard and for touch. */
 .todo-connect-dot.is-following { opacity: 1; transition: opacity .15s, transform .15s; }
 .todo-connect-dot[data-side="top"], .todo-connect-dot[data-side="bottom"] { cursor: crosshair; }
+/* Gone while a card is being resized; it comes back against the new edge. */
+.todo-canvas.is-resizing-card .todo-connect-dot { opacity: 0 !important; pointer-events: none; transition: none; }
 
 /* A whiteboard to-do wraps to its card and grows downwards. The text being
    edited and the text being shown share one grid cell, so the taller of the

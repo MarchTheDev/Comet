@@ -166,3 +166,27 @@ export function removeInlineLink(text: string, link: InlineLinkSegment): { text:
   const head = `${text.slice(0, link.start)}${link.text}`;
   return { text: `${head}${text.slice(link.end)}`, caret: head.length };
 }
+
+export interface StruckPiece {
+  text: string;
+  /** Where the shown text starts in what is saved, past any "~~". */
+  start: number;
+  struck: boolean;
+}
+
+/**
+ * Splits plain text at "~~struck~~" runs, as Markdown writes them. The marks
+ * are dropped from what is shown; `start` still points into the saved text.
+ */
+export function splitStruckText(text: string, offset = 0): StruckPiece[] {
+  const pieces: StruckPiece[] = [];
+  const pattern = /~~(?=\S)([^~\n]*?\S)~~/g;
+  let from = 0;
+  for (let hit = pattern.exec(text); hit; hit = pattern.exec(text)) {
+    if (hit.index > from) pieces.push({ text: text.slice(from, hit.index), start: offset + from, struck: false });
+    pieces.push({ text: hit[1], start: offset + hit.index + 2, struck: true });
+    from = hit.index + hit[0].length;
+  }
+  if (from < text.length) pieces.push({ text: text.slice(from), start: offset + from, struck: false });
+  return pieces;
+}

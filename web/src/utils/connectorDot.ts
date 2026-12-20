@@ -70,7 +70,11 @@ export function connectorPlacement(
 export function trackConnectorDots(
   stage: HTMLElement,
   cardSelector: string,
-  options: { sides?: (card: HTMLElement) => readonly ConnectorSide[] | undefined } = {},
+  options: {
+    sides?: (card: HTMLElement) => readonly ConnectorSide[] | undefined;
+    /** A press on one of these starts a resize: the dots step aside until it ends. */
+    resizeHandles?: string;
+  } = {},
 ): () => void {
   let active: HTMLElement | null = null;
   let latest: { x: number; y: number; target: EventTarget | null } | null = null;
@@ -149,11 +153,43 @@ export function trackConnectorDots(
     release();
   };
 
+  // While a card is being resized its edges move under a dot that was placed
+  // for the old size, and no hover is tracked with a button held, so the dot
+  // was left hanging where the edge used to be. It is hidden for the length of
+  // the resize and put back, against the new edge, the moment the button lifts.
+  let resizing = false;
+  const resizeEnded = (event: PointerEvent) => {
+    if (!resizing) return;
+    resizing = false;
+    window.removeEventListener("pointerup", resizeEnded, true);
+    window.removeEventListener("pointercancel", resizeEnded, true);
+    stage.classList.remove("is-resizing-card");
+    if (event.pointerType === "touch") return;
+    latest = { x: event.clientX, y: event.clientY, target: document.elementFromPoint?.(event.clientX, event.clientY) ?? event.target };
+    // After the card has been drawn at its final size.
+    if (typeof window.requestAnimationFrame === "function") {
+      if (!frame) frame = window.requestAnimationFrame(() => (frame = window.requestAnimationFrame(update)));
+    } else update();
+  };
+  const press = (event: PointerEvent) => {
+    const handles = options.resizeHandles;
+    if (!handles || resizing || !(event.target instanceof Element) || !event.target.closest(handles)) return;
+    resizing = true;
+    stage.classList.add("is-resizing-card");
+    window.addEventListener("pointerup", resizeEnded, true);
+    window.addEventListener("pointercancel", resizeEnded, true);
+  };
+
   stage.addEventListener("pointermove", move);
   stage.addEventListener("pointerleave", leave);
+  stage.addEventListener("pointerdown", press, true);
   return () => {
     stage.removeEventListener("pointermove", move);
     stage.removeEventListener("pointerleave", leave);
+    stage.removeEventListener("pointerdown", press, true);
+    window.removeEventListener("pointerup", resizeEnded, true);
+    window.removeEventListener("pointercancel", resizeEnded, true);
+    stage.classList.remove("is-resizing-card");
     if (frame && typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(frame);
     release();
   };

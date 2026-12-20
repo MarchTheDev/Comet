@@ -1765,6 +1765,68 @@ export function articleNeedsFullExtraction(article: RssArticle): boolean {
   return readerBlocksCharLength(article.blocks) < 900;
 }
 
+type ParsedFeedItem = Omit<RssArticle, "id" | "feedId">;
+
+const comparableText = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+/** "Keep on reading: …", "Continue reading …", "The post … appeared first on …". */
+const TEASER_LEAD_RE =
+  /^(?:keep (?:on )?reading|continue reading|read (?:the )?(?:more|full (?:article|story|post))|read on|leggi (?:tutto|di pi[uù]|l'articolo)|continua a leggere|source|via)\b\s*[:\-–—»→]*\s*/i;
+const APPEARED_FIRST_RE = /^the post\b[\s\S]{0,400}\bappeared first on\b[\s\S]{0,160}$/i;
+
+/**
+ * True when a line of feed text says nothing the headline has not said.
+ *
+ * Some feeds carry no article text at all. VideoCardz sends a picture and
+ * "Keep on reading: <the headline again>"; Best GitHub Repos sends the half of
+ * the headline that follows "owner/repo:". Shown as an excerpt under the very
+ * same headline, and as the whole article in the reader, that looked broken.
+ */
+export function feedTextOnlyRepeatsTitle(text: string, title: string): boolean {
+  const clean = text.replace(/\]\]>/g, " ").replace(/\s+/g, " ").trim();
+  if (!clean) return true;
+  if (APPEARED_FIRST_RE.test(clean)) return true;
+  const withoutLead = clean.replace(TEASER_LEAD_RE, "");
+  const hadLead = withoutLead.length !== clean.length;
+  const body = comparableText(withoutLead);
+  const head = comparableText(title);
+  if (!body) return hadLead;
+  if (!head) return false;
+  if (body === head) return true;
+  // A cut-off copy of the headline ("Free tool addresses years-old…").
+  if (head.startsWith(body) && body.length >= Math.min(24, head.length)) return true;
+  // The tail of the headline, after "owner/repo:" or "Site name |".
+  if (head.endsWith(body) && body.length >= 12 && head.length - body.length <= 80) return true;
+  return hadLead && withoutLead.length <= 12;
+}
+
+/** Drops text that only repeats the headline, and loose markup left by the feed. */
+function tidyFeedItem(item: ParsedFeedItem): ParsedFeedItem {
+  const scrub = (text: string) => text.replace(/\s*\]\]>\s*/g, " ").replace(/\s+/g, " ").trim();
+  const blocks: RssReaderBlock[] = [];
+  for (const block of item.blocks) {
+    if (block.kind === "paragraph" || block.kind === "heading" || block.kind === "quote") {
+      const text = scrub(block.text);
+      if (!text) continue;
+      if (block.kind !== "quote" && feedTextOnlyRepeatsTitle(text, item.title)) continue;
+      blocks.push({ ...block, text });
+    } else blocks.push(block);
+  }
+  const summary = scrub(item.summary);
+  return {
+    ...item,
+    title: scrub(item.title) || item.title,
+    summary: feedTextOnlyRepeatsTitle(summary, item.title) ? "" : summary,
+    blocks,
+  };
+}
+
 function directChildText(parent: Element, localNames: string[]): string {
   for (const child of [...parent.children]) {
     const name = (child.localName || child.tagName).toLowerCase();
@@ -1828,7 +1890,10 @@ function repairXmlForDomParser(rawXml: string): string {
         }
         return NAMED_XML_ENTITIES[lower] ?? full;
       })
-      .replace(/&(?!(?:[a-zA-Z][a-zA-Z0-9]*|#\d+|#x[0-9a-fA-F]+);)/g, "&amp;");
+      .replace(/&(?!(?:[a-zA-Z][a-zA-Z0-9]*|#\d+|#x[0-9a-fA-F]+);)/g, "&amp;")
+      // A CDATA section closed twice leaves "]]>" loose in the text, which XML
+      // forbids; the whole feed was thrown away for it.
+      .replace(/\]\]>/g, "");
   }
   return parts.join("");
 }
@@ -1877,6 +1942,90 @@ export function discoverFeedUrlFromHtml(html: string, baseUrl: string): string |
     ) {
       const href = safeExternalHttpUrl(link.getAttribute("href") || "", baseUrl);
       if (href) return href;
+    }
+  }
+  return null;
+}
+
+/**
+ * Places a feed may live when the page does not announce one in its <head>:
+ * links on the page that look like a feed first, then the usual addresses.
+ * Same site only, most likely first, never the page itself.
+ */
+export function feedUrlCandidatesFromHtml(html: string, baseUrl: string): string[] {
+  let base: URL;
+  try {
+    base = new URL(baseUrl);
+  } catch {
+    return [];
+  }
+  const found: string[] = [];
+  const add = (raw: string) => {
+    const href = safeExternalHttpUrl(raw, base.href);
+    if (!href) return;
+    try {
+      const url = new URL(href);
+      url.hash = "";
+      const sameSite = url.hostname.replace(/^www\./, "") === base.hostname.replace(/^www\./, "");
+      const isFeedHost = /(?:^|\.)(?:feedburner\.com|feeds\.[a-z0-9-]+\.[a-z.]+)$/i.test(url.hostname);
+      if (!sameSite && !isFeedHost) return;
+      if (url.href === base.href || found.includes(url.href)) return;
+      found.push(url.href);
+    } catch {
+      // not an address
+    }
+  };
+  if (typeof DOMParser !== "undefined" && html) {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const looksLikeFeed = /(?:^|[\/._-])(?:rss|atom|feeds?)(?:[\/._-]|$)|\.(?:rss|atom)(?:$|\?)|(?:feed|rss|atom|index)\.xml(?:$|\?)/i;
+    for (const link of [...doc.querySelectorAll("a[href], link[href]")]) {
+      const href = link.getAttribute("href") || "";
+      if (!href || href.startsWith("#") || /^(?:mailto|javascript|tel):/i.test(href)) continue;
+      const rel = (link.getAttribute("rel") || "").toLowerCase();
+      if (link.tagName.toLowerCase() === "link" && !/alternate|feed/.test(rel)) continue;
+      let path = href;
+      try {
+        const url = new URL(href, base.href);
+        path = url.pathname + url.search;
+      } catch {
+        continue;
+      }
+      if (looksLikeFeed.test(path)) add(href);
+      if (found.length >= 4) break;
+    }
+  }
+  for (const path of ["/feed", "/feed.xml", "/rss", "/rss.xml", "/atom.xml", "/index.xml", "/rss-feed", "/feed/atom"]) {
+    add(path);
+  }
+  return found.slice(0, 10);
+}
+
+/** True for a web page rather than a feed: the address of a site, not of its feed. */
+function looksLikeWebPage(contentType: string, text: string): boolean {
+  const start = text.replace(/^\uFEFF/, "").trimStart().slice(0, 600).toLowerCase();
+  if (start.startsWith("<rss") || start.startsWith("<feed") || start.startsWith("<rdf") || start.startsWith("{")) return false;
+  if (start.startsWith("<?xml") && !/<html[\s>]/.test(start)) return false;
+  return contentType.includes("text/html") || /<!doctype html|<html[\s>]/.test(start);
+}
+
+/**
+ * Finds the feed behind a site's own address. The page was already fetched and
+ * turned out not to be a feed; each likely address is tried until one holds
+ * articles. Throws the first parse error if none does.
+ */
+async function findFeedBehindPage(
+  html: string,
+  pageUrl: string,
+  load: (url: string) => Promise<{ text: string; url: string; contentType: string } | null>,
+): Promise<ParsedFeedResult | null> {
+  for (const candidate of feedUrlCandidatesFromHtml(html, pageUrl)) {
+    try {
+      const loaded = await load(candidate);
+      if (!loaded || looksLikeWebPage(loaded.contentType, loaded.text)) continue;
+      const parsed = parseFeedDocument(loaded.text, loaded.url || candidate);
+      if (parsed.items.length > 0) return parsed;
+    } catch {
+      // not a feed here; try the next address
     }
   }
   return null;
@@ -1986,7 +2135,7 @@ export function parseFeedDocument(raw: string, feedUrl: string): ParsedFeedResul
         });
       }
 
-      return { title, siteUrl, feedUrl, iconUrl, items };
+      return { title, siteUrl, feedUrl, iconUrl, items: items.map(tidyFeedItem) };
     }
     throw new Error("Unsupported JSON format (expected JSON Feed).");
   }
@@ -2098,7 +2247,7 @@ export function parseFeedDocument(raw: string, feedUrl: string): ParsedFeedResul
         };
       });
 
-    return { title: title.slice(0, 120), siteUrl, feedUrl, iconUrl, items };
+    return { title: title.slice(0, 120), siteUrl, feedUrl, iconUrl, items: items.map(tidyFeedItem) };
   }
 
   // RSS 2.0 / RSS 1.0 (RDF)
@@ -2175,7 +2324,7 @@ export function parseFeedDocument(raw: string, feedUrl: string): ParsedFeedResul
       };
     });
 
-  return { title: title.slice(0, 120), siteUrl, feedUrl, iconUrl, items };
+  return { title: title.slice(0, 120), siteUrl, feedUrl, iconUrl, items: items.map(tidyFeedItem) };
 }
 
 export function hostnameLabel(url: string): string {
@@ -2248,6 +2397,15 @@ export async function fetchAndParseFeed(rawUrl: string): Promise<ParsedFeedResul
           );
         }
       }
+      if (looksLikeWebPage(res.contentType.toLowerCase(), text)) {
+        // A site's own address with no feed announced on the page.
+        const behind = await findFeedBehindPage(text, base, async (url) => {
+          const next = await invoke<DesktopFetchedRssResponse>("fetch_rss_feed", { url });
+          return { text: await decodeDesktopRssBody(next), url: next.finalUrl || url, contentType: next.contentType.toLowerCase() };
+        });
+        if (behind) return behind;
+        throw new Error("No RSS or Atom feed was found on this site. Paste the address of the feed itself.");
+      }
       return parseFeedDocument(text, base);
     } catch (err) {
       throw new Error(rssErrorMessage(err, "Couldn't refresh feed."));
@@ -2282,6 +2440,15 @@ export async function fetchAndParseFeed(rawUrl: string): Promise<ParsedFeedResul
             return parseFeedDocument(await second.text(), second.url || discovered);
           }
         }
+      }
+      if (looksLikeWebPage(ctype, text)) {
+        const behind = await findFeedBehindPage(text, response.url || normalized, async (url) => {
+          const next = await fetch(url, { signal: controller.signal });
+          if (!next.ok) return null;
+          return { text: await next.text(), url: next.url || url, contentType: (next.headers.get("content-type") || "").toLowerCase() };
+        });
+        if (behind) return behind;
+        throw new Error("No RSS or Atom feed was found on this site. Paste the address of the feed itself.");
       }
       return parseFeedDocument(text, response.url || normalized);
     } finally {

@@ -6,7 +6,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from "react";
-import { insertInlineLink, parseInlineLinks } from "./utils/inlineLinks";
+import { insertInlineLink, parseInlineLinks, splitStruckText } from "./utils/inlineLinks";
 import { openExternalWebUrl } from "./utils/linkEmbeds";
 import { safeWebUrl } from "./utils/links";
 
@@ -159,9 +159,18 @@ export function WhiteboardTodoText({
                     {segment.text}
                   </a>
                 ) : (
-                  <span key={segment.start} data-text-start={segment.start}>
-                    {segment.text}
-                  </span>
+                  // "~~words~~" is struck through here as it is in a text box.
+                  splitStruckText(segment.text, segment.start).map((piece) =>
+                    piece.struck ? (
+                      <s key={piece.start} data-text-start={piece.start}>
+                        {piece.text}
+                      </s>
+                    ) : (
+                      <span key={piece.start} data-text-start={piece.start}>
+                        {piece.text}
+                      </span>
+                    ),
+                  )
                 ),
               )
             : placeholder}

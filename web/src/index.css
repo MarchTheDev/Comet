@@ -4138,14 +4138,6 @@ button.whiteboard-file-head { touch-action: none; }
 .quick-view-read.is-editing .comet-editor-prose { position: relative; }
 .quick-view-read.is-editing .comet-editor-prose:has(> p:only-child > br:only-child)::before { content: attr(data-placeholder); position: absolute; top: 0; left: 0; color: var(--text-muted); pointer-events: none; }
 
-/* Copy format: what to do next, said on screen while the brush is in hand. */
-.format-hint-anchor { position: fixed; z-index: 30; right: 0; bottom: 58px; left: 0; height: 0; pointer-events: none; }
-.format-hint { position: absolute; bottom: 0; left: 50%; pointer-events: auto; display: flex; align-items: center; gap: 9px; width: max-content; max-width: calc(100% - 24px); padding: 7px 8px 7px 12px; color: var(--text); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); border-radius: 11px; background: color-mix(in srgb, var(--accent) 10%, var(--panel)); box-shadow: 0 10px 26px #1a2b3826; font-size: calc(12px * var(--interface-text-scale, 1)); line-height: 1.35; transform: translateX(-50%); animation: format-hint-in .16s ease both; }
-.format-hint > svg { flex: 0 0 auto; color: var(--accent); }
-.format-hint strong { font-weight: 700; }
-.format-hint button { flex: 0 0 auto; height: 26px; padding: 0 10px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 8px; background: var(--panel); font-size: inherit; font-weight: 600; cursor: pointer; }
-.format-hint button:hover { color: var(--text); background: var(--panel-soft); }
-@keyframes format-hint-in { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
 /* A file shown as an icon grows and shrinks with its box, so it can be made as large as wanted. */
 .whiteboard-file-body.is-icon { container-type: size; }

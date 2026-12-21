@@ -1,6 +1,6 @@
 import { AppSelect } from "./AppSelect";
-import { arranging, cancelLift, clearArrangement, dropZone, liftForDrag, nearestRestingRow, restRect, restingRow, settleArrangement, showArrangement } from "./utils/arrange";
-import { applyFormat, copyFormat, describeFormat, wordRangeAt, type CopiedFormat } from "./utils/formatPainter";
+import { arranging, cancelLift, clearArrangement, dropZone, liftForDrag, nearestRestingRow, restRect, restingRow, settleArrangement, showArrangement, hideDragGhost } from "./utils/arrange";
+import { applyFormat, copyBlockFormat, copyFormat, describeCopied, wordRangeAt, type CopiedBlock, type CopiedFormat } from "./utils/formatPainter";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type MouseEvent } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { flushSync } from "react-dom";
@@ -704,7 +704,7 @@ function App() {
 
   // Copy format: the look picked up from one piece of text, waiting to be put
   // on the next text that is selected. One use, then it is put down again.
-  const [copiedFormat, setCopiedFormat] = useState<{ marks: CopiedFormat; from: number; to: number } | null>(null);
+  const [copiedFormat, setCopiedFormat] = useState<{ marks: CopiedFormat; block: CopiedBlock; from: number; to: number } | null>(null);
   useEffect(() => {
     if (!copiedFormat || !editor) return;
     const surface = editor.view.dom;
@@ -720,18 +720,18 @@ function App() {
         if (empty) {
           // One click on a word is enough: the word gets the look.
           const word = clickedInText ? wordRangeAt(editor, from) : null;
-          if (word && applyFormat(editor, copiedFormat.marks, word)) setCopiedFormat(null);
+          if (word && applyFormat(editor, copiedFormat.marks, word, copiedFormat.block)) setCopiedFormat(null);
           return;
         }
         if (from === copiedFormat.from && to === copiedFormat.to) return;
-        if (applyFormat(editor, copiedFormat.marks)) setCopiedFormat(null);
+        if (applyFormat(editor, copiedFormat.marks, undefined, copiedFormat.block)) setCopiedFormat(null);
       }, 30);
     };
     // The mouse is often let go outside the text (past the end of a line,
     // in the margin), so the whole window is watched, not only the note.
     const onPointerUp = (event: Event) => {
       const target = event.target as Element | null;
-      if (target && typeof target.closest === "function" && target.closest(".format-button, .format-hint")) return;
+      if (target && typeof target.closest === "function" && target.closest(".format-button")) return;
       apply(!!target && surface.contains(target));
     };
     const onKey = (event: KeyboardEvent) => {
@@ -1973,6 +1973,8 @@ function App() {
     dragSourceRef.current = entry.path;
     event.dataTransfer.setData("application/x-comet-entry", JSON.stringify({ vault: vaultRef.current, path: entry.path, paths: dragPaths(entry.path) }));
     event.dataTransfer.effectAllowed = "move";
+    // No see-through copy under the pointer: the row itself shows where it will land.
+    hideDragGhost(event.dataTransfer);
   };
   const draggedEntries = (event: DragEvent): { source: string; paths: string[] } => {
     try {
@@ -2587,7 +2589,7 @@ function App() {
                   <ToolButton label="Highlight" icon={Highlighter} active={formatting?.highlight} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleHighlight().run()} />
                   <ColorMenu label="Text color" color={/^#[0-9a-f]{6}$/i.test(formatting?.textColor || "") ? formatting!.textColor : "#e6a17f"} preserveSelection trigger={<span className="toolbar-color-letter" style={{ "--current-color": formatting?.textColor || "#e6a17f" } as CSSProperties}>A</span>} onChange={(color) => editor?.chain().setColor(color).run()} onReset={() => editor?.chain().unsetColor().run()} />
                   <ToolButton label="Add link" icon={Link2} active={formatting?.link} disabled={!editor || loading} onClick={openLink} />
-                  <ToolButton label={copiedFormat ? "Copy format is on: click a word or select text to give it the copied look (Esc to cancel)" : "Copy format: click in text that looks the way you want, click this brush, then click a word or select text to give it the same look"} icon={Paintbrush} active={!!copiedFormat} disabled={!editor || loading} onClick={() => { if (!editor) return; if (copiedFormat) { setCopiedFormat(null); return; } const { from, to, empty } = editor.state.selection; setCopiedFormat({ marks: copyFormat(editor), from: empty ? -1 : from, to: empty ? -1 : to }); editor.commands.focus(); }} />
+                  <ToolButton label={copiedFormat ? `Copy format is on (${describeCopied(copiedFormat.marks, copiedFormat.block)}): click a word or select text to give it the same look (Esc to cancel)` : "Copy format: click in text that looks the way you want, click this brush, then click a word or select text to give it the same look"} icon={Paintbrush} active={!!copiedFormat} disabled={!editor || loading} onClick={() => { if (!editor) return; if (copiedFormat) { setCopiedFormat(null); return; } const { from, to, empty } = editor.state.selection; setCopiedFormat({ marks: copyFormat(editor), block: copyBlockFormat(editor), from: empty ? -1 : from, to: empty ? -1 : to }); editor.commands.focus(); }} />
                   <span className="format-divider" />
                   <ToolButton label="Bullet list" icon={List} active={formatting?.bulletList} disabled={!editor || loading} onClick={() => { if (!editor) return; splitHardBreaksBeforeListToggle(editor, "bulletList"); editor.chain().focus().toggleBulletList().run(); }} />
                   <ToolButton label="Numbered list" icon={ListOrdered} active={formatting?.orderedList} disabled={!editor || loading} onClick={() => { if (!editor) return; splitHardBreaksBeforeListToggle(editor, "orderedList"); editor.chain().focus().toggleOrderedList().run(); }} />
@@ -2598,7 +2600,6 @@ function App() {
                   <ToolButton label="Undo" icon={Undo2} disabled={!formatting?.undo || loading} onClick={() => editor?.chain().focus().undo().run()} />
                   <ToolButton label="Redo" icon={Redo2} disabled={!formatting?.redo || loading} onClick={() => editor?.chain().focus().redo().run()} />
               </div>}
-              {copiedFormat && isMarkdown(selectedPath) && viewMode === "write" && <div className="format-hint-anchor"><div className="format-hint" role="status"><Paintbrush size={14} aria-hidden="true" /><span>Copied the look: <strong>{describeFormat(copiedFormat.marks)}</strong>. Now click a word, or select the text, that should look the same.</span><button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => setCopiedFormat(null)}>Cancel</button></div></div>}
               <div className="document-body">
                 {loading ? <div className="document-loading"><LoaderCircle size={18} className="spin" /> Opening your note…</div> : viewMode === "source" ? <textarea ref={sourceRef} readOnly={quitPending} className="source-editor" aria-label={isMarkdown(selectedPath) ? "Markdown source" : "Text editor"} spellCheck={settings.spellcheck} value={isMarkdown(selectedPath) ? toLineView(content) : content} placeholder={isMarkdown(selectedPath) ? "Start writing in Markdown…" : "Start writing…"} onChange={(event) => {
                   // The view leaves out the empty line Markdown needs between two blocks; the file keeps it.

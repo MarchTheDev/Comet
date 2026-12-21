@@ -55,25 +55,95 @@ export function wordRangeAt(editor: Editor, pos: number): { from: number; to: nu
 }
 
 /**
+ * What kind of line the text is, in Markdown terms: a heading (`#`), a dot,
+ * number or check box of a list (`-`, `1.`, `- [ ]`), a quote (`>`).
+ * Plain text has none of these.
+ */
+export interface CopiedBlock {
+  heading: number;
+  list: "bullet" | "ordered" | "task" | null;
+  quote: boolean;
+}
+
+const LISTS: Record<string, CopiedBlock["list"]> = { bulletList: "bullet", orderedList: "ordered", taskList: "task" };
+
+function blockAt(editor: Editor, pos: number): CopiedBlock | null {
+  const { doc } = editor.state;
+  const $pos = doc.resolve(Math.max(0, Math.min(pos, doc.content.size)));
+  if ($pos.parent.type.spec.code) return null;
+  const block: CopiedBlock = { heading: 0, list: null, quote: false };
+  if ($pos.parent.type.name === "heading") block.heading = Number($pos.parent.attrs.level) || 1;
+  for (let depth = $pos.depth; depth > 0; depth--) {
+    const name = $pos.node(depth).type.name;
+    // The list the line itself is in; a list around that one does not change what the line is.
+    if (!block.list && LISTS[name]) block.list = LISTS[name];
+    if (name === "blockquote") block.quote = true;
+  }
+  return block;
+}
+
+/** The kind of line at the start of the selection, or at the cursor. */
+export function copyBlockFormat(editor: Editor): CopiedBlock {
+  return blockAt(editor, editor.state.selection.from) ?? { heading: 0, list: null, quote: false };
+}
+
+const isPlain = (block: CopiedBlock) => !block.heading && !block.list && !block.quote;
+const sameBlock = (a: CopiedBlock, b: CopiedBlock) => a.heading === b.heading && a.list === b.list && a.quote === b.quote;
+
+/** "heading 2, bold": the copied look and kind of line in a few words. */
+export function describeCopied(format: CopiedFormat, block?: CopiedBlock | null): string {
+  const kinds: string[] = [];
+  if (block?.heading) kinds.push(`heading ${block.heading}`);
+  if (block?.list) kinds.push(block.list === "bullet" ? "dotted list" : block.list === "ordered" ? "numbered list" : "check list");
+  if (block?.quote) kinds.push("quote");
+  const look = describeFormat(format);
+  return kinds.length ? (look === "plain text" ? kinds.join(", ") : `${kinds.join(", ")}, ${look}`) : look;
+}
+
+/**
  * Give the selected text the copied look, replacing whatever look it had.
  * Links and code in it stay as they are. Returns whether anything was selected.
  * With `range`, that stretch of text gets the look instead of the selection.
+ *
+ * With `block`, the lines the text is on also become the copied kind of line:
+ * a heading, a list, a quote. Copying from plain text leaves the kind of line
+ * alone, so colouring a word in a heading does not undo the heading.
  */
-export function applyFormat(editor: Editor, format: CopiedFormat, range?: { from: number; to: number }): boolean {
+export function applyFormat(editor: Editor, format: CopiedFormat, range?: { from: number; to: number }, block?: CopiedBlock | null): boolean {
   const { state } = editor;
   const { from, to } = range ?? state.selection;
   if (from >= to) return false;
-  const tr = state.tr;
-  for (const name of LOOK_MARKS) {
-    const type = state.schema.marks[name];
-    if (type) tr.removeMark(from, to, type);
+  const setLook = ({ tr }: { tr: typeof state.tr }) => {
+    for (const name of LOOK_MARKS) {
+      const type = state.schema.marks[name];
+      if (type) tr.removeMark(from, to, type);
+    }
+    state.doc.nodesBetween(from, to, (node, pos) => {
+      if (!node.isText || node.marks.some((mark) => mark.type.spec.code)) return;
+      const start = Math.max(from, pos);
+      const end = Math.min(to, pos + node.nodeSize);
+      for (const mark of format) if (state.schema.marks[mark.type.name]) tr.addMark(start, end, mark);
+    });
+    return true;
+  };
+  const now = blockAt(editor, from);
+  if (!block || isPlain(block) || !now || sameBlock(now, block)) {
+    const tr = state.tr;
+    setLook({ tr });
+    editor.view.dispatch(tr.scrollIntoView());
+    return true;
   }
-  state.doc.nodesBetween(from, to, (node, pos) => {
-    if (!node.isText || node.marks.some((mark) => mark.type.spec.code)) return;
-    const start = Math.max(from, pos);
-    const end = Math.min(to, pos + node.nodeSize);
-    for (const mark of format) if (state.schema.marks[mark.type.name]) tr.addMark(start, end, mark);
-  });
-  editor.view.dispatch(tr.scrollIntoView());
+  // One step, so one undo takes back both the look and the kind of line.
+  let chain = editor.chain().command(setLook).setTextSelection({ from, to }).clearNodes();
+  if (block.heading) chain = chain.setHeading({ level: Math.min(6, Math.max(1, block.heading)) as 1 | 2 | 3 | 4 | 5 | 6 });
+  if (block.list === "bullet") chain = chain.toggleBulletList();
+  else if (block.list === "ordered") chain = chain.toggleOrderedList();
+  else if (block.list === "task") chain = chain.toggleTaskList();
+  if (block.quote) chain = chain.setBlockquote();
+  if (!chain.scrollIntoView().run()) {
+    const tr = editor.state.tr;
+    setLook({ tr });
+    editor.view.dispatch(tr.scrollIntoView());
+  }
   return true;
 }

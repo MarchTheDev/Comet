@@ -521,3 +521,30 @@ export function movedInList<T>(list: readonly T[], from: number, to: number, aft
   rest.splice(anchor + (after ? 1 : 0), 0, moved);
   return rest;
 }
+
+/**
+ * A drag started on a row shows, by the browser's own doing, a see-through
+ * copy of that row under the pointer. The row itself already moves to where it
+ * would land, so the copy only covers the place being aimed at. This replaces
+ * it with nothing.
+ */
+const BLANK_PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+let blankImage: HTMLImageElement | null = null;
+function blank(): HTMLImageElement | null {
+  if (blankImage || typeof Image === "undefined") return blankImage;
+  blankImage = new Image(1, 1);
+  blankImage.src = BLANK_PIXEL;
+  return blankImage;
+}
+// Made ahead of the first drag: an image still loading would be ignored.
+blank();
+export function hideDragGhost(dataTransfer: Pick<DataTransfer, "setDragImage"> | null | undefined): boolean {
+  const image = blank();
+  if (!dataTransfer || !image || typeof dataTransfer.setDragImage !== "function") return false;
+  try {
+    dataTransfer.setDragImage(image, 0, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}

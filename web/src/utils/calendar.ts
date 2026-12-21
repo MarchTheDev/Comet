@@ -73,7 +73,8 @@ function foldIcsLine(line: string): string {
   segments.push(part); return segments.join("\r\n");
 }
 /** Export floating local times and all-day dates without an implicit timezone conversion. */
-export function calendarIcs(events: CalendarEvent[]): string {
+/** `extra` are ready-made entries (repeating ones, say) put after the events. */
+export function calendarIcs(events: CalendarEvent[], extra: (stamp: string) => string[] = () => []): string {
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Comet//Calendar//EN", "CALSCALE:GREGORIAN"];
   for (const event of events) {
@@ -84,5 +85,5 @@ export function calendarIcs(events: CalendarEvent[]): string {
     if (event.notes) lines.push(`DESCRIPTION:${escapeIcs(event.notes)}`);
     lines.push("END:VEVENT");
   }
-  return [...lines, "END:VCALENDAR"].map(foldIcsLine).join("\r\n") + "\r\n";
+  return [...lines, ...extra(stamp), "END:VCALENDAR"].map(foldIcsLine).join("\r\n") + "\r\n";
 }

@@ -6,8 +6,32 @@ import { fileName, joinPath, type Entry, type SearchHit } from "./vault";
 export const desktopAvailable = isTauri();
 export const isSamplePath = (path: string) => path === SAMPLE_ROOT || path.startsWith(`${SAMPLE_ROOT}/`);
 
+/** Comet's own folder at the top of a workspace (`.comet`): data that travels with the workspace but is not one of its files. */
+export const APP_FOLDER = ".comet";
+export function isAppData(vault: string, path: string): boolean {
+  const root = vault.replace(/[\\/]+$/, "");
+  if (!path.startsWith(root)) return false;
+  const rest = path.slice(root.length).replace(/^[\\/]+/, "");
+  return rest === APP_FOLDER || rest.startsWith(`${APP_FOLDER}/`) || rest.startsWith(`${APP_FOLDER}\\`);
+}
+
 export async function listVault(path: string): Promise<Entry[]> {
-  return isSamplePath(path) ? sampleVault.list() : invoke<Entry[]>("list_vault", { path });
+  const entries = isSamplePath(path) ? sampleVault.list() : await invoke<Entry[]>("list_vault", { path });
+  return entries.filter((entry) => !isAppData(path, entry.path));
+}
+
+/** Read one of Comet's own files in a workspace. Null when it has not been made yet. */
+export async function readAppFile(vault: string, name: string): Promise<string | null> {
+  const path = joinPath(joinPath(vault, APP_FOLDER), name);
+  const all = isSamplePath(vault) ? sampleVault.list() : await invoke<Entry[]>("list_vault", { path: vault });
+  if (!all.some((entry) => entry.kind === "file" && entry.path === path)) return null;
+  return readNote(vault, path);
+}
+/** Write one of Comet's own files in a workspace, making it the first time. */
+export async function writeAppFile(vault: string, name: string, content: string, exists: boolean): Promise<void> {
+  const path = joinPath(joinPath(vault, APP_FOLDER), name);
+  if (exists) await writeNote(vault, path, content);
+  else await createNote(vault, path, content);
 }
 
 export async function readNote(vault: string, path: string): Promise<string> {

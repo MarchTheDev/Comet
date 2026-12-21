@@ -15,6 +15,10 @@ export interface Settings {
   reopenWorkspace: boolean;
   startInTray: boolean;
   closeToTray: boolean;
+  /** Show the payments of the Subscriptions tool on the calendar. */
+  subscriptionsOnCalendar: boolean;
+  /** Ask an icon service for the icon of a subscription Comet has no mark for (the host name is sent). */
+  subscriptionIconsOnline: boolean;
 }
 
 export const SETTINGS_KEY = "comet:settings:v1";
@@ -30,6 +34,8 @@ export const DEFAULT_SETTINGS: Settings = {
   reopenWorkspace: true,
   startInTray: false,
   closeToTray: false,
+  subscriptionsOnCalendar: false,
+  subscriptionIconsOnline: true,
 };
 
 type SettingsStorage = Pick<Storage, "getItem" | "setItem">;
@@ -68,6 +74,8 @@ export function readSettings(store: SettingsStorage | undefined = storage()): Se
       reopenWorkspace: typeof value.reopenWorkspace === "boolean" ? value.reopenWorkspace : DEFAULT_SETTINGS.reopenWorkspace,
       startInTray: typeof value.startInTray === "boolean" ? value.startInTray : DEFAULT_SETTINGS.startInTray,
       closeToTray: typeof value.closeToTray === "boolean" ? value.closeToTray : DEFAULT_SETTINGS.closeToTray,
+      subscriptionsOnCalendar: typeof value.subscriptionsOnCalendar === "boolean" ? value.subscriptionsOnCalendar : DEFAULT_SETTINGS.subscriptionsOnCalendar,
+      subscriptionIconsOnline: typeof value.subscriptionIconsOnline === "boolean" ? value.subscriptionIconsOnline : DEFAULT_SETTINGS.subscriptionIconsOnline,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

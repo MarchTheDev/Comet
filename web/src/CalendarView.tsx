@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Download, Pencil, Plus, Trash2, X } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Download, Pencil, Plus, Trash2, WalletCards, X } from "lucide-react";
 import { calendarDate, calendarId, calendarIcs, dateKey, MAX_CALENDAR_EVENTS, monthDays, parseCalendarDate, readCalendar, saveCalendar, type CalendarEvent } from "./utils/calendar";
+import { isSubscriptionEvent, parseSubscriptions, subscriptionEvents, subscriptionIcsLines, SUBSCRIPTIONS_FILE, type Subscription } from "./utils/subscriptions";
+import { readAppFile } from "./utils/vaultBridge";
 
 const fullDate = (date: Date) => new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(date);
 const monthLabel = (date: Date) => new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(date);
@@ -8,7 +10,18 @@ const weekdays = monthDays(2024, 0).slice(0, 7).map((date) => new Intl.DateTimeF
 const blankEvent = (date: string): CalendarEvent => ({ id: calendarId(), title: "", date, time: "", notes: "" });
 
 /** Calendar events remain on this device, scoped to the workspace. */
-export function CalendarView({ vault, name }: { vault: string; name: string }) {
+export function CalendarView({ vault, name, showSubscriptions = false }: { vault: string; name: string; showSubscriptions?: boolean }) {
+  // Payments of the Subscriptions tool, when Settings asks for them here. They
+  // are worked out from the list each time, so they never go stale or double.
+  const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
+  useEffect(() => {
+    if (!showSubscriptions) { setSubscriptions([]); return; }
+    let live = true;
+    const load = () => { void readAppFile(vault, SUBSCRIPTIONS_FILE).then((raw) => { if (live) setSubscriptions(parseSubscriptions(raw ?? "").subscriptions); }).catch(() => { if (live) setSubscriptions([]); }); };
+    load();
+    window.addEventListener("focus", load);
+    return () => { live = false; window.removeEventListener("focus", load); };
+  }, [vault, showSubscriptions]);
   const [initial] = useState(() => readCalendar(vault));
   const [events, setEvents] = useState<CalendarEvent[]>(initial.events);
   const [selected, setSelected] = useState(() => dateKey(new Date()));
@@ -25,11 +38,16 @@ export function CalendarView({ vault, name }: { vault: string; name: string }) {
   const days = useMemo(() => monthDays(month.getFullYear(), month.getMonth()), [month]);
   const grouped = useMemo(() => {
     const result = new Map<string, CalendarEvent[]>();
-    for (const event of events) result.set(event.date, [...(result.get(event.date) ?? []), event]);
+    const paid = subscriptions.length && days.length ? subscriptionEvents(subscriptions, dateKey(days[0]), dateKey(days[days.length - 1])) : [];
+    for (const event of [...events, ...paid]) result.set(event.date, [...(result.get(event.date) ?? []), event]);
     for (const values of result.values()) values.sort((a, b) => (a.time || "").localeCompare(b.time || "") || a.title.localeCompare(b.title));
     return result;
-  }, [events]);
-  const selectedEvents = grouped.get(selected) ?? [];
+  }, [events, subscriptions, days]);
+  // The chosen day can be outside the month on screen, where payments are not worked out above.
+  const selectedEvents = useMemo(() => {
+    if (!subscriptions.length || !days.length || (selected >= dateKey(days[0]) && selected <= dateKey(days[days.length - 1]))) return grouped.get(selected) ?? [];
+    return [...events.filter((event) => event.date === selected), ...subscriptionEvents(subscriptions, selected, selected)].sort((a, b) => (a.time || "").localeCompare(b.time || "") || a.title.localeCompare(b.title));
+  }, [grouped, selected, subscriptions, events, days]);
   const selectedDate = parseCalendarDate(selected)!;
   const pickDay = (date: Date) => { const key = dateKey(date); setSelected(key); setMonth(calendarDate(date.getFullYear(), date.getMonth(), 1)); setDraft((current) => current ? { ...current, date: key } : null); setDeleting(""); setError(""); };
   const navigate = (offset: number) => {
@@ -76,12 +94,12 @@ export function CalendarView({ vault, name }: { vault: string; name: string }) {
     setEvents(next); setDeleting(""); setError("");
   };
   const exportCalendar = () => {
-    const url = URL.createObjectURL(new Blob([calendarIcs(events)], { type: "text/calendar;charset=utf-8" }));
+    const url = URL.createObjectURL(new Blob([calendarIcs(events, (stamp) => subscriptionIcsLines(subscriptions, stamp))], { type: "text/calendar;charset=utf-8" }));
     const link = document.createElement("a"); link.href = url; link.download = "comet-calendar.ics"; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const ready = initial.status === "ready";
   return <section className="calendar-card" aria-labelledby="calendar-title">
-    <div className="calendar-heading"><span className="calendar-heading-icon"><CalendarDays size={21} /></span><div><span className="section-eyebrow">MAKE ROOM FOR WHAT MATTERS</span><h1 id="calendar-title">Calendar</h1><p>Local plans for {name}, stored on this device.</p></div><div className="calendar-heading-actions"><button type="button" className="secondary-button" disabled={!events.length || !ready} onClick={exportCalendar} title="Export events as an iCalendar file"><Download size={15} /> Export</button><button type="button" className="primary-button" disabled={!ready || events.length >= MAX_CALENDAR_EVENTS} onClick={createEvent}><Plus size={16} /> New event</button></div></div>
+    <div className="calendar-heading"><span className="calendar-heading-icon"><CalendarDays size={21} /></span><div><span className="section-eyebrow">MAKE ROOM FOR WHAT MATTERS</span><h1 id="calendar-title">Calendar</h1><p>Local plans for {name}, stored on this device.</p></div><div className="calendar-heading-actions"><button type="button" className="secondary-button" disabled={(!events.length && !subscriptions.length) || !ready} onClick={exportCalendar} title="Export events as an iCalendar file"><Download size={15} /> Export</button><button type="button" className="primary-button" disabled={!ready || events.length >= MAX_CALENDAR_EVENTS} onClick={createEvent}><Plus size={16} /> New event</button></div></div>
     {!ready && <div className="dialog-error" role="alert">{initial.status === "invalid" ? "This calendar has an unknown or damaged format. Its stored data has not been changed." : "Calendar storage isn't available on this device. Your stored events have not been changed."}</div>}
     <div className="calendar-layout">
       <div ref={monthPanelRef} className="calendar-month">
@@ -90,7 +108,7 @@ export function CalendarView({ vault, name }: { vault: string; name: string }) {
           <div className="calendar-weekdays" aria-hidden="true">{weekdays.map((day, index) => <span key={index}>{day}</span>)}</div>
           <div className="calendar-grid" aria-label={monthLabel(month)}>{days.map((date) => {
             const key = dateKey(date), items = grouped.get(key) ?? [], today = key === dateKey(new Date());
-            return <button type="button" key={key} disabled={date.getFullYear() < 1 || date.getFullYear() > 9999} className={`calendar-day${date.getMonth() !== month.getMonth() ? " outside" : ""}${selected === key ? " selected" : ""}${today ? " today" : ""}`} aria-label={`${fullDate(date)}${items.length ? `, ${items.length} ${items.length === 1 ? "event" : "events"}` : ""}`} aria-pressed={selected === key} onClick={() => pickDay(date)}><span className="calendar-day-number">{date.getDate()}</span><span className="calendar-day-events">{items.slice(0, 2).map((item) => <span key={item.id}>{item.title}</span>)}{items.length > 2 && <small>+{items.length - 2} more</small>}</span>{items.length > 0 && <span className="calendar-day-dot" aria-hidden="true" />}</button>;
+            return <button type="button" key={key} disabled={date.getFullYear() < 1 || date.getFullYear() > 9999} className={`calendar-day${date.getMonth() !== month.getMonth() ? " outside" : ""}${selected === key ? " selected" : ""}${today ? " today" : ""}`} aria-label={`${fullDate(date)}${items.length ? `, ${items.length} ${items.length === 1 ? "event" : "events"}` : ""}`} aria-pressed={selected === key} onClick={() => pickDay(date)}><span className="calendar-day-number">{date.getDate()}</span><span className="calendar-day-events">{items.slice(0, 2).map((item) => <span key={item.id} className={isSubscriptionEvent(item) ? "is-payment" : undefined}>{item.title}</span>)}{items.length > 2 && <small>+{items.length - 2} more</small>}</span>{items.length > 0 && <span className="calendar-day-dot" aria-hidden="true" />}</button>;
           })}</div>
         </div> : picker === "months" ? <div className="calendar-picker calendar-transition" key={`months-${month.getFullYear()}`} aria-label={`Choose a month in ${month.getFullYear()}`}>{Array.from({ length: 12 }, (_, index) => <button type="button" className={index === month.getMonth() ? "selected" : ""} aria-pressed={index === month.getMonth()} onClick={() => selectMonth(index)} key={index}>{new Intl.DateTimeFormat(undefined, { month: "long" }).format(new Date(2024, index, 1))}</button>)}</div> : <div className="calendar-picker calendar-transition" key={`years-${yearStart}`} aria-label="Choose a year">{Array.from({ length: Math.min(12, 10000 - yearStart) }, (_, index) => { const year = yearStart + index; return <button type="button" className={year === month.getFullYear() ? "selected" : ""} aria-pressed={year === month.getFullYear()} onClick={() => selectYear(year)} key={year}>{year}</button>; })}<form className="calendar-year-jump" onSubmit={(event) => { event.preventDefault(); const year = Number(jumpYear); if (Number.isInteger(year) && year >= 1 && year <= 9999) { selectYear(year); setJumpYear(""); } }}><label>Jump to year <input aria-label="Jump to year" type="number" min="1" max="9999" placeholder="1–9999" value={jumpYear} onChange={(event) => setJumpYear(event.target.value)} /></label><button type="submit" disabled={!jumpYear || Number(jumpYear) < 1 || Number(jumpYear) > 9999}>Go</button></form></div>}
       </div>
@@ -105,7 +123,7 @@ export function CalendarView({ vault, name }: { vault: string; name: string }) {
           <div className="calendar-form-actions"><button className="secondary-button" type="button" onClick={() => { setDraft(null); setError(""); }}>Cancel</button><button className="primary-button" type="submit">Save event</button></div>
         </form> : <>
           {selectedEvents.length ? <div className="calendar-event-list">{selectedEvents.map((item) =>
-            <article className="calendar-event" key={item.id}><div className="calendar-event-marker" /><div className="calendar-event-copy"><strong>{item.title}</strong><span><Clock3 size={13} /> {item.time || "All day"}</span>{item.notes && <p>{item.notes}</p>}</div><button type="button" disabled={!ready} title="Edit" aria-label={`Edit ${item.title}`} onClick={() => { setDraft({ ...item }); setEditing(true); setDeleting(""); setError(""); }}><Pencil size={15} /></button>{deleting === item.id ? <div className="calendar-delete-confirm"><span>Delete this event?</span><button type="button" onClick={() => remove(item)}>Delete</button><button type="button" aria-label="Cancel deleting event" onClick={() => setDeleting("")}><X size={14} /></button></div> : <button type="button" disabled={!ready} aria-label={`Delete ${item.title}`} onClick={() => setDeleting(item.id)}><Trash2 size={15} /></button>}</article>
+            isSubscriptionEvent(item) ? <article className="calendar-event is-payment" key={item.id}><div className="calendar-event-marker" /><div className="calendar-event-copy"><strong>{item.title}</strong><span><WalletCards size={13} /> Subscription payment</span>{item.notes && <p>{item.notes}</p>}</div></article> : <article className="calendar-event" key={item.id}><div className="calendar-event-marker" /><div className="calendar-event-copy"><strong>{item.title}</strong><span><Clock3 size={13} /> {item.time || "All day"}</span>{item.notes && <p>{item.notes}</p>}</div><button type="button" disabled={!ready} title="Edit" aria-label={`Edit ${item.title}`} onClick={() => { setDraft({ ...item }); setEditing(true); setDeleting(""); setError(""); }}><Pencil size={15} /></button>{deleting === item.id ? <div className="calendar-delete-confirm"><span>Delete this event?</span><button type="button" onClick={() => remove(item)}>Delete</button><button type="button" aria-label="Cancel deleting event" onClick={() => setDeleting("")}><X size={14} /></button></div> : <button type="button" disabled={!ready} aria-label={`Delete ${item.title}`} onClick={() => setDeleting(item.id)}><Trash2 size={15} /></button>}</article>
           )}</div> : <div className="calendar-empty"><CalendarDays size={22} /><strong>A little breathing room</strong><span>There are no events on this day.</span></div>}
           <button type="button" className="calendar-add-day" disabled={!ready || events.length >= MAX_CALENDAR_EVENTS} onClick={createEvent}><Plus size={15} /> Add an event</button>
         </>}

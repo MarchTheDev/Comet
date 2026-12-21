@@ -101,6 +101,18 @@ export function SettingsPage({ settings, persisted, isSample, modifier, desktop,
           </label>
         </section>
 
+        <section className="settings-card" aria-labelledby="subscription-settings-title">
+          <div className="settings-card-heading"><div><h2 id="subscription-settings-title">Subscriptions</h2><p>For the list you keep under Tools.</p></div></div>
+          <label className="setting-row">
+            <span className="setting-copy"><strong>Show payments on the calendar</strong><small>Every payment of a subscription appears on its day in the calendar, and follows the list when it changes.</small></span>
+            <input className="setting-toggle" type="checkbox" aria-label="Show subscription payments on the calendar" checked={settings.subscriptionsOnCalendar} onChange={(event) => onChange({ subscriptionsOnCalendar: event.target.checked })} />
+          </label>
+          <label className="setting-row">
+            <span className="setting-copy"><strong>Find missing icons online</strong><small>Comet carries the marks of well-known services. For the others, ask an icon service for the site's icon; only the site's host name is sent.</small></span>
+            <input className="setting-toggle" type="checkbox" aria-label="Find missing subscription icons online" checked={settings.subscriptionIconsOnline} onChange={(event) => onChange({ subscriptionIconsOnline: event.target.checked })} />
+          </label>
+        </section>
+
         <section className="settings-card" aria-labelledby="workspace-settings-title">
           <div className="settings-card-heading"><div><h2 id="workspace-settings-title">Workspace</h2><p>Keep your notes close, and yours alone.</p></div></div>
           <label className="setting-row">

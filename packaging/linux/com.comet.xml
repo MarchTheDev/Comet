@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Comet's own kinds of file, so a file manager knows what they are and offers
+  Comet to open them. Notes (.md) are deliberately not here: they stay with
+  whatever the person already uses for Markdown.
+-->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-comet-whiteboard">
+    <comment>Comet whiteboard</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.comet-whiteboard"/>
+  </mime-type>
+  <mime-type type="application/x-comet-todo">
+    <comment>Comet to-do board</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.comet-todo"/>
+  </mime-type>
+</mime-info>

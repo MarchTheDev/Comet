@@ -4024,7 +4024,8 @@ button.whiteboard-file-head:hover, button.whiteboard-file-head:focus-visible { b
 .whiteboard-item.is-file-icon .whiteboard-item-header { border-bottom-color: transparent; opacity: 0; transition: opacity .14s ease; }
 .whiteboard-item.is-file-icon:hover, .whiteboard-item.is-file-icon:focus-within { border-color: color-mix(in srgb, var(--item-color) 45%, var(--border)); background: color-mix(in srgb, var(--panel) 92%, transparent); box-shadow: 0 8px 22px #1a2b3814; }
 .whiteboard-item.is-file-icon:hover .whiteboard-item-header, .whiteboard-item.is-file-icon:focus-within .whiteboard-item-header { opacity: 1; }
-.whiteboard-item.is-file-icon .whiteboard-item-header > span:not(.whiteboard-header-spacer) { visibility: hidden; }
+.whiteboard-item.is-file-icon .whiteboard-item-header > span:not(.whiteboard-header-spacer) { display: none; }
+.whiteboard-item.is-file-icon .whiteboard-item-header { gap: 2px; }
 .whiteboard-file-body.is-icon { flex: 1 1 auto; padding: 0 6px 8px; }
 .whiteboard-file-tile { display: flex; flex: 1 1 auto; flex-direction: column; align-items: center; justify-content: center; gap: 7px; width: 100%; min-height: 0; padding: 2px 4px; color: var(--text); border: 0; border-radius: 10px; background: transparent; cursor: pointer; touch-action: none; }
 .whiteboard-file-tile .whiteboard-file-icon { flex: 0 0 54px; width: 54px; height: 54px; border-radius: 15px; background: color-mix(in srgb, var(--item-color, var(--accent)) 20%, var(--panel)); box-shadow: 0 5px 14px #1a2b381f, inset 0 0 0 1px color-mix(in srgb, var(--item-color, var(--accent)) 34%, transparent); transition: transform .16s cubic-bezier(.2, .8, .2, 1); }
@@ -4049,16 +4050,21 @@ button.whiteboard-file-head { touch-action: none; }
 
 /* ---- Quick view: a file looked at over the board, switching on like a television ---- */
 .quick-view-backdrop { position: fixed; z-index: 46; inset: 0; display: grid; place-items: center; padding: 28px; background: #101b2452; backdrop-filter: blur(2px); animation: quick-view-dim .22s ease both; }
-.quick-view-backdrop.is-closing { animation: quick-view-dim .19s ease reverse both; }
+.quick-view-backdrop.is-closing { animation: quick-view-undim .38s ease-in both; pointer-events: none; }
 .quick-view { position: relative; display: flex; flex-direction: column; width: min(100%, 860px); height: min(100%, 680px); overflow: hidden; color: var(--text); border: 1px solid var(--border-strong, var(--border)); border-radius: 16px; outline: 0; background: var(--panel); box-shadow: 0 30px 90px #0b161f52, 0 0 0 1px #ffffff14 inset; transform-origin: 50% 50%; animation: quick-view-on .46s cubic-bezier(.2, .85, .25, 1) both; }
 .quick-view.is-image, .quick-view.is-video { width: min(100%, 1040px); height: min(100%, 760px); }
 .quick-view.is-other, .quick-view.is-audio, .quick-view.is-failed { width: min(100%, 460px); height: auto; min-height: 250px; }
-.quick-view-backdrop.is-closing .quick-view { animation: quick-view-off .19s cubic-bezier(.5, 0, .9, .4) both; }
+/* Switching off is switching on backwards: the picture closes to a bright line, the line to a dot. */
+.quick-view-backdrop.is-closing .quick-view { animation: quick-view-off .38s cubic-bezier(.75, 0, .8, .15) both; }
 /* The glow of the tube: a white wash that fades as the picture arrives. */
 .quick-view::after { content: ""; position: absolute; z-index: 3; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: quick-view-glow .46s ease-out both; }
-.quick-view-backdrop.is-closing .quick-view::after { animation: quick-view-glow .19s ease-in reverse both; }
+.quick-view-backdrop.is-closing .quick-view::after { animation: quick-view-glow-off .38s ease-in both; }
 .quick-view-bar, .quick-view-screen { animation: quick-view-picture .3s ease .2s both; }
+.quick-view-backdrop.is-closing .quick-view-bar, .quick-view-backdrop.is-closing .quick-view-screen { animation: quick-view-picture-off .16s ease both; }
 @keyframes quick-view-dim { from { opacity: 0; } to { opacity: 1; } }
+@keyframes quick-view-undim { 0% { opacity: 1; } 72% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes quick-view-glow-off { 0% { opacity: 0; } 56% { opacity: 1; } 100% { opacity: 1; } }
+@keyframes quick-view-picture-off { from { opacity: 1; } to { opacity: 0; } }
 @keyframes quick-view-on {
   0% { transform: scale(.02, .006); border-radius: 50%; }
   34% { transform: scale(1, .006); border-radius: 3px; }
@@ -4066,9 +4072,10 @@ button.whiteboard-file-head { touch-action: none; }
   100% { transform: scale(1, 1); border-radius: 16px; }
 }
 @keyframes quick-view-off {
-  0% { transform: scale(1, 1); }
-  60% { transform: scale(1, .006); }
-  100% { transform: scale(.02, .006); opacity: 0; }
+  0% { transform: scale(1, 1); border-radius: 16px; }
+  56% { transform: scale(1, .006); border-radius: 3px; }
+  66% { transform: scale(1, .006); border-radius: 3px; }
+  100% { transform: scale(.02, .006); border-radius: 50%; }
 }
 @keyframes quick-view-glow { 0% { opacity: 1; } 44% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes quick-view-picture { from { opacity: 0; } to { opacity: 1; } }
@@ -4124,3 +4131,18 @@ button.whiteboard-file-head { touch-action: none; }
 .whiteboard-file-body.is-missing .whiteboard-file-tile { gap: 5px; color: var(--text-muted); }
 .whiteboard-file-body.is-missing .whiteboard-file-tile .whiteboard-file-icon { flex-basis: 40px; width: 40px; height: 40px; border-radius: 12px; box-shadow: none; }
 .whiteboard-file-body.is-missing .whiteboard-file-tile small { margin-top: 0; }
+
+/* Writing in a note inside the quick view: the same look as reading it, with room to click into. */
+.quick-view-read.is-editing { cursor: text; }
+.quick-view-read.is-editing .comet-editor-prose { min-height: 240px; }
+.quick-view-read.is-editing .comet-editor-prose { position: relative; }
+.quick-view-read.is-editing .comet-editor-prose:has(> p:only-child > br:only-child)::before { content: attr(data-placeholder); position: absolute; top: 0; left: 0; color: var(--text-muted); pointer-events: none; }
+
+/* Copy format: what to do next, said on screen while the brush is in hand. */
+.format-hint-anchor { position: fixed; z-index: 30; right: 0; bottom: 58px; left: 0; height: 0; pointer-events: none; }
+.format-hint { position: absolute; bottom: 0; left: 50%; pointer-events: auto; display: flex; align-items: center; gap: 9px; width: max-content; max-width: calc(100% - 24px); padding: 7px 8px 7px 12px; color: var(--text); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); border-radius: 11px; background: color-mix(in srgb, var(--accent) 10%, var(--panel)); box-shadow: 0 10px 26px #1a2b3826; font-size: calc(12px * var(--interface-text-scale, 1)); line-height: 1.35; transform: translateX(-50%); animation: format-hint-in .16s ease both; }
+.format-hint > svg { flex: 0 0 auto; color: var(--accent); }
+.format-hint strong { font-weight: 700; }
+.format-hint button { flex: 0 0 auto; height: 26px; padding: 0 10px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 8px; background: var(--panel); font-size: inherit; font-weight: 600; cursor: pointer; }
+.format-hint button:hover { color: var(--text); background: var(--panel-soft); }
+@keyframes format-hint-in { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }

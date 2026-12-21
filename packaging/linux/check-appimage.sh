@@ -82,7 +82,7 @@ exec_line() {
     echo "  $file: Exec=$got"
   fi
 }
-exec_line comet.desktop "AppRun"
+exec_line comet.desktop "AppRun %F"
 exec_line comet-x11.desktop "AppRun --x11"
 
 # The blank-window default is the reason this entry point is not just an exec.

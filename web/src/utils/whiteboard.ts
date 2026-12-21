@@ -371,10 +371,11 @@ export function parseWhiteboard(text: string): WhiteboardDocument | null {
         width: legacy ? 240 : (item.width as number),
         height: legacy ? 150 : (item.height as number),
         shape: legacy ? "rectangle" : (item.shape as WhiteboardShape),
-        // A file card from before the icon view becomes an icon, at an icon's size.
+        // A file card from before the icon view becomes an icon. An icon has
+        // one size, whatever size the card was given before.
         ...(item.type === "file"
-          ? hasFileView
-            ? { view: item.view as WhiteboardFileView }
+          ? hasFileView && item.view === "preview"
+            ? { view: "preview" as WhiteboardFileView }
             : { view: "icon" as WhiteboardFileView, ...FILE_ICON_SIZE }
           : {}),
         filled: ver >= 4 && item.type === "shape" ? (item.filled as boolean) : false,

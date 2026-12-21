@@ -48,6 +48,7 @@
         ],
         "name": "Comet whiteboard",
         "description": "Comet whiteboard",
+        "mimeType": "application/x-comet-whiteboard",
         "role": "Editor"
       },
       {
@@ -56,6 +57,7 @@
         ],
         "name": "Comet to-do board",
         "description": "Comet to-do board",
+        "mimeType": "application/x-comet-todo",
         "role": "Editor"
       }
     ],
@@ -83,6 +85,7 @@
           "/usr/bin/comet-x11": "../../packaging/linux/comet-x11",
           "/usr/share/applications/comet-x11.desktop": "../../packaging/linux/comet-x11.desktop",
           "/usr/share/applications/com.comet.desktop": "../../packaging/linux/com.comet.desktop",
+          "/usr/share/mime/packages/com.comet.xml": "../../packaging/linux/com.comet.xml",
           "/usr/share/icons/hicolor/128x128/apps/com.comet.png": "icons/128x128.png"
         }
       },
@@ -97,6 +100,7 @@
           "/usr/bin/comet-x11": "../../packaging/linux/comet-x11",
           "/usr/share/applications/comet-x11.desktop": "../../packaging/linux/comet-x11.desktop",
           "/usr/share/applications/com.comet.desktop": "../../packaging/linux/com.comet.desktop",
+          "/usr/share/mime/packages/com.comet.xml": "../../packaging/linux/com.comet.xml",
           "/usr/share/icons/hicolor/128x128/apps/com.comet.png": "icons/128x128.png"
         }
       }

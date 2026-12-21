@@ -2,9 +2,12 @@
 Type=Application
 Name=Comet
 Comment=A local-first workspace for notes and files
-Exec=comet
+# %F hands over the whiteboards and to-do boards opened from a file manager.
+# Notes (.md) are not listed below: they stay with the program already chosen.
+Exec=comet %F
 Icon=comet
 Terminal=false
 Categories=Utility;
 Keywords=notes;markdown;comet;
 StartupWMClass=com.comet
+MimeType=application/x-comet-whiteboard;application/x-comet-todo;

@@ -1,6 +1,7 @@
 import { Folder, Grid2X2, List, MoreHorizontal, Pin, Plus, SlidersHorizontal, Star } from "lucide-react";
 import { FileIcon } from "./FileIcon";
 import type { CSSProperties, DragEvent, MouseEvent } from "react";
+import { dropZone } from "./utils/arrange";
 import { fileKind, fileKindLabel } from "./utils/fileTypes";
 import { itemMeta, type WorkspaceMeta } from "./utils/workspaceMeta";
 import { displayEntryName, isPathInside, normalizePath, noteTitle, parentPath, relativePath, type Entry } from "./utils/vault";
@@ -19,6 +20,7 @@ export function workspacePlacement(
   clientX: number,
   clientY: number,
   layout: WorkspaceLayout,
+  held: { path: string; position: WorkspaceDropPosition } | null = null,
 ): WorkspaceDropIndicator | null {
   if (!sources.length) return null;
   const normTarget = normalizePath(target.path);
@@ -30,12 +32,9 @@ export function workspacePlacement(
     layout === "gallery"
       ? (clientX - bounds.left) / Math.max(bounds.width, 1)
       : (clientY - bounds.top) / Math.max(bounds.height, 1);
-  if (target.kind === "folder") {
-    if (ratio < 0.28) return { path: target.path, position: "before" };
-    if (ratio > 0.72) return { path: target.path, position: "after" };
-    return { path: target.path, position: "into" };
-  }
-  return { path: target.path, position: ratio < 0.5 ? "before" : "after" };
+  // The answer given for this same item a moment ago holds until the pointer is clearly past the line.
+  const size = layout === "gallery" ? bounds.width : bounds.height;
+  return { path: target.path, position: dropZone(ratio, size, target.kind === "folder", held && held.path === target.path ? held.position : null) };
 }
 
 interface Props {
@@ -57,6 +56,8 @@ interface Props {
   onDragStart: (event: DragEvent, entry: Entry) => void;
   onDrop: (event: DragEvent, folder: string) => void;
   onDragOver: (event: DragEvent, folder: string) => void;
+  /** Covers the whole panel: rows and what is inside them pass it up. */
+  onDragEnter?: (event: DragEvent) => void;
   dropFolder: string;
   dropIndicator?: WorkspaceDropIndicator | null;
   onDragOverEntry?: (event: DragEvent, entry: Entry, layout: WorkspaceLayout) => void;
@@ -81,6 +82,7 @@ export function WorkspacePanel({
   onCreate,
   onDragStart,
   onDragOver,
+  onDragEnter,
   onDrop,
   dropFolder,
   dropIndicator = null,
@@ -96,6 +98,7 @@ export function WorkspacePanel({
       onContextMenu={(event) => {
         if (!(event.target as Element).closest(".workspace-entry")) onBackgroundMenu(event, destination);
       }}
+      onDragEnter={onDragEnter}
       onDragOver={(event) => onDragOver(event, destination)}
       onDrop={(event) => onDrop(event, destination)}
     >

@@ -3,7 +3,9 @@ Type=Application
 Name=Comet
 Comment=A local-first workspace for notes and files
 # Wayland panels match the application id, so this entry and its icon carry it.
-Exec=comet
+# %F hands over files opened from a file manager. The kinds of file Comet
+# opens are listed once, in comet.desktop, so "Open with" shows Comet once.
+Exec=comet %F
 Icon=com.comet
 Terminal=false
 Categories=Utility;

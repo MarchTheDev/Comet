@@ -4,7 +4,7 @@ import { ArrowUpRight, Check, Eye, LoaderCircle, Pencil, X } from "lucide-react"
 import { FileIcon } from "./FileIcon";
 import { fileCardName } from "./WhiteboardFileCard";
 import { fileKind, fileKindLabel, isTextFile } from "./utils/fileTypes";
-import { NoteReadOnly } from "./NoteReadOnly";
+import { NoteQuickEdit } from "./NoteReadOnly";
 import { sampleVault } from "./utils/sampleVault";
 import { parseTodo } from "./utils/todo";
 import { relativePath, type Entry } from "./utils/vault";
@@ -24,15 +24,16 @@ type Loaded =
   | { kind: "media"; media: "image" | "audio" | "video"; src: string }
   | { kind: "other" };
 
-/** How long the window takes to switch on and off, in milliseconds. Matches the CSS. */
-const SWITCH_OFF_MS = 190;
+/** How long the window takes to switch off, in milliseconds. Matches the CSS (`quick-view-off`). */
+export const SWITCH_OFF_MS = 380;
 
 /**
  * A file of the workspace, looked at without leaving the whiteboard.
  *
  * The window switches on over the board like a television: a bright line that
- * opens into the picture. Notes and other text can be changed right here (the
- * change is saved to the file); a picture, a sound or a film is shown or
+ * opens into the picture, and switches off the same way backwards. A note can
+ * be changed right here, written the same way as in its own Write view (the
+ * change is saved to the file); plain text is changed as plain text; a picture, a sound or a film is shown or
  * played; anything else gets its icon and a way to open it properly. "Open"
  * always goes to the file itself.
  */
@@ -138,7 +139,7 @@ export function WhiteboardQuickView({ vault, entry, onClose, onOpen, onSaved }: 
           <span className="quick-view-names"><strong>{name}</strong><small>{folder ? `${folder} · ` : ""}{fileKindLabel(entry.path)}</small></span>
           {canEdit && <span className={`quick-view-saved ${saving}`} role="status">{saving === "saving" ? <LoaderCircle size={13} className="spin" /> : saving === "saved" ? <Check size={13} /> : null}{saving === "saving" ? "Saving…" : saving === "unsaved" ? "Not saved yet" : saving === "error" ? "Couldn't save" : editing ? "Saved" : ""}</span>}
           {loaded.kind === "text" && loaded.markdown && (
-            <button type="button" className={editing ? "active" : ""} aria-pressed={editing} title={editing ? "Back to reading" : "Change the text here"} onClick={() => setEditing((value) => !value)}>
+            <button type="button" className={editing ? "active" : ""} aria-pressed={editing} title={editing ? "Back to reading" : "Write in this note here"} onClick={() => setEditing((value) => !value)}>
               {editing ? <Eye size={15} /> : <Pencil size={15} />} {editing ? "Read" : "Edit"}
             </button>
           )}
@@ -148,9 +149,10 @@ export function WhiteboardQuickView({ vault, entry, onClose, onOpen, onSaved }: 
         <div className="quick-view-screen">
           {loaded.kind === "loading" ? <div className="quick-view-note"><LoaderCircle size={18} className="spin" /> Opening…</div>
             : loaded.kind === "failed" ? <div className="quick-view-note">Couldn't read this file. {loaded.message}</div>
-            : loaded.kind === "text" ? (editing
-              ? <textarea className="quick-view-text" aria-label={`Text of ${name}`} spellCheck={false} value={text} placeholder="Start writing…" autoFocus onChange={(event) => change(event.target.value)} onBlur={() => void save()} />
-              : (text.trim() ? <NoteReadOnly markdown={text} className="quick-view-read" /> : <div className="quick-view-note">This note is empty. Choose Edit to write in it.</div>))
+            : loaded.kind === "text" && !loaded.markdown ? <textarea className="quick-view-text" aria-label={`Text of ${name}`} spellCheck={false} value={text} placeholder="Start writing…" autoFocus onChange={(event) => change(event.target.value)} onBlur={() => void save()} />
+            : loaded.kind === "text" ? (editing || text.trim()
+              ? <NoteQuickEdit markdown={textRef.current} editable={editing && !closing} label={`Text of ${name}`} className="quick-view-read" onChange={change} onBlur={() => void save()} />
+              : <div className="quick-view-note">This note is empty. Choose Edit to write in it.</div>)
             : loaded.kind === "todo" ? (
               <div className="quick-view-todo">
                 <small>{loaded.tasks.length ? `${loaded.tasks.filter((task) => task.done).length} of ${loaded.tasks.length} done` : "No to-dos yet"}</small>

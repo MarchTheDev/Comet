@@ -1,6 +1,6 @@
 import { AppSelect } from "./AppSelect";
-import { cancelLift, clearArrangement, liftForDrag, nearestRestingRow, restRect, restingRow, settleArrangement, showArrangement } from "./utils/arrange";
-import { applyFormat, copyFormat, type CopiedFormat } from "./utils/formatPainter";
+import { arranging, cancelLift, clearArrangement, dropZone, liftForDrag, nearestRestingRow, restRect, restingRow, settleArrangement, showArrangement } from "./utils/arrange";
+import { applyFormat, copyFormat, describeFormat, wordRangeAt, type CopiedFormat } from "./utils/formatPainter";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type MouseEvent } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { flushSync } from "react-dom";
@@ -284,12 +284,17 @@ function App() {
   const [dropIndicator, setDropIndicator] = useState<DropIndicator | null>(null);
   const dropIndicatorRef = useRef<DropIndicator | null>(null);
   const dragSourceRef = useRef("");
-  const showDropIndicator = (value: DropIndicator | null) => { dropIndicatorRef.current = value; setDropIndicator(value); };
+  // Called on every movement of a drag; the screen is only redrawn when the answer changes.
+  const showDropIndicator = (value: DropIndicator | null) => {
+    const before = dropIndicatorRef.current;
+    if (before === value || (before && value && before.path === value.path && before.position === value.position && before.surface === value.surface && before.source === value.source)) return;
+    dropIndicatorRef.current = value; setDropIndicator(value);
+  };
   // Reordering among neighbours is shown live: they slide aside and the dragged
   // item sits in the gap. Moves into another folder keep the line and outline.
   useEffect(() => {
     const indicator = dropIndicator;
-    if (!indicator || indicator.position === "into" || !indicator.source) { clearArrangement(); return; }
+    if (!indicator || !indicator.source) { clearArrangement(); return; }
     const find = (attribute: string, path: string) => [...document.querySelectorAll<HTMLElement>(`[${attribute}]`)].find((element) => element.getAttribute(attribute) === path) ?? null;
     const [attribute, slotOf, isSlot]: [string, (element: HTMLElement | null) => HTMLElement | null, (element: Element) => boolean] =
       indicator.surface === "workspace" ? ["data-workspace-path", (element) => element, (element) => element.hasAttribute("data-workspace-path")]
@@ -297,7 +302,16 @@ function App() {
       : ["data-tree-path", (element) => element?.closest<HTMLElement>(".tree-branch") ?? null, (element) => element.classList.contains("tree-branch")];
     const scope = indicator.surface === "sidebar" ? ".tree-list " : "";
     const pick = (path: string) => scope ? [...document.querySelectorAll<HTMLElement>(`${scope}[${attribute}]`)].find((element) => element.getAttribute(attribute) === path) ?? null : find(attribute, path);
-    showArrangement(slotOf(pick(indicator.source)), slotOf(pick(indicator.path)), indicator.position === "after", isSlot);
+    const from = slotOf(pick(indicator.source));
+    const to = slotOf(pick(indicator.path));
+    if (indicator.position === "into") {
+      // Over the middle of a folder next to the dragged item: the neighbours
+      // stay as they are (the folder is outlined), so passing a folder moves
+      // the list once, like passing a file, not closed and opened again.
+      if (!(arranging() && from && to && from !== to && from.parentElement === to.parentElement)) clearArrangement();
+      return;
+    }
+    showArrangement(from, to, indicator.position === "after", isSlot);
   }, [dropIndicator]);
   const dropGroup = dropIndicator?.position === "into" ? dropIndicator.path
     : dropIndicator?.source && normalizePath(parentPath(dropIndicator.source)) !== normalizePath(parentPath(dropIndicator.path)) ? parentPath(dropIndicator.path) : "";
@@ -697,12 +711,18 @@ function App() {
     // Wait a moment for the selection to settle, then put the look on it. The
     // text the look was taken from is still selected at first; that selection
     // is not a target, so letting go of the mouse over it changes nothing.
-    const apply = () => {
+    const apply = (clickedInText = false) => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
         if (editor.isDestroyed) return;
         const { from, to, empty } = editor.state.selection;
-        if (empty || (from === copiedFormat.from && to === copiedFormat.to)) return;
+        if (empty) {
+          // One click on a word is enough: the word gets the look.
+          const word = clickedInText ? wordRangeAt(editor, from) : null;
+          if (word && applyFormat(editor, copiedFormat.marks, word)) setCopiedFormat(null);
+          return;
+        }
+        if (from === copiedFormat.from && to === copiedFormat.to) return;
         if (applyFormat(editor, copiedFormat.marks)) setCopiedFormat(null);
       }, 30);
     };
@@ -710,8 +730,8 @@ function App() {
     // in the margin), so the whole window is watched, not only the note.
     const onPointerUp = (event: Event) => {
       const target = event.target as Element | null;
-      if (target && typeof target.closest === "function" && target.closest(".format-button")) return;
-      apply();
+      if (target && typeof target.closest === "function" && target.closest(".format-button, .format-hint")) return;
+      apply(!!target && surface.contains(target));
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") { setCopiedFormat(null); return; }
@@ -1650,6 +1670,8 @@ function App() {
       const row = seen ? restingRow(seen, "[data-vault-path]", next.clientX, next.clientY) : nearestRestingRow<HTMLElement>("[data-vault-path]", next.clientX, next.clientY);
       const rest = row && restRect(row);
       const value = row && rest && row.dataset.vaultPath && row.dataset.vaultPath !== source ? { path: row.dataset.vaultPath, after: next.clientY >= rest.top + rest.height / 2 } : null;
+      const held = vaultDropRef.current;
+      if (held?.path === value?.path && held?.after === value?.after) return;
       vaultDropRef.current = value; setVaultDrop(value);
       const rows = [...document.querySelectorAll<HTMLElement>("[data-vault-path]")];
       showArrangement(rows.find((item) => item.dataset.vaultPath === source) ?? null, value ? rows.find((item) => item.dataset.vaultPath === value.path) ?? null : null, !!value?.after, (element) => element.hasAttribute("data-vault-path"));
@@ -1973,12 +1995,19 @@ function App() {
   const treePlacement = (source: string, item: Entry, bounds: DOMRect, y: number, surface: "sidebar" | "map" = "sidebar"): DropIndicator | null => {
     if (!source) return { path: item.kind === "folder" ? item.path : parentPath(item.path), position: "into", surface };
     if (source === item.path || isPathInside(parentPath(item.path), source)) return null;
-    const before = y < bounds.top + bounds.height / 2;
-    const nearEdge = y < bounds.top + bounds.height * .28 || y > bounds.bottom - bounds.height * .28;
     // Edges of a file or folder mean ordering among its siblings. This also
     // works across folders: the item is moved into that parent before ordering.
-    if (item.kind !== "folder" || nearEdge) return { path: item.path, position: before ? "before" : "after", surface, source };
-    if (item.kind === "folder" && !isPathInside(item.path, source)) return { path: item.path, position: "into", surface, source };
+    // The answer for this same row a moment ago holds until the pointer is
+    // clearly past the line, so a hand on the line does not flip between two.
+    const held = dropIndicatorRef.current;
+    // Just over the line into another row, the answer for the row before still holds.
+    if (held && held.path !== item.path && held.surface === surface && held.source === source && held.path !== source && (y - bounds.top < 3 || bounds.bottom - y < 3) && entries.some((entry) => entry.path === held.path)) return held;
+    let zone = dropZone((y - bounds.top) / Math.max(bounds.height, 1), bounds.height, item.kind === "folder", held && held.path === item.path && held.surface === surface ? held.position : null);
+    // Under the name of an open folder come its own items, so its lower part
+    // means "into it", not "after everything in it".
+    if (zone === "after" && surface === "sidebar" && item.kind === "folder" && expanded.has(item.path) && entries.some((entry) => parentPath(entry.path) === item.path) && !isPathInside(item.path, source)) zone = "into";
+    if (zone !== "into") return { path: item.path, position: zone, surface, source };
+    if (!isPathInside(item.path, source)) return { path: item.path, position: "into", surface, source };
     return null;
   };
   const applyTreeDrop = (source: string, item: Entry, indicator: DropIndicator | null, paths = [source]) => {
@@ -2056,15 +2085,65 @@ function App() {
       showDropIndicator({ path: folder, position: "into", surface: "workspace" });
       return;
     }
-    const placement = workspacePlacement(sources, item, bounds, event.clientX, event.clientY, currentLayout);
+    const placement = workspacePlacement(sources, item, bounds, event.clientX, event.clientY, currentLayout, dropIndicatorRef.current?.surface === "workspace" ? dropIndicatorRef.current : null);
     event.dataTransfer.dropEffect = placement ? "move" : "none";
     showDropIndicator(placement ? { ...placement, surface: "workspace", source: dragSourceRef.current } : null);
+  };
+  // Between two rows, and around the list, no row is under the pointer. While
+  // one of our own rows is dragged, that spot belongs to the nearest row: the
+  // list keeps its shape instead of closing up and opening again, and a drop
+  // there does what is shown.
+  // Moving onto another element (a row, its icon, its name) sends "dragenter"
+  // first and "dragover" only afterwards. Until then the browser takes the spot
+  // as one that refuses a drop, so a release at that instant did nothing.
+  const acceptOwnDrag = (event: DragEvent) => { if (dragSourceRef.current) event.preventDefault(); };
+  const dragOverWorkspaceBlank = (event: DragEvent, folder: string) => {
+    event.preventDefault(); event.stopPropagation();
+    const near = dragSourceRef.current ? nearestRestingRow<HTMLElement>("[data-workspace-path]", event.clientX, event.clientY, 36) : null;
+    const item = near && entries.find((entry) => entry.path === near.dataset.workspacePath);
+    if (near && item) {
+      const nearLayout = (near.closest<HTMLElement>("[data-workspace-layout]")?.dataset.workspaceLayout as WorkspaceLayout | undefined) ?? "list";
+      const placement = workspacePlacement(dragPaths(dragSourceRef.current), item, restRect(near) as DOMRect, event.clientX, event.clientY, nearLayout, dropIndicatorRef.current?.surface === "workspace" ? dropIndicatorRef.current : null);
+      if (placement) { event.dataTransfer.dropEffect = "move"; showDropIndicator({ ...placement, surface: "workspace", source: dragSourceRef.current }); return; }
+      // The nearest row is the dragged one: this is the room made for it.
+      if (arranging()) return;
+    }
+    showDropIndicator({ path: folder, position: "into", surface: "workspace" });
+  };
+  const dropOnWorkspaceBlank = (event: DragEvent, folder: string) => {
+    const shownPlace = dropIndicatorRef.current;
+    const item = dragSourceRef.current && shownPlace?.surface === "workspace" && shownPlace.source && shownPlace.position !== "into" ? entries.find((entry) => entry.path === shownPlace.path) : undefined;
+    if (!shownPlace || !item) { dropToFolder(event, folder); return; }
+    event.preventDefault(); event.stopPropagation();
+    const { source, paths } = draggedEntries(event);
+    settleArrangement(); showDropIndicator(null); dragSourceRef.current = "";
+    if (source) applyWorkspaceDrop(source, item, { path: shownPlace.path, position: shownPlace.position }, paths);
+  };
+  const dragOverTreeBlank = (event: DragEvent) => {
+    event.preventDefault();
+    const near = dragSourceRef.current ? nearestRestingRow<HTMLElement>(".tree-list [data-tree-path]", event.clientX, event.clientY, 24) : null;
+    const item = near && entries.find((entry) => entry.path === near.dataset.treePath);
+    if (near && item) {
+      const indicator = treePlacement(dragSourceRef.current, item, restRect(near) as DOMRect, event.clientY, "sidebar");
+      if (indicator) { event.dataTransfer.dropEffect = "move"; showDropIndicator(indicator); return; }
+      if (arranging()) return;
+    }
+    showDropIndicator({ path: vaultPath, position: "into", surface: "sidebar" });
+  };
+  const dropOnTreeBlank = (event: DragEvent) => {
+    const shownPlace = dropIndicatorRef.current;
+    const item = dragSourceRef.current && shownPlace?.surface === "sidebar" && shownPlace.source && shownPlace.path !== vaultPath ? entries.find((entry) => entry.path === shownPlace.path) : undefined;
+    if (!shownPlace || !item) { dropToFolder(event, vaultPath); return; }
+    event.preventDefault(); event.stopPropagation();
+    const { source, paths } = draggedEntries(event);
+    settleArrangement(); showDropIndicator(null); dragSourceRef.current = "";
+    if (source) applyTreeDrop(source, item, shownPlace, paths);
   };
   const dropOnWorkspaceEntry = (event: DragEvent, seenItem: Entry, currentLayout: WorkspaceLayout) => {
     event.preventDefault(); event.stopPropagation();
     const { item, bounds } = restingWorkspaceRow(event.currentTarget as HTMLElement, seenItem, event.clientX, event.clientY);
     const { source, paths } = draggedEntries(event);
-    const placement = source ? workspacePlacement(paths, item, bounds, event.clientX, event.clientY, currentLayout) : null;
+    const placement = source ? workspacePlacement(paths, item, bounds, event.clientX, event.clientY, currentLayout, dropIndicatorRef.current?.surface === "workspace" ? dropIndicatorRef.current : null) : null;
     settleArrangement(); showDropIndicator(null); dragSourceRef.current = "";
     if (!source) {
       const folder = item.kind === "folder" ? item.path : workspaceDestination;
@@ -2098,7 +2177,7 @@ function App() {
       const wsItem = wsRow && entries.find((entry) => entry.path === wsRow.dataset.workspacePath);
       if (wsRow && wsItem) {
         const wsLayout = (wsRow.closest<HTMLElement>("[data-workspace-layout]")?.dataset.workspaceLayout as WorkspaceLayout | undefined) ?? layout;
-        const placement = workspacePlacement(paths, wsItem, restRect(wsRow) as DOMRect, next.clientX, next.clientY, wsLayout);
+        const placement = workspacePlacement(paths, wsItem, restRect(wsRow) as DOMRect, next.clientX, next.clientY, wsLayout, dropIndicatorRef.current?.surface === "workspace" ? dropIndicatorRef.current : null);
         showDropIndicator(placement ? { ...placement, surface: "workspace", source: source.path } : null);
         return;
       }
@@ -2431,7 +2510,7 @@ function App() {
             </button>
             <div className="section-actions"><button type="button" className="icon-button section-add" onClick={() => openCreate("folder", vaultPath)} aria-label="New folder" title="New folder"><FolderPlus size={16} /></button><button type="button" className="icon-button section-add" onClick={(event) => openNewMenu(event, vaultPath)} aria-label="Add file or upload" title="New file, folder, or upload"><Plus size={18} /></button></div>
           </div>
-          <div className={`tree-scroll${dropIndicator?.surface === "sidebar" && dropGroup === vaultPath ? " drop-target" : ""}`} data-drop-folder={vaultPath} onClick={(event) => { if (event.target === event.currentTarget || (event.target as Element).classList.contains("tree-list") || (event.target as Element).classList.contains("tree-message")) clearSelection(); }} onContextMenu={(event) => { if (event.target === event.currentTarget || (event.target as Element).classList.contains("tree-list")) openNewMenu(event, vaultPath); }} onDragOver={(event) => { event.preventDefault(); showDropIndicator({ path: vaultPath, position: "into", surface: "sidebar" }); }} onDrop={(event) => dropToFolder(event, vaultPath)}>
+          <div className={`tree-scroll${dropIndicator?.surface === "sidebar" && dropGroup === vaultPath ? " drop-target" : ""}`} data-drop-folder={vaultPath} onClick={(event) => { if (event.target === event.currentTarget || (event.target as Element).classList.contains("tree-list") || (event.target as Element).classList.contains("tree-message")) clearSelection(); }} onContextMenu={(event) => { if (event.target === event.currentTarget || (event.target as Element).classList.contains("tree-list")) openNewMenu(event, vaultPath); }} onDragEnter={acceptOwnDrag} onDragOver={dragOverTreeBlank} onDrop={dropOnTreeBlank}>
             {tree.length === 0 && <div className="tree-message">Nothing here yet.<br /><span>Create a file to get started.</span></div>}
             <div className="tree-list">{tree.map((node) => <TreeNodeView key={node.path} node={node} depth={0} selectedPath={workspaceView === "note" || workspaceView === "file" || workspaceView === "todo" || workspaceView === "whiteboard" ? selectedPath : workspaceView === "folder" ? folderPath : ""} expanded={expanded} metadata={metadata} onToggle={toggleFolder} onActivate={(event, item) => activateSelection(event, item, visibleTreePaths)} selectedPaths={selection} onContext={handleTreeContext} onDragStart={dragStart} onDragOver={dragOverTree} onDrop={dropOnTree} onPointerDrag={startPointerDrag} dropIndicator={dropIndicator} dropGroup={dropIndicator?.surface === "sidebar" ? dropGroup : ""} />)}</div>
           </div>
@@ -2507,7 +2586,7 @@ function App() {
                   <ToolButton label="Highlight" icon={Highlighter} active={formatting?.highlight} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleHighlight().run()} />
                   <ColorMenu label="Text color" color={/^#[0-9a-f]{6}$/i.test(formatting?.textColor || "") ? formatting!.textColor : "#e6a17f"} preserveSelection trigger={<span className="toolbar-color-letter" style={{ "--current-color": formatting?.textColor || "#e6a17f" } as CSSProperties}>A</span>} onChange={(color) => editor?.chain().setColor(color).run()} onReset={() => editor?.chain().unsetColor().run()} />
                   <ToolButton label="Add link" icon={Link2} active={formatting?.link} disabled={!editor || loading} onClick={openLink} />
-                  <ToolButton label={copiedFormat ? "Copy format: now select the text to change (Esc to cancel)" : "Copy format: copy the look of this text onto other text"} icon={Paintbrush} active={!!copiedFormat} disabled={!editor || loading} onClick={() => { if (!editor) return; if (copiedFormat) { setCopiedFormat(null); return; } const { from, to, empty } = editor.state.selection; setCopiedFormat({ marks: copyFormat(editor), from: empty ? -1 : from, to: empty ? -1 : to }); editor.commands.focus(); }} />
+                  <ToolButton label={copiedFormat ? "Copy format is on: click a word or select text to give it the copied look (Esc to cancel)" : "Copy format: click in text that looks the way you want, click this brush, then click a word or select text to give it the same look"} icon={Paintbrush} active={!!copiedFormat} disabled={!editor || loading} onClick={() => { if (!editor) return; if (copiedFormat) { setCopiedFormat(null); return; } const { from, to, empty } = editor.state.selection; setCopiedFormat({ marks: copyFormat(editor), from: empty ? -1 : from, to: empty ? -1 : to }); editor.commands.focus(); }} />
                   <span className="format-divider" />
                   <ToolButton label="Bullet list" icon={List} active={formatting?.bulletList} disabled={!editor || loading} onClick={() => { if (!editor) return; splitHardBreaksBeforeListToggle(editor, "bulletList"); editor.chain().focus().toggleBulletList().run(); }} />
                   <ToolButton label="Numbered list" icon={ListOrdered} active={formatting?.orderedList} disabled={!editor || loading} onClick={() => { if (!editor) return; splitHardBreaksBeforeListToggle(editor, "orderedList"); editor.chain().focus().toggleOrderedList().run(); }} />
@@ -2518,6 +2597,7 @@ function App() {
                   <ToolButton label="Undo" icon={Undo2} disabled={!formatting?.undo || loading} onClick={() => editor?.chain().focus().undo().run()} />
                   <ToolButton label="Redo" icon={Redo2} disabled={!formatting?.redo || loading} onClick={() => editor?.chain().focus().redo().run()} />
               </div>}
+              {copiedFormat && isMarkdown(selectedPath) && viewMode === "write" && <div className="format-hint-anchor"><div className="format-hint" role="status"><Paintbrush size={14} aria-hidden="true" /><span>Copied the look: <strong>{describeFormat(copiedFormat.marks)}</strong>. Now click a word, or select the text, that should look the same.</span><button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => setCopiedFormat(null)}>Cancel</button></div></div>}
               <div className="document-body">
                 {loading ? <div className="document-loading"><LoaderCircle size={18} className="spin" /> Opening your note…</div> : viewMode === "source" ? <textarea ref={sourceRef} readOnly={quitPending} className="source-editor" aria-label={isMarkdown(selectedPath) ? "Markdown source" : "Text editor"} spellCheck={settings.spellcheck} value={content} placeholder={isMarkdown(selectedPath) ? "Start writing in Markdown…" : "Start writing…"} onChange={(event) => {
                   const next = event.target.value;
@@ -2537,7 +2617,7 @@ function App() {
               <MediaView key={selectedPath} path={selectedPath} vault={vaultPath} url={mediaUrl} content={content} sample={isSample} autoCoverArt={settings.autoCoverArt} onRename={() => openRename({ name: selectedName, path: selectedPath, kind: "file", children: [] })} onOpenExternal={() => void openExternal()} onEditAsText={() => void openUnknownAsText()} onOpenWeb={openExternalWebUrl} />
             </div> : <>
               {workspaceView === "folder" && <button className="folder-parent workspace-parent" type="button" onClick={() => folderParentIsRoot ? void showOverview("all") : void showFolder(folderParent)}><ArrowRight size={14} /> {folderParentIsRoot ? "All files" : fileName(folderParent)}</button>}
-              <WorkspacePanel title={workspaceView === "folder" ? fileName(folderPath) : workspaceView === "folders" ? "Folders" : workspaceView === "pinned" ? "Pinned" : workspaceView === "favorites" ? "Favorites" : "All files"} description={workspaceView === "folder" ? "Everything in this folder, together." : workspaceView === "folders" ? "All your folders, in one place." : workspaceView === "pinned" ? "The things you want close at hand." : workspaceView === "favorites" ? "A little collection of your favorites." : "All your files and folders, in one place."} entries={workspaceEntries} vault={vaultPath} destination={workspaceDestination} metadata={metadata} layout={layout} iconSize={iconSize} onLayout={setLayout} onIconSize={setIconSize} onOpen={(event, entry) => activateSelection(event, entry, workspaceEntries.map((item) => item.path))} selectedPaths={selection} onMenu={entryContext} onBackgroundMenu={openNewMenu} onCreate={openNewMenu} onDragStart={dragStart} onDragOver={(event, folder) => { event.preventDefault(); event.stopPropagation(); showDropIndicator({ path: folder, position: "into", surface: "workspace" }); }} dropFolder={dropIndicator?.surface === "workspace" && dropIndicator.position === "into" ? dropIndicator.path : ""} dropIndicator={dropIndicator?.surface === "workspace" ? dropIndicator : null} onDragOverEntry={dragOverWorkspaceEntry} onDropEntry={dropOnWorkspaceEntry} onDrop={dropToFolder} />
+              <WorkspacePanel title={workspaceView === "folder" ? fileName(folderPath) : workspaceView === "folders" ? "Folders" : workspaceView === "pinned" ? "Pinned" : workspaceView === "favorites" ? "Favorites" : "All files"} description={workspaceView === "folder" ? "Everything in this folder, together." : workspaceView === "folders" ? "All your folders, in one place." : workspaceView === "pinned" ? "The things you want close at hand." : workspaceView === "favorites" ? "A little collection of your favorites." : "All your files and folders, in one place."} entries={workspaceEntries} vault={vaultPath} destination={workspaceDestination} metadata={metadata} layout={layout} iconSize={iconSize} onLayout={setLayout} onIconSize={setIconSize} onOpen={(event, entry) => activateSelection(event, entry, workspaceEntries.map((item) => item.path))} selectedPaths={selection} onMenu={entryContext} onBackgroundMenu={openNewMenu} onCreate={openNewMenu} onDragStart={dragStart} onDragEnter={acceptOwnDrag} onDragOver={dragOverWorkspaceBlank} dropFolder={dropIndicator?.surface === "workspace" && dropIndicator.position === "into" ? dropIndicator.path : ""} dropIndicator={dropIndicator?.surface === "workspace" ? dropIndicator : null} onDragOverEntry={dragOverWorkspaceEntry} onDropEntry={dropOnWorkspaceEntry} onDrop={dropOnWorkspaceBlank} />
             </>}
           </div>
         </main>

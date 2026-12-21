@@ -281,6 +281,7 @@ jobs:
           cp packaging/linux/comet-x11 "$portable/comet-x11"
           cp packaging/linux/comet-x11.desktop "$portable/comet-x11.desktop"
           cp packaging/linux/com.comet.desktop "$portable/com.comet.desktop"
+          cp packaging/linux/com.comet.xml "$portable/com.comet.xml"
           cp web/src-tauri/icons/128x128.png "$portable/comet.png"
           cp LICENSE "$portable/LICENSE"
           # A tarball cannot declare dependencies, so it says what it needs
@@ -311,6 +312,8 @@ jobs:
           cp web/src-tauri/icons/128x128.png "$appdir/usr/share/icons/hicolor/128x128/apps/comet.png"
           cp web/src-tauri/icons/128x128.png "$appdir/usr/share/icons/hicolor/128x128/apps/com.comet.png"
           cp packaging/linux/com.comet.desktop "$appdir/usr/share/applications/com.comet.desktop"
+          mkdir -p "$appdir/usr/share/mime/packages"
+          cp packaging/linux/com.comet.xml "$appdir/usr/share/mime/packages/com.comet.xml"
           cp packaging/linux/appimage/AppRun "$appdir/AppRun"
           cp packaging/linux/appimage/README.txt "$appdir/README-appimage.txt"
           cp LICENSE "$appdir/usr/share/licenses/comet/LICENSE"
@@ -319,7 +322,7 @@ jobs:
           # Both menu entries go inside, with Exec pointed at AppRun: the
           # launcher a desktop integration writes is the image itself, so the
           # `comet` on the PATH is not what has to start.
-          sed 's|^Exec=.*$|Exec=AppRun|' packaging/linux/comet.desktop > "$appdir/comet.desktop"
+          sed 's|^Exec=.*$|Exec=AppRun %F|' packaging/linux/comet.desktop > "$appdir/comet.desktop"
           sed 's|^Exec=.*$|Exec=AppRun --x11|' packaging/linux/comet-x11.desktop > "$appdir/comet-x11.desktop"
           cp "$appdir"/comet*.desktop "$appdir/usr/share/applications/"
           echo "::notice title=AppDir::$appdir is ready"
@@ -620,6 +623,7 @@ jobs:
           cp packaging/linux/comet-x11 "$work/comet-x11"
           cp packaging/linux/comet-x11.desktop "$work/comet-x11.desktop"
           cp packaging/linux/com.comet.desktop "$work/com.comet.desktop"
+          cp packaging/linux/com.comet.xml "$work/com.comet.xml"
           cp web/src-tauri/icons/128x128.png "$work/comet.png"
           # The package installs the licence text, so it has to be beside the
           # PKGBUILD for makepkg to find it in the sources.
@@ -643,6 +647,7 @@ jobs:
           printf '%s\n' "$listing" | grep -E 'usr/bin/comet-x11$' | grep -q rwx
           printf '%s\n' "$listing" | grep -qE 'applications/comet\.desktop$'
           printf '%s\n' "$listing" | grep -qE 'applications/com\.comet\.desktop$'
+          printf '%s\n' "$listing" | grep -qE 'mime/packages/com\.comet\.xml$'
           bash packaging/linux/check-deps.sh "The Arch package" pacman "$package" \
             gst-plugins-base gst-plugins-good gst-plugin-pipewire
 

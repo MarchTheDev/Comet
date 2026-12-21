@@ -1043,8 +1043,52 @@ const CometTypingGuards = Extension.create({
   },
 });
 
+/**
+ * Enter on an empty dot of a list that is only being set up adds another dot.
+ *
+ * The usual rule is that Enter on an empty dot ends the list. That is right
+ * after a written line (write, Enter, Enter: out of the list), but it also
+ * meant that a dot just made, with nothing written yet, vanished on Enter. So:
+ * when the empty dot is the first of its list, or the dot above it is empty
+ * too, Enter adds a dot below; after a written line it still ends the list.
+ * Backspace on an empty dot takes it away, as before. Lists inside lists keep
+ * the usual rule, where Enter on an empty dot steps back out one level.
+ */
+export function addDotBelowEmptyDot(state: EditorState, dispatch?: (tr: EditorState["tr"]) => void): boolean {
+  const { selection } = state;
+  if (!selection.empty) return false;
+  const { $from } = selection;
+  if ($from.depth < 3 || $from.parent.type.name !== "paragraph" || $from.parent.content.size !== 0) return false;
+  const item = $from.node(-1);
+  if ((item.type.name !== "listItem" && item.type.name !== "taskItem") || item.childCount !== 1) return false;
+  const list = $from.node(-2);
+  const around = $from.node(-3);
+  if (around.type.name === "listItem" || around.type.name === "taskItem") return false;
+  const index = $from.index(-2);
+  if (index > 0 && list.child(index - 1).textContent !== "") return false;
+  const fresh = item.type.createAndFill(item.type.name === "taskItem" ? { checked: false } : null);
+  if (!fresh) return false;
+  if (dispatch) {
+    const at = $from.after(-1);
+    const tr = state.tr.insert(at, fresh);
+    tr.setSelection(TextSelection.create(tr.doc, at + 2));
+    dispatch(tr.scrollIntoView());
+  }
+  return true;
+}
+
+const CometListSetup = Extension.create({
+  name: "cometListSetup",
+  // After the typing guards (a press delivered twice is dropped first), before the lists' own Enter.
+  priority: 900,
+  addKeyboardShortcuts() {
+    return { Enter: ({ editor }) => addDotBelowEmptyDot(editor.state, editor.view.dispatch) };
+  },
+});
+
 export const noteBlockExtensions = [
   CometTypingGuards,
+  CometListSetup,
   CometParagraph,
   CometCodeBlock,
   CometBulletList,

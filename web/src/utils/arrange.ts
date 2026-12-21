@@ -28,6 +28,8 @@ interface Shown {
 
 let shown: Shown | null = null;
 let holding: { stop: () => void } | null = null;
+/** Items on their way back to where they rest; they are still off their place for a moment. */
+const returning = new Set<HTMLElement>();
 
 /** The item held by the pointer: where it was pressed, and how far it may go. */
 interface Lift {
@@ -56,10 +58,10 @@ export function arranging(): boolean {
 function slideOf(element: Element): { x: number; y: number } {
   let x = 0;
   let y = 0;
-  if (!shown && !lift) return { x, y };
+  if (!shown && !lift && !returning.size) return { x, y };
   const group = shown?.group ?? lift?.source.parentElement ?? null;
   for (let at: Element | null = element; at && at !== group; at = at.parentElement) {
-    if (!shown?.moved.has(at as HTMLElement) && at !== shown?.source && at !== lift?.source) continue;
+    if (!shown?.moved.has(at as HTMLElement) && at !== shown?.source && at !== lift?.source && !returning.has(at as HTMLElement)) continue;
     const value = window.getComputedStyle(at).transform;
     if (!value || value === "none") continue;
     const parts = value.match(/-?[\d.]+(?:e-?\d+)?/g);
@@ -91,11 +93,21 @@ export function restingRow<T extends HTMLElement>(seen: T, selector: string, x: 
   if (!shown) return seen;
   const scope = shown.group.contains(seen) || seen.contains(shown.group) ? shown.group : null;
   if (!scope) return seen;
+  // A row sliding past can be under the pointer while the pointer is over the
+  // space between two resting places. Then the nearest resting place counts,
+  // not the row that happens to be passing (which can be the dragged row itself).
+  let near: T | null = null;
+  let nearDistance = Infinity;
   for (const row of scope.querySelectorAll<T>(selector)) {
+    if (!row.offsetWidth && !row.offsetHeight) continue;
     const rect = restRect(row);
-    if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) return row;
+    const dx = x < rect.left ? rect.left - x : x > rect.right ? x - rect.right : 0;
+    const dy = y < rect.top ? rect.top - y : y > rect.bottom ? y - rect.bottom : 0;
+    if (!dx && !dy) return row;
+    const distance = Math.hypot(dx, dy);
+    if (distance < nearDistance) { near = row; nearDistance = distance; }
   }
-  return seen;
+  return near && nearDistance <= 40 ? near : seen;
 }
 
 /**
@@ -123,7 +135,9 @@ function reset(element: HTMLElement, animate: boolean) {
   if (animate && element.style.transform) {
     element.style.transition = SLIDE;
     element.style.transform = "";
+    returning.add(element);
     window.setTimeout(() => {
+      returning.delete(element);
       if (shown?.moved.has(element) || shown?.source === element) return;
       element.style.transition = "";
       element.style.willChange = "";
@@ -295,12 +309,18 @@ export function showArrangement(source: HTMLElement | null, target: HTMLElement 
   if (grid) order.forEach((slot, index) => places.set(slot, { x: slots[index].offsetLeft - slot.offsetLeft, y: slots[index].offsetTop - slot.offsetTop }));
   else {
     // Items may differ in height, so each is stacked under the one before it.
+    // Only the stretch between where the item was and where it goes is
+    // restacked; rows outside it stay exactly where they are.
     const gap = slots.length > 1 ? Math.max(0, slots[1].offsetTop - (slots[0].offsetTop + slots[0].offsetHeight)) : 0;
-    let top = slots[0].offsetTop;
-    for (const slot of order) {
+    const first = order.findIndex((slot, index) => slot !== slots[index]);
+    let last = order.length - 1;
+    while (last > first && order[last] === slots[last]) last -= 1;
+    let top = first < 0 ? 0 : slots[first].offsetTop;
+    order.forEach((slot, index) => {
+      if (first < 0 || index < first || index > last) { places.set(slot, { x: 0, y: 0 }); return; }
       places.set(slot, { x: 0, y: top - slot.offsetTop });
       top += slot.offsetHeight + gap;
-    }
+    });
   }
 
   const moved = shown?.moved ?? new Set<HTMLElement>();
@@ -389,6 +409,14 @@ export function beginListReorder(
   const rows = () => [...group.children].filter((child): child is HTMLElement => isSlot(child));
   let moving = false;
   let target: { row: HTMLElement; after: boolean } | null = null;
+  // Where the other rows rest, noted once before anything moves, and the place
+  // among them the dragged row would take now.
+  let others: HTMLElement[] = [];
+  let middles: number[] = [];
+  let home = 0;
+  let place = 0;
+  let zoom = 1;
+  const level = (clientY: number) => clientY - group.getBoundingClientRect().top + group.scrollTop * zoom;
   const move = (next: PointerEvent) => {
     if (next.pointerId !== pointer) return;
     if (!moving && Math.hypot(next.clientX - startX, next.clientY - startY) < 4) return;
@@ -396,21 +424,20 @@ export function beginListReorder(
       moving = true;
       document.body.style.userSelect = "none";
       document.body.style.cursor = "grabbing";
+      const all = rows();
+      zoom = group.offsetHeight > 0 ? group.getBoundingClientRect().height / group.offsetHeight || 1 : 1;
+      const top = group.getBoundingClientRect().top - group.scrollTop * zoom;
+      others = all.filter((row) => row !== source);
+      middles = others.map((row) => { const rect = restRect(row); return rect.top + rect.height / 2 - top; });
+      home = Math.max(0, all.indexOf(source));
+      place = home;
       liftForDrag(source, startX, startY);
     }
     next.preventDefault();
-    const all = rows();
-    // The row whose resting place the pointer is level with; past either end counts as that end.
-    let found: { row: HTMLElement; after: boolean } | null = null;
-    for (const row of all) {
-      const rect = restRect(row);
-      if (next.clientY >= rect.top && next.clientY <= rect.bottom) { found = { row, after: next.clientY >= rect.top + rect.height / 2 }; break; }
-    }
-    if (!found && all.length) {
-      const first = restRect(all[0]);
-      found = next.clientY < first.top ? { row: all[0], after: false } : { row: all[all.length - 1], after: true };
-    }
-    target = found && found.row !== source ? found : null;
+    place = placeAmong(middles, level(next.clientY), place, 3 * zoom);
+    target = place === home || !others.length ? null
+      : place < others.length ? { row: others[place], after: false }
+      : { row: others[others.length - 1], after: true };
     showArrangement(source, target?.row ?? null, !!target?.after, isSlot);
   };
   const stop = () => {
@@ -438,6 +465,51 @@ export function beginListReorder(
   window.addEventListener("pointerup", finish);
   window.addEventListener("pointercancel", cancel);
   window.addEventListener("keydown", key, true);
+}
+
+/**
+ * The place a dragged row takes among the other rows of its list: the number
+ * of rows whose middle is above the pointer.
+ *
+ * `middles` are the middles of the other rows where they rest, top to bottom.
+ * Only the pointer decides, never where a row happens to be on screen, so rows
+ * sliding aside cannot change the answer, and a pointer in the space between
+ * two rows has a place like anywhere else. `before` is the place held so far:
+ * it is kept until the pointer is `slack` past a middle, so a hand resting on
+ * the line between two places does not make the rows go back and forth.
+ */
+export function placeAmong(middles: readonly number[], pointer: number, before: number, slack = 3): number {
+  let low = 0;
+  let high = 0;
+  for (const middle of middles) {
+    if (middle < pointer - slack) low += 1;
+    if (middle < pointer + slack) high += 1;
+  }
+  return Math.max(low, Math.min(high, before));
+}
+
+export type DropZone = "before" | "after" | "into";
+
+/**
+ * Which part of a row the pointer is in: its upper part (drop before it), its
+ * lower part (after it) or, for a folder, its middle (into it).
+ *
+ * `ratio` is how far down the row the pointer is, 0 to 1, and `size` the
+ * height of the row in pixels. `held` is the answer given for this same row a
+ * moment ago: it is kept until the pointer is `slack` pixels past the line, so
+ * a hand resting on a line does not flip between two answers.
+ */
+export function dropZone(ratio: number, size: number, folder: boolean, held: DropZone | null = null, slack = 4): DropZone {
+  const give = size > 0 ? Math.min(0.12, slack / size) : 0;
+  if (!folder) {
+    const line = 0.5 + (held === "before" ? give : held === "after" ? -give : 0);
+    return ratio < line ? "before" : "after";
+  }
+  const upper = 0.28 + (held === "before" ? give : held === "into" ? -give : 0);
+  const lower = 0.72 + (held === "after" ? -give : held === "into" ? give : 0);
+  if (ratio < upper) return "before";
+  if (ratio > lower) return "after";
+  return "into";
 }
 
 /** The list with the item at `from` put next to the item at `to`. */

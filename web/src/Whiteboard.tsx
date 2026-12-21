@@ -191,8 +191,11 @@ export interface WhiteboardViewport {
 }
 
 /**
- * Find an open spot inside the currently visible zoom viewport so newly created
- * windows don't stack on top of existing windows whenever empty space is available.
+ * Where a new box goes: an open spot in the part of the board that is on
+ * screen, so it does not land on top of what is already there. When the part
+ * on screen has no room for it (a picture is large), it goes to the nearest
+ * open spot elsewhere on the board instead of over other boxes; the board is
+ * then moved to show it.
  */
 export function findOpenWhiteboardSpot(
   items: Pick<WhiteboardItem, "type" | "x" | "y" | "width" | "height">[],
@@ -239,7 +242,35 @@ export function findOpenWhiteboardSpot(
     }
   }
 
-  // Fallback when the visible viewport is completely full: stagger inside the viewport.
+  // Pass 3: no room on screen. Take the open spot nearest to what is on
+  // screen, wherever it is on the board. Past the last box there is always room.
+  for (const obstacles of windowsOnly.length < items.length ? [items, windowsOnly] : [items]) {
+    const farX = Math.min(TODO_MAX_COORD - itemSize.width, Math.max(viewport.x + viewport.width, ...obstacles.map((other) => other.x + other.width + margin + 1)));
+    const farY = Math.min(TODO_MAX_COORD - itemSize.height, Math.max(viewport.y + viewport.height, ...obstacles.map((other) => other.y + other.height + margin + 1)));
+    const step = Math.max(stepX, Math.ceil(Math.sqrt(((farX + 1) * (farY + 1)) / 40000)));
+    const centerX = viewport.x + viewport.width / 2;
+    const centerY = viewport.y + viewport.height / 2;
+    let best: Point | null = null;
+    let bestScore = Infinity;
+    const consider = (x: number, y: number) => {
+      if (x < 0 || y < 0 || x > farX || y > farY || overlaps(x, y, obstacles)) return;
+      // How far the box would be outside the screen comes first, then how far from its middle.
+      const outside = Math.max(0, viewport.x - x, x + itemSize.width - (viewport.x + viewport.width)) + Math.max(0, viewport.y - y, y + itemSize.height - (viewport.y + viewport.height));
+      const score = outside * 4 + Math.hypot(x + itemSize.width / 2 - centerX, y + itemSize.height / 2 - centerY);
+      if (score < bestScore) { bestScore = score; best = { x: clamp(x), y: clamp(y) }; }
+    };
+    for (let y = 0; y <= farY; y += step) for (let x = 0; x <= farX; x += step) consider(x, y);
+    // Right beside and right below each box, where the grid may not land exactly.
+    for (const other of obstacles) {
+      consider(other.x + other.width + margin + 1, other.y);
+      consider(other.x, other.y + other.height + margin + 1);
+    }
+    consider(farX, clamp(viewport.y + padY));
+    consider(clamp(viewport.x + padX), farY);
+    if (best) return best;
+  }
+
+  // Nowhere at all (a board filled to its edge): stagger inside the viewport.
   const count = items.length;
   const spanX = Math.max(1, maxX - startX);
   const spanY = Math.max(1, maxY - startY);
@@ -1225,6 +1256,22 @@ export function Whiteboard({
     };
   };
 
+  /** Move the board so a box just added somewhere off screen can be seen. */
+  const reveal = (item: Pick<WhiteboardItem, "x" | "y" | "width" | "height">) => {
+    const view = currentViewport();
+    if (item.x >= view.x && item.y >= view.y && item.x + item.width <= view.x + view.width && item.y + item.height <= view.y + view.height) return;
+    // After the board has been drawn again: it may have grown to hold the new box.
+    window.setTimeout(() => {
+      const el = stage.current;
+      if (!el) return;
+      const scale = zoomRef.current || 1;
+      const left = Math.max(0, (item.x + item.width / 2) * scale - el.clientWidth / 2);
+      const top = Math.max(0, (item.y + item.height / 2) * scale - el.clientHeight / 2);
+      if (typeof el.scrollTo === "function") el.scrollTo({ left, top, behavior: "smooth" });
+      else { el.scrollLeft = left; el.scrollTop = top; }
+    }, 60);
+  };
+
   const add = (
     type: WhiteboardItemType,
     image = "",
@@ -1250,6 +1297,7 @@ export function Whiteboard({
     const nextItems = [...latest.current.items, created];
     if (commit({ ...latest.current, items: nextItems })) {
       bringToFront(created.id, nextItems);
+      reveal(created);
       if (type === "text" || type === "link") {
         setPendingCardFocusId(created.id);
       }
@@ -1261,6 +1309,8 @@ export function Whiteboard({
   // The file being looked at in the quick view, and a counter that makes the
   // cards read their files again after one was changed there.
   const [quickView, setQuickView] = useState("");
+  /** The size each file box had when it was last turned into an icon, to give it back. */
+  const boxSizes = useRef(new Map<string, { width: number; height: number }>());
   const [fileStamp, setFileStamp] = useState(0);
   const addFiles = (files: readonly Entry[]) => {
     let items = latest.current.items;
@@ -1277,7 +1327,11 @@ export function Whiteboard({
     setPen(false);
     setShapeOpen(false);
     setShapeTool(null);
-    if (commit({ ...latest.current, items })) bringToFront(lastId, items);
+    if (commit({ ...latest.current, items })) {
+      bringToFront(lastId, items);
+      const last = items.find((item) => item.id === lastId);
+      if (last) reveal(last);
+    }
   };
   const draggedWorkspaceFiles = (data: DataTransfer): Entry[] => {
     try {
@@ -2332,7 +2386,10 @@ export function Whiteboard({
                           onClick={() => {
                             const target = findWorkspaceFile(entries, vault, item.text);
                             const toPreview = item.view !== "preview";
-                            const next = !toPreview ? FILE_ICON_SIZE : target && fileKind(target.path) === "image" ? FILE_PICTURE_SIZE : FILE_PREVIEW_SIZE;
+                            // The size given to the box belongs to the box: the icon keeps its
+                            // own, and the box gets its size back when it is shown again.
+                            if (!toPreview) boxSizes.current.set(item.id, { width: item.width, height: item.height });
+                            const next = !toPreview ? FILE_ICON_SIZE : boxSizes.current.get(item.id) ?? (target && fileKind(target.path) === "image" ? FILE_PICTURE_SIZE : FILE_PREVIEW_SIZE);
                             update(item.id, { view: toPreview ? "preview" : "icon", width: next.width, height: next.height });
                           }}
                         >
@@ -2571,7 +2628,8 @@ export function Whiteboard({
                     aria-label={`Connect ${item.type} to another item`}
                     onPointerDown={(event) => connect(event, item)}
                   />
-                  {RESIZE_CORNERS.map(({ corner, labelSuffix }) => (
+                  {/* A file shown as an icon is an icon: it has one size. Only the box can be made larger or smaller. */}
+                  {(item.type === "file" && item.view !== "preview" ? [] : RESIZE_CORNERS).map(({ corner, labelSuffix }) => (
                     <button
                       key={corner}
                       type="button"

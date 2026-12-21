@@ -39,6 +39,42 @@ export async function toggleMaximizeWindow(): Promise<void> {
   }
 }
 
+/**
+ * Fill the whole screen with the window (no taskbar, no title bar of the
+ * desktop), or go back: whichever it is not doing now. This is the window
+ * itself, the same as F11 in a browser; the full screen of a single panel
+ * (a whiteboard, the tree) is separate and works inside either.
+ */
+export async function toggleWindowFullScreen(): Promise<void> {
+  try {
+    const current = getCurrentWindow();
+    await current.setFullscreen(!(await current.isFullscreen()));
+  } catch {
+    /* The window is going away, or the desktop refused. */
+  }
+}
+
+/** Whether a key press is the plain F11 that switches the window's full screen. */
+export function isFullScreenKey(event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey" | "repeat">): boolean {
+  return event.key === "F11" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !event.repeat;
+}
+
+let fullScreenKeyStarted = false;
+
+/**
+ * F11 switches the window's full screen, wherever the keyboard is in the app.
+ * In a browser the key is left alone: the browser does the same thing itself.
+ */
+export function startFullScreenKey(): void {
+  if (fullScreenKeyStarted || typeof window === "undefined") return;
+  fullScreenKeyStarted = true;
+  window.addEventListener("keydown", (event) => {
+    if (!isFullScreenKey(event) || !isTauri()) return;
+    event.preventDefault();
+    void toggleWindowFullScreen();
+  }, true);
+}
+
 /** The same close path as a frame's button, so "keep running in the tray" still applies. */
 export async function closeWindow(): Promise<void> {
   try {

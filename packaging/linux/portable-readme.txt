@@ -16,6 +16,19 @@ KWallet) for the password vault. The packaged builds declare these; a tarball
 cannot, so install them with the package manager of your distribution if they
 are missing.
 
+Opening whiteboards from the file manager
+-----------------------------------------
+
+Nothing is installed, so the file manager does not know that Comet opens
+whiteboards (.comet-whiteboard) and to-do boards (.comet-todo). To tell it,
+once, with the full path of this folder in place of /path/to:
+
+    xdg-mime install --novendor com.comet.xml
+    sed 's|^Exec=comet|Exec=/path/to/comet|' comet.desktop > ~/.local/share/applications/comet.desktop
+    update-desktop-database ~/.local/share/applications
+
+Notes (.md) are left with the program you already use for them.
+
 If there is no sound
 --------------------
 

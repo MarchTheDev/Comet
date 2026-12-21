@@ -21,14 +21,48 @@ export function copyFormat(editor: Editor): CopiedFormat {
   return marks.filter((mark) => LOOK_MARKS.has(mark.type.name));
 }
 
+/** In a few words, the look that was copied: "bold, italic", or "plain text". */
+export function describeFormat(format: CopiedFormat): string {
+  const names: string[] = [];
+  for (const mark of format) {
+    const name = mark.type.name;
+    if (name === "bold" || name === "italic" || name === "highlight") names.push(name);
+    else if (name === "underline") names.push("underlined");
+    else if (name === "strike") names.push("struck through");
+    else if (name === "textStyle") {
+      if (mark.attrs.color) names.push("coloured");
+      if (mark.attrs.fontSize) names.push("sized");
+    }
+  }
+  return names.length ? [...new Set(names)].join(", ") : "plain text";
+}
+
+/** The word at a place in the text, for putting a look on a word with one click. */
+export function wordRangeAt(editor: Editor, pos: number): { from: number; to: number } | null {
+  const { doc } = editor.state;
+  if (pos < 0 || pos > doc.content.size) return null;
+  const $pos = doc.resolve(pos);
+  const block = $pos.parent;
+  if (!block.isTextblock || block.type.spec.code) return null;
+  const text = block.textBetween(0, block.content.size, undefined, "\ufffc");
+  const inWord = (index: number) => index >= 0 && index < text.length && /[\p{L}\p{N}_'’-]/u.test(text[index]);
+  let start = $pos.parentOffset;
+  let end = $pos.parentOffset;
+  while (inWord(start - 1)) start -= 1;
+  while (inWord(end)) end += 1;
+  if (end <= start) return null;
+  return { from: $pos.start() + start, to: $pos.start() + end };
+}
+
 /**
  * Give the selected text the copied look, replacing whatever look it had.
  * Links and code in it stay as they are. Returns whether anything was selected.
+ * With `range`, that stretch of text gets the look instead of the selection.
  */
-export function applyFormat(editor: Editor, format: CopiedFormat): boolean {
+export function applyFormat(editor: Editor, format: CopiedFormat, range?: { from: number; to: number }): boolean {
   const { state } = editor;
-  const { from, to, empty } = state.selection;
-  if (empty) return false;
+  const { from, to } = range ?? state.selection;
+  if (from >= to) return false;
   const tr = state.tr;
   for (const name of LOOK_MARKS) {
     const type = state.schema.marks[name];

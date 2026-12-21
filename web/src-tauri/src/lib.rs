@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::io::Write;
-use std::path::{Component, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -473,6 +473,45 @@ fn tray_available(available: tauri::State<'_, TrayAvailable>) -> bool { availabl
 #[tauri::command]
 fn quit_app(app: tauri::AppHandle) { app.exit(0); }
 
+/// Files Comet was asked to open from outside: a double-click in the file
+/// manager, "Open with", or a path on the command line. They wait here until
+/// the window asks for them, so a file given at launch is not lost while the
+/// window is still loading.
+#[derive(Default)]
+struct OpenedFiles(std::sync::Mutex<Vec<String>>);
+
+/// The arguments of a launch that name files that exist. The first argument is
+/// the program itself; options (anything starting with "-") are not files.
+fn files_among(args: &[String], cwd: Option<&Path>) -> Vec<String> {
+    args.iter()
+        .skip(1)
+        .filter(|arg| !arg.is_empty() && !arg.starts_with('-'))
+        .filter_map(|arg| {
+            let given = Path::new(arg);
+            let path = if given.is_absolute() { given.to_path_buf() } else { cwd?.join(given) };
+            if path.is_file() { Some(path.to_string_lossy().into_owned()) } else { None }
+        })
+        .collect()
+}
+
+fn note_opened_files(app: &tauri::AppHandle, files: Vec<String>) {
+    if files.is_empty() { return; }
+    if let Some(state) = app.try_state::<OpenedFiles>() {
+        if let Ok(mut waiting) = state.0.lock() { waiting.extend(files); }
+    }
+    let _ = app.emit("comet-open-files", ());
+}
+
+/// Hands over the files waiting to be opened, and forgets them.
+#[tauri::command]
+fn take_opened_files(state: tauri::State<'_, OpenedFiles>) -> Vec<String> {
+    let mut waiting = match state.0.lock() {
+        Ok(waiting) => waiting,
+        Err(_) => return Vec::new(),
+    };
+    std::mem::take(&mut *waiting)
+}
+
 fn show_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -517,7 +556,12 @@ pub fn run() {
         .manage(upload::DroppedUploads::default())
         .manage(password_backup::PasswordBackups::default())
         // Re-launching a tray-resident Comet restores the existing window.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main_window(app)))
+        // A file opened from the file manager while Comet runs is passed on to it.
+        .manage(OpenedFiles::default())
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            note_opened_files(app, files_among(&args, Some(Path::new(&cwd))));
+            show_main_window(app);
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::Builder::new().build())
@@ -526,6 +570,9 @@ pub fn run() {
             app.manage(TrayAvailable(available));
             // If a tray cannot be created, never leave the application hidden.
             if !available { show_main_window(app.handle()); }
+            // Started by opening a file: the window asks for it once it is ready.
+            let args: Vec<String> = std::env::args().collect();
+            note_opened_files(app.handle(), files_among(&args, std::env::current_dir().ok().as_deref()));
             // On Windows Comet carries its own title bar: the frame comes off,
             // the resize border and shadow stay, and minimize, maximize and
             // close are drawn in the top bar (web/src/WindowControls.tsx).
@@ -539,6 +586,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             list_vault,
             tray_available,
+            take_opened_files,
             update::install_update,
             link_preview::fetch_link_preview,
             rss::fetch_rss_feed,
@@ -575,8 +623,21 @@ pub fn run() {
             upload::abort_dropped_upload,
             search_vault
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_app, _event| {
+            // macOS hands over opened files as an event, not as arguments.
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            if let tauri::RunEvent::Opened { urls } = _event {
+                let files: Vec<String> = urls
+                    .iter()
+                    .filter_map(|url| url.to_file_path().ok())
+                    .map(|path| path.to_string_lossy().into_owned())
+                    .collect();
+                note_opened_files(_app, files);
+                show_main_window(_app);
+            }
+        });
 }
 
 #[cfg(test)]
@@ -584,6 +645,30 @@ mod tests {
     use super::{checked_new_entry, checked_vault_entry};
     use std::fs;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn launch_arguments_that_are_files_are_opened() {
+        use super::files_among;
+        let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let base = std::env::temp_dir().join(format!("comet-open-test-{}-{unique}", std::process::id()));
+        fs::create_dir_all(&base).unwrap();
+        let board = base.join("Plan.comet-whiteboard");
+        fs::write(&board, "{}").unwrap();
+        let args = vec![
+            "comet".to_string(),
+            "--hidden".to_string(),
+            board.to_string_lossy().into_owned(),
+            base.join("missing.comet-todo").to_string_lossy().into_owned(),
+            "Plan.comet-whiteboard".to_string(),
+            base.to_string_lossy().into_owned(),
+        ];
+        // The program's own name, options, missing files and folders are not files to open.
+        let found = files_among(&args, Some(&base));
+        assert_eq!(found, vec![board.to_string_lossy().into_owned(), board.to_string_lossy().into_owned()]);
+        // A relative name means nothing without a folder to read it from.
+        assert_eq!(files_among(&args, None), vec![board.to_string_lossy().into_owned()]);
+        fs::remove_dir_all(base).unwrap();
+    }
 
     #[test]
     fn workspace_paths_remain_scoped() {

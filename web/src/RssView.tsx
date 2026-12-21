@@ -44,6 +44,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { openExternalWebUrl } from "./utils/linkEmbeds";
+import { beginListReorder, movedInList } from "./utils/arrange";
 import { morph } from "./utils/morph";
 import {
   articleNeedsFullExtraction,
@@ -394,8 +395,6 @@ export function RssView({
   const [dialogError, setDialogError] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string>("");
   const [bannerNotice, setBannerNotice] = useState<string>("");
-  const [draggingFeedId, setDraggingFeedId] = useState<string | null>(null);
-  const [feedDropHint, setFeedDropHint] = useState<{ id: string; after: boolean } | null>(null);
   const [fullLoadingId, setFullLoadingId] = useState<string>("");
   const [fullLoadError, setFullLoadError] = useState<string>("");
   const [readerExpanded, setReaderExpanded] = useState(false);
@@ -692,71 +691,16 @@ export function RssView({
     });
   };
 
-  const startFeedReorder = (event: ReactPointerEvent<HTMLButtonElement>, feedId: string) => {
-    if (event.button !== 0 || stateRef.current.feeds.length < 2) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const pointerId = event.pointerId;
-    const startY = event.clientY;
-    let moved = false;
-    let hint: { id: string; after: boolean } | null = null;
-    setDraggingFeedId(feedId);
-
-    const onMove = (next: PointerEvent) => {
-      if (next.pointerId !== pointerId) return;
-      if (!moved && Math.abs(next.clientY - startY) < 4) return;
-      moved = true;
-      const container = feedListRef.current;
-      if (!container) return;
-      const rows = [...container.querySelectorAll<HTMLElement>("[data-rss-feed-id]")];
-      let picked: { id: string; after: boolean } | null = null;
-      for (const row of rows) {
-        const rowId = row.dataset.rssFeedId;
-        if (!rowId || rowId === feedId) continue;
-        const r = row.getBoundingClientRect();
-        if (next.clientY <= r.bottom) {
-          picked = { id: rowId, after: next.clientY >= r.top + r.height / 2 };
-          break;
-        }
-        picked = { id: rowId, after: true };
-      }
-      hint = picked;
-      setFeedDropHint(picked);
-    };
-
-    const cleanup = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onCancel);
-      setDraggingFeedId(null);
-      setFeedDropHint(null);
-    };
-
-    const onUp = (next: PointerEvent) => {
-      if (next.pointerId !== pointerId) return;
-      const finalHint = hint;
-      cleanup();
-      if (!moved || !finalHint || finalHint.id === feedId) return;
+  // Feeds are arranged like every other list in Comet: the row follows the
+  // pointer and its neighbours slide aside to show where it will land.
+  const startFeedReorder = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (stateRef.current.feeds.length < 2) return;
+    beginListReorder(event, ".rss-feed-row", (from, to, after) => {
       commitState((prev) => {
-        const fromIdx = prev.feeds.findIndex((f) => f.id === feedId);
-        if (fromIdx < 0) return prev;
-        const without = prev.feeds.filter((f) => f.id !== feedId);
-        const targetIdx = without.findIndex((f) => f.id === finalHint.id);
-        if (targetIdx < 0) return prev;
-        const insertAt = finalHint.after ? targetIdx + 1 : targetIdx;
-        const reordered = [...without];
-        reordered.splice(insertAt, 0, prev.feeds[fromIdx]);
-        return { ...prev, feeds: reordered };
+        const feeds = movedInList(prev.feeds, from, to, after);
+        return feeds.every((feed, index) => feed === prev.feeds[index]) ? prev : { ...prev, feeds };
       });
-    };
-
-    const onCancel = (next: PointerEvent) => {
-      if (next.pointerId === pointerId) cleanup();
-    };
-
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onCancel);
+    });
   };
 
   const addStarterFeed = async (starter: StarterFeedSuggestion) => {
@@ -1145,14 +1089,6 @@ export function RssView({
                     data-rss-feed-id={feed.id}
                     className={`rss-feed-row${isSelected ? " is-active" : ""}${
                       confirmDeleteId === feed.id ? " is-confirming" : ""
-                    }${
-                      draggingFeedId === feed.id ? " is-dragging" : ""
-                    }${
-                      feedDropHint?.id === feed.id
-                        ? feedDropHint.after
-                          ? " drop-after"
-                          : " drop-before"
-                        : ""
                     }`}
                   >
                     {rssState.feeds.length > 1 && (
@@ -1161,7 +1097,7 @@ export function RssView({
                         className="rss-feed-grip"
                         aria-label={`Reorder ${feed.name}`}
                         title="Drag to reorder (or press Up / Down arrows)"
-                        onPointerDown={(e) => startFeedReorder(e, feed.id)}
+                        onPointerDown={startFeedReorder}
                         onKeyDown={(e) => {
                           if (e.key === "ArrowUp") {
                             e.preventDefault();

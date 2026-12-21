@@ -165,7 +165,9 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .comet-editor-prose h2 { margin: 35px 0 13px; font-size: calc(19px * var(--interface-text-scale, 1)); }
 .comet-editor-prose h3 { margin: 27px 0 11px; font-size: calc(16px * var(--interface-text-scale, 1)); }
 .comet-editor-prose h4 { margin: 22px 0 9px; font-size: calc(14px * var(--interface-text-scale, 1)); }
-.comet-editor-prose p { margin: 0 0 16px; }
+/* Enter starts the next line, not a line and a gap: the gap after a paragraph is small
+   enough to read as line spacing. A blank line is still one more Enter away. */
+.comet-editor-prose p { margin: 0 0 4px; }
 .comet-editor-prose strong { color: #435d6b; font-weight: 800; }
 .comet-editor-prose ul, .comet-editor-prose ol { margin: 0 0 20px; padding-left: 23px; }
 .comet-editor-prose li { margin: 5px 0; padding-left: 3px; }
@@ -3910,7 +3912,7 @@ input[type="checkbox"]:not(.setting-toggle):disabled {
 .todo-reorder-grip:hover { color: var(--accent-ink); opacity: 1; }
 .todo-reorder-grip:active { cursor: grabbing; }
 .todo-subtask .todo-reorder-grip { align-self: center; }
-.whiteboard-todo-row[data-arranging="source"], .todo-subtask[data-arranging="source"] { background: var(--accent-soft); box-shadow: 0 0 0 1.5px var(--accent), 0 6px 16px #00000026; }
+.whiteboard-todo-row[data-arranging="source"], .todo-subtask[data-arranging="source"], .rss-feed-row[data-arranging="source"], .whiteboard-link-entry[data-arranging="source"] { background: var(--accent-soft); box-shadow: 0 0 0 1.5px var(--accent), 0 6px 16px #00000026; }
 @media (hover: none) { .todo-reorder-grip { opacity: .6; } }
 
 /* Whiteboard file cards: a file of the workspace, shown on the board and opened from it. */
@@ -3949,13 +3951,9 @@ button.whiteboard-file-head:hover, button.whiteboard-file-head:focus-visible { b
 .whiteboard-file-empty { margin: 24px 0; color: var(--text-muted); font-size: calc(11.5px * var(--interface-text-scale, 1)); text-align: center; }
 
 /* Compressed folders: kept as they are, with a list of what is inside a ZIP. */
-.archive-view { display: grid; gap: 14px; max-width: 860px; margin: 26px auto 0; }
-.archive-summary { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-soft); }
-.archive-summary > div { flex: 1; min-width: 0; }
-.archive-summary strong { color: var(--text); font-size: calc(13.5px * var(--interface-text-scale, 1)); }
-.archive-summary p { margin: 3px 0 0; color: var(--text-secondary); font-size: calc(11.5px * var(--interface-text-scale, 1)); line-height: 1.5; }
-.archive-summary p.archive-hint { color: var(--text-muted); }
-.archive-summary-icon { display: grid; flex: 0 0 44px; place-items: center; width: 44px; height: 44px; color: var(--accent); border-radius: 11px; background: var(--accent-soft); }
+.archive-view { display: grid; gap: 10px; max-width: 860px; margin: 18px auto 0; }
+.archive-bar { display: flex; align-items: center; gap: 12px; min-height: 34px; padding: 0 2px; }
+.archive-bar p { flex: 1; min-width: 0; margin: 0; color: var(--text-muted); font-size: calc(12px * var(--interface-text-scale, 1)); line-height: 1.5; }
 .archive-list { max-height: min(58vh, 620px); padding: 6px 0; overflow: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-raised); }
 .archive-row { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 3px 14px 3px 12px; color: var(--text-secondary); font-size: calc(12px * var(--interface-text-scale, 1)); }
 .archive-row:hover { background: var(--panel-soft); }
@@ -3965,4 +3963,164 @@ button.whiteboard-file-head:hover, button.whiteboard-file-head:focus-visible { b
 .archive-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .archive-row small { flex: none; color: var(--text-muted); font-size: calc(10.5px * var(--interface-text-scale, 1)); font-variant-numeric: tabular-nums; }
 .archive-empty { margin: 14px; color: var(--text-muted); font-size: calc(11.5px * var(--interface-text-scale, 1)); text-align: center; }
-@media (max-width: 640px) { .archive-summary { flex-wrap: wrap; } }
+@media (max-width: 640px) { .archive-bar { flex-wrap: wrap; } }
+
+/* Settings: a row with buttons instead of a switch. */
+.setting-actions { display: inline-flex; gap: 8px; flex: none; }
+
+/* Whiteboard tools: one quiet dock instead of a row of boxed buttons. */
+.whiteboard-toolbar { gap: 10px; padding: 10px 12px; border-bottom: 0; flex-wrap: wrap; }
+.whiteboard-dock { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px; min-height: 40px; padding: 4px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 12px; background: var(--panel-raised); box-shadow: 0 1px 0 #0000000d; }
+.whiteboard-toolbar .whiteboard-dock button { min-height: 32px; padding: 5px 10px; gap: 7px; border: 0; border-radius: 8px; background: transparent; font-weight: 650; transition: background-color .12s ease, color .12s ease; }
+.whiteboard-toolbar .whiteboard-dock button:hover:not(:disabled) { color: var(--accent-ink); background: var(--accent-soft); }
+.whiteboard-toolbar .whiteboard-dock button.active { color: var(--accent-ink); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.whiteboard-toolbar .whiteboard-dock button:disabled { opacity: .4; cursor: default; }
+.whiteboard-toolbar .whiteboard-dock button.is-icon { width: 32px; padding: 0; justify-content: center; }
+.whiteboard-toolbar .whiteboard-dock button.is-icon .tool-label { display: none; }
+.whiteboard-toolbar .board-clear-button:hover:not(:disabled) { color: var(--danger, #c0392b); background: color-mix(in srgb, var(--danger, #c0392b) 12%, transparent); }
+.whiteboard-toolbar .whiteboard-zoom-value { min-width: 52px; justify-content: center; font-variant-numeric: tabular-nums; }
+.whiteboard-tool-sep { flex: none; width: 1px; height: 20px; margin: 0 5px; background: var(--border); }
+.whiteboard-dock .whiteboard-shape-hint { padding: 0 6px 0 10px; }
+.whiteboard-dock .whiteboard-pen-width { padding: 0 4px; }
+.whiteboard-dock .whiteboard-pen-width .tool-label { display: none; }
+.whiteboard-dock-title { display: none; gap: 8px; padding: 4px 12px; max-width: min(280px, 30vw); }
+.whiteboard-dock-title strong { overflow: hidden; color: var(--text); font-size: calc(12.5px * var(--interface-text-scale, 1)); text-overflow: ellipsis; white-space: nowrap; }
+.whiteboard-save-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #4fae7b; }
+.whiteboard-save-dot.saving, .whiteboard-save-dot.unsaved { background: #d9a441; }
+.whiteboard-save-dot.error { background: var(--danger, #c0392b); }
+/* Narrow panels: icons only, so the dock stays one line for longer. */
+@container (max-width: 760px) { .whiteboard-dock-tools .tool-label { display: none; } }
+@media (max-width: 900px) { .whiteboard-dock-tools .tool-label { display: none; } .whiteboard-toolbar .whiteboard-dock button { padding: 5px 8px; } }
+
+/* Full screen: the board is the whole window. The heading is put away and the
+   tools float over the canvas, so nothing sits above the board. */
+.is-full-screen { inset: 0; padding: 0; z-index: 38; }
+.todo-board.whiteboard.is-full-screen > .todo-header { display: none; }
+.todo-board.whiteboard.is-full-screen > .whiteboard-toolbar { position: absolute; z-index: 6; top: 12px; left: 14px; right: 24px; padding: 0; flex-wrap: nowrap; align-items: flex-start; pointer-events: none; background: none; }
+.todo-board.whiteboard.is-full-screen .whiteboard-dock { pointer-events: auto; border-color: var(--border-strong); background: color-mix(in srgb, var(--panel-raised) 88%, transparent); box-shadow: 0 10px 30px #0000002e; backdrop-filter: blur(10px); }
+.todo-board.whiteboard.is-full-screen .whiteboard-dock-title { display: inline-flex; flex: none; }
+.todo-board.whiteboard.is-full-screen .whiteboard-dock-tools { flex: 0 1 auto; margin: 0 auto; }
+.todo-board.whiteboard.is-full-screen .whiteboard-dock-view { flex: none; }
+.todo-board.whiteboard.is-full-screen > .whiteboard-toolbar > .todo-header-spacer { display: none; }
+.todo-board.whiteboard.is-full-screen .whiteboard-stage { border: 0; border-radius: 0; }
+.todo-board.whiteboard.is-full-screen .whiteboard-dock-tools .tool-label { display: none; }
+.todo-board.whiteboard.is-full-screen .whiteboard-dock-tools button { padding: 5px 9px; }
+
+/* Tree and Brain in full screen: no heading, only the view and its controls floating over it. */
+.explore-card.is-full-screen > .explore-heading > .explore-heading-icon,
+.explore-card.is-full-screen > .explore-heading > div:not(.explore-fold-actions) { display: none; }
+.tree-map-card.is-full-screen > .explore-heading { position: absolute; z-index: 6; top: 12px; right: 24px; left: auto; margin: 0; padding: 0; border: 0; background: none; pointer-events: none; }
+.tree-map-card.is-full-screen .explore-fold-actions,
+.brain-card.is-full-screen > .brain-controls { pointer-events: auto; padding: 4px; border: 1px solid var(--border-strong); border-radius: 12px; background: color-mix(in srgb, var(--panel-raised) 88%, transparent); box-shadow: 0 10px 30px #0000002e; backdrop-filter: blur(10px); }
+.tree-map-card.is-full-screen > .tree-map { border: 0; border-radius: 0; padding-top: 64px; }
+.brain-card.is-full-screen > .explore-heading { display: none; }
+.brain-card.is-full-screen > .brain-controls { position: absolute; z-index: 6; top: 12px; left: 50%; width: max-content; max-width: calc(100% - 28px); margin: 0; transform: translateX(-50%); }
+.brain-card.is-full-screen > .brain-reset-confirm { position: absolute; z-index: 6; top: 64px; left: 50%; transform: translateX(-50%); }
+.brain-card.is-full-screen > .brain-stage { border: 0; border-radius: 0; }
+.brain-card.is-full-screen > .brain-caption { position: absolute; z-index: 5; left: 14px; right: 14px; bottom: 8px; margin: 0; padding: 0; border: 0; background: none; pointer-events: none; opacity: .75; }
+
+/* ---- File cards on a whiteboard: an icon, or a box showing the file ---- */
+.whiteboard-item.is-file-icon { border-color: transparent; background: transparent; box-shadow: none; transition: border-color .14s ease, background-color .14s ease, box-shadow .14s ease; }
+.whiteboard-item.is-file-icon .whiteboard-item-header { border-bottom-color: transparent; opacity: 0; transition: opacity .14s ease; }
+.whiteboard-item.is-file-icon:hover, .whiteboard-item.is-file-icon:focus-within { border-color: color-mix(in srgb, var(--item-color) 45%, var(--border)); background: color-mix(in srgb, var(--panel) 92%, transparent); box-shadow: 0 8px 22px #1a2b3814; }
+.whiteboard-item.is-file-icon:hover .whiteboard-item-header, .whiteboard-item.is-file-icon:focus-within .whiteboard-item-header { opacity: 1; }
+.whiteboard-item.is-file-icon .whiteboard-item-header > span:not(.whiteboard-header-spacer) { visibility: hidden; }
+.whiteboard-file-body.is-icon { flex: 1 1 auto; padding: 0 6px 8px; }
+.whiteboard-file-tile { display: flex; flex: 1 1 auto; flex-direction: column; align-items: center; justify-content: center; gap: 7px; width: 100%; min-height: 0; padding: 2px 4px; color: var(--text); border: 0; border-radius: 10px; background: transparent; cursor: pointer; touch-action: none; }
+.whiteboard-file-tile .whiteboard-file-icon { flex: 0 0 54px; width: 54px; height: 54px; border-radius: 15px; background: color-mix(in srgb, var(--item-color, var(--accent)) 20%, var(--panel)); box-shadow: 0 5px 14px #1a2b381f, inset 0 0 0 1px color-mix(in srgb, var(--item-color, var(--accent)) 34%, transparent); transition: transform .16s cubic-bezier(.2, .8, .2, 1); }
+.whiteboard-file-tile:hover .whiteboard-file-icon, .whiteboard-file-tile:focus-visible .whiteboard-file-icon { transform: translateY(-2px) scale(1.05); }
+.whiteboard-file-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.whiteboard-file-tile strong { display: -webkit-box; max-width: 100%; overflow: hidden; font-size: calc(12px * var(--interface-text-scale, 1)); font-weight: 650; line-height: 1.25; text-align: center; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+div.whiteboard-file-tile { cursor: default; }
+.whiteboard-file-tile small { margin-top: -4px; color: var(--text-muted); font-size: calc(10px * var(--interface-text-scale, 1)); }
+button.whiteboard-file-head { touch-action: none; }
+.whiteboard-file-preview.is-image { background: transparent; border-color: transparent; }
+.whiteboard-file-preview.is-image > img { object-fit: contain; }
+.whiteboard-file-preview.is-note, .whiteboard-file-preview.is-text { overflow-y: auto; }
+.whiteboard-file-preview > p { font-size: calc(12.5px * var(--interface-text-scale, 1)); }
+.whiteboard-file-read { padding: 8px 12px; cursor: default; }
+.whiteboard-file-read .comet-editor-prose { min-height: 0; padding: 0; font-size: calc(12.5px * var(--interface-text-scale, 1)); line-height: 1.5; outline: 0; }
+.whiteboard-file-read .comet-editor-prose h1 { margin: 0 0 6px; font-size: 1.3em; }
+.whiteboard-file-read .comet-editor-prose h2 { margin: 8px 0 4px; font-size: 1.15em; }
+.whiteboard-file-read .comet-editor-prose h3 { margin: 8px 0 4px; font-size: 1.05em; }
+.whiteboard-file-read .comet-editor-prose > :first-child { margin-top: 0; }
+/* A picture on a board fills its card; the frame stays out of its way. */
+.whiteboard-item.whiteboard-image > img { padding: 4px; border-radius: 0 0 11px 11px; }
+
+/* ---- Quick view: a file looked at over the board, switching on like a television ---- */
+.quick-view-backdrop { position: fixed; z-index: 46; inset: 0; display: grid; place-items: center; padding: 28px; background: #101b2452; backdrop-filter: blur(2px); animation: quick-view-dim .22s ease both; }
+.quick-view-backdrop.is-closing { animation: quick-view-dim .19s ease reverse both; }
+.quick-view { position: relative; display: flex; flex-direction: column; width: min(100%, 860px); height: min(100%, 680px); overflow: hidden; color: var(--text); border: 1px solid var(--border-strong, var(--border)); border-radius: 16px; outline: 0; background: var(--panel); box-shadow: 0 30px 90px #0b161f52, 0 0 0 1px #ffffff14 inset; transform-origin: 50% 50%; animation: quick-view-on .46s cubic-bezier(.2, .85, .25, 1) both; }
+.quick-view.is-image, .quick-view.is-video { width: min(100%, 1040px); height: min(100%, 760px); }
+.quick-view.is-other, .quick-view.is-audio, .quick-view.is-failed { width: min(100%, 460px); height: auto; min-height: 250px; }
+.quick-view-backdrop.is-closing .quick-view { animation: quick-view-off .19s cubic-bezier(.5, 0, .9, .4) both; }
+/* The glow of the tube: a white wash that fades as the picture arrives. */
+.quick-view::after { content: ""; position: absolute; z-index: 3; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: quick-view-glow .46s ease-out both; }
+.quick-view-backdrop.is-closing .quick-view::after { animation: quick-view-glow .19s ease-in reverse both; }
+.quick-view-bar, .quick-view-screen { animation: quick-view-picture .3s ease .2s both; }
+@keyframes quick-view-dim { from { opacity: 0; } to { opacity: 1; } }
+@keyframes quick-view-on {
+  0% { transform: scale(.02, .006); border-radius: 50%; }
+  34% { transform: scale(1, .006); border-radius: 3px; }
+  44% { transform: scale(1, .006); border-radius: 3px; }
+  100% { transform: scale(1, 1); border-radius: 16px; }
+}
+@keyframes quick-view-off {
+  0% { transform: scale(1, 1); }
+  60% { transform: scale(1, .006); }
+  100% { transform: scale(.02, .006); opacity: 0; }
+}
+@keyframes quick-view-glow { 0% { opacity: 1; } 44% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes quick-view-picture { from { opacity: 0; } to { opacity: 1; } }
+.quick-view-bar { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; min-height: 52px; padding: 9px 10px 9px 14px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--panel-soft) 70%, var(--panel)); }
+.quick-view-bar .whiteboard-file-icon { --item-color: var(--accent); }
+.quick-view-names { display: grid; flex: 1 1 auto; min-width: 0; gap: 1px; }
+.quick-view-names strong { overflow: hidden; font-size: calc(13.5px * var(--interface-text-scale, 1)); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.quick-view-names small { overflow: hidden; color: var(--text-muted); font-size: calc(10.5px * var(--interface-text-scale, 1)); text-overflow: ellipsis; white-space: nowrap; }
+.quick-view-saved { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 5px; margin-right: 4px; color: var(--text-muted); font-size: calc(11px * var(--interface-text-scale, 1)); white-space: nowrap; }
+.quick-view-saved.error { color: var(--danger, #c0392b); }
+.quick-view-bar button, .quick-view-note button { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; height: 32px; padding: 0 11px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 9px; background: var(--panel); font-size: calc(12px * var(--interface-text-scale, 1)); font-weight: 600; cursor: pointer; transition: background-color .12s ease, color .12s ease, border-color .12s ease; }
+.quick-view-bar button:hover, .quick-view-note button:hover { color: var(--text); border-color: var(--border-strong, var(--border)); background: var(--panel-soft); }
+.quick-view-bar button.active { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+.quick-view-bar button.is-icon { width: 32px; padding: 0; justify-content: center; border-color: transparent; background: transparent; }
+.quick-view-bar button:focus-visible, .quick-view-note button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.quick-view-screen { position: relative; display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow: auto; }
+.quick-view-screen > img, .quick-view-screen > video { display: block; flex: 1 1 auto; width: 100%; min-height: 0; object-fit: contain; background: color-mix(in srgb, var(--panel-soft) 80%, #000 4%); }
+.quick-view-read { flex: 1 1 auto; padding: 22px 30px 30px; }
+.quick-view-read .comet-editor-prose { max-width: 720px; min-height: 0; margin: 0 auto; padding: 0; outline: 0; }
+.quick-view-read .comet-editor-prose > :first-child { margin-top: 0; }
+.quick-view-text { display: block; flex: 1 1 auto; width: 100%; min-height: 0; padding: 22px 30px 30px; resize: none; color: var(--text); border: 0; outline: 0; background: transparent; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: calc(13px * var(--interface-text-scale, 1)); line-height: 1.65; }
+.quick-view-note { display: flex; flex: 1 1 auto; align-items: center; justify-content: center; gap: 9px; padding: 30px; color: var(--text-muted); font-size: calc(12.5px * var(--interface-text-scale, 1)); text-align: center; }
+.quick-view-note.is-stacked { flex-direction: column; gap: 14px; }
+.quick-view-note audio { width: min(100%, 380px); }
+.quick-view-todo { display: grid; align-content: start; gap: 7px; padding: 22px 30px 30px; font-size: calc(13px * var(--interface-text-scale, 1)); }
+.quick-view-todo small { margin-bottom: 4px; color: var(--text-muted); font-size: calc(11px * var(--interface-text-scale, 1)); font-weight: 700; }
+.quick-view-todo span::before { content: "○  "; color: var(--text-muted); }
+.quick-view-todo span.is-done { color: var(--text-muted); text-decoration: line-through; }
+.quick-view-todo span.is-done::before { content: "●  "; }
+@media (max-width: 640px) { .quick-view-backdrop { padding: 10px; } .quick-view-read, .quick-view-text, .quick-view-todo { padding: 16px; } }
+
+/* Full screen where Comet draws the window's own buttons (Windows): the top
+   bar is covered like everything else, so minimize, maximize and close get a
+   small copy in the corner, and the floating controls make room for it. */
+.full-screen-window-controls { display: none; }
+.comet-root.has-full-screen-panel > .full-screen-window-controls { position: fixed; z-index: 39; top: 0; right: 0; display: block; }
+.full-screen-window-controls .window-controls { height: 34px; margin: 0; border-radius: 0 0 0 10px; background: color-mix(in srgb, var(--panel-raised, var(--panel)) 80%, transparent); backdrop-filter: blur(10px); overflow: hidden; }
+.full-screen-window-controls .window-controls button { width: 44px; }
+.comet-root.has-title-bar .todo-board.whiteboard.is-full-screen > .whiteboard-toolbar { top: 42px; }
+.comet-root.has-title-bar .tree-map-card.is-full-screen > .explore-heading { top: 42px; }
+.comet-root.has-title-bar .tree-map-card.is-full-screen > .tree-map { padding-top: 92px; }
+/* Menus opened from inside a full-screen view must show above it. */
+.comet-root.has-full-screen-panel .context-menu, .comet-root.has-full-screen-panel .toast, .comet-root.has-full-screen-panel .upload-stack { z-index: 39; }
+
+/* An item in the hand: fully there, a little lifted, and nothing in it reacts to the pointer passing through. */
+[data-lifted] { opacity: 1; cursor: grabbing; }
+[data-lifted], [data-lifted] * { pointer-events: none !important; }
+.rss-feed-row[data-arranging="source"], .whiteboard-link-entry[data-arranging="source"] { border-radius: 8px; }
+
+/* A folder path shown in a dialog. */
+.modal-path { padding: 8px 10px; overflow-wrap: anywhere; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 8px; background: var(--panel-soft); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: calc(11.5px * var(--interface-text-scale, 1)); }
+.whiteboard-file-tile strong, .whiteboard-file-tile small { flex: none; }
+.whiteboard-file-body.is-missing .whiteboard-file-tile { gap: 5px; color: var(--text-muted); }
+.whiteboard-file-body.is-missing .whiteboard-file-tile .whiteboard-file-icon { flex-basis: 40px; width: 40px; height: 40px; border-radius: 12px; box-shadow: none; }
+.whiteboard-file-body.is-missing .whiteboard-file-tile small { margin-top: 0; }

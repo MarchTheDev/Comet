@@ -1,5 +1,5 @@
 import { AppSelect } from "./AppSelect";
-import { clearArrangement, restRect, restingRow, settleArrangement, showArrangement } from "./utils/arrange";
+import { cancelLift, clearArrangement, liftForDrag, nearestRestingRow, restRect, restingRow, settleArrangement, showArrangement } from "./utils/arrange";
 import { applyFormat, copyFormat, type CopiedFormat } from "./utils/formatPainter";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type MouseEvent } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
@@ -72,6 +72,7 @@ import { isStandaloneTextInput, UndoHistory, undoRedoKey } from "./utils/undoHis
 import { itemMeta, orderItems as sortWorkspaceItems, readWorkspaceMeta, saveWorkspaceMeta, updateItem, renameMeta, removeMeta, reorderChildren, reorderChildrenGroup, type WorkspaceMeta } from "./utils/workspaceMeta";
 import { identityFor, readWorkspaceIdentities, saveWorkspaceIdentities } from "./utils/workspaceIdentity";
 import { readVaultList, reorderVaults, saveVaultList, vaultLabel } from "./utils/vaultList";
+import { folderOfFile, samePath, workspaceOfFile } from "./utils/openedFiles";
 import { cleanNoteMarkdown, countWords } from "./utils/markdown";
 import { displayWorkspacePath, planWorkspacePath, type PathPlan } from "./utils/pathNavigation";
 import { selectRange, selectionRoots } from "./utils/selection";
@@ -688,28 +689,45 @@ function App() {
 
   // Copy format: the look picked up from one piece of text, waiting to be put
   // on the next text that is selected. One use, then it is put down again.
-  const [copiedFormat, setCopiedFormat] = useState<CopiedFormat | null>(null);
+  const [copiedFormat, setCopiedFormat] = useState<{ marks: CopiedFormat; from: number; to: number } | null>(null);
   useEffect(() => {
     if (!copiedFormat || !editor) return;
     const surface = editor.view.dom;
-    const apply = () => window.setTimeout(() => {
-      if (editor.isDestroyed) return;
-      if (applyFormat(editor, copiedFormat)) setCopiedFormat(null);
-    }, 0);
+    let timer = 0;
+    // Wait a moment for the selection to settle, then put the look on it. The
+    // text the look was taken from is still selected at first; that selection
+    // is not a target, so letting go of the mouse over it changes nothing.
+    const apply = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (editor.isDestroyed) return;
+        const { from, to, empty } = editor.state.selection;
+        if (empty || (from === copiedFormat.from && to === copiedFormat.to)) return;
+        if (applyFormat(editor, copiedFormat.marks)) setCopiedFormat(null);
+      }, 30);
+    };
+    // The mouse is often let go outside the text (past the end of a line,
+    // in the margin), so the whole window is watched, not only the note.
+    const onPointerUp = (event: Event) => {
+      const target = event.target as Element | null;
+      if (target && typeof target.closest === "function" && target.closest(".format-button")) return;
+      apply();
+    };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") { setCopiedFormat(null); return; }
-      // A selection made with Shift + arrows counts once Shift is let go.
-      if (event.type === "keyup" && event.key === "Shift") apply();
+      // A selection made with Shift + arrows, or Ctrl/Cmd + A, counts once the keys are let go.
+      if (event.type === "keyup" && (event.key === "Shift" || event.key === "Control" || event.key === "Meta")) apply();
     };
-    surface.addEventListener("mouseup", apply);
-    surface.addEventListener("touchend", apply);
-    surface.addEventListener("keyup", onKey);
+    window.addEventListener("mouseup", onPointerUp, true);
+    window.addEventListener("touchend", onPointerUp, true);
+    window.addEventListener("keyup", onKey, true);
     window.addEventListener("keydown", onKey);
     surface.classList.add("is-format-painting");
     return () => {
-      surface.removeEventListener("mouseup", apply);
-      surface.removeEventListener("touchend", apply);
-      surface.removeEventListener("keyup", onKey);
+      window.clearTimeout(timer);
+      window.removeEventListener("mouseup", onPointerUp, true);
+      window.removeEventListener("touchend", onPointerUp, true);
+      window.removeEventListener("keyup", onKey, true);
       window.removeEventListener("keydown", onKey);
       surface.classList.remove("is-format-painting");
     };
@@ -869,6 +887,42 @@ function App() {
       if (request === loadRequest.current) { loadingRef.current = false; setLoading(false); }
     }
   }, [flushAll, persistSession, rememberVault, resetNavigation]);
+
+  // A file opened from outside Comet (a double-click on a board in the file
+  // manager, "Open with"): go to its workspace and open it there. A file that
+  // is in no workspace is not opened behind the user's back; Comet asks first,
+  // because opening it means adding its folder as a workspace.
+  const [outsideFile, setOutsideFile] = useState("");
+  const openFileInWorkspace = useCallback(async (file: string, workspace: string) => {
+    if (!samePath(vaultRef.current, workspace)) await activateVault(workspace, true);
+    if (!samePath(vaultRef.current, workspace)) return;
+    // The path is matched against what the workspace lists, so that its exact spelling is the workspace's own.
+    const listed = (await listVault(workspace).catch(() => [])).find((entry) => entry.kind === "file" && samePath(entry.path, file));
+    if (!listed) { setNotice("Comet could not find that file in its workspace."); return; }
+    await selectNote(listed.path);
+  }, [activateVault, selectNote]);
+  const openOutsideFiles = useCallback(async () => {
+    if (!desktopAvailable) return;
+    const files = await invoke<string[]>("take_opened_files").catch(() => [] as string[]);
+    const file = files[files.length - 1];
+    if (!file) return;
+    // Wait for a workspace that is still loading, so that it does not replace what is opened here.
+    for (let waited = 0; loadingRef.current && waited < 50; waited += 1) await new Promise((done) => window.setTimeout(done, 100));
+    const workspace = workspaceOfFile(file, readVaultList());
+    if (workspace) await openFileInWorkspace(file, workspace);
+    else if (folderOfFile(file)) setOutsideFile(file);
+  }, [openFileInWorkspace]);
+  const openOutsideFilesRef = useRef(openOutsideFiles);
+  openOutsideFilesRef.current = openOutsideFiles;
+  useEffect(() => {
+    if (!desktopAvailable) return;
+    let active = true;
+    let stop: (() => void) | undefined;
+    void listen("comet-open-files", () => { void openOutsideFilesRef.current(); }).then((unlisten) => { if (active) stop = unlisten; else unlisten(); }, () => undefined);
+    // A file given at launch: after the last workspace has had its moment to start loading.
+    const timer = window.setTimeout(() => { void openOutsideFilesRef.current(); }, 500);
+    return () => { active = false; window.clearTimeout(timer); stop?.(); };
+  }, []);
 
   const openVault = useCallback(async () => {
     if (!desktopAvailable) { setDesktopInfoOpen(true); setVaultMenuOpen(false); return; }
@@ -1576,7 +1630,11 @@ function App() {
     const x = event.clientX || bounds.right;
     const y = event.clientY || bounds.bottom;
     const scale = Number(document.documentElement.style.zoom) || 1;
-    setContextMenu({ x: Math.max(8, Math.min(x, window.innerWidth - 240 * scale)) / scale, y: Math.max(8, Math.min(y, window.innerHeight - 450 * scale)) / scale, node: item, folder: item.kind === "folder" ? item.path : parentPath(item.path) || vaultRef.current });
+    const next = { x: Math.max(8, Math.min(x, window.innerWidth - 240 * scale)) / scale, y: Math.max(8, Math.min(y, window.innerHeight - 450 * scale)) / scale, node: item, folder: item.kind === "folder" ? item.path : parentPath(item.path) || vaultRef.current };
+    // The three-dots button is a switch: a second click on it puts the menu away.
+    // A right-click always opens the menu where the pointer is.
+    const fromButton = event.type === "click";
+    setContextMenu((open) => (fromButton && open?.node?.path === item.path ? null : next));
   }, []);
 
   const startVaultDrag = (event: React.PointerEvent, source: string) => {
@@ -1587,8 +1645,9 @@ function App() {
     const move = (next: PointerEvent) => {
       if (next.pointerId !== pointer) return;
       if (!moving && Math.hypot(next.clientX - sx, next.clientY - sy) < 4) return;
+      if (!moving) liftForDrag([...document.querySelectorAll<HTMLElement>("[data-vault-path]")].find((item) => item.dataset.vaultPath === source) ?? null, sx, sy);
       moving = true; const seen = document.elementFromPoint(next.clientX, next.clientY)?.closest<HTMLElement>("[data-vault-path]");
-      const row = seen && restingRow(seen, "[data-vault-path]", next.clientX, next.clientY);
+      const row = seen ? restingRow(seen, "[data-vault-path]", next.clientX, next.clientY) : nearestRestingRow<HTMLElement>("[data-vault-path]", next.clientX, next.clientY);
       const rest = row && restRect(row);
       const value = row && rest && row.dataset.vaultPath && row.dataset.vaultPath !== source ? { path: row.dataset.vaultPath, after: next.clientY >= rest.top + rest.height / 2 } : null;
       vaultDropRef.current = value; setVaultDrop(value);
@@ -2027,10 +2086,15 @@ function App() {
     const move = (next: PointerEvent) => {
       if (next.pointerId !== pointer) return;
       if (!moving && Math.hypot(next.clientX - startX, next.clientY - startY) < 5) return;
+      // The item is in the hand from here on: it follows the pointer within its own list.
+      if (!moving) liftForDrag(handle.closest<HTMLElement>(".tree-branch, .tree-map-branch, [data-workspace-path]"), startX, startY);
       moving = true; next.preventDefault();
       const hit = document.elementFromPoint(next.clientX, next.clientY);
       const wsSeen = hit?.closest<HTMLElement>("[data-workspace-path]");
-      const wsRow = wsSeen && restingRow(wsSeen, "[data-workspace-path]", next.clientX, next.clientY);
+      const treeSeen = wsSeen ? null : hit?.closest<HTMLElement>("[data-tree-path]");
+      // Between two rows, or in the room made for the dragged item, nothing is under the pointer: the nearest row counts.
+      const near = wsSeen || treeSeen ? null : nearestRestingRow<HTMLElement>("[data-workspace-path], [data-tree-path]", next.clientX, next.clientY);
+      const wsRow = wsSeen ? restingRow(wsSeen, "[data-workspace-path]", next.clientX, next.clientY) : near?.hasAttribute("data-workspace-path") ? near : null;
       const wsItem = wsRow && entries.find((entry) => entry.path === wsRow.dataset.workspacePath);
       if (wsRow && wsItem) {
         const wsLayout = (wsRow.closest<HTMLElement>("[data-workspace-layout]")?.dataset.workspaceLayout as WorkspaceLayout | undefined) ?? layout;
@@ -2038,15 +2102,14 @@ function App() {
         showDropIndicator(placement ? { ...placement, surface: "workspace", source: source.path } : null);
         return;
       }
-      const seenRow = hit?.closest<HTMLElement>("[data-tree-path]");
-      const row = seenRow && restingRow(seenRow, "[data-tree-path]", next.clientX, next.clientY);
+      const row = treeSeen ? restingRow(treeSeen, "[data-tree-path]", next.clientX, next.clientY) : near?.hasAttribute("data-tree-path") ? near : null;
       const item = row && entries.find((entry) => entry.path === row.dataset.treePath);
-      const mapRoot = hit?.closest<HTMLElement>("[data-map-root]");
+      const mapRoot = (row ?? hit)?.closest<HTMLElement>("[data-map-root]");
       showDropIndicator(row && item ? treePlacement(source.path, item, restRect(row) as DOMRect, next.clientY, mapRoot ? "map" : "sidebar") : mapRoot && hit?.closest<HTMLElement>("[data-map-path]")?.dataset.mapPath === vaultRef.current && normalizePath(parentPath(source.path)) !== normalizePath(vaultRef.current) ? { path: vaultRef.current, position: "into", surface: "map", source: source.path } : null);
     };
     const finish = (next: PointerEvent) => {
       if (next.pointerId !== pointer) return;
-      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", finish); window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", finish); window.removeEventListener("pointercancel", cancel); window.removeEventListener("keydown", escape, true);
       const indicator = dropIndicatorRef.current;
       const item = indicator && entries.find((entry) => entry.path === indicator.path);
       if (moving) settleArrangement();
@@ -2055,8 +2118,10 @@ function App() {
       else if (moving && indicator?.path === vaultRef.current && indicator.position === "into") { void moveItems(paths, vaultRef.current); }
       else if (moving && item && indicator) applyTreeDrop(source.path, item, indicator, paths);
     };
-    const cancel = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", finish); window.removeEventListener("pointercancel", cancel); showDropIndicator(null); };
-    window.addEventListener("pointermove", move); window.addEventListener("pointerup", finish); window.addEventListener("pointercancel", cancel);
+    const cancel = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", finish); window.removeEventListener("pointercancel", cancel); window.removeEventListener("keydown", escape, true); showDropIndicator(null); cancelLift(); };
+    // Escape calls the drag off: nothing moves.
+    const escape = (key: KeyboardEvent) => { if (key.key !== "Escape" || !moving) return; key.preventDefault(); key.stopPropagation(); cancel(); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", finish); window.addEventListener("pointercancel", cancel); window.addEventListener("keydown", escape, true);
   };
 
   useEffect(() => {
@@ -2311,6 +2376,7 @@ function App() {
 
   return (
     <div className={`comet-root mountain-visible${focusMode ? " focus-mode" : ""}${selection.size ? " has-selection" : ""}${customTitleBar ? " has-title-bar" : ""}`} style={{ "--editor-font-size": `${settings.editorFontSize}px` } as CSSProperties} onPointerDownCapture={(event) => { if (!(event.target as Element).closest(".tree-item, .workspace-entry-open, .tree-map-node[data-tree-path], .brain-node[data-graph-path]")) deleteShortcutArmed.current = false; }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); showDropIndicator(null); dragSourceRef.current = ""; }} onDragEnd={() => { showDropIndicator(null); dragSourceRef.current = ""; }} onClick={(event) => { if (contextMenu) setContextMenu(null); if (linkContextMenu) setLinkContextMenu(null); if (vaultMenuOpen && !(event.target as Element).closest(".workspace-switcher")) setVaultMenuOpen(false); }}>
+      {customTitleBar && <div className="full-screen-window-controls"><WindowControls show /></div>}
       <div className="app-shell">
         <button className={`sidebar-scrim${explorerOpen ? " is-open" : ""}`} type="button" aria-label="Close sidebar" aria-hidden={!explorerOpen} tabIndex={explorerOpen ? 0 : -1} onClick={() => setExplorerOpen(false)} />
         <aside className={`sidebar${explorerOpen ? "" : " is-closed"}`} aria-label="Workspace navigation" aria-hidden={!explorerOpen} inert={!explorerOpen} style={{ "--sidebar-width": `${sidebarWidth}px` } as CSSProperties}>
@@ -2441,7 +2507,7 @@ function App() {
                   <ToolButton label="Highlight" icon={Highlighter} active={formatting?.highlight} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleHighlight().run()} />
                   <ColorMenu label="Text color" color={/^#[0-9a-f]{6}$/i.test(formatting?.textColor || "") ? formatting!.textColor : "#e6a17f"} preserveSelection trigger={<span className="toolbar-color-letter" style={{ "--current-color": formatting?.textColor || "#e6a17f" } as CSSProperties}>A</span>} onChange={(color) => editor?.chain().setColor(color).run()} onReset={() => editor?.chain().unsetColor().run()} />
                   <ToolButton label="Add link" icon={Link2} active={formatting?.link} disabled={!editor || loading} onClick={openLink} />
-                  <ToolButton label={copiedFormat ? "Copy format: now select the text to change (Esc to cancel)" : "Copy format: copy the look of this text onto other text"} icon={Paintbrush} active={!!copiedFormat} disabled={!editor || loading} onClick={() => { if (!editor) return; if (copiedFormat) { setCopiedFormat(null); return; } setCopiedFormat(copyFormat(editor)); editor.commands.focus(); }} />
+                  <ToolButton label={copiedFormat ? "Copy format: now select the text to change (Esc to cancel)" : "Copy format: copy the look of this text onto other text"} icon={Paintbrush} active={!!copiedFormat} disabled={!editor || loading} onClick={() => { if (!editor) return; if (copiedFormat) { setCopiedFormat(null); return; } const { from, to, empty } = editor.state.selection; setCopiedFormat({ marks: copyFormat(editor), from: empty ? -1 : from, to: empty ? -1 : to }); editor.commands.focus(); }} />
                   <span className="format-divider" />
                   <ToolButton label="Bullet list" icon={List} active={formatting?.bulletList} disabled={!editor || loading} onClick={() => { if (!editor) return; splitHardBreaksBeforeListToggle(editor, "bulletList"); editor.chain().focus().toggleBulletList().run(); }} />
                   <ToolButton label="Numbered list" icon={ListOrdered} active={formatting?.orderedList} disabled={!editor || loading} onClick={() => { if (!editor) return; splitHardBreaksBeforeListToggle(editor, "orderedList"); editor.chain().focus().toggleOrderedList().run(); }} />
@@ -2800,6 +2866,18 @@ function App() {
         </form>
       </div>}
 
+      {outsideFile && <div className="modal-backdrop" onMouseDown={() => setOutsideFile("")}>
+        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="outside-file-title" onMouseDown={(event) => event.stopPropagation()}>
+          <div className="modal-icon"><FolderOpen size={20} /></div><button className="modal-close icon-button" type="button" onClick={() => setOutsideFile("")} aria-label="Close dialog"><X size={18} /></button>
+          <h2 id="outside-file-title">Open “{fileName(outsideFile)}”?</h2>
+          <p>This file is not in any of your workspaces. To open it, Comet adds the folder it is in as a workspace:</p>
+          <p className="modal-path">{folderOfFile(outsideFile)}</p>
+          <div className="modal-actions">
+            <button type="button" className="secondary-button" onClick={() => setOutsideFile("")}>Not now</button>
+            <button type="button" className="primary-button" autoFocus onClick={() => { const file = outsideFile; setOutsideFile(""); void (async () => { await activateVault(folderOfFile(file), false); await openFileInWorkspace(file, folderOfFile(file)); })(); }}>Add folder and open</button>
+          </div>
+        </div>
+      </div>}
       {desktopInfoOpen && <div className="modal-backdrop" onMouseDown={() => setDesktopInfoOpen(false)}>
         <div className="modal" role="dialog" aria-modal="true" aria-labelledby="desktop-title" onMouseDown={(event) => event.stopPropagation()}>
           <div className="modal-icon"><FolderOpen size={20} /></div><button className="modal-close icon-button" type="button" onClick={() => setDesktopInfoOpen(false)} aria-label="Close dialog"><X size={18} /></button>

@@ -6,6 +6,10 @@
  * itself is shown, lifted, in the gap. Every list and grid in Comet that can be
  * arranged by dragging uses this.
  *
+ * The item being dragged follows the pointer (`liftForDrag`), so the hand is
+ * always holding it; on a drop it glides from where it was let go into its
+ * place.
+ *
  * Two rules keep it steady:
  *  - where things rest is read without the slide (`restRect`), so an item
  *    sliding out from under the pointer does not change what the pointer is
@@ -25,6 +29,21 @@ interface Shown {
 let shown: Shown | null = null;
 let holding: { stop: () => void } | null = null;
 
+/** The item held by the pointer: where it was pressed, and how far it may go. */
+interface Lift {
+  source: HTMLElement;
+  pressX: number;
+  pressY: number;
+  zoom: number;
+  free: boolean;
+  /** How far the item may travel from its resting place, in its own units. */
+  room: { left: number; right: number; up: number; down: number };
+  /** Where the neighbours have left room for it, as a slide from its resting place. */
+  place: { x: number; y: number } | null;
+  stop: () => void;
+}
+let lift: Lift | null = null;
+
 const canMove = () =>
   typeof window !== "undefined" &&
   !(typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -37,9 +56,10 @@ export function arranging(): boolean {
 function slideOf(element: Element): { x: number; y: number } {
   let x = 0;
   let y = 0;
-  if (!shown) return { x, y };
-  for (let at: Element | null = element; at && at !== shown.group; at = at.parentElement) {
-    if (!shown.moved.has(at as HTMLElement) && at !== shown.source) continue;
+  if (!shown && !lift) return { x, y };
+  const group = shown?.group ?? lift?.source.parentElement ?? null;
+  for (let at: Element | null = element; at && at !== group; at = at.parentElement) {
+    if (!shown?.moved.has(at as HTMLElement) && at !== shown?.source && at !== lift?.source) continue;
     const value = window.getComputedStyle(at).transform;
     if (!value || value === "none") continue;
     const parts = value.match(/-?[\d.]+(?:e-?\d+)?/g);
@@ -78,6 +98,27 @@ export function restingRow<T extends HTMLElement>(seen: T, selector: string, x: 
   return seen;
 }
 
+/**
+ * The row whose resting place is at the point, or the nearest one within
+ * `reach` pixels. For when nothing is under the pointer: it is between two
+ * rows, in the room made for the dragged item, or just past the end of a list.
+ * Without this the list would close up and open again each time the pointer
+ * crossed such a spot.
+ */
+export function nearestRestingRow<T extends HTMLElement>(selector: string, x: number, y: number, reach = 28): T | null {
+  let best: T | null = null;
+  let bestDistance = Infinity;
+  for (const row of document.querySelectorAll<T>(selector)) {
+    if (!row.offsetWidth && !row.offsetHeight) continue;
+    const rect = restRect(row);
+    const dx = x < rect.left ? rect.left - x : x > rect.right ? x - rect.right : 0;
+    const dy = y < rect.top ? rect.top - y : y > rect.bottom ? y - rect.bottom : 0;
+    const distance = Math.hypot(dx, dy);
+    if (distance < bestDistance) { best = row; bestDistance = distance; }
+  }
+  return bestDistance <= reach ? best : null;
+}
+
 function reset(element: HTMLElement, animate: boolean) {
   if (animate && element.style.transform) {
     element.style.transition = SLIDE;
@@ -103,8 +144,129 @@ function putBack(animate: boolean) {
   const { group, source, moved } = shown;
   shown = null;
   for (const element of moved) reset(element, animate);
-  reset(source, animate);
+  // An item still in the hand stays there; only its neighbours go back.
+  if (lift?.source === source) lift.place = null;
+  else reset(source, animate);
   delete group.dataset.arrangingGroup;
+}
+
+function unlift(element: HTMLElement) {
+  element.style.zIndex = "";
+  element.style.pointerEvents = "";
+  delete element.dataset.arranging;
+  delete element.dataset.lifted;
+}
+
+/**
+ * Take an item in hand: from now until the pointer is let go it follows the
+ * pointer. Call once, when a drag has really started (the pointer has moved),
+ * with the point where it was pressed.
+ *
+ * In a list the item moves up and down and only leans sideways; in a grid it
+ * moves freely. It stays within its own list, so it is never clipped away at
+ * the edge of a panel while the pointer goes on to another one. While held it
+ * lets the pointer through, so whatever is underneath can be found.
+ */
+export function liftForDrag(source: HTMLElement | null, pressX: number, pressY: number): void {
+  if (!source || !source.parentElement || lift || holding || !canMove()) return;
+  const group = source.parentElement;
+  const wide = source.offsetWidth;
+  const zoom = wide > 0 ? source.getBoundingClientRect().width / wide || 1 : 1;
+  const siblings = [...group.children].filter((child): child is HTMLElement => child !== source && typeof (child as HTMLElement).offsetTop === "number" && (child as HTMLElement).offsetHeight > 0);
+  const free = siblings.some((other) => Math.abs(other.offsetTop - source.offsetTop) < Math.min(other.offsetHeight, source.offsetHeight) / 2);
+  const half = source.offsetHeight / 2;
+  const room = {
+    left: source.offsetLeft - group.clientLeft + (free ? source.offsetWidth / 2 : 0),
+    right: Math.max(0, group.scrollWidth - (source.offsetLeft + source.offsetWidth)) + (free ? source.offsetWidth / 2 : 0),
+    up: Math.max(0, source.offsetTop - Math.min(...siblings.map((other) => other.offsetTop), source.offsetTop)) + half,
+    down: Math.max(0, Math.max(...siblings.map((other) => other.offsetTop + other.offsetHeight), source.offsetTop + source.offsetHeight) - (source.offsetTop + source.offsetHeight)) + half,
+  };
+  const follow = (event: PointerEvent) => {
+    if (!lift || lift.source !== source) return;
+    const dx = (event.clientX - pressX) / zoom;
+    const dy = (event.clientY - pressY) / zoom;
+    const x = free ? Math.max(-room.left, Math.min(room.right, dx)) : Math.max(-10, Math.min(10, dx * 0.15));
+    const y = Math.max(-room.up, Math.min(room.down, dy));
+    source.style.transition = "none";
+    source.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+  };
+  const stop = () => {
+    window.removeEventListener("pointermove", follow, true);
+    window.removeEventListener("pointerup", letGo, true);
+    window.removeEventListener("pointercancel", letGo, true);
+  };
+  // Let go: wait for whoever runs the drag to say whether it was a drop
+  // (settleArrangement) or nothing (then the item glides home).
+  const letGo = () => {
+    stop();
+    window.setTimeout(() => {
+      if (!lift || lift.source !== source) return;
+      if (holding) {
+        // A drop: glide into the room the neighbours made, and wait there for the list to change.
+        if (lift.place) {
+          source.style.transition = SLIDE;
+          source.style.transform = lift.place.x || lift.place.y ? `translate3d(${lift.place.x}px, ${lift.place.y}px, 0)` : "";
+        }
+        return;
+      }
+      lift = null;
+      unlift(source);
+      if (shown?.source === source) putBack(true);
+      else reset(source, true);
+    }, 0);
+  };
+  lift = { source, pressX, pressY, zoom, free, room, place: null, stop };
+  source.dataset.arranging = "source";
+  source.dataset.lifted = "";
+  source.style.willChange = "transform";
+  source.style.zIndex = "6";
+  source.style.pointerEvents = "none";
+  window.addEventListener("pointermove", follow, true);
+  window.addEventListener("pointerup", letGo, true);
+  window.addEventListener("pointercancel", letGo, true);
+}
+
+/** How far an element is slid right now, in its own units. */
+function slidNow(element: HTMLElement): { x: number; y: number } {
+  const parts = window.getComputedStyle(element).transform.match(/-?[\d.]+(?:e-?\d+)?/g);
+  if (parts?.length === 6) return { x: Number(parts[4]), y: Number(parts[5]) };
+  if (parts?.length === 16) return { x: Number(parts[12]), y: Number(parts[13]) };
+  return { x: 0, y: 0 };
+}
+
+/**
+ * The drop is done. If the list changed order, the held item now rests in the
+ * room that was made for it: it is kept where the eye last saw it and glides
+ * the rest of the way. Otherwise it glides home.
+ */
+function landLift(changed: boolean, group?: HTMLElement) {
+  const held = lift;
+  if (!held) return;
+  lift = null;
+  held.stop();
+  const source = held.source;
+  unlift(source);
+  if (!changed) { reset(source, true); return; }
+  if (!held.place || !source.isConnected || (group && source.parentElement !== group)) { reset(source, false); return; }
+  const now = slidNow(source);
+  const dx = now.x - held.place.x;
+  const dy = now.y - held.place.y;
+  if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) { reset(source, false); return; }
+  source.style.transition = "none";
+  source.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+  void source.offsetWidth;
+  reset(source, true);
+}
+
+/** The drag was called off while the item is still held: it glides home. */
+export function cancelLift(): void {
+  const held = lift;
+  if (!held) return;
+  lift = null;
+  held.stop();
+  unlift(held.source);
+  if (shown?.source === held.source) putBack(true);
+  else reset(held.source, true);
 }
 
 /**
@@ -146,6 +308,12 @@ export function showArrangement(source: HTMLElement | null, target: HTMLElement 
   group.dataset.arrangingGroup = "";
   for (const slot of slots) {
     const place = places.get(slot)!;
+    // The item in the hand follows the pointer; its place is only remembered, for the drop.
+    if (slot === source && lift?.source === source) {
+      lift.place = place;
+      slot.dataset.arranging = "source";
+      continue;
+    }
     slot.style.transition = SLIDE;
     slot.style.willChange = "transform";
     slot.style.transform = place.x || place.y ? `translate3d(${place.x}px, ${place.y}px, 0)` : "";
@@ -175,9 +343,22 @@ export function settleArrangement(): void {
     window.clearTimeout(timer);
     holding = null;
   };
-  const timer = window.setTimeout(() => { stop(); putBack(true); }, 600);
+  const timer = window.setTimeout(() => { stop(); landLift(false); putBack(true); }, 400);
   if (typeof MutationObserver !== "undefined") {
-    observer = new MutationObserver(() => { stop(); putBack(false); });
+    observer = new MutationObserver(() => {
+      stop();
+      const held = lift?.source ?? null;
+      if (held && shown) shown.moved.delete(held);
+      // Neighbours drop their slide at once; the held item glides from where it is.
+      const group = shown?.group;
+      const moved = shown ? [...shown.moved] : [];
+      const source = shown?.source;
+      shown = null;
+      for (const element of moved) reset(element, false);
+      if (source && source !== held) reset(source, false);
+      if (group) delete group.dataset.arrangingGroup;
+      landLift(true, group);
+    });
     observer.observe(group, { childList: true });
   }
   holding = { stop };
@@ -215,6 +396,7 @@ export function beginListReorder(
       moving = true;
       document.body.style.userSelect = "none";
       document.body.style.cursor = "grabbing";
+      liftForDrag(source, startX, startY);
     }
     next.preventDefault();
     const all = rows();
@@ -250,7 +432,7 @@ export function beginListReorder(
     settleArrangement();
     onMove(from, to, target.after);
   };
-  const cancel = () => { stop(); clearArrangement(); };
+  const cancel = () => { stop(); clearArrangement(); cancelLift(); };
   const key = (next: KeyboardEvent) => { if (next.key === "Escape") { next.preventDefault(); next.stopPropagation(); cancel(); } };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", finish);

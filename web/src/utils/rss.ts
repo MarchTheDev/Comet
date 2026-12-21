@@ -60,7 +60,7 @@ export type RssReaderBlock =
   | { kind: "table"; headers: string[]; rows: string[][] }
   | { kind: "image"; url: string; altUrl?: string; alt: string; caption?: string };
 
-export const CURRENT_EXTRACTOR_VERSION = 5;
+export const CURRENT_EXTRACTOR_VERSION = 6;
 
 export interface RssArticle {
   id: string;
@@ -1589,16 +1589,193 @@ function listItemTexts(list: Element, depth = 0): string[] {
   for (const li of [...list.children]) {
     if (li.tagName.toLowerCase() !== "li") continue;
     const inner = [...li.querySelectorAll("ul, ol")].filter((nested) => nested.parentElement?.closest("li") === li);
-    let own = li.textContent ?? "";
+    let own = textWithGaps(li);
     if (inner.length) {
       const copy = li.cloneNode(true) as Element;
       copy.querySelectorAll("ul, ol").forEach((nested) => nested.remove());
-      own = copy.textContent ?? "";
+      own = textWithGaps(copy);
     }
     own = own.replace(/\s+/g, " ").trim();
     if (own) out.push(depth ? `${"– ".repeat(Math.min(depth, 3))}${own}` : own);
     if (depth < 3) for (const nested of inner) out.push(...listItemTexts(nested, depth + 1));
   }
+  return out;
+}
+
+/** How many words a text has. */
+const wordCount = (text: string): number => (text.trim() ? text.trim().split(/\s+/).length : 0);
+
+/**
+ * True for a sentence or more of running text, false for page furniture:
+ * labels, counters, captions, and several of those run together
+ * ("Stars16,945Forks1.6kmainClone"). Running text is mostly small words and
+ * ends like a sentence; furniture is short, capitalised, numeric or glued.
+ */
+export function isRunningText(raw: string): boolean {
+  const text = raw.replace(/\s+/g, " ").trim();
+  const words = text.split(" ").filter(Boolean);
+  if (words.length < 6) return false;
+  if (!/[.!?…:;)"”’»]$/.test(text) && words.length < 14) return false;
+  // Words stuck together across what were separate boxes: "mainClone", "points53".
+  const glued = words.filter((word) => /[a-z][A-Z][a-z]|[A-Za-z]{2}\d|\d[A-Za-z]{3}/.test(word) && !/^https?:|[./_-]/.test(word)).length;
+  if (glued / words.length > 0.2) return false;
+  // One long word made of several boxes ("Stars16,945Forks1.6kContributors319mainClone") is enough.
+  if (words.some((word) => !/^https?:|\//.test(word) && (word.match(/[a-z][A-Z]|[A-Za-z]\d|\d[A-Za-z]/g) ?? []).length >= 3)) return false;
+  // Figures are neither here nor there; among the words, most start small.
+  const lettered = words.filter((word) => /^[("“‘«]?\p{L}/u.test(word));
+  const small = lettered.filter((word) => /^[("“‘«]?\p{Ll}/u.test(word)).length;
+  return lettered.length >= 4 && small / lettered.length >= 0.45;
+}
+
+const GIT_CLONE_RE = /^\s*(?:\$\s*)?git clone\b/i;
+/** A line of counters made by compactFragmentRuns: "Stars 81,173 · Forks 6.3k". */
+const isCounterLine = (text: string): boolean => text.includes(" · ") && /\d/.test(text) && !isRunningText(text);
+
+/**
+ * A page that presents a thing rather than telling a story (a repository, a
+ * package, a product) is mostly furniture: counters, a "clone" box, tabs,
+ * diagrams drawn with lists, labels over every box. Read as an article that
+ * is noise around a few real paragraphs.
+ *
+ * When a page is clearly of that kind, only what reads is kept: paragraphs of
+ * running text, quotations, lists whose lines say something, tables, pictures,
+ * and the counters as one line each time they are given in full. A short label standing over something
+ * kept ("Why it was picked") becomes its heading; a heading left with nothing
+ * under it goes. An ordinary article never gets here.
+ */
+export function tidyCatalogPage(blocks: RssReaderBlock[]): RssReaderBlock[] {
+  const paragraphs = blocks.filter((block): block is { kind: "paragraph"; text: string } => block.kind === "paragraph");
+  const furniture = paragraphs.filter((block) => !isRunningText(block.text));
+  const cloneBox = blocks.some((block) => block.kind === "code" && GIT_CLONE_RE.test(block.text));
+  const counters = paragraphs.some((block) => isCounterLine(block.text));
+  if (!(cloneBox || counters) || furniture.length < 4 || furniture.length < paragraphs.length * 0.4) return blocks;
+
+  const says = (items: string[]): boolean => {
+    const sizes = items.map(wordCount).sort((a, b) => a - b);
+    return sizes.length > 0 && sizes[Math.floor(sizes.length / 2)] >= 4;
+  };
+  // What is worth keeping whatever stands around it.
+  const worth = (block: RssReaderBlock): boolean =>
+    block.kind === "paragraph" ? isRunningText(block.text)
+    : block.kind === "quote" ? wordCount(block.text) >= 3
+    : block.kind === "list" ? says(block.items)
+    : block.kind === "code" ? !GIT_CLONE_RE.test(block.text) && block.text.trim().length >= 8
+    : block.kind === "table" ? block.rows.length >= 1
+    : block.kind === "image";
+
+  // Counters each in a box of their own ("Stars 16,945 +19 this week", "Forks 1.6k") read as one line.
+  const isCounter = (block: RssReaderBlock | undefined): block is { kind: "paragraph"; text: string } =>
+    !!block && block.kind === "paragraph" && !isRunningText(block.text) && /\d/.test(block.text) && wordCount(block.text) <= 8 && /^\p{Lu}/u.test(block.text.trim());
+  const joined: RssReaderBlock[] = [];
+  for (let i = 0; i < blocks.length; ) {
+    let end = i;
+    while (isCounter(blocks[end])) end += 1;
+    if (end - i >= 2) {
+      joined.push({ kind: "paragraph", text: blocks.slice(i, end).map((block) => (block as { text: string }).text.trim()).join(" · ") });
+      i = end;
+    } else {
+      joined.push(blocks[i]);
+      i += 1;
+    }
+  }
+  blocks = joined;
+  // The counters at the top of the page come again, in full, lower down: the later line is the one kept.
+  const firstLabel = (text: string) => text.trim().split(/\s+/)[0].toLowerCase();
+  const repeatedLater = (index: number, text: string) =>
+    blocks.some((later, at) => at > index && later.kind === "paragraph" && isCounterLine(later.text) && later.text.toLowerCase().split(" · ").some((part) => firstLabel(part) === firstLabel(text)));
+  const out: RssReaderBlock[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < blocks.length; i += 1) {
+    const block = blocks[i];
+    if (block.kind === "heading") {
+      out.push(block);
+      continue;
+    }
+    if (block.kind === "paragraph") {
+      const text = block.text.trim();
+      const key = text.toLowerCase();
+      if (seen.has(key)) continue;
+      if (isRunningText(text)) {
+        seen.add(key);
+        out.push(block);
+        continue;
+      }
+      const next = blocks[i + 1];
+      if (isCounterLine(text)) {
+        if (repeatedLater(i, text)) continue;
+        seen.add(key);
+        out.push(block);
+        continue;
+      }
+      if (!next || next.kind === "heading" || !worth(next) || next.kind === "image") continue;
+      // "Features:" introduces what follows and stays as it is.
+      if (/:$/.test(text) && wordCount(text) <= 8 && (next.kind === "list" || next.kind === "quote")) {
+        out.push(block);
+        continue;
+      }
+      // A label over something kept becomes its heading: "Why it was picked", "Try it".
+      if (wordCount(text) <= 6 && text.length <= 48 && !/\d/.test(text) && /^\p{Lu}/u.test(text) && !ACTION_LABEL_RE.test(text)) {
+        out.push({ kind: "heading", level: 3, text });
+      }
+      continue;
+    }
+    if (worth(block)) out.push(block);
+  }
+
+  // Headings left with nothing under them (their section was all furniture).
+  const kept: RssReaderBlock[] = [];
+  for (let i = 0; i < out.length; i += 1) {
+    const block = out[i];
+    if (block.kind === "heading") {
+      let hasBody = false;
+      for (let j = i + 1; j < out.length; j += 1) {
+        const later = out[j];
+        if (later.kind === "heading") {
+          if (later.level <= block.level) break;
+          continue;
+        }
+        hasBody = true;
+        break;
+      }
+      if (!hasBody) continue;
+    }
+    kept.push(block);
+  }
+  // Never leave the reader with nothing because the rules were too strict for a page.
+  const readable = kept.filter((block) => block.kind !== "heading" && block.kind !== "image");
+  return readable.length ? kept : blocks;
+}
+
+/**
+ * The text of an element, with a space where two separate boxes met without
+ * one. Pages lay "189 points", "53 comments" and a date side by side with
+ * styling, not with spaces; read plainly they come out as "points53 comments8
+ * Dec". A single letter in a box of its own (a drop cap) and raised or lowered
+ * figures (H₂O, x²) are left joined.
+ */
+export function textWithGaps(root: Node): string {
+  let out = "";
+  let boundary = false;
+  const visit = (node: Node) => {
+    if (node.nodeType === 3) {
+      const text = node.textContent ?? "";
+      if (!text) return;
+      if (boundary && /[\p{L}\p{N}%)]$/u.test(out) && /^[\p{L}\p{N}(#+]/u.test(text)) out += " ";
+      boundary = false;
+      out += text;
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const el = node as Element;
+    const tag = el.tagName.toLowerCase();
+    if (tag === "script" || tag === "style" || tag === "template" || tag === "noscript") return;
+    if (tag === "br") { out += " "; boundary = false; return; }
+    const joined = tag === "sub" || tag === "sup" || tag === "b" || tag === "i" || tag === "em" || tag === "strong" || tag === "u" || tag === "mark" || tag === "code" || (el.textContent ?? "").trim().length <= 1;
+    if (!joined) boundary = true;
+    for (const child of [...el.childNodes]) visit(child);
+    if (!joined) boundary = true;
+  };
+  for (const child of [...root.childNodes]) visit(child);
   return out;
 }
 
@@ -1819,8 +1996,8 @@ export function extractReadableArticleFromHtml(
   }
 
   const extracted = extractBlocksFromRoot(bestEl, effectiveBaseUrl, 280);
-  let cleanedBlocks = compactFragmentRuns(
-    cleanExtractedArticleBlocks(extracted.blocks, detectedAuthor, articleTitle),
+  let cleanedBlocks = tidyCatalogPage(
+    compactFragmentRuns(cleanExtractedArticleBlocks(extracted.blocks, detectedAuthor, articleTitle)),
   );
 
   // Fallback to JSON-LD articleBody if DOM extraction produced little/no prose

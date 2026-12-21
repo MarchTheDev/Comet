@@ -8,12 +8,11 @@ export interface RoutedConnection extends ConnectionGeometry {
 }
 
 /** How far a line stays from a card it goes around. */
-const CLEARANCE = 18;
+const CLEARANCES = [26, 18, 12];
 /** A line this close to a card counts as touching it. */
 const TOUCH = 10;
 /** The straight piece that leaves a card before the line may turn. */
 const STUB = 20;
-const CORNER = 20;
 
 const grow = (rect: CardRect, by: number): CardRect => ({ x: rect.x - by, y: rect.y - by, width: rect.width + by * 2, height: rect.height + by * 2 });
 const inside = (rect: CardRect, point: Point) => point.x > rect.x && point.x < rect.x + rect.width && point.y > rect.y && point.y < rect.y + rect.height;
@@ -53,11 +52,11 @@ const cubic = (p0: Point, p1: Point, p2: Point, p3: Point, t: number): Point => 
 };
 
 /** The shortest way from `start` to `end` that crosses none of `blocks`, turning only at their corners. */
-function shortestWayAround(start: Point, end: Point, blocks: CardRect[]): Point[] | null {
+function shortestWayAround(start: Point, end: Point, blocks: CardRect[], clearance: number): Point[] | null {
   const walls = blocks.map((rect) => grow(rect, TOUCH));
   const nodes: Point[] = [start, end];
   for (const rect of blocks) {
-    const out = grow(rect, CLEARANCE);
+    const out = grow(rect, clearance);
     for (const corner of [
       { x: out.x, y: out.y },
       { x: out.x + out.width, y: out.y },
@@ -95,7 +94,7 @@ function shortestWayAround(start: Point, end: Point, blocks: CardRect[]): Point[
 }
 
 /** A line through the points with its corners rounded off. */
-function roundedPath(points: Point[]): string {
+function roundedPath(points: Point[], swing: number): string {
   let d = `M ${points[0].x} ${points[0].y}`;
   for (let i = 1; i < points.length - 1; i += 1) {
     const previous = points[i - 1];
@@ -103,7 +102,13 @@ function roundedPath(points: Point[]): string {
     const next = points[i + 1];
     const inLength = Math.hypot(corner.x - previous.x, corner.y - previous.y);
     const outLength = Math.hypot(next.x - corner.x, next.y - corner.y);
-    const radius = Math.min(CORNER, inLength / 2, outLength / 2);
+    // How much of each side the bend may take. A gentle turn gets a long, soft
+    // curve; a sharp one a tighter curve, so that the line never swings in as
+    // far as the card it is going around (it may swing in by `swing`, less than its distance from the card).
+    const cos = inLength && outLength ? ((previous.x - corner.x) * (next.x - corner.x) + (previous.y - corner.y) * (next.y - corner.y)) / (inLength * outLength) : -1;
+    const halfAngle = Math.acos(Math.max(-1, Math.min(1, cos))) / 2;
+    const reach = (2 * swing) / Math.max(0.12, Math.cos(halfAngle));
+    const radius = Math.min(reach, inLength / 2, outLength / 2);
     if (radius < 1) {
       d += ` L ${corner.x} ${corner.y}`;
       continue;
@@ -130,6 +135,21 @@ function halfWay(points: Point[]): Point {
     left -= length;
   }
   return points[points.length - 1];
+}
+
+/** A way from `start` to `end` that touches none of the cards, or null when there is none at this clearance. */
+function wayPast(start: Point, end: Point, ends: CardRect[], avoidable: CardRect[], clearance: number): Point[] | null {
+  const blocks = [...ends];
+  for (let pass = 0; pass < 8; pass += 1) {
+    const found = shortestWayAround(start, end, blocks, clearance);
+    if (!found) return null;
+    const hit = avoidable.filter(
+      (rect) => !blocks.includes(rect) && found.some((point, index) => index > 0 && segmentCrossesRect(found[index - 1], point, grow(rect, TOUCH))),
+    );
+    if (!hit.length) return found;
+    blocks.push(...hit);
+  }
+  return null;
 }
 
 /**
@@ -168,20 +188,15 @@ export function routeConnection(a: CardRect, b: CardRect, others: CardRect[]): R
   const avoidable = near.filter((rect) => { const wall = grow(rect, TOUCH); return !inside(wall, start) && !inside(wall, end); });
   if (!avoidable.length) return plain;
 
-  const blocks: CardRect[] = [a, b];
+  // Roomy first; where cards stand too close together for that, tighter.
   let way: Point[] | null = null;
-  for (let pass = 0; pass < 8; pass += 1) {
-    way = shortestWayAround(start, end, blocks);
-    if (!way) return plain;
-    const found = way;
-    const hit = avoidable.filter(
-      (rect) => !blocks.includes(rect) && found.some((point, index) => index > 0 && segmentCrossesRect(found[index - 1], point, grow(rect, TOUCH))),
-    );
-    if (!hit.length) break;
-    blocks.push(...hit);
-    if (pass === 7) return plain;
+  let kept = 0;
+  for (const clearance of CLEARANCES) {
+    way = wayPast(start, end, [a, b], avoidable, clearance);
+    kept = clearance;
+    if (way) break;
   }
   if (!way) return plain;
   const points = [base.from, ...way, base.to];
-  return { ...base, path: roundedPath(points), mid: halfWay(points), routed: true };
+  return { ...base, path: roundedPath(points, kept * 0.65), mid: halfWay(points), routed: true };
 }

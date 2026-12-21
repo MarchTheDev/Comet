@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Download, ExternalLink, RefreshCw } from "lucide-react";
+import { clearTypingLog, typingLogSize, typingLogText } from "./utils/typingLog";
 import {
   DEFAULT_UPDATE_PREFERENCES,
   type UpdateInfo,
@@ -146,6 +148,36 @@ export function UpdatesSettings({
           }
         />
       </label>
+
+      <TypingLogRow version={version} />
     </section>
+  );
+}
+
+/**
+ * For typing problems that only show on one machine: copy how the last key
+ * presses reached Comet, to send along with a report.
+ */
+function TypingLogRow({ version }: { version: string }) {
+  const [state, setState] = useState("");
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(typingLogText(version));
+      setState(`Copied ${typingLogSize()} events. Paste them into your report.`);
+    } catch {
+      setState("Couldn't copy. Try again after clicking inside Comet.");
+    }
+  };
+  return (
+    <div className="setting-row">
+      <span className="setting-copy">
+        <strong>Typing log</strong>
+        <small>{state || "If a key does something odd, do it again, then copy this. It records which keys arrived and when, never the letters you typed, and stays on this device until you send it."}</small>
+      </span>
+      <span className="setting-actions">
+        <button type="button" className="secondary-button" onClick={() => { clearTypingLog(); setState("Cleared. Now repeat the problem, then copy."); }}>Clear</button>
+        <button type="button" className="secondary-button" onClick={() => void copy()}>Copy</button>
+      </span>
+    </div>
   );
 }

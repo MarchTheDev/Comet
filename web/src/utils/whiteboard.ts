@@ -32,6 +32,38 @@ export interface WhiteboardItem {
   title: string;
   todos: WhiteboardTodoEntry[];
   links: WhiteboardLinkEntry[];
+  /**
+   * File cards only: "icon" is the file's icon and name, opened in a quick
+   * view by a click; "preview" is a box showing what is in the file. A file
+   * card saved before this existed has none and is shown as an icon.
+   */
+  view?: WhiteboardFileView;
+}
+
+export type WhiteboardFileView = "icon" | "preview";
+/** The size a file card takes in each view. Pictures get more room, to be readable. */
+export const FILE_ICON_SIZE = { width: 160, height: 128 };
+export const FILE_PREVIEW_SIZE = { width: 280, height: 220 };
+export const FILE_PICTURE_SIZE = { width: 420, height: 340 };
+
+/** The height of a card's top strip, and the room left around a picture inside it. */
+const CARD_HEADER = 34;
+const PICTURE_PADDING = 10;
+/**
+ * The size of the card for a picture just added: the picture keeps its own
+ * shape and is shown as large as it is, up to 560 by 420, and never so small
+ * that it cannot be made out.
+ */
+export function pictureCardSize(naturalWidth: number, naturalHeight: number): { width: number; height: number } {
+  if (!(naturalWidth > 0) || !(naturalHeight > 0)) return { width: 360, height: 280 };
+  const fit = Math.min(560 / naturalWidth, 420 / naturalHeight, 1);
+  // A tiny picture (an icon, a small screenshot) is brought up to a readable size.
+  const grow = Math.max(fit, Math.min(260 / naturalWidth, 200 / naturalHeight));
+  const scale = Math.min(grow, 560 / naturalWidth, 420 / naturalHeight);
+  return {
+    width: Math.max(160, Math.round(naturalWidth * scale) + PICTURE_PADDING),
+    height: Math.max(110, Math.round(naturalHeight * scale) + CARD_HEADER + PICTURE_PADDING),
+  };
 }
 
 export interface WhiteboardConnection {
@@ -101,8 +133,9 @@ export const serializeWhiteboard = (board: WhiteboardDocument): string => {
     board.version === 3 ||
     board.items.some((item) => item.type === "shape" && (item.width < 160 || item.height < 110));
   const version: WhiteboardDocument["version"] = needsV6 ? 6 : needsV5 ? 5 : needsV4 ? 4 : needsV3 ? 3 : 2;
-  const items = board.items.map(({ filled, title, todos, links, ...item }) => {
+  const items = board.items.map(({ filled, title, todos, links, view, ...item }) => {
     const out: Record<string, unknown> = { ...item };
+    if (item.type === "file") out.view = view === "preview" ? "preview" : "icon";
     if (version >= 4 && item.type === "shape") out.filled = !!filled;
     if (version >= 5 && item.type === "text") out.title = title ?? "";
     if (version >= 5 && item.type === "todo") {
@@ -142,9 +175,10 @@ export function newWhiteboardItem(
     done: false,
     color: "#9c9fe1",
     image,
-    width: type === "link" ? 330 : type === "file" ? 260 : 240,
+    width: type === "link" ? 330 : type === "file" ? FILE_ICON_SIZE.width : 240,
     // A to-do card no longer grows as items are added, so it starts with room for a few.
-    height: type === "link" ? 230 : type === "todo" || type === "file" ? 200 : 150,
+    height: type === "link" ? 230 : type === "file" ? FILE_ICON_SIZE.height : type === "todo" ? 200 : 150,
+    ...(type === "file" ? { view: "icon" as WhiteboardFileView } : {}),
     shape,
     filled: false,
     title: "",
@@ -224,9 +258,11 @@ export function parseWhiteboard(text: string): WhiteboardDocument | null {
       if (!object(item)) return null;
       const hasTodoTitle =
         ver >= 5 && item.type === "todo" && Object.prototype.hasOwnProperty.call(item, "title");
+      const hasFileView = ver >= 6 && item.type === "file" && Object.prototype.hasOwnProperty.call(item, "view");
       const expectedKeys = legacy
         ? legacyKeys
         : [
+            ...(hasFileView ? ["view"] : []),
             ...legacyKeys,
             "width",
             "height",
@@ -254,6 +290,7 @@ export function parseWhiteboard(text: string): WhiteboardDocument | null {
       }
       if (ver >= 4 && item.type === "shape" && typeof item.filled !== "boolean") return null;
       if (item.type === "file" && !isWorkspaceFilePath(item.text)) return null;
+      if (hasFileView && item.view !== "icon" && item.view !== "preview") return null;
       if (
         ver >= 5 &&
         (item.type === "text" || item.type === "link" || hasTodoTitle) &&
@@ -334,6 +371,12 @@ export function parseWhiteboard(text: string): WhiteboardDocument | null {
         width: legacy ? 240 : (item.width as number),
         height: legacy ? 150 : (item.height as number),
         shape: legacy ? "rectangle" : (item.shape as WhiteboardShape),
+        // A file card from before the icon view becomes an icon, at an icon's size.
+        ...(item.type === "file"
+          ? hasFileView
+            ? { view: item.view as WhiteboardFileView }
+            : { view: "icon" as WhiteboardFileView, ...FILE_ICON_SIZE }
+          : {}),
         filled: ver >= 4 && item.type === "shape" ? (item.filled as boolean) : false,
         title:
           ver >= 5 && (item.type === "text" || item.type === "link" || hasTodoTitle)

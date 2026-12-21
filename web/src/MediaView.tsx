@@ -47,9 +47,11 @@ export function MediaView({
           <FileIcon entry={{ path, name: rawName, kind: "file" }} size={20} />
         </span>
         <div>
-          <span className="section-eyebrow">
-            {linkedVideo ? "SAVED VIDEO LINK" : fileKindLabel(path).toUpperCase()}
-          </span>
+          {kind !== "archive" && (
+            <span className="section-eyebrow">
+              {linkedVideo ? "SAVED VIDEO LINK" : fileKindLabel(path).toUpperCase()}
+            </span>
+          )}
           <h2>
             <button
               type="button"

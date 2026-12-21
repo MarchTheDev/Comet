@@ -964,44 +964,71 @@ export function strikePastedMarks(state: EditorState): EditorState["tr"] | null 
 /**
  * Small guards around typing that every Comet text editor shares.
  *
- * - A second Enter that arrives within a few hundredths of a second of the
- *   first, and is not the key repeating, is the same press delivered twice
- *   (some systems do this). It is ignored, so one press makes one new line.
+ * - One press of Enter makes one new line. Some systems deliver the press a
+ *   second time: as a second key event, as a request to "insert a paragraph",
+ *   or as a line the browser itself adds and the editor then reads back as an
+ *   Enter. Each of those is told apart from a second real press and dropped.
  * - Pasted "~~" marks strike text the way typed ones do.
  */
 /** No one presses Enter twice this fast; a second one inside it is the first one again. */
 export const DOUBLE_ENTER_MS = 70;
+/** How long after a handled press an echo of it (not a key press of its own) is still dropped. */
+export const ENTER_ECHO_MS = 500;
 
 const CometTypingGuards = Extension.create({
   name: "cometTypingGuards",
   priority: 1000,
   addProseMirrorPlugins() {
-    let lastEnterAt = -Infinity;
-    let textBeforeEnter: unknown = null;
+    // The last Enter that was let through: when it was pressed (the system's
+    // own clock for a real key, so a busy app cannot blur two presses into
+    // one), when it was seen here, whether it was a real key, and the text
+    // before it, to know afterwards whether it did anything.
+    let pressedAt = -Infinity;
+    let seenAt = -Infinity;
+    let wasRealKey = false;
+    let textBefore: unknown = null;
+    const clock = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
     return [
       new Plugin({
         key: new PluginKey("cometTypingGuards"),
         props: {
           handleKeyDown(view, event) {
-            if (event.key !== "Enter" && event.keyCode !== 13) return false;
+            if (event.key !== "Enter" && event.keyCode !== 13) {
+              // Any other key ends the watch: what follows is new typing.
+              if (event.key !== "Shift" && event.keyCode !== 229) seenAt = -Infinity;
+              return false;
+            }
             if (event.ctrlKey || event.metaKey || event.altKey) return false;
-            const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-            const again = !event.repeat && now - lastEnterAt < DOUBLE_ENTER_MS;
-            lastEnterAt = now;
-            if (!again) textBeforeEnter = view.state.doc;
-            return again;
+            const now = clock();
+            const real = event.isTrusted === true;
+            const pressed = real && typeof event.timeStamp === "number" && event.timeStamp > 0 ? event.timeStamp : now;
+            const acted = view.state.doc !== textBefore;
+            let again = false;
+            if (!event.repeat) {
+              // The same press delivered twice as a key.
+              if (Math.abs(pressed - pressedAt) < DOUBLE_ENTER_MS) again = true;
+              // A real press that was acted on, read back from the page as another Enter.
+              else if (!real && wasRealKey && acted && now - seenAt < ENTER_ECHO_MS) again = true;
+            }
+            if (again) return true;
+            pressedAt = pressed;
+            seenAt = now;
+            wasRealKey = real;
+            textBefore = view.state.doc;
+            return false;
           },
           handleDOMEvents: {
-            // The same press arriving a second time as an "insert a paragraph"
-            // request, after the key press itself was already acted on.
+            // The same press arriving again as an "insert a paragraph" request.
+            // A press the editor acted on never sends one, so this is an echo.
             beforeinput(view, event) {
-              const kind = (event as InputEvent).inputType;
-              if (kind !== "insertParagraph" && kind !== "insertLineBreak") return false;
-              const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-              if (now - lastEnterAt >= DOUBLE_ENTER_MS) return false;
+              const input = event as InputEvent;
+              const kind = input.inputType;
+              const newline = kind === "insertParagraph" || kind === "insertLineBreak" || (kind === "insertText" && (input.data === "\n" || input.data === "\r" || input.data === "\r\n"));
+              if (!newline) return false;
+              if (clock() - seenAt >= ENTER_ECHO_MS) return false;
               // Only when the key press already made its new line. If it did
               // nothing, this request is the one real Enter and must go through.
-              if (view.state.doc === textBeforeEnter) return false;
+              if (view.state.doc === textBefore) return false;
               event.preventDefault();
               return true;
             },

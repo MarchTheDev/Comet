@@ -27,6 +27,7 @@ import {
   Minimize2,
   Minus,
   PaintBucket,
+  PanelTop,
   Pencil,
   Plus,
   Quote,
@@ -63,6 +64,7 @@ import { trackConnectorDots } from "./utils/connectorDot";
 import { useFullScreen } from "./utils/useFullScreen";
 import { inlineLinkAt, insertInlineLink, removeInlineLink } from "./utils/inlineLinks";
 import { droppedBrowserLink } from "./utils/links";
+import { noteTypingEvent } from "./utils/typingLog";
 import { cleanNoteMarkdown } from "./utils/markdown";
 import {
   cometLinkExtension,
@@ -76,14 +78,20 @@ import { connectionGeometry, type Point } from "./utils/todoGeometry";
 import { routeConnection } from "./utils/connectionRoute";
 import { beginListReorder, movedInList } from "./utils/arrange";
 import { WhiteboardFileBody, WhiteboardFilePicker, findWorkspaceFile } from "./WhiteboardFileCard";
+import { WhiteboardQuickView } from "./WhiteboardQuickView";
+import { fileKind } from "./utils/fileTypes";
 import { relativePath, type Entry } from "./utils/vault";
-import { isWorkspaceFilePath } from "./utils/whiteboard";
+import { isWorkspaceFilePath, serializeWhiteboard } from "./utils/whiteboard";
 
 const NO_ENTRIES: readonly Entry[] = [];
 import { isStandaloneTextInput, UndoHistory, undoRedoKey } from "./utils/undoHistory";
 import { VideoEmbeds } from "./utils/videoEmbeds";
 import {
   newWhiteboardItem,
+  pictureCardSize,
+  FILE_ICON_SIZE,
+  FILE_PICTURE_SIZE,
+  FILE_PREVIEW_SIZE,
   newWhiteboardLink,
   newWhiteboardTodo,
   TODO_CONNECTION_COLOR,
@@ -271,6 +279,7 @@ function WhiteboardRichText({
   const scope = `wb:${boardPath || "memory"}:${itemId}`;
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
+  const sentRef = useRef<{ values: string[]; at: number }>({ values: [], at: -Infinity });
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const hostRef = useRef<HTMLDivElement>(null);
@@ -322,6 +331,11 @@ function WhiteboardRichText({
       onUpdate: ({ editor: current }) => {
         const next = cleanNoteMarkdown(current.getMarkdown()).slice(0, 10000);
         lastSerializedRef.current = next;
+        // Remember what was sent up lately, to know an echo of it when it comes back.
+        const sent = sentRef.current;
+        sent.values.push(next);
+        if (sent.values.length > 24) sent.values.shift();
+        sent.at = performance.now();
         onChangeRef.current(next);
       },
     });
@@ -341,6 +355,14 @@ function WhiteboardRichText({
       lastSerializedRef.current = cleaned;
       return;
     }
+    // Text that this box itself sent a moment ago, arriving late while the
+    // person is still typing, is an echo of an older keystroke, not a change
+    // made somewhere else. Putting it back would undo what was typed since
+    // (a new list item, say), so it is left alone.
+    const sent = sentRef.current;
+    const stale = editor.isFocused && performance.now() - sent.at < 1200 && sent.values.slice(0, -1).some((value) => cleanNoteMarkdown(value) === cleaned);
+    noteTypingEvent(`board-text ${stale ? "kept" : "reset"}: shown=${editor.state.doc.childCount} blocks, incoming=${cleaned.length} chars, focused=${editor.isFocused}`);
+    if (stale) return;
     lastSerializedRef.current = cleaned;
     editor.commands.setContent(cleaned, { contentType: "markdown", emitUpdate: false });
   }, [text]);
@@ -606,8 +628,6 @@ function WhiteboardLinkBody({
   const [inputError, setInputError] = useState("");
   const [pagedMode, setPagedMode] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
-  const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [dropHint, setDropHint] = useState<{ id: string; after: boolean } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const links = item.links ?? [];
@@ -639,70 +659,18 @@ function WhiteboardLinkBody({
     onUpdateLinksRef.current(next);
   };
 
-  const startLinkReorder = (event: ReactPointerEvent<HTMLButtonElement>, entryId: string) => {
-    if (event.button !== 0 || linksRef.current.length < 2) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const pointerId = event.pointerId;
-    const startY = event.clientY;
-    let moved = false;
-    let currentHint: { id: string; after: boolean } | null = null;
-    setDraggingId(entryId);
-
-    const onMove = (next: PointerEvent) => {
-      if (next.pointerId !== pointerId) return;
-      if (!moved && Math.abs(next.clientY - startY) < 4) return;
-      moved = true;
-      const container = listRef.current;
-      if (!container) return;
-      const rows = [...container.querySelectorAll<HTMLElement>("[data-wb-link-id]")];
-      let picked: { id: string; after: boolean } | null = null;
-      for (const row of rows) {
-        const rowId = row.dataset.wbLinkId;
-        if (!rowId || rowId === entryId) continue;
-        const r = row.getBoundingClientRect();
-        if (next.clientY <= r.bottom) {
-          picked = { id: rowId, after: next.clientY >= r.top + r.height / 2 };
-          break;
-        }
-        picked = { id: rowId, after: true };
-      }
-      currentHint = picked;
-      setDropHint(picked);
-    };
-
-    const cleanup = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onCancel);
-      setDraggingId(null);
-      setDropHint(null);
-    };
-
-    const onUp = (next: PointerEvent) => {
-      if (next.pointerId !== pointerId) return;
-      const finalHint = currentHint;
-      cleanup();
-      if (!moved || !finalHint || finalHint.id === entryId) return;
+  // The same drag as every other list: the link follows the pointer and the
+  // others slide aside to show where it will land.
+  const startLinkReorder = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (linksRef.current.length < 2) return;
+    const shownIds = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-wb-link-id]") ?? [])].map((row) => row.dataset.wbLinkId ?? "");
+    beginListReorder(event, ".whiteboard-link-entry", (from, to, after) => {
       const current = linksRef.current;
-      const fromIdx = current.findIndex((l) => l.id === entryId);
-      if (fromIdx < 0) return;
-      const without = current.filter((l) => l.id !== entryId);
-      const targetIdx = without.findIndex((l) => l.id === finalHint.id);
-      if (targetIdx < 0) return;
-      const insertAt = finalHint.after ? targetIdx + 1 : targetIdx;
-      const reordered = [...without];
-      reordered.splice(insertAt, 0, current[fromIdx]);
-      onUpdateLinksRef.current(reordered);
-    };
-
-    const onCancel = (next: PointerEvent) => {
-      if (next.pointerId === pointerId) cleanup();
-    };
-
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onCancel);
+      const fromIndex = current.findIndex((link) => link.id === shownIds[from]);
+      const toIndex = current.findIndex((link) => link.id === shownIds[to]);
+      if (fromIndex < 0 || toIndex < 0) return;
+      onUpdateLinksRef.current(movedInList(current, fromIndex, toIndex, after));
+    });
   };
 
   const appendUrls = (rawInput: string): boolean => {
@@ -836,9 +804,7 @@ function WhiteboardLinkBody({
             <div
               key={entry.id}
               data-wb-link-id={entry.id}
-              className={`whiteboard-link-entry${draggingId === entry.id ? " is-dragging" : ""}${
-                dropHint?.id === entry.id ? (dropHint.after ? " drop-after" : " drop-before") : ""
-              }`}
+              className="whiteboard-link-entry"
             >
               <div className="whiteboard-link-row">
                 {!pagedMode && links.length > 1 && (
@@ -847,7 +813,7 @@ function WhiteboardLinkBody({
                     className="whiteboard-link-grip"
                     aria-label={`Reorder link ${idx + 1}`}
                     title="Drag to reorder (or press Up / Down arrows)"
-                    onPointerDown={(event) => startLinkReorder(event, entry.id)}
+                    onPointerDown={startLinkReorder}
                     onKeyDown={(event) => {
                       if (event.key === "ArrowUp") {
                         event.preventDefault();
@@ -983,8 +949,21 @@ export function Whiteboard({
   const stage = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const latest = useRef(board);
+  const awaitedRef = useRef<{ text: string; at: number } | null>(null);
   const cleanupDrag = useRef<(() => void) | null>(null);
-  latest.current = board;
+  // The board handed down lags one step behind a change just made here: the
+  // change goes up, and comes back on a later render. If something else
+  // redraws this view in between, the board in hand is the old one; taking it
+  // as the latest would make the next change start from it and drop the one
+  // before (a line just typed, a card just moved). So for a short while after
+  // a change, an older board is not taken.
+  const awaited = awaitedRef.current;
+  if (awaited && performance.now() - awaited.at < 600 && serializeWhiteboard(board) !== awaited.text) {
+    // Still the board from before the change: keep what was committed.
+  } else {
+    awaitedRef.current = null;
+    latest.current = board;
+  }
 
   const bringToFront = (id: string, itemsSnapshot: WhiteboardItem[] = latest.current.items) =>
     setLayers((previous) => {
@@ -1164,6 +1143,7 @@ export function Whiteboard({
     }
     if (!skipHistory && previous !== next) historyRef.current.record(previous, coalesceKey);
     latest.current = next;
+    awaitedRef.current = { text: serializeWhiteboard(next), at: performance.now() };
     setError("");
     return true;
   };
@@ -1193,6 +1173,7 @@ export function Whiteboard({
           return;
         }
         latest.current = previous;
+        awaitedRef.current = { text: serializeWhiteboard(previous), at: performance.now() };
         setError("");
         event.preventDefault();
         event.stopPropagation();
@@ -1204,6 +1185,7 @@ export function Whiteboard({
           return;
         }
         latest.current = next;
+        awaitedRef.current = { text: serializeWhiteboard(next), at: performance.now() };
         setError("");
         event.preventDefault();
         event.stopPropagation();
@@ -1248,11 +1230,12 @@ export function Whiteboard({
     image = "",
     shape: WhiteboardShape = "rectangle",
     initialLinks: WhiteboardLinkEntry[] = [],
+    initialSize?: { width: number; height: number },
   ) => {
     setPen(false);
     setShapeOpen(false);
     setShapeTool(null);
-    const prototype = newWhiteboardItem(type, 0, 0, image, shape);
+    const prototype = { ...newWhiteboardItem(type, 0, 0, image, shape), ...(initialSize ?? {}) };
     const spot = findOpenWhiteboardSpot(
       latest.current.items,
       { width: prototype.width, height: prototype.height },
@@ -1275,6 +1258,10 @@ export function Whiteboard({
 
   // File cards: a file of the workspace shown on the board, opened from there.
   const [pickingFile, setPickingFile] = useState(false);
+  // The file being looked at in the quick view, and a counter that makes the
+  // cards read their files again after one was changed there.
+  const [quickView, setQuickView] = useState("");
+  const [fileStamp, setFileStamp] = useState(0);
   const addFiles = (files: readonly Entry[]) => {
     let items = latest.current.items;
     let lastId = "";
@@ -1493,7 +1480,7 @@ export function Whiteboard({
     }
   };
 
-  const move = (event: ReactPointerEvent, item: WhiteboardItem) => {
+  const move = (event: ReactPointerEvent, item: WhiteboardItem, onClick?: () => void) => {
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
@@ -1527,6 +1514,7 @@ export function Whiteboard({
       if (e.pointerId !== id) return;
       cleanup();
       if (moved) update(item.id, next);
+      else onClick?.();
       setPositions({});
     };
     const cancel = (e: PointerEvent) => {
@@ -1662,7 +1650,14 @@ export function Whiteboard({
     }
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === "string") add("image", reader.result);
+      const data = reader.result;
+      if (typeof data !== "string") return;
+      // The card takes the picture's own shape, large enough to be read,
+      // instead of squeezing every picture into one small box.
+      const probe = new Image();
+      probe.onload = () => add("image", data, "rectangle", [], pictureCardSize(probe.naturalWidth, probe.naturalHeight));
+      probe.onerror = () => add("image", data);
+      probe.src = data;
     };
     reader.onerror = () => setError("Couldn't read that image.");
     reader.readAsDataURL(chosen);
@@ -1694,6 +1689,36 @@ export function Whiteboard({
     }
   };
 
+  // One-letter shortcuts for the tools, while nothing is being typed.
+  const toolKeys = useRef<(key: string) => boolean>(() => false);
+  toolKeys.current = (key) => {
+    switch (key) {
+      case "t": add("text"); return true;
+      case "d": add("todo"); return true;
+      case "l": add("link"); return true;
+      case "f": if (!vault) return false; setPickingFile(true); return true;
+      case "i": file.current?.click(); return true;
+      case "s": setShapeOpen((value) => !value); return true;
+      case "p": setPen((value) => !value); setShapeOpen(false); setShapeTool(null); return true;
+      case "+": case "=": setZoom((z) => Math.min(2, z + 0.1)); return true;
+      case "-": setZoom((z) => Math.max(0.4, z - 0.1)); return true;
+      case "0": setZoom(1); return true;
+      default: return false;
+    }
+  };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+      const target = event.target as (Element & { isContentEditable?: boolean }) | null;
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName ?? ""))) return;
+      if (document.querySelector(".modal-backdrop, [role='dialog'], [role='menu'], .app-select-panel, .context-menu")) return;
+      if (toolKeys.current(event.key.toLowerCase())) event.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const saveText = saveState === "error" ? "Save failed" : saveState === "saving" ? "Saving…" : saveState === "unsaved" ? "Unsaved changes" : "Saved";
   return (
     <section
       className={`todo-board whiteboard${fullScreen ? " is-full-screen" : ""}`}
@@ -1733,144 +1758,195 @@ export function Whiteboard({
         </div>
       </div>
 
-      <div className="whiteboard-toolbar">
-        <button type="button" onClick={() => add("text")}>
-          <Type size={16} /> Text
-        </button>
-        <button type="button" onClick={() => add("todo")}>
-          <ListChecks size={16} /> To-do
-        </button>
-        <button type="button" onClick={() => add("link")}>
-          <Link2 size={16} /> Link
-        </button>
-        {vault && (
-          <button type="button" title="Add a file of this workspace as a card" onClick={() => setPickingFile(true)}>
-            <FileText size={16} /> File
-          </button>
-        )}
-        <div className="whiteboard-shape-menu">
-          <button
-            type="button"
-            className={shapeTool ? "active" : ""}
-            aria-pressed={!!shapeTool}
-            aria-expanded={shapeOpen}
-            aria-haspopup="menu"
-            onClick={() => setShapeOpen((value) => !value)}
-          >
-            <Square size={16} /> Shape <ChevronDown size={13} />
-          </button>
-          {shapeOpen && (
-            <div className="whiteboard-shape-options" role="menu" aria-label="Add a shape">
-              {SHAPES.map(({ value, label, icon: Icon }) => (
-                <button
-                  role="menuitem"
-                  type="button"
-                  key={value}
-                  onClick={() => {
-                    setShapeTool(value);
-                    setPen(false);
-                    setShapeOpen(false);
-                  }}
-                >
-                  <Icon size={15} /> {label}
-                </button>
-              ))}
-            </div>
+      <div className="whiteboard-toolbar" role="toolbar" aria-label="Whiteboard tools">
+        {/* Shown in full screen only, where the heading above is put away. */}
+        <div className="whiteboard-dock whiteboard-dock-title">
+          <Square size={15} />
+          <strong title={name}>{name}</strong>
+          <span className={`whiteboard-save-dot ${saveState}`} role="status" title={saveText} aria-label={saveText} />
+          {saveState === "error" && (
+            <button type="button" onClick={onRetry}>
+              Retry
+            </button>
           )}
         </div>
-        <button type="button" onClick={() => file.current?.click()}>
-          <ImagePlus size={16} /> Image
-        </button>
-        <input
-          ref={file}
-          type="file"
-          accept="image/png,image/jpeg,image/gif,image/webp"
-          hidden
-          onChange={(event) => {
-            upload(event.currentTarget.files?.[0]);
-            event.currentTarget.value = "";
-          }}
-        />
-        <button
-          type="button"
-          className={pen ? "active" : ""}
-          aria-pressed={pen}
-          title="Draw on the canvas"
-          onClick={() => {
-            setPen((value) => !value);
-            setShapeOpen(false);
-            setShapeTool(null);
-          }}
-        >
-          <Pencil size={16} /> Pen
-        </button>
-        {shapeTool && (
-          <span className="whiteboard-shape-hint" role="status">
-            Drag on a blank area to draw{" "}
-            <button type="button" onClick={() => setShapeTool(null)}>
-              Cancel
+
+        <div className="whiteboard-dock whiteboard-dock-tools">
+          <button type="button" title="Add a text box (T)" onClick={() => add("text")}>
+            <Type size={16} /> <span className="tool-label">Text</span>
+          </button>
+          <button type="button" title="Add a to-do list (D)" onClick={() => add("todo")}>
+            <ListChecks size={16} /> <span className="tool-label">To-do</span>
+          </button>
+          <button type="button" title="Add a link (L)" onClick={() => add("link")}>
+            <Link2 size={16} /> <span className="tool-label">Link</span>
+          </button>
+          {vault && (
+            <button type="button" title="Add a file of this workspace (F)" onClick={() => setPickingFile(true)}>
+              <FileText size={16} /> <span className="tool-label">File</span>
             </button>
-          </span>
-        )}
-        {pen && (
-          <>
-            <ColorMenu color={penColor} label="Pen color" onChange={setPenColor} />
-            <label className="whiteboard-pen-width">
-              Pen size{" "}
-              <AppSelect label="Pen size" value={penWidth} onChange={(value) => setPenWidth(Number(value))}>
-                <option value="2">Fine</option>
-                <option value="4">Medium</option>
-                <option value="8">Thick</option>
-              </AppSelect>
-            </label>
-          </>
-        )}
-        <button
-          type="button"
-          aria-label="Remove last pen stroke"
-          title="Remove last pen stroke"
-          disabled={!board.strokes.length}
-          onClick={() => commit({ ...latest.current, strokes: latest.current.strokes.slice(0, -1) })}
-        >
-          <RotateCcw size={15} />
-        </button>
-        <button
-          type="button"
-          className="board-clear-button"
-          disabled={!board.items.length && !board.connections.length && !board.strokes.length}
-          onClick={() => setClearOpen(true)}
-          title="Clear whiteboard contents"
-        >
-          <Trash2 size={15} /> Clear board
-        </button>
+          )}
+          <button type="button" title="Add a picture (I)" onClick={() => file.current?.click()}>
+            <ImagePlus size={16} /> <span className="tool-label">Image</span>
+          </button>
+          <input
+            ref={file}
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            hidden
+            onChange={(event) => {
+              upload(event.currentTarget.files?.[0]);
+              event.currentTarget.value = "";
+            }}
+          />
+          <span className="whiteboard-tool-sep" aria-hidden="true" />
+          <div className="whiteboard-shape-menu">
+            <button
+              type="button"
+              className={shapeTool ? "active" : ""}
+              aria-pressed={!!shapeTool}
+              aria-expanded={shapeOpen}
+              aria-haspopup="menu"
+              title="Draw a shape (S)"
+              onClick={() => setShapeOpen((value) => !value)}
+            >
+              <Square size={16} /> <span className="tool-label">Shape</span> <ChevronDown size={13} />
+            </button>
+            {shapeOpen && (
+              <div className="whiteboard-shape-options" role="menu" aria-label="Add a shape">
+                {SHAPES.map(({ value, label, icon: Icon }) => (
+                  <button
+                    role="menuitem"
+                    type="button"
+                    key={value}
+                    onClick={() => {
+                      setShapeTool(value);
+                      setPen(false);
+                      setShapeOpen(false);
+                    }}
+                  >
+                    <Icon size={15} /> {label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            className={pen ? "active" : ""}
+            aria-pressed={pen}
+            title="Draw on the canvas (P)"
+            onClick={() => {
+              setPen((value) => !value);
+              setShapeOpen(false);
+              setShapeTool(null);
+            }}
+          >
+            <Pencil size={16} /> <span className="tool-label">Pen</span>
+          </button>
+          {/* What a tool needs appears beside it while it is in use, and goes away after. */}
+          {shapeTool && (
+            <span className="whiteboard-shape-hint" role="status">
+              Drag on a blank area to draw{" "}
+              <button type="button" onClick={() => setShapeTool(null)}>
+                Cancel
+              </button>
+            </span>
+          )}
+          {pen && (
+            <>
+              <ColorMenu color={penColor} label="Pen color" onChange={setPenColor} />
+              <label className="whiteboard-pen-width">
+                <span className="tool-label">Pen size</span>{" "}
+                <AppSelect label="Pen size" value={penWidth} onChange={(value) => setPenWidth(Number(value))}>
+                  <option value="2">Fine</option>
+                  <option value="4">Medium</option>
+                  <option value="8">Thick</option>
+                </AppSelect>
+              </label>
+            </>
+          )}
+          {(pen || board.strokes.length > 0) && (
+            <button
+              type="button"
+              className="is-icon"
+              aria-label="Remove last pen stroke"
+              title="Remove last pen stroke"
+              disabled={!board.strokes.length}
+              onClick={() => commit({ ...latest.current, strokes: latest.current.strokes.slice(0, -1) })}
+            >
+              <RotateCcw size={15} />
+            </button>
+          )}
+        </div>
+
         <span className="todo-header-spacer" />
-        <button
-          type="button"
-          aria-label="Zoom whiteboard out"
-          onClick={() => setZoom((z) => Math.max(0.4, z - 0.1))}
-        >
-          <Minus size={15} />
-        </button>
-        <span>{Math.round(zoom * 100)}%</span>
-        <button
-          type="button"
-          aria-label="Zoom whiteboard in"
-          onClick={() => setZoom((z) => Math.min(2, z + 0.1))}
-        >
-          <Plus size={15} />
-        </button>
-        <button
-          type="button"
-          className={`full-screen-btn${fullScreen ? " active" : ""}`}
-          aria-label={fullScreen ? "Leave full screen" : "Full screen"}
-          aria-pressed={fullScreen}
-          title={fullScreen ? "Leave full screen (Esc)" : "Full screen"}
-          onClick={toggleFullScreen}
-        >
-          {fullScreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-        </button>
+
+        <div className="whiteboard-dock whiteboard-dock-view">
+          <button
+            type="button"
+            className="board-clear-button is-icon"
+            disabled={!board.items.length && !board.connections.length && !board.strokes.length}
+            onClick={() => setClearOpen(true)}
+            title="Clear whiteboard contents"
+          >
+            <Trash2 size={15} /> <span className="tool-label">Clear board</span>
+          </button>
+          <span className="whiteboard-tool-sep" aria-hidden="true" />
+          <button
+            type="button"
+            className="is-icon"
+            aria-label="Zoom whiteboard out"
+            title="Zoom out (-)"
+            onClick={() => setZoom((z) => Math.max(0.4, z - 0.1))}
+          >
+            <Minus size={15} />
+          </button>
+          <button
+            type="button"
+            className="whiteboard-zoom-value"
+            aria-label={`Zoom is ${Math.round(zoom * 100)}%. Back to 100%`}
+            title="Back to 100% (0)"
+            onClick={() => setZoom(1)}
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+          <button
+            type="button"
+            className="is-icon"
+            aria-label="Zoom whiteboard in"
+            title="Zoom in (+)"
+            onClick={() => setZoom((z) => Math.min(2, z + 0.1))}
+          >
+            <Plus size={15} />
+          </button>
+          <button
+            type="button"
+            className={`full-screen-btn is-icon${fullScreen ? " active" : ""}`}
+            aria-label={fullScreen ? "Leave full screen" : "Full screen"}
+            aria-pressed={fullScreen}
+            title={fullScreen ? "Leave full screen (Esc)" : "Full screen"}
+            onClick={toggleFullScreen}
+          >
+            {fullScreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+          </button>
+        </div>
       </div>
 
+      {quickView && (() => {
+        const target = entries.find((entry) => entry.path === quickView);
+        if (!target) return null;
+        return (
+          <WhiteboardQuickView
+            key={quickView}
+            vault={vault}
+            entry={target}
+            onClose={() => setQuickView("")}
+            onOpen={() => { setQuickView(""); onOpenFile?.(target.path); }}
+            onSaved={() => setFileStamp((value) => value + 1)}
+          />
+        );
+      })()}
       {pickingFile && (
         <WhiteboardFilePicker
           vault={vault}
@@ -2185,7 +2261,7 @@ export function Whiteboard({
 
               return (
                 <article
-                  className={`whiteboard-item whiteboard-${item.type}${item.type === "shape" && item.filled ? " is-filled" : ""}`}
+                  className={`whiteboard-item whiteboard-${item.type}${item.type === "shape" && item.filled ? " is-filled" : ""}${item.type === "file" ? (item.view === "preview" ? " is-file-preview" : " is-file-icon") : ""}`}
                   data-whiteboard-id={item.id}
                   key={item.id}
                   onPointerDownCapture={(event) => {
@@ -2247,17 +2323,33 @@ export function Whiteboard({
                     )}
 
                     {item.type === "file" && findWorkspaceFile(entries, vault, item.text) && (
-                      <button
-                        type="button"
-                        aria-label="Open this file"
-                        title="Open this file"
-                        onClick={() => {
-                          const target = findWorkspaceFile(entries, vault, item.text);
-                          if (target) onOpenFile?.(target.path);
-                        }}
-                      >
-                        <ArrowUpRight size={15} />
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          aria-label={item.view === "preview" ? "Show as an icon" : "Show what is in the file"}
+                          title={item.view === "preview" ? "Show as an icon" : "Show what is in the file, as a box"}
+                          aria-pressed={item.view === "preview"}
+                          onClick={() => {
+                            const target = findWorkspaceFile(entries, vault, item.text);
+                            const toPreview = item.view !== "preview";
+                            const next = !toPreview ? FILE_ICON_SIZE : target && fileKind(target.path) === "image" ? FILE_PICTURE_SIZE : FILE_PREVIEW_SIZE;
+                            update(item.id, { view: toPreview ? "preview" : "icon", width: next.width, height: next.height });
+                          }}
+                        >
+                          {item.view === "preview" ? <FileText size={15} /> : <PanelTop size={15} />}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Open this file"
+                          title="Go to this file"
+                          onClick={() => {
+                            const target = findWorkspaceFile(entries, vault, item.text);
+                            if (target) onOpenFile?.(target.path);
+                          }}
+                        >
+                          <ArrowUpRight size={15} />
+                        </button>
+                      </>
                     )}
                     <ColorMenu
                       color={item.color}
@@ -2420,10 +2512,13 @@ export function Whiteboard({
                       const target = findWorkspaceFile(entries, vault, item.text);
                       return (
                         <WhiteboardFileBody
+                          key={`${item.view ?? "icon"}:${fileStamp}`}
                           vault={vault}
                           place={item.text}
                           entry={target}
-                          onOpen={() => target && onOpenFile?.(target.path)}
+                          view={item.view === "preview" ? "preview" : "icon"}
+                          onQuickView={() => target && setQuickView(target.path)}
+                          onGrab={(event) => move(event, item, () => target && setQuickView(target.path))}
                         />
                       );
                     })()

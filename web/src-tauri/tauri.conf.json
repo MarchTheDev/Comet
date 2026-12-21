@@ -41,6 +41,24 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "fileAssociations": [
+      {
+        "ext": [
+          "comet-whiteboard"
+        ],
+        "name": "Comet whiteboard",
+        "description": "Comet whiteboard",
+        "role": "Editor"
+      },
+      {
+        "ext": [
+          "comet-todo"
+        ],
+        "name": "Comet to-do board",
+        "description": "Comet to-do board",
+        "role": "Editor"
+      }
+    ],
     "windows": {
       "nsis": {
         "installerIcon": "icons/icon.ico",

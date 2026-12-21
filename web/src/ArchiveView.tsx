@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ExternalLink, File, Folder, Package } from "lucide-react";
+import { ExternalLink, File, Folder } from "lucide-react";
 import { extensionOf } from "./utils/fileTypes";
 import { archiveRows, formatBytes, listZip, type ArchiveListing, type ByteReader } from "./utils/zipListing";
 
@@ -60,22 +60,17 @@ export function ArchiveView({ path, url, sample, onOpenExternal }: { path: strin
 
   return (
     <div className="archive-view">
-      <div className="archive-summary">
-        <span className="archive-summary-icon"><Package size={22} /></span>
-        <div>
-          <strong>Compressed folder</strong>
-          <p>
-            {state.listing
-              ? `${files} ${files === 1 ? "file" : "files"}${folders ? ` in ${folders} ${folders === 1 ? "folder" : "folders"}` : ""} · ${formatBytes(state.listing.unpacked)} unpacked${state.size ? ` · ${formatBytes(state.size)} as stored` : ""}`
-              : state.loading ? "Reading the list of contents…"
-              : state.error ? state.error
-              : zip ? "Its contents can be listed in the desktop app."
-              : `Comet keeps ${extensionOf(path).toUpperCase()} archives safe but can only list what is inside ZIP files.`}
-          </p>
-          <p className="archive-hint">Comet stores it as it is and does not unpack it.{sample ? "" : " To unpack it, open it with your system's own tool."}</p>
-        </div>
+      <div className="archive-bar">
+        <p role="status">
+          {state.listing
+            ? `${files} ${files === 1 ? "file" : "files"}${folders ? ` in ${folders} ${folders === 1 ? "folder" : "folders"}` : ""} · ${formatBytes(state.listing.unpacked)} unpacked${state.size ? ` · ${formatBytes(state.size)} as stored` : ""}`
+            : state.loading ? "Reading the list of contents…"
+            : state.error ? state.error
+            : zip ? "Its contents can be listed in the desktop app."
+            : `Comet can list what is inside ZIP files only. This ${extensionOf(path).toUpperCase()} archive is kept as it is.`}
+        </p>
         {!sample && (
-          <button className="secondary-button" type="button" onClick={onOpenExternal}>
+          <button className="secondary-button" type="button" title="Comet does not unpack it. Open it with your system's own tool to unpack." onClick={onOpenExternal}>
             <ExternalLink size={15} /> Open with system app
           </button>
         )}

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { FileQuestion, Search } from "lucide-react";
 import { FileIcon } from "./FileIcon";
+import { NoteReadOnly } from "./NoteReadOnly";
 import { fileKind, fileKindLabel } from "./utils/fileTypes";
 import { sampleVault } from "./utils/sampleVault";
 import { parseTodo } from "./utils/todo";
@@ -23,6 +24,7 @@ type Preview =
   | { kind: "none" }
   | { kind: "image"; src: string }
   | { kind: "text"; text: string }
+  | { kind: "note"; text: string }
   | { kind: "todo"; done: number; total: number; first: { text: string; done: boolean }[] }
   | { kind: "board"; width: number; height: number; boxes: { x: number; y: number; width: number; height: number; color: string; round: boolean }[] };
 
@@ -70,25 +72,45 @@ async function loadPreview(vault: string, entry: Entry): Promise<Preview> {
       boxes: board.items.slice(0, 200).map((item) => ({ x: item.x - left, y: item.y - top, width: item.width, height: item.height, color: item.color, round: item.type === "shape" && item.shape === "ellipse" })),
     };
   }
-  const text = kind === "markdown" ? notePreviewText(content) : content.slice(0, 700).trim();
+  // A note is shown as it reads; only its beginning, so a long note stays light.
+  if (kind === "markdown") return content.trim() ? { kind: "note", text: content.slice(0, 6000) } : { kind: "none" };
+  const text = content.slice(0, 1500).trim();
   return text ? { kind: "text", text } : { kind: "none" };
 }
 
-/** What a file card shows: the file's icon and name, where it is, and a look at what is in it. */
-export function WhiteboardFileBody({ vault, place, entry, onOpen }: { vault: string; place: string; entry: Entry | undefined; onOpen: () => void }) {
+/**
+ * What a file card shows.
+ *
+ * As an icon: the file's icon and its name, like a file on a desk. As a box:
+ * what is in the file, for looking only (a note reads as a note, a picture
+ * fills the box). Either way a click opens the quick view over the board, and
+ * dragging moves the card.
+ */
+export function WhiteboardFileBody({ vault, place, entry, view, onQuickView, onGrab }: { vault: string; place: string; entry: Entry | undefined; view: "icon" | "preview"; onQuickView: () => void; onGrab: (event: ReactPointerEvent) => void }) {
   const [preview, setPreview] = useState<Preview>({ kind: "loading" });
   const path = entry?.path ?? "";
   useEffect(() => {
-    if (!entry) { setPreview({ kind: "none" }); return; }
+    if (!entry || view === "icon") { setPreview({ kind: "none" }); return; }
     let stale = false;
     setPreview({ kind: "loading" });
     loadPreview(vault, entry).then((value) => { if (!stale) setPreview(value); }, () => { if (!stale) setPreview({ kind: "none" }); });
     return () => { stale = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vault, path]);
+  }, [vault, path, view]);
 
   const name = place.split("/").pop() ?? place;
   const folder = place.includes("/") ? place.slice(0, place.lastIndexOf("/")) : "";
+  if (!entry && view === "icon") {
+    return (
+      <div className="whiteboard-item-content whiteboard-file-body is-icon is-missing">
+        <div className="whiteboard-file-tile" title={`Not found in this workspace. It was moved, renamed or deleted. It was at “${place}”.`}>
+          <span className="whiteboard-file-icon"><FileQuestion size={28} /></span>
+          <strong>{fileCardName(name)}</strong>
+          <small>Not found</small>
+        </div>
+      </div>
+    );
+  }
   if (!entry) {
     return (
       <div className="whiteboard-item-content whiteboard-file-body is-missing">
@@ -96,18 +118,34 @@ export function WhiteboardFileBody({ vault, place, entry, onOpen }: { vault: str
           <span className="whiteboard-file-icon"><FileQuestion size={18} /></span>
           <span className="whiteboard-file-names"><strong>{fileCardName(name)}</strong><small>Not found in this workspace</small></span>
         </div>
-        <p className="whiteboard-file-note">It was moved, renamed or deleted. It was at “{place}”.</p>
+        {view === "preview" && <p className="whiteboard-file-note">It was moved, renamed or deleted. It was at “{place}”.</p>}
+      </div>
+    );
+  }
+  const openByKey = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    onQuickView();
+  };
+  if (view === "icon") {
+    return (
+      <div className="whiteboard-item-content whiteboard-file-body is-icon">
+        <button type="button" className="whiteboard-file-tile" title={`${fileCardName(name)}${folder ? ` · ${folder}` : ""}\nClick for a quick view, drag to move`} onPointerDown={onGrab} onKeyDown={openByKey}>
+          <span className={`whiteboard-file-icon ${fileKind(entry.path)}`}><FileIcon entry={entry} size={30} /></span>
+          <strong>{fileCardName(name)}</strong>
+        </button>
       </div>
     );
   }
   return (
-    <div className="whiteboard-item-content whiteboard-file-body" onDoubleClick={onOpen}>
-      <button type="button" className="whiteboard-file-head" onClick={onOpen} title={`Open ${fileCardName(name)}`}>
+    <div className="whiteboard-item-content whiteboard-file-body">
+      <button type="button" className="whiteboard-file-head" onPointerDown={onGrab} onKeyDown={openByKey} title={`Quick view of ${fileCardName(name)}`}>
         <span className={`whiteboard-file-icon ${fileKind(entry.path)}`}><FileIcon entry={entry} size={18} /></span>
         <span className="whiteboard-file-names"><strong>{fileCardName(name)}</strong><small>{folder ? `${folder} · ` : ""}{fileKindLabel(entry.path)}</small></span>
       </button>
-      <div className="whiteboard-file-preview" title="Double-click to open">
+      <div className={`whiteboard-file-preview is-${preview.kind}`} title="Double-click for a quick view" onDoubleClick={onQuickView}>
         {preview.kind === "image" ? <img src={preview.src} alt="" draggable={false} />
+          : preview.kind === "note" ? <NoteReadOnly markdown={preview.text} className="whiteboard-file-read" />
           : preview.kind === "text" ? <p>{preview.text}</p>
           : preview.kind === "todo" ? <div className="whiteboard-file-todo"><small>{preview.total ? `${preview.done} of ${preview.total} done` : "No to-dos yet"}</small>{preview.first.map((task, index) => <span key={index} className={task.done ? "is-done" : ""}>{task.text || "Untitled"}</span>)}</div>
           : preview.kind === "board" ? <svg viewBox={`-12 -12 ${preview.width + 24} ${preview.height + 24}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">{preview.boxes.map((box, index) => <rect key={index} x={box.x} y={box.y} width={box.width} height={box.height} rx={box.round ? Math.min(box.width, box.height) / 2 : 14} fill={box.color} fillOpacity=".28" stroke={box.color} strokeWidth="6" />)}</svg>

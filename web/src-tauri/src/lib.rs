@@ -526,6 +526,14 @@ pub fn run() {
             app.manage(TrayAvailable(available));
             // If a tray cannot be created, never leave the application hidden.
             if !available { show_main_window(app.handle()); }
+            // On Windows Comet carries its own title bar: the frame comes off,
+            // the resize border and shadow stay, and minimize, maximize and
+            // close are drawn in the top bar (web/src/WindowControls.tsx).
+            #[cfg(target_os = "windows")]
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_shadow(true);
+                let _ = window.set_decorations(false);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

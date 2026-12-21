@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { ChevronDown, ChevronRight, GitBranch, Minus, Network, Plus, RotateCcw } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GitBranch, Minus, Network, Plus, RotateCcw } from "lucide-react";
 import { FileIcon } from "./FileIcon";
 import { graphEdges, graphPositionWithoutOverlap, graphRepulsion } from "./utils/graph";
 import { isStandaloneTextInput, UndoHistory, undoRedoKey } from "./utils/undoHistory";
 import { displayEntryName, isMarkdown, isPathInside, normalizePath, noteTitle, parentPath, type Entry, type TreeNode } from "./utils/vault";
 import { readNote } from "./utils/vaultBridge";
+import { motionAllowed, useGlidingPoints } from "./utils/useGlide";
 
 interface Common { vault: string; name: string; onOpen: (entry: Entry) => void; selectedPaths: Set<string>; onActivate: (event: React.MouseEvent, entry: Entry, order: string[]) => void; onClearSelection: () => void; onContext?: (event: React.MouseEvent, entry: Entry) => void }
 
@@ -28,6 +29,12 @@ export function TreeExplore({ tree, name, vault, selectedPaths, onActivate, onCo
   const previousRects = useRef(new Map<string, { x: number; y: number }>());
   const ordered = useMemo(() => { const result: string[] = []; const walk = (nodes: TreeNode[]) => { for (const node of nodes) { result.push(node.path); if (node.kind === "folder" && expanded.has(node.path)) walk(node.children); } }; if (rootOpen) walk(tree); return result; }, [tree, expanded, rootOpen]);
   const toggle = (path: string) => setExpanded((previous) => { const next = new Set(previous); if (next.has(path)) next.delete(path); else next.add(path); return next; });
+  // Every folder at once: the whole workspace laid open, or folded back to its root.
+  const allFolders = useMemo(() => { const result: string[] = []; const walk = (nodes: TreeNode[]) => { for (const node of nodes) if (node.kind === "folder") { result.push(node.path); walk(node.children); } }; walk(tree); return result; }, [tree]);
+  const allOpen = rootOpen && allFolders.every((path) => expanded.has(path));
+  const allClosed = !rootOpen && expanded.size === 0;
+  const expandAll = () => { setRootOpen(true); setExpanded(new Set(allFolders)); };
+  const collapseAll = () => { setRootOpen(false); setExpanded(new Set()); };
   // Animate the viewport's actual measured height rather than jumping between
   // auto heights. Reduced-motion users get immediate changes.
   useLayoutEffect(() => {
@@ -61,7 +68,8 @@ export function TreeExplore({ tree, name, vault, selectedPaths, onActivate, onCo
       </button>{node.kind === "folder" && expanded.has(node.path) && (node.children.length ? branch(node.children) : <p className="tree-map-empty">Empty folder</p>)}
     </li>;
   })}</ul>;
-  return <section className="explore-card tree-map-card" aria-labelledby="tree-title"><div className="explore-heading"><span className="explore-heading-icon"><GitBranch size={20} /></span><div><span className="section-eyebrow">EXPLORE YOUR SPACE</span><h2 id="tree-title">Tree view</h2><p>Open a branch to explore. Drag an item onto a folder to move it, or between siblings to reorder.</p></div></div>
+  return <section className="explore-card tree-map-card" aria-labelledby="tree-title"><div className="explore-heading"><span className="explore-heading-icon"><GitBranch size={20} /></span><div><span className="section-eyebrow">EXPLORE YOUR SPACE</span><h2 id="tree-title">Tree view</h2><p>Open a branch to explore. Drag an item onto a folder to move it, or between siblings to reorder.</p></div>
+      <div className="explore-fold-actions" role="group" aria-label="Open or close every folder"><button type="button" disabled={allOpen} onClick={expandAll} title="Open every folder"><ChevronsUpDown size={14} />Expand all</button><button type="button" disabled={allClosed} onClick={collapseAll} title="Close every folder"><ChevronsDownUp size={14} />Collapse all</button></div></div>
     <div className={`tree-map${dropGroup === vault ? " drop-group" : ""}`} data-map-root={vault} style={{ height }} onDragOver={onDragOverRoot} onDrop={onDropRoot}>
       <div className="tree-map-content" ref={content}><button type="button" className="tree-map-node tree-map-root" data-map-path={vault} aria-expanded={rootOpen} onClick={() => setRootOpen((open) => !open)}><span className="tree-map-dot root" /><span className="tree-map-name">{name}</span><small>{tree.length} items</small>{rootOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button>{rootOpen && (tree.length ? branch(tree) : <p className="tree-map-empty">Your workspace is empty.</p>)}</div>
     </div>
@@ -120,6 +128,15 @@ export function BrainExplore({ vault, name, entries, onOpen, onActivate, onConte
     const key = normalizePath(path);
     if (expandedFolders.has(key)) setPositions((previous) => Object.fromEntries(Object.entries(previous).filter(([item]) => item === key || !isPathInside(item, key) || !!persistedPositions.current?.[item])));
     setExpandedFolders((previous) => { const next = new Set(previous); if (next.has(key)) next.delete(key); else next.add(key); return next; });
+  };
+  const folderKeys = useMemo(() => entries.filter((entry) => entry.kind === "folder").map((entry) => normalizePath(entry.path)), [entries]);
+  const allFoldersOpen = folderKeys.length > 0 && folderKeys.every((key) => expandedFolders.has(key));
+  const expandAllFolders = () => setExpandedFolders(new Set(folderKeys));
+  const collapseAllFolders = () => {
+    // As when one folder is closed: places the graph worked out for itself are
+    // forgotten, places the user chose are kept.
+    setPositions((previous) => Object.fromEntries(Object.entries(previous).filter(([item]) => !!persistedPositions.current?.[item])));
+    setExpandedFolders(new Set());
   };
   const [repelled, setRepelled] = useState<Record<string, Point>>({});
   const repulsionCurrent = useRef<Record<string, Point>>({}), repulsionTarget = useRef<Record<string, Point>>({}), repulsionFrame = useRef<number | null>(null), dragCleanup = useRef<(() => void) | null>(null);
@@ -220,6 +237,27 @@ export function BrainExplore({ vault, name, entries, onOpen, onActivate, onConte
   const visualNodes = positioned.map((node) => { const shift = repelled[normalizePath(node.entry.path)] ?? { x: 0, y: 0 }; return { ...node, x: node.x + shift.x, y: node.y + shift.y }; });
   const positionMap = new Map([[normalizePath(vault), rootPosition], ...visualNodes.map(({ entry, x, y }) => [normalizePath(entry.path), { x, y }] as const)]);
   const drawn = edges.filter((edge) => positionMap.has(normalizePath(edge.from)) && positionMap.has(normalizePath(edge.to)));
+  // What is drawn glides after what is laid out: a folder's contents unfold out
+  // of it and the rest makes room, instead of everything jumping at once.
+  const glide = useGlidingPoints(positionMap, {
+    enabled: motionAllowed(),
+    instant: dragging,
+    originOf: (key) => { const parent = normalizePath(parentPath(key)); return positionMap.has(parent) ? parent : normalizePath(vault); },
+  });
+  const at = (key: string) => glide.get(key) ?? positionMap.get(key)!;
+  // Pointing at a node lights it, what it is joined to, and the lines between.
+  const [hovered, setHovered] = useState("");
+  const lit = useMemo(() => {
+    if (!hovered || !positionMap.has(hovered)) return null;
+    const keys = new Set([hovered]);
+    for (const edge of drawn) {
+      const from = normalizePath(edge.from), to = normalizePath(edge.to);
+      if (from === hovered) keys.add(to); else if (to === hovered) keys.add(from);
+    }
+    return keys;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hovered, drawn.length, positioned]);
+  const litClass = (key: string) => (lit?.has(key) ? " is-lit" : "");
   const svgPoint = (clientX: number, clientY: number): Point => {
     const element = svg.current; if (!element) return { x: clientX, y: clientY };
     const point = element.createSVGPoint(); point.x = clientX; point.y = clientY;
@@ -286,13 +324,13 @@ export function BrainExplore({ vault, name, entries, onOpen, onActivate, onConte
     dragCleanup.current = () => cleanup(false); window.addEventListener("pointermove", move); window.addEventListener("pointerup", end); window.addEventListener("pointercancel", cancel);
   };
   return <section className="explore-card brain-card" aria-labelledby="brain-title"><div className="explore-heading"><span className="explore-heading-icon"><Network size={20} /></span><div><span className="section-eyebrow">EXPLORE YOUR SPACE</span><h2 id="brain-title">Brain view</h2><p>Click a folder to reveal its contents. Drag nodes or the background to arrange the graph; right-click a node for more actions.</p></div></div>
-    <div className="brain-controls"><label><span className="sr-only">Filter graph</span><input aria-label="Filter graph" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a node…" /></label><button type="button" aria-pressed={filter === "notes"} onClick={() => setFilter((value) => value === "all" ? "notes" : "all")}>Notes only</button><span className="brain-spacer" /><button type="button" onClick={() => { setResetLayout(true); setLayoutError(""); }}>Reset layout</button><button type="button" aria-label="Reset graph view" title="Reset view" onClick={() => { setZoom(window.innerWidth <= 600 ? 1.3 : 1); setPan({ x: 0, y: 0 }); }}><RotateCcw size={14} /></button><button type="button" aria-label="Zoom graph out" onClick={() => setZoom((value) => Math.max(.6, Math.round((value - .2) * 10) / 10))}><Minus size={15} /></button><span>{Math.round(zoom * 100)}%</span><button type="button" aria-label="Zoom graph in" onClick={() => setZoom((value) => Math.min(2, Math.round((value + .2) * 10) / 10))}><Plus size={15} /></button></div>
+    <div className="brain-controls"><label><span className="sr-only">Filter graph</span><input aria-label="Filter graph" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a node…" /></label><button type="button" aria-pressed={filter === "notes"} onClick={() => setFilter((value) => value === "all" ? "notes" : "all")}>Notes only</button><button type="button" className="brain-fold" disabled={!folderKeys.length || allFoldersOpen} onClick={expandAllFolders} title="Open every folder"><ChevronsUpDown size={14} />Expand all</button><button type="button" className="brain-fold" disabled={expandedFolders.size === 0} onClick={collapseAllFolders} title="Close every folder"><ChevronsDownUp size={14} />Collapse all</button><span className="brain-spacer" /><button type="button" onClick={() => { setResetLayout(true); setLayoutError(""); }}>Reset layout</button><button type="button" aria-label="Reset graph view" title="Reset view" onClick={() => { setZoom(window.innerWidth <= 600 ? 1.3 : 1); setPan({ x: 0, y: 0 }); }}><RotateCcw size={14} /></button><button type="button" aria-label="Zoom graph out" onClick={() => setZoom((value) => Math.max(.6, Math.round((value - .2) * 10) / 10))}><Minus size={15} /></button><span>{Math.round(zoom * 100)}%</span><button type="button" aria-label="Zoom graph in" onClick={() => setZoom((value) => Math.min(2, Math.round((value + .2) * 10) / 10))}><Plus size={15} /></button></div>
     {resetLayout && <div className="brain-reset-confirm" role="group" aria-label="Reset saved graph layout"><span>Reset all saved node positions? Your files won't change.</span><button type="button" onClick={() => setResetLayout(false)}>Cancel</button><button type="button" onClick={() => { try { graphHistory.current.record({ persisted: { ...(persistedPositions.current ?? {}) }, positions: { ...positionsRef.current } }); localStorage.removeItem(graphKey(vault)); persistedPositions.current = {}; setPositions({}); setExpandedFolders(new Set()); setResetLayout(false); } catch { setLayoutError("Couldn't reset the saved graph positions on this device."); } }}>Reset positions</button>{layoutError && <span role="alert">{layoutError}</span>}</div>}
     <div className={`brain-stage${dragging ? " dragging" : ""}`}><svg ref={svg} viewBox="0 0 1200 1040" preserveAspectRatio="xMidYMid meet" role="group" aria-label={`Workspace graph for ${name}`} onPointerDown={(event) => startDrag(event)}>
-      <g transform={`translate(${pan.x} ${pan.y}) translate(600 520) scale(${zoom}) translate(-600 -520)`}>
-        <g className="brain-edges">{drawn.map((edge) => { const from = positionMap.get(normalizePath(edge.from))!, to = positionMap.get(normalizePath(edge.to))!; return <line key={`${edge.kind}:${edge.from}:${edge.to}`} className={edge.kind} x1={from.x} y1={from.y} x2={to.x} y2={to.y} />; })}</g>
-        <g className="brain-root" data-graph-root transform={`translate(${rootPosition.x} ${rootPosition.y})`} aria-label={`Drag ${name} workspace node`} onPointerDown={(event) => startDrag(event, { entry: { path: vault, name, kind: "folder" }, ...baseRoot })}><circle r="35" /><text textAnchor="middle" y="57">{name.slice(0, 22)}</text></g>
-        {visualNodes.map((node) => { const { entry, x, y } = node; const folderOpen = expandedFolders.has(normalizePath(entry.path)); return <g className={`brain-node ${entry.kind}${selectedPaths.has(entry.path) ? " multi-selected" : ""}`} data-graph-path={entry.path} key={entry.path} transform={`translate(${x} ${y})`} role="button" tabIndex={0} aria-label={entry.kind === "folder" ? `${folderOpen ? "Collapse" : "Expand"} ${entry.name}` : `Open ${entry.name}`} aria-expanded={entry.kind === "folder" ? folderOpen : undefined} aria-pressed={entry.kind === "file" ? selectedPaths.has(entry.path) : undefined} onPointerDown={(event) => startDrag(event, node)} onContextMenu={(event) => onContext?.(event, entry)} onClick={(event) => { if (suppressClick.current) { suppressClick.current = false; return; } if (entry.kind === "folder" && !event.ctrlKey && !event.metaKey && !event.shiftKey) toggleFolder(entry.path); else onActivate(event, entry, positioned.map((item) => item.entry.path)); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); if (entry.kind === "folder") toggleFolder(entry.path); else onOpen(entry); } }}><title>{entry.path}</title><circle className="brain-node-hit" r="36" /><circle r={entry.kind === "folder" ? 25 : 20} />{entry.kind === "folder" && <text className="brain-folder-glyph" textAnchor="middle" y="7">{folderOpen ? "−" : "+"}</text>}<text textAnchor="middle" y="45">{(entry.kind === "folder" ? entry.name : isMarkdown(entry.path) ? noteTitle(entry.name) : displayEntryName(entry.name)).slice(0, 22)}</text></g>; })}
+      <g className={lit && !dragging ? "brain-graph has-hover" : "brain-graph"} transform={`translate(${pan.x} ${pan.y}) translate(600 520) scale(${zoom}) translate(-600 -520)`}>
+        <g className="brain-edges">{drawn.map((edge) => { const fromKey = normalizePath(edge.from), toKey = normalizePath(edge.to), from = at(fromKey), to = at(toKey); return <line key={`${edge.kind}:${edge.from}:${edge.to}`} className={`${edge.kind}${lit && fromKey !== toKey && lit.has(fromKey) && lit.has(toKey) && (fromKey === hovered || toKey === hovered) ? " is-lit" : ""}`} x1={from.x} y1={from.y} x2={to.x} y2={to.y} />; })}</g>
+        <g className={`brain-root${litClass(normalizePath(vault))}`} data-graph-root transform={`translate(${at(normalizePath(vault)).x} ${at(normalizePath(vault)).y})`} onPointerEnter={() => setHovered(normalizePath(vault))} onPointerLeave={() => setHovered("")} aria-label={`Drag ${name} workspace node`} onPointerDown={(event) => startDrag(event, { entry: { path: vault, name, kind: "folder" }, ...baseRoot })}><circle r="35" /><text textAnchor="middle" y="57">{name.slice(0, 22)}</text></g>
+        {visualNodes.map((node) => { const { entry } = node; const nodeKey = normalizePath(entry.path); const { x, y } = at(nodeKey); const folderOpen = expandedFolders.has(nodeKey); return <g className={`brain-node ${entry.kind}${selectedPaths.has(entry.path) ? " multi-selected" : ""}${litClass(nodeKey)}`} data-graph-path={entry.path} key={entry.path} transform={`translate(${x} ${y})`} onPointerEnter={() => setHovered(nodeKey)} onPointerLeave={() => setHovered((current) => current === nodeKey ? "" : current)} onFocus={() => setHovered(nodeKey)} onBlur={() => setHovered((current) => current === nodeKey ? "" : current)} role="button" tabIndex={0} aria-label={entry.kind === "folder" ? `${folderOpen ? "Collapse" : "Expand"} ${entry.name}` : `Open ${entry.name}`} aria-expanded={entry.kind === "folder" ? folderOpen : undefined} aria-pressed={entry.kind === "file" ? selectedPaths.has(entry.path) : undefined} onPointerDown={(event) => startDrag(event, node)} onContextMenu={(event) => onContext?.(event, entry)} onClick={(event) => { if (suppressClick.current) { suppressClick.current = false; return; } if (entry.kind === "folder" && !event.ctrlKey && !event.metaKey && !event.shiftKey) toggleFolder(entry.path); else onActivate(event, entry, positioned.map((item) => item.entry.path)); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); if (entry.kind === "folder") toggleFolder(entry.path); else onOpen(entry); } }}><title>{entry.path}</title><circle className="brain-node-hit" r="36" /><circle r={entry.kind === "folder" ? 25 : 20} />{entry.kind === "folder" && <text className="brain-folder-glyph" textAnchor="middle" y="7">{folderOpen ? "−" : "+"}</text>}<text textAnchor="middle" y="45">{(entry.kind === "folder" ? entry.name : isMarkdown(entry.path) ? noteTitle(entry.name) : displayEntryName(entry.name)).slice(0, 22)}</text></g>; })}
       </g>
     </svg></div>
     <div className="brain-caption"><span>{loading ? "Reading note links…" : `${drawn.filter((edge) => edge.kind === "link").length} note links`} · {positioned.length} items shown</span><span>{entries.length > 150 ? "Graph displays up to 150 matching items. " : ""}{notes.length > 120 ? "Links are read from the first 120 notes." : ""}</span></div>

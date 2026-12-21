@@ -94,7 +94,8 @@ export function trackConnectorDots(
   const update = () => {
     frame = 0;
     if (!latest) return;
-    const target = latest.target instanceof Element ? latest.target : null;
+    const pointed = latest.target as Element | null;
+    const target = typeof pointed?.closest === "function" ? pointed : null;
     let card = target?.closest<HTMLElement>(cardSelector) ?? null;
     if (card && !stage.contains(card)) card = null;
     // Just outside a card the pointer is over the canvas, yet still on that card's dot.
@@ -173,7 +174,8 @@ export function trackConnectorDots(
   };
   const press = (event: PointerEvent) => {
     const handles = options.resizeHandles;
-    if (!handles || resizing || !(event.target instanceof Element) || !event.target.closest(handles)) return;
+    const pressed = event.target as Element | null;
+    if (!handles || resizing || typeof pressed?.closest !== "function" || !pressed.closest(handles)) return;
     resizing = true;
     stage.classList.add("is-resizing-card");
     window.addEventListener("pointerup", resizeEnded, true);

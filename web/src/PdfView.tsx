@@ -123,13 +123,68 @@ export function PdfView({ url, path, sample, onOpenExternal }: { url: string; pa
     setPanning(true); el.setPointerCapture(event.pointerId); event.preventDefault();
   };
   const last = pdf ? Math.min(pdf.numPages, page + (layout === "spread" ? 1 : 0)) : page;
+  const total = pdf?.numPages ?? 0;
+  const step = layout === "spread" ? 2 : 1;
+  /** Shows a page, kept inside the document. In two-page layout the left page of its pair. */
+  const goToPage = (target: number) => {
+    if (!total || !Number.isFinite(target)) return;
+    let next = Math.max(1, Math.min(total, Math.round(target)));
+    if (step === 2 && next % 2 === 0) next -= 1;
+    fitRequest.current++;
+    setPage(next);
+    const element = stage.current;
+    if (element) element.scrollTop = 0;
+  };
+  const turn = useRef<(pages: number) => void>(() => undefined);
+  turn.current = (pages) => goToPage(pages === Infinity ? total : pages === -Infinity ? 1 : page + pages * step);
+  // The page being typed into the "go to page" field; empty while it is not in use.
+  const [pageDraft, setPageDraft] = useState<string | null>(null);
+  const cancelPageDraft = useRef(false);
+  const commitPageDraft = () => {
+    const typed = pageDraft; setPageDraft(null);
+    if (cancelPageDraft.current) { cancelPageDraft.current = false; return; }
+    const wanted = Number.parseInt((typed ?? "").trim(), 10);
+    if (Number.isFinite(wanted)) goToPage(wanted);
+  };
+  // Left and right turn the page, as in any reader. Never while something is
+  // being typed, a menu or dialog is open, or a modifier makes it another shortcut.
+  useEffect(() => {
+    if (!pdf) return;
+    const key = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      if (target?.closest?.("[role='dialog'], [role='menu'], [role='listbox'], .modal-backdrop") || window.document.querySelector(".modal-backdrop, [role='dialog'][aria-modal='true']")) return;
+      const pages = event.key === "ArrowRight" || event.key === "PageDown" ? 1 : event.key === "ArrowLeft" || event.key === "PageUp" ? -1 : event.key === "Home" ? -Infinity : event.key === "End" ? Infinity : 0;
+      if (!pages) return;
+      event.preventDefault();
+      // Page Up and Page Down first move through a page that is taller than
+      // the view (zoomed in), and turn it only once its edge is reached.
+      const view = stage.current;
+      if (view && (event.key === "PageDown" || event.key === "PageUp")) {
+        const room = event.key === "PageDown" ? view.scrollHeight - view.clientHeight - view.scrollTop : view.scrollTop;
+        if (room > 2) { view.scrollBy({ top: (event.key === "PageDown" ? 1 : -1) * Math.max(80, view.clientHeight * 0.9) }); return; }
+      }
+      turn.current(pages);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [pdf]);
   const pages = pdf ? Array.from({ length: last - page + 1 }, (_, index) => page + index) : [];
   return <div className="pdf-view">
     <div className="pdf-toolbar" aria-label="PDF controls">
       <FileText size={17} /><strong title={path}>{path.split(/[\\/]/).pop()}</strong><span className="pdf-spacer" />
-      <button type="button" aria-label="Previous page" disabled={!pdf || page <= 1} onClick={() => { fitRequest.current++; setPage((value) => Math.max(1, value - (layout === "spread" ? 2 : 1))); }}><ChevronLeft size={17} /></button>
-      <span aria-live="polite">{pdf ? `${page}${last > page ? `–${last}` : ""} / ${pdf.numPages}` : "— / —"}</span>
-      <button type="button" aria-label="Next page" disabled={!pdf || last >= pdf.numPages} onClick={() => { fitRequest.current++; setPage((value) => Math.min(pdf?.numPages ?? value, value + (layout === "spread" ? 2 : 1))); }}><ChevronRight size={17} /></button>
+      <button type="button" aria-label="Previous page" title="Previous page (←)" disabled={!pdf || page <= 1} onClick={() => goToPage(page - step)}><ChevronLeft size={17} /></button>
+      <span className="pdf-page-jump" aria-live="polite">{pdf ? <>
+        <input aria-label="Go to page" title="Type a page number and press Enter" inputMode="numeric" autoComplete="off" spellCheck={false}
+          style={{ width: `${Math.max(2, (pageDraft ?? `${page}${last > page ? `–${last}` : ""}`).length) + 1.6}ch` }}
+          value={pageDraft ?? `${page}${last > page ? `–${last}` : ""}`}
+          onFocus={(event) => { cancelPageDraft.current = false; setPageDraft(String(page)); const field = event.currentTarget; window.requestAnimationFrame?.(() => field.select()); }}
+          onChange={(event) => setPageDraft(event.target.value.replace(/[^0-9]/g, "").slice(0, 7))}
+          onBlur={commitPageDraft}
+          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancelPageDraft.current = true; event.currentTarget.blur(); } }} />
+        <span aria-hidden="true">/</span><span className="pdf-page-total" aria-label={`of ${pdf.numPages} pages`}>{pdf.numPages}</span></> : "— / —"}</span>
+      <button type="button" aria-label="Next page" title="Next page (→)" disabled={!pdf || last >= pdf.numPages} onClick={() => goToPage(page + step)}><ChevronRight size={17} /></button>
       <label className="pdf-layout-label"><span className="sr-only">PDF page layout</span><AppSelect label="PDF page layout" value={layout} onChange={(value) => { const next = value as "single" | "spread"; setLayout(next); void fitPages(next); }}><option value="single">Single page</option><option value="spread">Two pages</option></AppSelect></label>
       <button type="button" className="pdf-fit" aria-label="Fit pages to width" title="Fit pages to width" disabled={!pdf} onClick={() => void fitPages(layout)}>Fit</button>
       <span className="pdf-separator" /><span className="pdf-zoom-group"><button type="button" aria-label="Zoom out" disabled={zoom <= .1} onClick={() => manualZoom(zoomRef.current - .2)}><Minus size={16} /></button><label className="pdf-zoom-input"><input aria-label="PDF zoom percentage" inputMode="decimal" style={{ width: `${Math.max(2, zoomDraft.length)}ch` }} value={zoomDraft} onFocus={(event) => { editingZoom.current = true; event.currentTarget.select(); }} onChange={(event) => setZoomDraft(event.target.value)} onBlur={() => { editingZoom.current = false; const value = Number(zoomDraft.trim().replace(/%$/, "")); if (!cancelZoom.current && Number.isFinite(value) && value > 0) { const bounded = Math.max(10, Math.min(400, value)); manualZoom(bounded / 100); setZoomDraft(String(Math.round(bounded))); } else setZoomDraft(String(Math.round(zoomRef.current * 100))); cancelZoom.current = false; }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } else if (event.key === "Escape") { event.preventDefault(); cancelZoom.current = true; event.currentTarget.blur(); } }} /><span>%</span></label><button type="button" aria-label="Zoom in" disabled={zoom >= 4} onClick={() => manualZoom(zoomRef.current + .2)}><Plus size={16} /></button></span>

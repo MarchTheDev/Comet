@@ -3779,3 +3779,45 @@ input[type="checkbox"]:not(.setting-toggle):disabled {
 .todo-card-main:hover, .todo-card-main:focus-within,
 .todo-subtask:hover, .todo-subtask:focus-within { background: color-mix(in srgb, var(--panel-soft) 72%, transparent); }
 .todo-card-detail textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+
+/* Comet 1.1 */
+
+/* PDF: the page number is a field; type a number and press Enter to go there. */
+.pdf-toolbar .pdf-page-jump { display: inline-flex; align-items: center; gap: 5px; color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pdf-toolbar .pdf-page-jump input { min-width: 2.6ch; height: 28px; padding: 0 5px; color: var(--text); border: 1px solid var(--border); border-radius: 6px; background: var(--panel-raised); font: inherit; font-variant-numeric: tabular-nums; line-height: 1; text-align: center; outline: none; }
+.pdf-toolbar .pdf-page-jump input:hover { border-color: var(--border-strong); }
+.pdf-toolbar .pdf-page-jump input:focus { border-color: var(--accent); }
+
+/* Tree view and Brain view: open or close every folder at once. */
+.explore-heading > div:nth-child(2) { flex: 1; min-width: 0; }
+.explore-fold-actions { display: flex; flex: 0 0 auto; gap: 7px; align-self: center; }
+.explore-fold-actions button,
+.brain-controls button.brain-fold { display: inline-flex; align-items: center; gap: 6px; height: 29px; padding: 0 10px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 6px; background: var(--panel); font-size: calc(10px * var(--interface-text-scale, 1)); font-weight: 700; white-space: nowrap; }
+.explore-fold-actions button:hover:not(:disabled),
+.brain-controls button.brain-fold:hover:not(:disabled) { color: var(--accent-ink); border-color: var(--accent); background: var(--accent-soft); }
+.explore-fold-actions button:disabled,
+.brain-controls button.brain-fold:disabled { opacity: .45; cursor: default; }
+@media (max-width: 700px) { .explore-heading { flex-wrap: wrap; } .explore-fold-actions { width: 100%; } }
+
+/* Brain view: pointing at a node lights what it is joined to and quiets the rest. */
+.brain-graph .brain-node, .brain-graph .brain-root { transition: opacity .18s ease; }
+.brain-graph .brain-edges line { transition: stroke-opacity .18s ease, stroke-width .18s ease; }
+.brain-graph.has-hover .brain-node:not(.is-lit), .brain-graph.has-hover .brain-root:not(.is-lit) { opacity: .3; }
+.brain-graph.has-hover .brain-edges line:not(.is-lit) { stroke-opacity: .08; }
+.brain-graph.has-hover .brain-edges line.is-lit { stroke: var(--accent); stroke-opacity: .95; stroke-width: 2; }
+.brain-graph .brain-node.is-lit circle:not(.brain-node-hit) { stroke-width: 3; }
+.brain-graph .brain-node text, .brain-graph .brain-root text { transition: fill .18s ease; }
+.brain-graph.has-hover .is-lit text { fill: var(--text); }
+@media (prefers-reduced-motion: reduce) { .brain-graph .brain-node, .brain-graph .brain-root, .brain-graph .brain-edges line { transition: none; } }
+
+/* The window's own buttons (Windows only, where the top bar is the title bar). */
+.window-controls { position: relative; z-index: 2; display: flex; flex: 0 0 auto; align-items: center; height: 67px; margin: 0 -30px 0 4px; -webkit-app-region: no-drag; app-region: no-drag; }
+.window-controls button { display: flex; align-items: center; justify-content: center; width: 46px; height: 100%; padding: 0; color: color-mix(in srgb, var(--text) 78%, transparent); border: 0; border-radius: 0; background: transparent; cursor: default; transition: background-color .12s ease, color .12s ease; }
+.window-controls button:hover { color: var(--text); background: color-mix(in srgb, var(--text) 10%, transparent); }
+.window-controls button:active { background: color-mix(in srgb, var(--text) 16%, transparent); }
+.window-controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.window-controls .window-close:hover { color: #fff; background: #c42b1c; }
+.window-controls .window-close:active { color: #fff; background: #b02418; }
+.window-glyph { display: block; width: 10px; height: 10px; overflow: visible; }
+.app-topbar.is-title-bar, .app-topbar.is-title-bar .topbar-left, .app-topbar.is-title-bar .topbar-actions { user-select: none; }
+@media (max-width: 760px) { .window-controls { height: 60px; margin-right: -15px; } .window-controls button { width: 40px; } }

@@ -3,6 +3,8 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { flushSync } from "react-dom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { WindowControls } from "./WindowControls";
+import { hasCustomTitleBar } from "./utils/windowChrome";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -197,6 +199,8 @@ function App() {
   const [pathCreateDialog, setPathCreateDialog] = useState<PathCreateDialog | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>(sampleStart.path && !isMarkdown(sampleStart.path) ? "source" : "write");
   const [focusMode, setFocusMode] = useState(false);
+  // On Windows the window has no frame: the top bar is the title bar.
+  const customTitleBar = useMemo(() => hasCustomTitleBar(), []);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [loading, setLoading] = useState(false);
   const [explorerOpen, setExplorerOpen] = useState(() => typeof window === "undefined" || window.innerWidth > 760);
@@ -2241,7 +2245,7 @@ function App() {
         <button className={`sidebar-scrim${explorerOpen ? " is-open" : ""}`} type="button" aria-label="Close sidebar" aria-hidden={!explorerOpen} tabIndex={explorerOpen ? 0 : -1} onClick={() => setExplorerOpen(false)} />
         <aside className={`sidebar${explorerOpen ? "" : " is-closed"}`} aria-label="Workspace navigation" aria-hidden={!explorerOpen} inert={!explorerOpen} style={{ "--sidebar-width": `${sidebarWidth}px` } as CSSProperties}>
           <div role="separator" tabIndex={0} aria-label="Resize sidebar" aria-orientation="vertical" aria-valuemin={200} aria-valuemax={500} aria-valuenow={Math.round(sidebarWidth)} className="sidebar-resize" onPointerDown={resizeSidebar} onDoubleClick={() => persistSidebarWidth(260)} onKeyDown={(event) => { if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); persistSidebarWidth(sidebarWidth + (event.key === "ArrowRight" ? 10 : -10)); } }} />
-          <div className="sidebar-brand">
+          <div className="sidebar-brand" data-tauri-drag-region={customTitleBar || undefined}>
             <div className="brand-mark" aria-hidden="true"><img src="/comet.svg" alt="" /></div>
             <div className="brand-name">comet<span>.</span></div>
             <button className="sidebar-close-mobile icon-button" type="button" aria-label="Close sidebar" onClick={() => setExplorerOpen(false)}><X size={18} /></button>
@@ -2302,8 +2306,8 @@ function App() {
         </aside>
 
         <main className="main-area">
-          <header className="app-topbar">
-            <div className="topbar-left">
+          <header className={`app-topbar${customTitleBar ? " is-title-bar" : ""}`} data-tauri-drag-region={customTitleBar || undefined}>
+            <div className="topbar-left" data-tauri-drag-region={customTitleBar || undefined}>
               <button className="icon-button sidebar-toggle" type="button" onClick={() => { setExplorerOpen((value) => !value); if (focusMode) setFocusMode(false); }} aria-label={explorerOpen ? "Hide sidebar" : "Show sidebar"} aria-expanded={explorerOpen} title={`Toggle sidebar (${shortcutLabel(settings.shortcuts.sidebar, modifier === "⌘")})`}>{explorerOpen ? <PanelLeftClose size={19} /> : <PanelLeftOpen size={19} />}</button>
               <button className="icon-button history-button" type="button" aria-label="Go back" title="Go back" disabled={history.index <= 0} onClick={() => void navigateHistory(-1)}><ArrowLeft size={17} /></button>
               <button className="icon-button history-button" type="button" aria-label="Go forward" title="Go forward" disabled={history.index >= history.items.length - 1} onClick={() => void navigateHistory(1)}><ArrowRight size={17} /></button>
@@ -2326,13 +2330,14 @@ function App() {
                   <div className="path-popover-foot">Use / or {"\\"} · End with a slash to create a folder.</div>
                 </div>}
               </form>
-            <div className="topbar-actions">
+            <div className="topbar-actions" data-tauri-drag-region={customTitleBar || undefined}>
               {!isSample && <button className="icon-button" type="button" aria-label="Show current path in file explorer" title="Show current path in file explorer" onClick={() => void revealPath(currentLocation)}><FolderOpen size={17} /></button>}
               {selection.size > 0 && <button className="selection-clear icon-button" type="button" aria-label="Clear selection" title="Clear selection (Escape)" onClick={() => { const empty = new Set<string>(); selectionRef.current = empty; selectionAnchor.current = ""; selectionAnchorOpened.current = false; setSelection(empty); }}><X size={15} /></button>}
               {selection.size > 0 && <button className="selection-trash icon-button" type="button" aria-label={`Delete ${selection.size} selected items`} title={`Delete ${selection.size} selected items`} onClick={openBulkDelete}><Trash2 size={17} /><span>{selection.size}</span></button>}
               {isSample && <span className="sample-badge" aria-label={desktopAvailable ? "Sample workspace" : "Interactive browser sample"} title={desktopAvailable ? "Sample workspace" : "Interactive browser sample, not local files"}><span /> Sample</span>}
               <button className="icon-button top-search-button" type="button" onClick={focusSearch} aria-label="Search notes" title={`Search (${shortcutLabel(settings.shortcuts.search, modifier === "⌘")})`}><Search size={18} /></button>
               <button className="capture-icon" type="button" onClick={openCapture} aria-label="Quick capture" title={`Quick capture (${shortcutLabel(settings.shortcuts.capture, modifier === "⌘")})`}><Plus size={18} /></button>
+              <WindowControls show={customTitleBar} />
             </div>
           </header>
 

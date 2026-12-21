@@ -64,7 +64,7 @@ console.log('\na phone: reading, ticking and writing a note');
   const { device } = app;
   check('the app opens on the workspaces of this device', app.title().join() === 'Comet' && app.rows().join() === 'Journal,Notes');
   await app.tap('Notes', '.row-main');
-  check('a workspace lists its folders and files, pinned ones first', app.title().join() === 'Notes' && app.rows().slice(-5).join('|') === 'Welcome|Trips|Ideas|Kitchen plan.comet-whiteboard|Shopping.txt');
+  check('a workspace lists its folders and files, pinned ones first', app.title().join() === 'Notes' && app.rows().slice(-5).join('|') === 'Welcome|Trips|Ideas|Kitchen plan|Shopping.txt');
   check('favorites are at the top, wherever they are in the workspace', app.all('.section').map((item) => item.textContent).join() === 'Favorites,Everything' && app.rows()[0] === 'Rome');
   check('Comet\'s own folder is never listed', !app.rows().some((row) => row.startsWith('.')) && !app.text().includes('organization.json'));
   await app.tap('Welcome', '.row-main');
@@ -171,7 +171,7 @@ console.log('\na phone: making, renaming, marking and removing');
   check('and opens it', app.title().join() === 'Groceries' && app.all('.note-task').length === 1);
   await app.tap('Back'); await app.tap('Back');
 
-  await app.tap('Kitchen plan.comet-whiteboard', '.row-main');
+  await app.tap('Kitchen plan', '.row-main');
   check('a file Comet Mobile can\'t open says so, and that it is kept and synced', app.text().includes("can't open a whiteboard yet") && app.text().includes('synced like every other file') && await device.read('Notes', 'Kitchen plan.comet-whiteboard') === '{}');
   await app.tap('Back'); await app.tap('Back');
 

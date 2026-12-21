@@ -4,7 +4,7 @@
  * what a note is read as, and the stand-in device the browser preview uses.
  */
 import { afterRename as navAfterRename, back, depth, goneWith, openDetail, pushList, START, topList } from '../src/nav.ts';
-import { extensionOf, fileKind, freeName, isWithin, joinPath, kindLabel, nameOf, nameProblem, parentOf, sizeText, titleOf, whenText } from '../src/paths.ts';
+import { extensionOf, fileKind, freeName, isWithin, joinPath, kindLabel, nameOf, nameProblem, parentOf, shownTitle, sizeText, titleOf, whenText } from '../src/paths.ts';
 import { afterRemoval, afterRename, markedIn, marksOf, organizationKind, readOrganization, saveOrganization, tagsIn, withMarks } from '../src/organization.ts';
 import { inDeviceWords, placeOf } from '../src/device.ts';
 import { standInDevice } from '../src/standIn.ts';
@@ -27,6 +27,7 @@ check('a place is joined from a folder and a name', joinPath('', 'a.md') === 'a.
 check('the folder, name, ending and title of a place', parentOf('Trips/Rome.md') === 'Trips' && parentOf('a.md') === '' && nameOf('Trips/Rome.md') === 'Rome.md' && extensionOf('A.MD') === 'md' && extensionOf('.hidden') === '' && titleOf('x/Rome.final.md') === 'Rome.final');
 check('"Trips2" is not inside "Trips"', isWithin('Trips/Rome.md', 'Trips') && isWithin('Trips', 'Trips') && !isWithin('Trips2/a.md', 'Trips'));
 check('kinds of files', fileKind('a.md') === 'note' && fileKind('a.markdown') === 'note' && fileKind('a.txt') === 'text' && fileKind('a.PNG') === 'image' && fileKind('b.comet-todo') === 'todo' && fileKind('b.comet-whiteboard') === 'whiteboard' && fileKind('a.pdf') === 'other' && fileKind('README') === 'other');
+check('Comet\'s own kinds are shown without their ending, other files with it', shownTitle('a/Rome.md') === 'Rome' && shownTitle('Kitchen plan.comet-whiteboard') === 'Kitchen plan' && shownTitle('b.comet-todo') === 'b' && shownTitle('Shopping.txt') === 'Shopping.txt' && shownTitle('a/README') === 'README');
 check('kinds in words', kindLabel('b.comet-whiteboard') === 'Whiteboard' && kindLabel('a.pdf') === 'PDF document' && kindLabel('a.zip') === 'ZIP file' && kindLabel('README') === 'File');
 for (const good of ['Note.md', 'a b', 'über.txt', '日記.md', 'x.tar.gz', 'COM0', 'CONSOLE.md']) check(`"${good}" can be a name`, nameProblem(good) === '');
 for (const bad of ['', '   ', '.hidden', 'a/b', 'a\\b', 'a:b', 'what?', 'tab\there', 'end.', 'end ', ' start', 'CON', 'con.txt', 'LPT1', 'com9.md', 'x'.repeat(201)]) check(`${JSON.stringify(bad.slice(0, 12))} can't be a name`, nameProblem(bad) !== '');

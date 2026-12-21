@@ -7,7 +7,7 @@ import { useApp } from "./App";
 import { inDeviceWords, type Entry, type Hit } from "./device";
 import { Icon } from "./icons";
 import { markedIn, marksOf, readOrganization, saveOrganization, tagsIn, withMarks, type Tag } from "./organization";
-import { fileKind, freeName, joinPath, kindLabel, nameOf, nameProblem, parentOf, titleOf, whenText } from "./paths";
+import { fileKind, freeName, joinPath, kindLabel, nameOf, nameProblem, parentOf, shownTitle, titleOf, whenText } from "./paths";
 import { ChoiceSheet, ConfirmSheet, Empty, Header, IconButton, NameSheet, type Choice } from "./ui";
 
 /** The favorites, pins and tags of a workspace, and how to change the marks of one file or folder. */
@@ -143,7 +143,7 @@ export function FolderPage({ workspace, folder }: { workspace: string; folder: s
     const mine = marksOf(marks.records, entry.path);
     const chips = mine.tags.map((key) => marks.tags.get(key)).filter((tag): tag is Tag => !!tag);
     const meta = entry.dir ? where : [where, whenText(entry.modified, Date.now()), fileKind(entry.path) === "note" ? "" : kindLabel(entry.path)].filter(Boolean).join(" · ");
-    return <Row key={`${where ?? ""}:${entry.path}`} icon={entryIcon(entry)} title={entry.dir || fileKind(entry.path) !== "note" ? entry.name : titleOf(entry.path)} meta={meta} chips={chips} marks={mine} folder={entry.dir} selected={selected(entry)} onOpen={() => openEntry(entry)} onMore={() => setSheet({ kind: "more", entry })} />;
+    return <Row key={`${where ?? ""}:${entry.path}`} icon={entryIcon(entry)} title={entry.dir ? entry.name : shownTitle(entry.path)} meta={meta} chips={chips} marks={mine} folder={entry.dir} selected={selected(entry)} onOpen={() => openEntry(entry)} onMore={() => setSheet({ kind: "more", entry })} />;
   };
   const names = (entries ?? []).map((entry) => entry.name);
   const more = (entry: Entry): Choice[] => {
@@ -243,7 +243,7 @@ export function SearchPage({ workspace }: { workspace: string }) {
         {hits === null ? <Empty title="Search this workspace" text="Type a few words. Comet looks in the names of files and in the text of notes." />
           : hits.length === 0 ? <Empty title="Nothing found" text="No file's name and no note's text has all of those words." />
           : <ul className="rows">{hits.map((hit) => (
-            <Row key={hit.path} icon={entryIcon({ dir: false, path: hit.path })} title={fileKind(hit.path) === "note" ? titleOf(hit.path) : nameOf(hit.path)} meta={[parentOf(hit.path), hit.line].filter(Boolean).join(" · ")}
+            <Row key={hit.path} icon={entryIcon({ dir: false, path: hit.path })} title={shownTitle(hit.path)} meta={[parentOf(hit.path), hit.line].filter(Boolean).join(" · ")}
               selected={app.wide && app.nav.detail?.kind === "file" && app.nav.detail.path === hit.path} onOpen={() => app.open({ kind: "file", workspace, path: hit.path })} />
           ))}</ul>}
       </div>

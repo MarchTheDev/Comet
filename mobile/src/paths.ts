@@ -30,6 +30,8 @@ export function fileKind(path: string): FileKind {
   if (extension === "comet-whiteboard") return "whiteboard";
   return "other";
 }
+/** The name a file is shown under. Comet's own kinds are told apart by their icon and the line below the name, so their ending is left out; every other file keeps it. */
+export const shownTitle = (path: string) => { const kind = fileKind(path); return kind === "note" || kind === "todo" || kind === "whiteboard" ? titleOf(path) : nameOf(path); };
 export const imageType = (path: string) => TYPES[extensionOf(path)] ?? "application/octet-stream";
 /** What kind of file this is, in words. */
 export function kindLabel(path: string): string {

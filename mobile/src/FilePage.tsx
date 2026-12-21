@@ -7,7 +7,7 @@ import { Icon } from "./icons";
 import { DeleteSheet, RenameSheet, useMarks } from "./ListPages";
 import { NoteView } from "./NoteView";
 import { marksOf } from "./organization";
-import { fileKind, imageType, kindLabel, nameOf, parentOf, sizeText, titleOf } from "./paths";
+import { fileKind, imageType, kindLabel, nameOf, parentOf, shownTitle, sizeText } from "./paths";
 import { ChoiceSheet, Empty, Header, IconButton, Sheet } from "./ui";
 
 type Sheets = { kind: "more" | "rename" | "delete" } | { kind: "link"; address: string } | null;
@@ -114,7 +114,7 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
   const loadPicture = useCallback((place: string) => device.bytes(workspace, place), [device, workspace]);
   const copy = (address: string) => { void (navigator.clipboard?.writeText(address) ?? Promise.reject(new Error("no clipboard"))).then(() => app.say("Address copied."), () => app.say("Couldn't copy it. Press and hold the address to copy it yourself.")); };
 
-  const title = kind === "note" ? titleOf(path) : nameOf(path);
+  const title = shownTitle(path);
   const words = text === null ? 0 : countWords(text);
   const state = saving === "failed" ? "Couldn't save. Comet tries again when you type." : saving === "waiting" ? "Saving…" : "Saved";
   return (

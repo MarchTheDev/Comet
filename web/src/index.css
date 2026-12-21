@@ -3998,7 +3998,7 @@ button.whiteboard-file-head:hover, button.whiteboard-file-head:focus-visible { b
 .todo-board.whiteboard.is-full-screen > .todo-header { display: none; }
 .todo-board.whiteboard.is-full-screen > .whiteboard-toolbar { position: absolute; z-index: 6; top: 12px; left: 14px; right: 24px; padding: 0; flex-wrap: nowrap; align-items: flex-start; pointer-events: none; background: none; }
 .todo-board.whiteboard.is-full-screen .whiteboard-dock { pointer-events: auto; border-color: var(--border-strong); background: color-mix(in srgb, var(--panel-raised) 88%, transparent); box-shadow: 0 10px 30px #0000002e; backdrop-filter: blur(10px); }
-.todo-board.whiteboard.is-full-screen .whiteboard-dock-title { display: inline-flex; flex: none; }
+.todo-board.whiteboard.is-full-screen .whiteboard-dock-title.has-problem { display: inline-flex; flex: none; }
 .todo-board.whiteboard.is-full-screen .whiteboard-dock-tools { flex: 0 1 auto; margin: 0 auto; }
 .todo-board.whiteboard.is-full-screen .whiteboard-dock-view { flex: none; }
 .todo-board.whiteboard.is-full-screen > .whiteboard-toolbar > .todo-header-spacer { display: none; }
@@ -4146,3 +4146,12 @@ button.whiteboard-file-head { touch-action: none; }
 .format-hint button { flex: 0 0 auto; height: 26px; padding: 0 10px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 8px; background: var(--panel); font-size: inherit; font-weight: 600; cursor: pointer; }
 .format-hint button:hover { color: var(--text); background: var(--panel-soft); }
 @keyframes format-hint-in { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+/* A file shown as an icon grows and shrinks with its box, so it can be made as large as wanted. */
+.whiteboard-file-body.is-icon { container-type: size; }
+.whiteboard-file-tile { gap: clamp(5px, 5cqh, 18px); }
+.whiteboard-file-tile .whiteboard-file-icon { --icon-side: clamp(30px, min(46cqw, 65cqh), 640px); flex: 0 0 var(--icon-side, 54px); width: var(--icon-side, 54px); height: var(--icon-side, 54px); border-radius: 28%; }
+.whiteboard-file-tile .whiteboard-file-icon svg { width: 56%; height: 56%; }
+.whiteboard-file-tile strong { font-size: calc(clamp(11px, 9.5cqh, 30px) * var(--interface-text-scale, 1)); }
+.whiteboard-file-body.is-missing .whiteboard-file-tile .whiteboard-file-icon { --icon-side: clamp(30px, min(36cqw, 40cqh), 480px); flex-basis: var(--icon-side, 40px); width: var(--icon-side, 40px); height: var(--icon-side, 40px); }
+.whiteboard-file-body.is-missing .whiteboard-file-tile small { font-size: calc(clamp(10px, 7.5cqh, 22px) * var(--interface-text-scale, 1)); }

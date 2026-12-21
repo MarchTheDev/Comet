@@ -371,11 +371,11 @@ export function parseWhiteboard(text: string): WhiteboardDocument | null {
         width: legacy ? 240 : (item.width as number),
         height: legacy ? 150 : (item.height as number),
         shape: legacy ? "rectangle" : (item.shape as WhiteboardShape),
-        // A file card from before the icon view becomes an icon. An icon has
-        // one size, whatever size the card was given before.
+        // A file card from before the icon view becomes an icon of the usual
+        // size. An icon saved as one keeps the size it was given.
         ...(item.type === "file"
-          ? hasFileView && item.view === "preview"
-            ? { view: "preview" as WhiteboardFileView }
+          ? hasFileView
+            ? { view: (item.view === "preview" ? "preview" : "icon") as WhiteboardFileView }
             : { view: "icon" as WhiteboardFileView, ...FILE_ICON_SIZE }
           : {}),
         filled: ver >= 4 && item.type === "shape" ? (item.filled as boolean) : false,
@@ -448,4 +448,15 @@ export function parseWhiteboard(text: string): WhiteboardDocument | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * How far a board should reach to the right and down for what is on screen:
+ * one more screen past the view on each side, so moving across the board never
+ * runs into an edge until the far limit of the file format.
+ */
+export function boardRoom(view: { left: number; top: number; width: number; height: number }, zoom: number): { width: number; height: number } {
+  const scale = zoom > 0 ? zoom : 1;
+  const reach = (start: number, length: number) => Math.min(TODO_MAX_COORD, Math.ceil((start + Math.max(length, 400) * 2) / scale));
+  return { width: reach(view.left, view.width), height: reach(view.top, view.height) };
 }

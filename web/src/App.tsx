@@ -23,6 +23,7 @@ import type { EditorProps } from "@tiptap/pm/view";
 import Image from "@tiptap/extension-image";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
+import { fromLineView, toLineView } from "./utils/lineView";
 import { APP_VERSION } from "virtual:comet-version";
 import {
   checkUpdates,
@@ -2599,8 +2600,9 @@ function App() {
               </div>}
               {copiedFormat && isMarkdown(selectedPath) && viewMode === "write" && <div className="format-hint-anchor"><div className="format-hint" role="status"><Paintbrush size={14} aria-hidden="true" /><span>Copied the look: <strong>{describeFormat(copiedFormat.marks)}</strong>. Now click a word, or select the text, that should look the same.</span><button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => setCopiedFormat(null)}>Cancel</button></div></div>}
               <div className="document-body">
-                {loading ? <div className="document-loading"><LoaderCircle size={18} className="spin" /> Opening your note…</div> : viewMode === "source" ? <textarea ref={sourceRef} readOnly={quitPending} className="source-editor" aria-label={isMarkdown(selectedPath) ? "Markdown source" : "Text editor"} spellCheck={settings.spellcheck} value={content} placeholder={isMarkdown(selectedPath) ? "Start writing in Markdown…" : "Start writing…"} onChange={(event) => {
-                  const next = event.target.value;
+                {loading ? <div className="document-loading"><LoaderCircle size={18} className="spin" /> Opening your note…</div> : viewMode === "source" ? <textarea ref={sourceRef} readOnly={quitPending} className="source-editor" aria-label={isMarkdown(selectedPath) ? "Markdown source" : "Text editor"} spellCheck={settings.spellcheck} value={isMarkdown(selectedPath) ? toLineView(content) : content} placeholder={isMarkdown(selectedPath) ? "Start writing in Markdown…" : "Start writing…"} onChange={(event) => {
+                  // The view leaves out the empty line Markdown needs between two blocks; the file keeps it.
+                  const next = isMarkdown(selectedRef.current) ? fromLineView(event.target.value) : event.target.value;
                   sourceHistoryRef.current.record(contentRef.current, `src:${selectedRef.current}`);
                   contentRef.current = next;
                   setContent(next);

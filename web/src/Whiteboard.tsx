@@ -41,6 +41,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -81,7 +82,7 @@ import { WhiteboardFileBody, WhiteboardFilePicker, findWorkspaceFile } from "./W
 import { WhiteboardQuickView } from "./WhiteboardQuickView";
 import { fileKind } from "./utils/fileTypes";
 import { relativePath, type Entry } from "./utils/vault";
-import { isWorkspaceFilePath, serializeWhiteboard } from "./utils/whiteboard";
+import { boardRoom, isWorkspaceFilePath, serializeWhiteboard } from "./utils/whiteboard";
 
 const NO_ENTRIES: readonly Entry[] = [];
 import { isStandaloneTextInput, UndoHistory, undoRedoKey } from "./utils/undoHistory";
@@ -1180,6 +1181,20 @@ export function Whiteboard({
   };
 
   const [fullScreen, toggleFullScreen] = useFullScreen("panel");
+  // How far the board reaches to the right and down. It grows ahead of the
+  // view, so there is always more board to move into.
+  const [room, setRoom] = useState({ width: 0, height: 0 });
+  const growRoom = useCallback(() => {
+    const el = stage.current;
+    if (!el) return;
+    const wanted = boardRoom({ left: el.scrollLeft, top: el.scrollTop, width: el.clientWidth, height: el.clientHeight }, zoomRef.current || 1);
+    setRoom((now) => (wanted.width > now.width || wanted.height > now.height ? { width: Math.max(now.width, wanted.width), height: Math.max(now.height, wanted.height) } : now));
+  }, []);
+  useEffect(() => {
+    growRoom();
+    window.addEventListener("resize", growRoom);
+    return () => window.removeEventListener("resize", growRoom);
+  }, [growRoom, zoom, fullScreen]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1234,7 +1249,7 @@ export function Whiteboard({
       width: Math.max(space.width, point(item).x + size(item).width + 180),
       height: Math.max(space.height, point(item).y + size(item).height + 170),
     }),
-    { width: 1800, height: 1100 },
+    { width: Math.max(1800, room.width), height: Math.max(1100, room.height) },
   );
   for (const stroke of board.strokes) {
     for (const p of stroke.points) {
@@ -1311,6 +1326,7 @@ export function Whiteboard({
   const [quickView, setQuickView] = useState("");
   /** The size each file box had when it was last turned into an icon, to give it back. */
   const boxSizes = useRef(new Map<string, { width: number; height: number }>());
+  const iconSizes = useRef(new Map<string, { width: number; height: number }>());
   const [fileStamp, setFileStamp] = useState(0);
   const addFiles = (files: readonly Entry[]) => {
     let items = latest.current.items;
@@ -1813,10 +1829,8 @@ export function Whiteboard({
       </div>
 
       <div className="whiteboard-toolbar" role="toolbar" aria-label="Whiteboard tools">
-        {/* Shown in full screen only, where the heading above is put away. */}
-        <div className="whiteboard-dock whiteboard-dock-title">
-          <Square size={15} />
-          <strong title={name}>{name}</strong>
+        {/* Full screen only, and only when saving failed: the board has the whole screen, without its name. */}
+        <div className={`whiteboard-dock whiteboard-dock-title${saveState === "error" ? " has-problem" : ""}`}>
           <span className={`whiteboard-save-dot ${saveState}`} role="status" title={saveText} aria-label={saveText} />
           {saveState === "error" && (
             <button type="button" onClick={onRetry}>
@@ -2063,6 +2077,7 @@ export function Whiteboard({
         className={`todo-canvas whiteboard-stage${pen || shapeTool ? " pen-mode" : ""}`}
         ref={stage}
         aria-label="Whiteboard canvas"
+        onScroll={growRoom}
         onDragOver={(event) => {
           // A file dragged in from the sidebar becomes a card that links to it.
           if (vault && [...event.dataTransfer.types].includes("application/x-comet-entry")) {
@@ -2388,8 +2403,9 @@ export function Whiteboard({
                             const toPreview = item.view !== "preview";
                             // The size given to the box belongs to the box: the icon keeps its
                             // own, and the box gets its size back when it is shown again.
-                            if (!toPreview) boxSizes.current.set(item.id, { width: item.width, height: item.height });
-                            const next = !toPreview ? FILE_ICON_SIZE : boxSizes.current.get(item.id) ?? (target && fileKind(target.path) === "image" ? FILE_PICTURE_SIZE : FILE_PREVIEW_SIZE);
+                            // Each of the two looks keeps the size it was given.
+                            (toPreview ? iconSizes : boxSizes).current.set(item.id, { width: item.width, height: item.height });
+                            const next = !toPreview ? iconSizes.current.get(item.id) ?? FILE_ICON_SIZE : boxSizes.current.get(item.id) ?? (target && fileKind(target.path) === "image" ? FILE_PICTURE_SIZE : FILE_PREVIEW_SIZE);
                             update(item.id, { view: toPreview ? "preview" : "icon", width: next.width, height: next.height });
                           }}
                         >
@@ -2628,8 +2644,7 @@ export function Whiteboard({
                     aria-label={`Connect ${item.type} to another item`}
                     onPointerDown={(event) => connect(event, item)}
                   />
-                  {/* A file shown as an icon is an icon: it has one size. Only the box can be made larger or smaller. */}
-                  {(item.type === "file" && item.view !== "preview" ? [] : RESIZE_CORNERS).map(({ corner, labelSuffix }) => (
+                  {RESIZE_CORNERS.map(({ corner, labelSuffix }) => (
                     <button
                       key={corner}
                       type="button"

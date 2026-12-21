@@ -143,11 +143,11 @@ mod tests {
         let v = vault.to_str().unwrap(); let p = dest.to_str().unwrap();
         let mut upload = StagedUpload::new(v, p, 5, false).unwrap(); let stage = upload.temporary.clone();
         assert!(!dest.exists() && is_stage_name(stage.file_name().unwrap().to_str().unwrap()));
-        assert!(crate::workspace_archive::pack(v).unwrap_err().contains("incomplete Comet file import"));
+        // a file that is still arriving is never sent to another computer
+        assert!(crate::lan_sync::never_synced(stage.file_name().unwrap().to_str().unwrap()));
         upload.append(0, &[1, 2]).unwrap(); assert!(upload.append(0, &[3]).is_err());
         assert!(upload.append(2, &[0; CHUNK_BYTES + 1]).is_err());
         assert!(upload.publish().is_err()); assert!(!dest.exists() && !stage.exists());
-        assert!(crate::workspace_archive::pack(v).is_ok());
         let mut upload = StagedUpload::new(v, p, 5, false).unwrap(); upload.append(0, &[1, 2, 3]).unwrap(); upload.append(3, &[4, 5]).unwrap();
         fs::write(&dest, b"other process").unwrap(); let stage = upload.temporary.clone(); assert!(upload.publish().is_err());
         assert_eq!(fs::read(&dest).unwrap(), b"other process"); assert!(!stage.exists());

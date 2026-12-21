@@ -1,0 +1,392 @@
+//! Two computers in one test: each a whole engine with its own settings
+//! folder, talking over this machine's own network address.
+
+use super::tree::testing::{Folder, listing};
+use super::*;
+use std::path::Path;
+
+type Heard = Arc<Mutex<Vec<(String, Value)>>>;
+
+struct Computer {
+    engine: Engine,
+    heard: Heard,
+    _settings: Folder,
+}
+
+impl Computer {
+    fn new(name: &str) -> Computer {
+        let settings = Folder::new(name);
+        let heard: Heard = Arc::new(Mutex::new(Vec::new()));
+        let log = heard.clone();
+        let options = Options { port: 0, discovery: false, schedule: false, rounds: 100, flush_wait: Duration::ZERO, period: Duration::from_secs(3600) };
+        let engine = Engine::new(settings.0.clone(), options, Box::new(move |event: &str, payload: Value| log.lock().unwrap().push((event.to_string(), payload))));
+        engine.set_name(name).unwrap();
+        engine.set_enabled(true).unwrap();
+        Computer { engine, heard, _settings: settings }
+    }
+    fn id(&self) -> String { self.engine.status()["id"].as_str().unwrap().to_string() }
+    fn address(&self) -> String { format!("127.0.0.1:{}", self.engine.status()["port"]) }
+    fn share(&self, index: usize) -> Value { self.engine.status()["shares"][index].clone() }
+    /// The files a sync changed here, as the window was told.
+    fn told_changed(&self) -> Vec<String> {
+        self.heard.lock().unwrap().iter().filter(|(event, _)| event == "lan-sync-changed")
+            .flat_map(|(_, payload)| payload["paths"].as_array().cloned().unwrap_or_default())
+            .filter_map(|path| path.as_str().map(str::to_string)).collect()
+    }
+}
+
+/// What the other side does after it has answered happens a moment later.
+fn wait(what: &str, ready: impl Fn() -> bool) {
+    let start = Instant::now();
+    while !ready() {
+        assert!(start.elapsed() < Duration::from_secs(10), "waited too long for: {what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn pair(shows: &Computer, types: &Computer) {
+    let code = shows.engine.pair_start().unwrap();
+    assert_eq!(code.len(), 12);
+    let name = types.engine.pair(&shows.address(), &code).unwrap();
+    assert_eq!(name, shows.engine.status()["name"].as_str().unwrap());
+    wait("the pairing to be remembered", || shows.engine.status()["peers"].as_array().unwrap().len() == 1);
+    assert_eq!(types.engine.status()["peers"][0]["id"], shows.id());
+    assert_eq!(shows.engine.status()["peers"][0]["id"], types.id());
+    assert!(shows.engine.status()["pairing"].is_null(), "a code works once");
+}
+
+/// A workspace on `a`, and the copy `b` gets of it.
+fn shared(a: &Computer, b: &Computer, files: &[(&str, &str)]) -> (Folder, Folder, String) {
+    let here = Folder::new("workspace");
+    for (path, text) in files { here.write(path, text); }
+    a.engine.share(&here.0.to_string_lossy(), true).unwrap();
+    let offered = b.engine.remote_shares(&a.id()).unwrap();
+    assert_eq!(offered.as_array().unwrap().len(), 1);
+    assert!(offered[0]["here"].is_null());
+    let place = Folder::new("place");
+    let there = b.engine.join(offered[0]["id"].as_str().unwrap(), offered[0]["name"].as_str().unwrap(), &place.0.to_string_lossy(), false).unwrap();
+    assert_eq!(b.engine.sync_now(), 1);
+    (here, place, there)
+}
+
+fn settled(computer: &Computer) {
+    wait("the sync to be over", || computer.share(0)["state"] != "syncing");
+}
+
+#[test]
+fn a_workspace_travels_to_a_paired_computer_and_changes_travel_both_ways() {
+    let (a, b) = (Computer::new("Desk"), Computer::new("Laptop"));
+    pair(&a, &b);
+    let (here, _place, there) = shared(&a, &b, &[("a.md", "one"), ("sub/b.md", "two"), (".comet/subscriptions.json", "{}")]);
+    std::fs::create_dir_all(here.0.join("empty")).unwrap();
+    let there = Path::new(&there);
+    assert_eq!(listing(there), vec![".comet/", ".comet/subscriptions.json={}", "a.md=one", "sub/", "sub/b.md=two"]);
+    assert_eq!(b.share(0)["state"], "idle");
+    assert!(b.share(0)["synced"].as_u64().unwrap() > 0);
+    assert!(b.told_changed().iter().any(|path| path.ends_with("a.md")), "{:?}", b.told_changed());
+
+    // changes on the laptop, sent by the laptop
+    std::fs::write(there.join("a.md"), "one, changed on the laptop").unwrap();
+    std::fs::write(there.join("new.md"), "made on the laptop").unwrap();
+    std::fs::remove_file(there.join("sub/b.md")).unwrap();
+    assert_eq!(b.engine.sync_now(), 1);
+    settled(&a);
+    assert_eq!(here.all(), vec![".comet/", ".comet/subscriptions.json={}", "a.md=one, changed on the laptop", "empty/", "new.md=made on the laptop", "sub/"]);
+    assert_eq!(listing(there), here.all());
+    wait("the desk's window to be told", || a.told_changed().iter().any(|path| path.ends_with("new.md")));
+
+    // what the sync replaced and removed on the desk was put aside, not destroyed
+    let replaced = a.engine.replaced_folder();
+    let kept: Vec<String> = listing(&replaced).into_iter().filter(|line| line.contains('=')).map(|line| line.rsplit('/').next().unwrap().to_string()).collect();
+    assert_eq!(kept, vec!["a.md=one", "b.md=two"]);
+
+    // changes on the desk, sent by the desk
+    here.write("a.md", "one, changed again, on the desk");
+    here.remove("empty");
+    here.remove("sub");
+    here.write("deep/er/c.md", "three");
+    assert_eq!(a.engine.sync_now(), 1);
+    assert_eq!(here.all(), vec![".comet/", ".comet/subscriptions.json={}", "a.md=one, changed again, on the desk", "deep/", "deep/er/", "deep/er/c.md=three", "new.md=made on the laptop"]);
+    assert_eq!(listing(there), here.all());
+
+    // nothing left to do: another sync changes nothing on either side
+    let before = (a.told_changed().len(), b.told_changed().len());
+    assert_eq!(a.engine.sync_now(), 1);
+    assert_eq!(b.engine.sync_now(), 1);
+    settled(&a);
+    settled(&b);
+    assert_eq!(listing(there), here.all());
+    assert_eq!((a.told_changed().len(), b.told_changed().len()), before);
+    assert_eq!(a.share(0)["notes"].as_array().unwrap().len(), 0);
+}
+
+#[test]
+fn a_file_changed_on_both_computers_is_kept_twice() {
+    let (a, b) = (Computer::new("Desk"), Computer::new("Laptop"));
+    pair(&a, &b);
+    let (here, _place, there) = shared(&a, &b, &[("plan.md", "the plan"), ("other.md", "x")]);
+    let there = Path::new(&there);
+    here.write("plan.md", "the plan, as the desk has it");
+    std::fs::write(there.join("plan.md"), "the plan, as the laptop sees it now").unwrap();
+    assert_eq!(a.engine.sync_now(), 1);
+    settled(&b);
+
+    let files = here.all();
+    assert_eq!(listing(there), files);
+    assert_eq!(files.len(), 3, "{files:?}");
+    let texts: Vec<&str> = files.iter().filter(|line| line.starts_with("plan")).map(|line| line.split('=').nth(1).unwrap()).collect();
+    assert!(texts.contains(&"the plan, as the desk has it") && texts.contains(&"the plan, as the laptop sees it now"), "{files:?}");
+    assert!(files.iter().any(|line| line.starts_with("plan (conflict from ")), "{files:?}");
+
+    // and that is the end of it: no copy of the copy the next time
+    assert_eq!(b.engine.sync_now(), 1);
+    assert_eq!(a.engine.sync_now(), 1);
+    settled(&a);
+    settled(&b);
+    assert_eq!(here.all(), files);
+    assert_eq!(listing(there), files);
+}
+
+#[test]
+fn a_removal_does_not_win_over_a_change() {
+    let (a, b) = (Computer::new("Desk"), Computer::new("Laptop"));
+    pair(&a, &b);
+    let (here, _place, there) = shared(&a, &b, &[("keep.md", "first"), ("x.md", "x")]);
+    let there = Path::new(&there);
+    here.remove("keep.md");
+    std::fs::write(there.join("keep.md"), "changed on the laptop meanwhile").unwrap();
+    assert_eq!(a.engine.sync_now(), 1);
+    assert_eq!(here.read("keep.md").as_deref(), Some("changed on the laptop meanwhile"));
+    assert_eq!(listing(there), here.all());
+}
+
+#[test]
+fn two_folders_that_already_have_files_are_joined_without_losing_any() {
+    let (a, b) = (Computer::new("Desk"), Computer::new("Laptop"));
+    pair(&a, &b);
+    let here = Folder::new("workspace");
+    here.write("only-desk.md", "desk");
+    here.write("same.md", "same");
+    here.write("differs.md", "the desk's");
+    let there = Folder::new("existing");
+    there.write("only-laptop.md", "laptop");
+    there.write("same.md", "same");
+    there.write("differs.md", "the laptop's, longer");
+    a.engine.share(&here.0.to_string_lossy(), true).unwrap();
+    let offered = b.engine.remote_shares(&a.id()).unwrap();
+    let path = b.engine.join(offered[0]["id"].as_str().unwrap(), "Notes", &there.0.to_string_lossy(), true).unwrap();
+    assert_eq!(Path::new(&path), there.0.as_path());
+    assert_eq!(b.engine.sync_now(), 1);
+    let files = here.all();
+    assert_eq!(there.all(), files);
+    assert_eq!(files.len(), 5, "{files:?}");
+    for text in ["=desk", "=laptop", "=same", "=the desk's", "=the laptop's, longer"] {
+        assert!(files.iter().any(|line| line.ends_with(text)), "{text} in {files:?}");
+    }
+    // the workspace now shows as being here
+    assert_eq!(b.engine.remote_shares(&a.id()).unwrap()[0]["here"], path.as_str());
+    // and cannot be joined a second time, or into a folder inside it
+    assert!(b.engine.join(offered[0]["id"].as_str().unwrap(), "Notes", &there.0.to_string_lossy(), true).is_err());
+}
+
+#[test]
+fn a_folder_that_is_suddenly_empty_removes_nothing_on_the_other_computer() {
+    let (a, b) = (Computer::new("Desk"), Computer::new("Laptop"));
+    pair(&a, &b);
+    let (here, _place, there) = shared(&a, &b, &[("a.md", "one"), ("b.md", "two")]);
+    let there = Path::new(&there);
+    // as when a disk is not connected: the folder is there, the files are not
+    std::fs::remove_file(there.join("a.md")).unwrap();
+    std::fs::remove_file(there.join("b.md")).unwrap();
+    assert_eq!(b.engine.sync_now(), 1);
+    assert_eq!(b.share(0)["state"], "error");
+    assert!(b.share(0)["message"].as_str().unwrap().contains("empty"));
+    assert_eq!(here.all(), vec!["a.md=one", "b.md=two"]);
+    // the same when the desk is the one that asks
+    assert_eq!(a.engine.sync_now(), 1);
+    assert_eq!(a.share(0)["state"], "error");
+    assert_eq!(here.all(), vec!["a.md=one", "b.md=two"]);
+    // putting anything back lets the sync go on, and the files return
+    std::fs::write(there.join("c.md"), "three").unwrap();
+    assert_eq!(b.engine.sync_now(), 1);
+    assert_eq!(b.share(0)["state"], "idle");
+    assert_eq!(here.all(), vec!["c.md=three"]);
+}
+
+#[test]
+fn a_wrong_code_pairs_nothing_and_the_code_is_withdrawn_after_five() {
+    let (a, b) = (Computer::new("Desk"), Computer::new("Laptop"));
+    let code = a.engine.pair_start().unwrap();
+    for attempt in 0..5 {
+        let wrong = b.engine.pair(&a.address(), "AAAA-AAAA-AAAA").unwrap_err();
+        assert!(wrong.contains("didn't match"), "attempt {attempt}: {wrong}");
+    }
+    let late = b.engine.pair(&a.address(), &code).unwrap_err();
+    assert!(late.contains("isn't showing a code"), "{late}");
+    assert_eq!(a.engine.status()["peers"].as_array().unwrap().len(), 0);
+    assert_eq!(b.engine.status()["peers"].as_array().unwrap().len(), 0);
+    assert!(b.engine.pair(&a.address(), "short").unwrap_err().contains("12"));
+}
+
+#[test]
+fn a_code_is_typed_with_or_without_dashes_and_in_any_case() {
+    let (a, b) = (Computer::new("Desk"), Computer::new("Laptop"));
+    let code = a.engine.pair_start().unwrap();
+    let shown = a.engine.status()["pairing"]["code"].as_str().unwrap().to_string();
+    assert_eq!(shown.replace('-', ""), code);
+    assert_eq!(shown.len(), 14);
+    b.engine.pair(&a.address(), &format!(" {} ", shown.to_lowercase())).unwrap();
+    wait("the pairing to be remembered", || a.engine.status()["peers"].as_array().unwrap().len() == 1);
+}
+
+#[test]
+fn a_computer_that_was_forgotten_is_refused() {
+    let (a, b) = (Computer::new("Desk"), Computer::new("Laptop"));
+    pair(&a, &b);
+    let (here, _place, there) = shared(&a, &b, &[("a.md", "one")]);
+    a.engine.forget(&b.id());
+    std::fs::write(Path::new(&there).join("a.md"), "changed after being forgotten").unwrap();
+    assert_eq!(b.engine.sync_now(), 1);
+    assert_eq!(b.share(0)["state"], "error");
+    assert!(b.share(0)["message"].as_str().unwrap().contains("no longer has this computer paired"));
+    assert_eq!(here.read("a.md").as_deref(), Some("one"));
+    assert!(b.engine.remote_shares(&a.id()).is_err());
+}
+
+#[test]
+fn a_stranger_with_the_wrong_key_gets_nothing() {
+    let (a, b) = (Computer::new("Desk"), Computer::new("Laptop"));
+    pair(&a, &b);
+    let (here, _place, _there) = shared(&a, &b, &[("a.md", "one")]);
+    // the laptop's record of the key is replaced by another key
+    let peer = {
+        let mut state = b.engine.0.lock();
+        state.config.peers[0].key = crypto::hex(&[9u8; 32]);
+        state.config.peers[0].clone()
+    };
+    let mut channel = b.engine.0.connect(&peer, &a.address()).unwrap();
+    // the desk cannot open what is sealed with another key, and hangs up without answering
+    assert!(channel.ask(&json!({ "op": "shares" }), &[]).is_err());
+    assert_eq!(here.all(), vec!["a.md=one"]);
+}
+
+#[test]
+fn paths_that_leave_the_workspace_are_refused_by_the_computer_that_is_asked() {
+    let (a, b) = (Computer::new("Desk"), Computer::new("Laptop"));
+    pair(&a, &b);
+    let (here, _place, _there) = shared(&a, &b, &[("a.md", "one")]);
+    let outside = here.0.parent().unwrap().join("comet-sync-escaped.md");
+    let _ = std::fs::remove_file(&outside);
+    let peer = b.engine.0.lock().config.peers[0].clone();
+    let share = a.share(0)["id"].as_str().unwrap().to_string();
+    let mut channel = b.engine.0.connect(&peer, &a.address()).unwrap();
+    let (reply, _) = channel.ask(&json!({ "op": "begin", "share": share }), &[]).unwrap();
+    assert_eq!(reply["ok"], true);
+    for path in ["../comet-sync-escaped.md", "/tmp/comet-sync-escaped.md", "sub/../../comet-sync-escaped.md", ".git/hooks/x", "a\\b"] {
+        channel.send(&json!({ "op": "put", "path": path, "hash": "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed", "mtime": 0 }), &[]).unwrap();
+        channel.send(&json!({ "more": true }), b"one").unwrap();
+        channel.send(&json!({ "more": false, "ok": true }), &[]).unwrap();
+        let (reply, _) = channel.recv().unwrap();
+        assert_eq!(reply["ok"], false, "{path}");
+        let (reply, _) = channel.ask(&json!({ "op": "delete", "path": path }), &[]).unwrap();
+        assert_eq!(reply["ok"], false, "{path}");
+        let (reply, _) = channel.ask(&json!({ "op": "get", "path": path }), &[]).unwrap();
+        assert_eq!(reply["ok"], false, "{path}");
+        let (reply, _) = channel.ask(&json!({ "op": "mkdir", "path": path }), &[]).unwrap();
+        assert_eq!(reply["ok"], false, "{path}");
+    }
+    assert!(!outside.exists());
+    // a file that was not in the list when the sync began is not replaced or removed either
+    here.write("late.md", "written during the sync");
+    channel.send(&json!({ "op": "put", "path": "late.md", "hash": "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed", "mtime": 0 }), &[]).unwrap();
+    channel.send(&json!({ "more": true }), b"one").unwrap();
+    channel.send(&json!({ "more": false, "ok": true }), &[]).unwrap();
+    assert_eq!(channel.recv().unwrap().0["ok"], false);
+    assert_eq!(channel.ask(&json!({ "op": "delete", "path": "late.md" }), &[]).unwrap().0["ok"], false);
+    // and one that changed since the list is not sent, replaced or removed
+    here.write("a.md", "changed during the sync");
+    assert_eq!(channel.ask(&json!({ "op": "get", "path": "a.md" }), &[]).unwrap().0["ok"], false);
+    assert_eq!(channel.ask(&json!({ "op": "delete", "path": "a.md" }), &[]).unwrap().0["ok"], false);
+    assert_eq!(here.all(), vec!["a.md=changed during the sync", "late.md=written during the sync"]);
+}
+
+#[test]
+fn sync_turned_off_answers_nobody_and_a_workspace_no_longer_shared_stays_as_it_is() {
+    let (a, b) = (Computer::new("Desk"), Computer::new("Laptop"));
+    pair(&a, &b);
+    let (here, _place, there) = shared(&a, &b, &[("a.md", "one")]);
+    let there = Path::new(&there);
+
+    // the desk stops sharing the workspace: the laptop keeps its copy and is told the desk doesn't have it
+    a.engine.share(&here.0.to_string_lossy(), false).unwrap();
+    assert_eq!(a.engine.status()["shares"].as_array().unwrap().len(), 0);
+    std::fs::write(there.join("a.md"), "changed on the laptop").unwrap();
+    assert_eq!(b.engine.sync_now(), 1);
+    assert_eq!(b.share(0)["state"], "idle");
+    assert!(b.share(0)["message"].as_str().unwrap().contains("doesn't have this workspace"));
+    assert_eq!(here.read("a.md").as_deref(), Some("one"));
+
+    a.engine.set_enabled(false).unwrap();
+    assert_eq!(a.engine.status()["running"], false);
+    assert_eq!(b.engine.sync_now(), 1);
+    assert!(b.share(0)["message"].as_str().unwrap().contains("Waiting for Desk"));
+    assert!(a.engine.pair_start().is_err());
+}
+
+#[test]
+fn settings_survive_a_restart_and_keys_are_for_this_person_only() {
+    let settings = Folder::new("settings");
+    let options = Options { port: 0, discovery: false, schedule: false, rounds: 100, flush_wait: Duration::ZERO, period: Duration::from_secs(3600) };
+    let first = Engine::new(settings.0.clone(), options.clone(), Box::new(|_: &str, _: Value| {}));
+    assert_eq!(first.status()["enabled"], false);
+    assert_eq!(first.status()["running"], false);
+    assert!(!settings.has("sync.json"), "nothing is written until sync is used");
+    first.set_enabled(true).unwrap();
+    first.set_name("  Study  ").unwrap();
+    let other = Computer::new("Laptop");
+    let code = first.pair_start().unwrap();
+    other.engine.pair(&format!("127.0.0.1:{}", first.status()["port"]), &code).unwrap();
+    wait("the pairing to be remembered", || first.status()["peers"].as_array().unwrap().len() == 1);
+    let id = first.status()["id"].clone();
+    first.set_enabled(false).unwrap();
+
+    let second = Engine::new(settings.0.clone(), options, Box::new(|_: &str, _: Value| {}));
+    assert_eq!(second.status()["id"], id);
+    assert_eq!(second.status()["name"], "Study");
+    assert_eq!(second.status()["peers"][0]["name"], "Laptop");
+    assert_eq!(second.status()["enabled"], false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(settings.0.join("sync.json")).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+}
+
+#[test]
+fn only_addresses_on_the_same_network_are_used() {
+    for near in ["192.168.1.20", "10.0.0.5", "172.16.4.1", "127.0.0.1", "169.254.3.3", "100.100.1.1"] {
+        assert!(nearby(&near.parse().unwrap()), "{near}");
+        assert!(socket_address(near).is_ok(), "{near}");
+    }
+    for far in ["8.8.8.8", "172.32.0.1", "100.128.0.1", "1.1.1.1"] {
+        assert!(!nearby(&far.parse().unwrap()), "{far}");
+        assert!(socket_address(far).is_err(), "{far}");
+    }
+    assert_eq!(socket_address("192.168.1.20").unwrap().port(), PORT);
+    assert_eq!(socket_address(" 192.168.1.20:5000 ").unwrap().port(), 5000);
+    assert!(socket_address("").is_err());
+    assert!(nearby(&"fe80::1".parse().unwrap()) && nearby(&"fd00::1".parse().unwrap()) && nearby(&"::1".parse().unwrap()));
+    assert!(!nearby(&"2001:4860:4860::8888".parse().unwrap()));
+}
+
+#[test]
+fn ids_names_and_codes_are_checked() {
+    assert!(valid_id(&"0a".repeat(16)));
+    assert!(!valid_id(&"0A".repeat(16)) && !valid_id("0a") && !valid_id(&"0g".repeat(16)));
+    assert_eq!(clean_name("  My\tPC\n "), "MyPC");
+    assert_eq!(clean_name(&"x".repeat(100)).len(), 60);
+    assert_eq!(normal_code(" abcd-efgh 2345 "), "ABCDEFGH2345");
+    // every letter of a code is one that is hard to misread
+    for letter in CODE_LETTERS { assert!(!b"01IO".contains(letter)); }
+}

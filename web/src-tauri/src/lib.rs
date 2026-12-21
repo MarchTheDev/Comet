@@ -9,14 +9,7 @@ use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 mod update;
-// The retired cloud engine is kept for regression tests only. Releases expose
-// no cloud commands, and nothing starts a background sync.
-#[cfg(test)]
-mod google;
-#[cfg(test)]
-mod rclone_sync;
-#[cfg(test)]
-mod workspace_archive;
+mod lan_sync;
 mod artwork;
 mod link_preview;
 mod rss;
@@ -564,6 +557,13 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .setup(|app| {
+            // Sync between this person's computers on the same network. It
+            // opens no connection until it is turned on in Settings.
+            let sync_events = app.handle().clone();
+            let sync_settings = app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir().join("comet"));
+            app.manage(lan_sync::Engine::new(sync_settings, lan_sync::Options::default(), Box::new(move |event: &str, payload: serde_json::Value| {
+                let _ = sync_events.emit(event, payload);
+            })));
             let available = create_tray(app.handle()).is_ok();
             app.manage(TrayAvailable(available));
             // If a tray cannot be created, never leave the application hidden.
@@ -616,7 +616,21 @@ pub fn run() {
             upload::append_dropped_upload,
             upload::finish_dropped_upload,
             upload::abort_dropped_upload,
-            search_vault
+            search_vault,
+            lan_sync::lan_sync_status,
+            lan_sync::lan_sync_set_enabled,
+            lan_sync::lan_sync_set_name,
+            lan_sync::lan_sync_pair_start,
+            lan_sync::lan_sync_pair_stop,
+            lan_sync::lan_sync_pair,
+            lan_sync::lan_sync_forget,
+            lan_sync::lan_sync_share,
+            lan_sync::lan_sync_remote,
+            lan_sync::lan_sync_join,
+            lan_sync::lan_sync_now,
+            lan_sync::lan_sync_poke,
+            lan_sync::lan_sync_flushed,
+            lan_sync::lan_sync_open_replaced
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")

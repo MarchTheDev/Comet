@@ -539,8 +539,11 @@ dependencies = [
 name = "comet"
 version = "1.1.0"
 dependencies = [
+ "aes",
  "base64 0.23.1",
  "getrandom 0.3.4",
+ "hkdf",
+ "hmac",
  "keyring",
  "reqwest",
  "serde",

@@ -28,9 +28,15 @@ serde_json = "1"
 # GitHub release downloads are restricted and digest-checked before launching.
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "form", "query"] }
 sha2 = "0.10"
+# The sync between computers on the same network seals what it sends with these.
+aes = "0.8"
+hmac = "0.12"
+hkdf = "0.12"
 getrandom = "0.3"
 base64 = "0.23"
 url = "2"
+# No longer used by Comet itself. It stays listed so the committed Cargo.lock,
+# which CI checks, is still exact; it can go the next time the lock is remade.
 keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 
 

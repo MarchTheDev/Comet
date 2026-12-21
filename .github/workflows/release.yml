@@ -32,40 +32,45 @@ on:
     # A push that changes the version is a release. Restricting it to that one
     # file keeps a build of the packaging targets off every ordinary commit.
     paths:
-      - 'VERSION'
+      - 'desktop/VERSION'
       # Changing what builds the releases is a good moment to build them, and
       # it is also how this file is worked on before it has reached master,
       # where the Run workflow button lives.
       - '.github/workflows/release.yml'
       # What the program is built out of is as much a part of a release as the
       # number on it: these change what ends up inside the installers.
-      - 'web/src-tauri/Cargo.toml'
-      - 'web/src-tauri/Cargo.lock'
+      - 'desktop/src-tauri/Cargo.toml'
+      - 'desktop/src-tauri/Cargo.lock'
       # The window configuration and the permissions the front end is granted:
       # both change what ends up inside the installers.
-      - 'web/src-tauri/tauri.conf.json'
-      - 'web/src-tauri/capabilities/**'
-      - 'web/src-tauri/icons/**'
+      - 'desktop/src-tauri/tauri.conf.json'
+      - 'desktop/src-tauri/capabilities/**'
+      - 'desktop/src-tauri/icons/**'
       - 'assets/icon/**'
-      - 'packaging/windows/**'
-      - 'packaging/linux/**'
-      - 'packaging/arch/**'
-      - 'web/public/**'
+      - 'desktop/packaging/windows/**'
+      - 'desktop/packaging/linux/**'
+      - 'desktop/packaging/arch/**'
+      - 'desktop/public/**'
       # The app itself. A change to what it does is a change to what is inside
       # the installers, and this is the only way to get those built: the manual
       # button needs this file on the default branch. It costs a few minutes of
       # runners per push, which is the price of an installer that is never
       # older than the code it came from.
-      - 'web/src/**'
-      - 'web/src-tauri/src/**'
-      - 'web/index.html'
-      - 'web/package.json'
-      - 'web/package-lock.json'
-      - 'packaging/tauri-build.sh'
+      - 'desktop/src/**'
+      - 'desktop/src-tauri/src/**'
+      - 'desktop/index.html'
+      - 'desktop/package.json'
+      - 'desktop/package-lock.json'
+      - 'desktop/packaging/tauri-build.sh'
+      # The code the desktop app shares with Comet Mobile: the sync engine and
+      # the TypeScript that keeps tags, pins and the like in step. It is built
+      # into these installers. Nothing under mobile/ is, so a change there
+      # never starts this workflow.
+      - 'shared/**'
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version to build (leave empty to use the VERSION file)'
+        description: 'Version to build (leave empty to use desktop/VERSION)'
         required: false
         default: ''
 
@@ -93,10 +98,10 @@ jobs:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
           TYPED: ${{ inputs.version }}
         run: |
-          raw="${TAG:-${TYPED:-$(cat VERSION)}}"
+          raw="${TAG:-${TYPED:-$(cat desktop/VERSION)}}"
           raw="${raw#v}"
           if [ -z "$raw" ]; then
-            echo "No version: put one in VERSION, or type one when running this." >&2
+            echo "No version: put one in desktop/VERSION, or type one when running this." >&2
             exit 1
           fi
           echo "version=$raw" >> "$GITHUB_OUTPUT"
@@ -113,30 +118,30 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Set the version
-        run: node packaging/version.mjs "$env:COMET_VERSION"
+        run: node desktop/packaging/version.mjs "$env:COMET_VERSION"
         shell: pwsh
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: desktop/package-lock.json
 
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: web/src-tauri
+          workspaces: desktop/src-tauri
 
       - name: Install the front end's dependencies
-        working-directory: web
+        working-directory: desktop
         run: npm ci
 
       # nsis makes the setup exe, msi makes an installer for anyone who prefers
       # that. Both are built from the same binary, which is also left behind:
       # that is the standalone exe.
       - name: Build
-        working-directory: web
+        working-directory: desktop
         shell: pwsh
         run: |
           $env:CARGO_TERM_COLOR = "never"
@@ -163,7 +168,7 @@ jobs:
           $out = "artifacts"
           New-Item -ItemType Directory -Force -Path $out | Out-Null
 
-          $release = "web/src-tauri/target/release"
+          $release = "desktop/src-tauri/target/release"
           Get-ChildItem "$release/bundle/nsis/*.exe" | ForEach-Object {
             Copy-Item $_.FullName "$out/Comet-$version-windows-setup.exe"
           }
@@ -225,7 +230,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Set the version
-        run: node packaging/version.mjs "$COMET_VERSION"
+        run: node desktop/packaging/version.mjs "$COMET_VERSION"
 
       - name: Install the system libraries Tauri needs
         run: |
@@ -239,21 +244,21 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: desktop/package-lock.json
 
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: web/src-tauri
+          workspaces: desktop/src-tauri
 
       - name: Install the front end's dependencies
-        working-directory: web
+        working-directory: desktop
         run: npm ci
 
       - name: Build
-        working-directory: web
-        run: bash ../packaging/tauri-build.sh --bundles deb,rpm
+        working-directory: desktop
+        run: bash packaging/tauri-build.sh --bundles deb,rpm
 
       - name: Upload the Tauri build log
         if: failure()
@@ -269,24 +274,24 @@ jobs:
           trap 'echo "::error title=Collecting packages::command failed on line $LINENO"' ERR
           version="${COMET_VERSION#v}"
           mkdir -p artifacts
-          cp web/src-tauri/target/release/bundle/deb/*.deb "artifacts/comet_${version}_amd64.deb"
-          cp web/src-tauri/target/release/bundle/rpm/*.rpm "artifacts/comet-${version}-1.x86_64.rpm"
+          cp desktop/src-tauri/target/release/bundle/deb/*.deb "artifacts/comet_${version}_amd64.deb"
+          cp desktop/src-tauri/target/release/bundle/rpm/*.rpm "artifacts/comet-${version}-1.x86_64.rpm"
 
           # A plain tarball as well, for anyone who would rather not have a
           # package manager involved, and for Arch to unpack by hand.
           portable="Comet-${version}-linux-portable"
           mkdir -p "$portable"
-          cp web/src-tauri/target/release/comet "$portable/comet"
-          cp packaging/linux/comet.desktop "$portable/comet.desktop"
-          cp packaging/linux/comet-x11 "$portable/comet-x11"
-          cp packaging/linux/comet-x11.desktop "$portable/comet-x11.desktop"
-          cp packaging/linux/com.comet.desktop "$portable/com.comet.desktop"
-          cp packaging/linux/com.comet.xml "$portable/com.comet.xml"
-          cp web/src-tauri/icons/128x128.png "$portable/comet.png"
+          cp desktop/src-tauri/target/release/comet "$portable/comet"
+          cp desktop/packaging/linux/comet.desktop "$portable/comet.desktop"
+          cp desktop/packaging/linux/comet-x11 "$portable/comet-x11"
+          cp desktop/packaging/linux/comet-x11.desktop "$portable/comet-x11.desktop"
+          cp desktop/packaging/linux/com.comet.desktop "$portable/com.comet.desktop"
+          cp desktop/packaging/linux/com.comet.xml "$portable/com.comet.xml"
+          cp desktop/src-tauri/icons/128x128.png "$portable/comet.png"
           cp LICENSE "$portable/LICENSE"
           # A tarball cannot declare dependencies, so it says what it needs
           # instead. The packaged builds ask for the same things themselves.
-          cp packaging/linux/portable-readme.txt "$portable/README.txt"
+          cp desktop/packaging/linux/portable-readme.txt "$portable/README.txt"
           tar -czf "artifacts/$portable.tar.gz" "$portable"
           echo "::notice title=Collected::$(ls artifacts | tr '\n' ' ')"
 
@@ -306,24 +311,24 @@ jobs:
                    "$appdir/usr/share/applications" \
                    "$appdir/usr/share/icons/hicolor/128x128/apps" \
                    "$appdir/usr/share/licenses/comet"
-          cp web/src-tauri/target/release/comet "$appdir/usr/bin/comet"
-          cp packaging/linux/comet-x11 "$appdir/usr/bin/comet-x11"
-          cp web/src-tauri/icons/128x128.png "$appdir/comet.png"
-          cp web/src-tauri/icons/128x128.png "$appdir/usr/share/icons/hicolor/128x128/apps/comet.png"
-          cp web/src-tauri/icons/128x128.png "$appdir/usr/share/icons/hicolor/128x128/apps/com.comet.png"
-          cp packaging/linux/com.comet.desktop "$appdir/usr/share/applications/com.comet.desktop"
+          cp desktop/src-tauri/target/release/comet "$appdir/usr/bin/comet"
+          cp desktop/packaging/linux/comet-x11 "$appdir/usr/bin/comet-x11"
+          cp desktop/src-tauri/icons/128x128.png "$appdir/comet.png"
+          cp desktop/src-tauri/icons/128x128.png "$appdir/usr/share/icons/hicolor/128x128/apps/comet.png"
+          cp desktop/src-tauri/icons/128x128.png "$appdir/usr/share/icons/hicolor/128x128/apps/com.comet.png"
+          cp desktop/packaging/linux/com.comet.desktop "$appdir/usr/share/applications/com.comet.desktop"
           mkdir -p "$appdir/usr/share/mime/packages"
-          cp packaging/linux/com.comet.xml "$appdir/usr/share/mime/packages/com.comet.xml"
-          cp packaging/linux/appimage/AppRun "$appdir/AppRun"
-          cp packaging/linux/appimage/README.txt "$appdir/README-appimage.txt"
+          cp desktop/packaging/linux/com.comet.xml "$appdir/usr/share/mime/packages/com.comet.xml"
+          cp desktop/packaging/linux/appimage/AppRun "$appdir/AppRun"
+          cp desktop/packaging/linux/appimage/README.txt "$appdir/README-appimage.txt"
           cp LICENSE "$appdir/usr/share/licenses/comet/LICENSE"
           chmod +x "$appdir/AppRun" "$appdir/usr/bin/comet" "$appdir/usr/bin/comet-x11"
 
           # Both menu entries go inside, with Exec pointed at AppRun: the
           # launcher a desktop integration writes is the image itself, so the
           # `comet` on the PATH is not what has to start.
-          sed 's|^Exec=.*$|Exec=AppRun %F|' packaging/linux/comet.desktop > "$appdir/comet.desktop"
-          sed 's|^Exec=.*$|Exec=AppRun --x11|' packaging/linux/comet-x11.desktop > "$appdir/comet-x11.desktop"
+          sed 's|^Exec=.*$|Exec=AppRun %F|' desktop/packaging/linux/comet.desktop > "$appdir/comet.desktop"
+          sed 's|^Exec=.*$|Exec=AppRun --x11|' desktop/packaging/linux/comet-x11.desktop > "$appdir/comet-x11.desktop"
           cp "$appdir"/comet*.desktop "$appdir/usr/share/applications/"
           echo "::notice title=AppDir::$appdir is ready"
 
@@ -353,20 +358,20 @@ jobs:
       - name: Check the AppImage
         run: |
           version="${COMET_VERSION#v}"
-          bash packaging/linux/check-appimage.sh "The AppImage" "artifacts/Comet-${version}-x86_64.AppImage"
+          bash desktop/packaging/linux/check-appimage.sh "The AppImage" "artifacts/Comet-${version}-x86_64.AppImage"
 
       - name: Check the entry points and dependencies reached the packages
         shell: bash
         run: |
           version="${COMET_VERSION#v}"
-          bash packaging/linux/check-x11.sh "The deb" "artifacts/comet_${version}_amd64.deb" dpkg-deb --contents
+          bash desktop/packaging/linux/check-x11.sh "The deb" "artifacts/comet_${version}_amd64.deb" dpkg-deb --contents
           # This deb is built on 22.04 so that it installs anywhere newer, so
           # that is the release its dependencies are checked against. The rpm
           # beside it is checked in the Fedora job, which has the repositories
           # to check it against.
-          bash packaging/linux/check-deps.sh "The deb" apt "artifacts/comet_${version}_amd64.deb" \
+          bash desktop/packaging/linux/check-deps.sh "The deb" apt "artifacts/comet_${version}_amd64.deb" \
             libayatana-appindicator3-1 gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pipewire
-          bash packaging/linux/check-x11.sh "The rpm" "artifacts/comet-${version}-1.x86_64.rpm" rpm -qlvp
+          bash desktop/packaging/linux/check-x11.sh "The rpm" "artifacts/comet-${version}-1.x86_64.rpm" rpm -qlvp
 
           # The tarball keeps its files at the top level, so the check written
           # for an installed layout does not fit it.
@@ -435,15 +440,15 @@ jobs:
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Set the version
-        run: node packaging/version.mjs "$COMET_VERSION"
+        run: node desktop/packaging/version.mjs "$COMET_VERSION"
 
       - name: Install the front end's dependencies
-        working-directory: web
+        working-directory: desktop
         run: npm ci
 
       - name: Build the deb
-        working-directory: web
-        run: bash ../packaging/tauri-build.sh --bundles deb
+        working-directory: desktop
+        run: bash packaging/tauri-build.sh --bundles deb
 
       - name: Upload the Tauri build log
         if: failure()
@@ -457,14 +462,14 @@ jobs:
         run: |
           version="${COMET_VERSION#v}"
           mkdir -p artifacts
-          cp web/src-tauri/target/release/bundle/deb/*.deb "artifacts/comet_${version}_debian_amd64.deb"
+          cp desktop/src-tauri/target/release/bundle/deb/*.deb "artifacts/comet_${version}_debian_amd64.deb"
 
       - name: Check the entry points and dependencies reached the package
         shell: bash
         run: |
           version="${COMET_VERSION#v}"
-          bash packaging/linux/check-x11.sh "The Debian deb" "artifacts/comet_${version}_debian_amd64.deb" dpkg-deb --contents
-          bash packaging/linux/check-deps.sh "The Debian deb" apt "artifacts/comet_${version}_debian_amd64.deb" \
+          bash desktop/packaging/linux/check-x11.sh "The Debian deb" "artifacts/comet_${version}_debian_amd64.deb" dpkg-deb --contents
+          bash desktop/packaging/linux/check-deps.sh "The Debian deb" apt "artifacts/comet_${version}_debian_amd64.deb" \
             libayatana-appindicator3-1 gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pipewire
 
       - uses: actions/upload-artifact@v4
@@ -513,15 +518,15 @@ jobs:
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Set the version
-        run: node packaging/version.mjs "$COMET_VERSION"
+        run: node desktop/packaging/version.mjs "$COMET_VERSION"
 
       - name: Install the front end's dependencies
-        working-directory: web
+        working-directory: desktop
         run: npm ci
 
       - name: Build the rpm
-        working-directory: web
-        run: bash ../packaging/tauri-build.sh --bundles rpm
+        working-directory: desktop
+        run: bash packaging/tauri-build.sh --bundles rpm
 
       - name: Upload the Tauri build log
         if: failure()
@@ -535,14 +540,14 @@ jobs:
         run: |
           version="${COMET_VERSION#v}"
           mkdir -p artifacts
-          cp web/src-tauri/target/release/bundle/rpm/*.rpm "artifacts/comet-${version}-1.fc.x86_64.rpm"
+          cp desktop/src-tauri/target/release/bundle/rpm/*.rpm "artifacts/comet-${version}-1.fc.x86_64.rpm"
 
       - name: Check the entry points and dependencies reached the package
         shell: bash
         run: |
           version="${COMET_VERSION#v}"
-          bash packaging/linux/check-x11.sh "The Fedora rpm" "artifacts/comet-${version}-1.fc.x86_64.rpm" rpm -qlvp
-          bash packaging/linux/check-deps.sh "The Fedora rpm" dnf "artifacts/comet-${version}-1.fc.x86_64.rpm" \
+          bash desktop/packaging/linux/check-x11.sh "The Fedora rpm" "artifacts/comet-${version}-1.fc.x86_64.rpm" rpm -qlvp
+          bash desktop/packaging/linux/check-deps.sh "The Fedora rpm" dnf "artifacts/comet-${version}-1.fc.x86_64.rpm" \
             libappindicator-gtk3 gstreamer1-plugins-base gstreamer1-plugins-good pipewire-gstreamer
 
       - uses: actions/upload-artifact@v4
@@ -592,17 +597,17 @@ jobs:
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Set the version
-        run: node packaging/version.mjs "$COMET_VERSION"
+        run: node desktop/packaging/version.mjs "$COMET_VERSION"
 
       - name: Install the front end's dependencies
-        working-directory: web
+        working-directory: desktop
         run: npm ci
 
       # --no-bundle: Arch has no use for a .deb, and makepkg below makes the
       # package that pacman does understand.
       - name: Build
-        working-directory: web
-        run: bash ../packaging/tauri-build.sh --no-bundle
+        working-directory: desktop
+        run: bash packaging/tauri-build.sh --no-bundle
 
       - name: Upload the Tauri build log
         if: failure()
@@ -617,14 +622,14 @@ jobs:
           version="${COMET_VERSION#v}"
           mkdir -p artifacts
           work="$(mktemp -d)"
-          cp packaging/arch/PKGBUILD "$work/"
-          cp web/src-tauri/target/release/comet "$work/comet"
-          cp packaging/linux/comet.desktop "$work/comet.desktop"
-          cp packaging/linux/comet-x11 "$work/comet-x11"
-          cp packaging/linux/comet-x11.desktop "$work/comet-x11.desktop"
-          cp packaging/linux/com.comet.desktop "$work/com.comet.desktop"
-          cp packaging/linux/com.comet.xml "$work/com.comet.xml"
-          cp web/src-tauri/icons/128x128.png "$work/comet.png"
+          cp desktop/packaging/arch/PKGBUILD "$work/"
+          cp desktop/src-tauri/target/release/comet "$work/comet"
+          cp desktop/packaging/linux/comet.desktop "$work/comet.desktop"
+          cp desktop/packaging/linux/comet-x11 "$work/comet-x11"
+          cp desktop/packaging/linux/comet-x11.desktop "$work/comet-x11.desktop"
+          cp desktop/packaging/linux/com.comet.desktop "$work/com.comet.desktop"
+          cp desktop/packaging/linux/com.comet.xml "$work/com.comet.xml"
+          cp desktop/src-tauri/icons/128x128.png "$work/comet.png"
           # The package installs the licence text, so it has to be beside the
           # PKGBUILD for makepkg to find it in the sources.
           cp LICENSE "$work/LICENSE"
@@ -648,7 +653,7 @@ jobs:
           printf '%s\n' "$listing" | grep -qE 'applications/comet\.desktop$'
           printf '%s\n' "$listing" | grep -qE 'applications/com\.comet\.desktop$'
           printf '%s\n' "$listing" | grep -qE 'mime/packages/com\.comet\.xml$'
-          bash packaging/linux/check-deps.sh "The Arch package" pacman "$package" \
+          bash desktop/packaging/linux/check-deps.sh "The Arch package" pacman "$package" \
             gst-plugins-base gst-plugins-good gst-plugin-pipewire
 
       - uses: actions/upload-artifact@v4

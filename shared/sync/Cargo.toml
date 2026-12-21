@@ -1,0 +1,24 @@
+[package]
+name = "comet-sync"
+version = "0.1.0"
+description = "Comet's sync between a person's own devices on the same network"
+authors = ["Marco"]
+edition = "2024"
+publish = false
+
+# Shared by the desktop app (desktop/src-tauri) and Comet Mobile
+# (mobile/src-tauri). It must stay free of Tauri and of anything that exists on
+# one kind of device only: it uses the standard library's files, sockets and
+# threads and nothing else from the system.
+#
+# The versions below are the ones the desktop app's Cargo.lock was made with.
+# Changing one changes the lock files of both apps.
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+aes = "0.8"
+hmac = "0.12"
+hkdf = "0.12"
+getrandom = "0.3"

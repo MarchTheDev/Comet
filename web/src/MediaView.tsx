@@ -1,6 +1,7 @@
 import { AudioPlayer, VideoPlayer } from "./MediaPlayer";
 import { EpubView } from "./EpubView";
 import { PdfView } from "./PdfView";
+import { ArchiveView } from "./ArchiveView";
 import { ExternalLink, File, Globe, Pencil } from "lucide-react";
 import { FileIcon } from "./FileIcon";
 import { fileKind, fileKindLabel } from "./utils/fileTypes";
@@ -114,6 +115,8 @@ export function MediaView({
         <PdfView key={url} url={url} path={path} sample={sample} onOpenExternal={onOpenExternal} />
       ) : kind === "ebook" && url ? (
         <EpubView key={url} url={url} path={path} sample={sample} onOpenExternal={onOpenExternal} />
+      ) : kind === "archive" ? (
+        <ArchiveView key={url || path} path={path} url={url} sample={sample} onOpenExternal={onOpenExternal} />
       ) : kind === "image" && url ? (
         <div className="image-stage">
           <img src={url} alt={rawName} />

@@ -1,7 +1,7 @@
 import { safeWebUrl } from "./links";
 import { TODO_CONNECTION_COLOR, TODO_MAX_COORD, todoId } from "./todo";
 
-export type WhiteboardItemType = "text" | "todo" | "image" | "shape" | "link";
+export type WhiteboardItemType = "text" | "todo" | "image" | "shape" | "link" | "file";
 export type WhiteboardShape = "rectangle" | "ellipse" | "diamond" | "triangle";
 
 export interface WhiteboardTodoEntry {
@@ -49,7 +49,7 @@ export interface WhiteboardStroke {
 
 export interface WhiteboardDocument {
   format: "comet-whiteboard";
-  version: 2 | 3 | 4 | 5;
+  version: 2 | 3 | 4 | 5 | 6;
   items: WhiteboardItem[];
   connections: WhiteboardConnection[];
   strokes: WhiteboardStroke[];
@@ -77,9 +77,13 @@ export const newWhiteboardLink = (url: string, showEmbed = true): WhiteboardLink
 
 // Version 3 adds small shapes. Version 4 adds explicit per-shape fill.
 // Version 5 adds custom card titles, multi-item whiteboard to-dos, and link cards.
+// Version 6 adds file cards: a file of the workspace shown on the board. The
+// card's text is the file's place in the workspace ("Notes/Plan.md").
 // Older builds refuse versions they cannot faithfully preserve instead of losing data.
 export const serializeWhiteboard = (board: WhiteboardDocument): string => {
+  const needsV6 = board.version === 6 || board.items.some((item) => item.type === "file");
   const needsV5 =
+    needsV6 ||
     board.version === 5 ||
     board.items.some(
       (item) =>
@@ -96,7 +100,7 @@ export const serializeWhiteboard = (board: WhiteboardDocument): string => {
     needsV4 ||
     board.version === 3 ||
     board.items.some((item) => item.type === "shape" && (item.width < 160 || item.height < 110));
-  const version: WhiteboardDocument["version"] = needsV5 ? 5 : needsV4 ? 4 : needsV3 ? 3 : 2;
+  const version: WhiteboardDocument["version"] = needsV6 ? 6 : needsV5 ? 5 : needsV4 ? 4 : needsV3 ? 3 : 2;
   const items = board.items.map(({ filled, title, todos, links, ...item }) => {
     const out: Record<string, unknown> = { ...item };
     if (version >= 4 && item.type === "shape") out.filled = !!filled;
@@ -138,9 +142,9 @@ export function newWhiteboardItem(
     done: false,
     color: "#9c9fe1",
     image,
-    width: type === "link" ? 330 : 240,
+    width: type === "link" ? 330 : type === "file" ? 260 : 240,
     // A to-do card no longer grows as items are added, so it starts with room for a few.
-    height: type === "link" ? 230 : type === "todo" ? 200 : 150,
+    height: type === "link" ? 230 : type === "todo" || type === "file" ? 200 : 150,
     shape,
     filled: false,
     title: "",
@@ -150,6 +154,16 @@ export function newWhiteboardItem(
 }
 
 export { TODO_CONNECTION_COLOR };
+
+/**
+ * Whether text is a usable place of a file inside the workspace: forward
+ * slashes, no way out of the workspace, nothing absolute.
+ */
+export function isWorkspaceFilePath(value: unknown): value is string {
+  if (typeof value !== "string" || !value || value.length > 1024) return false;
+  if (/[\\\0]/.test(value) || value.startsWith("/") || /^[a-z][a-z0-9+.-]*:/i.test(value)) return false;
+  return value.split("/").every((part) => part !== "" && part !== "." && part !== "..");
+}
 
 const object = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
@@ -174,7 +188,8 @@ export function parseWhiteboard(text: string): WhiteboardDocument | null {
         root.version !== 2 &&
         root.version !== 3 &&
         root.version !== 4 &&
-        root.version !== 5)
+        root.version !== 5 &&
+        root.version !== 6)
     ) {
       return null;
     }
@@ -197,7 +212,9 @@ export function parseWhiteboard(text: string): WhiteboardDocument | null {
 
     const allowedTypes = legacy
       ? ["text", "todo", "image"]
-      : ver >= 5
+      : ver >= 6
+        ? ["text", "todo", "image", "shape", "link", "file"]
+        : ver >= 5
         ? ["text", "todo", "image", "shape", "link"]
         : ["text", "todo", "image", "shape"];
 
@@ -236,6 +253,7 @@ export function parseWhiteboard(text: string): WhiteboardDocument | null {
         return null;
       }
       if (ver >= 4 && item.type === "shape" && typeof item.filled !== "boolean") return null;
+      if (item.type === "file" && !isWorkspaceFilePath(item.text)) return null;
       if (
         ver >= 5 &&
         (item.type === "text" || item.type === "link" || hasTodoTitle) &&
@@ -378,7 +396,7 @@ export function parseWhiteboard(text: string): WhiteboardDocument | null {
 
     return {
       format: "comet-whiteboard",
-      version: ver === 5 ? 5 : ver === 4 ? 4 : ver === 3 ? 3 : 2,
+      version: ver === 6 ? 6 : ver === 5 ? 5 : ver === 4 ? 4 : ver === 3 ? 3 : 2,
       items,
       connections: root.connections as unknown as WhiteboardConnection[],
       strokes,

@@ -1,6 +1,6 @@
 export interface Point { x: number; y: number }
 export interface CardRect extends Point { width: number; height: number }
-export interface ConnectionGeometry { from: Point; to: Point; path: string; horizontal: boolean }
+export interface ConnectionGeometry { from: Point; to: Point; path: string; horizontal: boolean; c1: Point; c2: Point; sign: 1 | -1 }
 
 /** Join the facing edges rather than forcing every line through the card sides. */
 export function connectionGeometry(a: CardRect, b: CardRect): ConnectionGeometry {
@@ -16,5 +16,5 @@ export function connectionGeometry(a: CardRect, b: CardRect): ConnectionGeometry
   const curve = Math.max(30, Math.abs(horizontal ? to.x - from.x : to.y - from.y) * .42);
   const c1 = horizontal ? { x: from.x + sign * curve, y: from.y } : { x: from.x, y: from.y + sign * curve };
   const c2 = horizontal ? { x: to.x - sign * curve, y: to.y } : { x: to.x, y: to.y - sign * curve };
-  return { from, to, horizontal, path: `M ${from.x} ${from.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${to.x} ${to.y}` };
+  return { from, to, horizontal, c1, c2, sign, path: `M ${from.x} ${from.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${to.x} ${to.y}` };
 }

@@ -190,3 +190,66 @@ export function splitStruckText(text: string, offset = 0): StruckPiece[] {
   if (from < text.length) pieces.push({ text: text.slice(from), start: offset + from, struck: false });
   return pieces;
 }
+
+export interface LiveStruckPiece {
+  text: string;
+  kind: "text" | "mark" | "struck";
+}
+
+/**
+ * The same split as `splitStruckText`, but nothing is left out: the "~~" marks
+ * come back as pieces of their own. Joined together the pieces are exactly the
+ * saved text, so they can be drawn under a field that is being typed in.
+ */
+export function splitStruckLive(text: string): LiveStruckPiece[] {
+  const pieces: LiveStruckPiece[] = [];
+  const pattern = /~~(?=\S)([^~\n]*?\S)~~/g;
+  let from = 0;
+  for (let hit = pattern.exec(text); hit; hit = pattern.exec(text)) {
+    if (hit.index > from) pieces.push({ text: text.slice(from, hit.index), kind: "text" });
+    pieces.push({ text: "~~", kind: "mark" }, { text: hit[1], kind: "struck" }, { text: "~~", kind: "mark" });
+    from = hit.index + hit[0].length;
+  }
+  if (from < text.length) pieces.push({ text: text.slice(from), kind: "text" });
+  return pieces;
+}
+
+/** Whether the text has at least one finished "~~struck~~" run. */
+export function hasStruckText(text: string): boolean {
+  return /~~(?=\S)[^~\n]*?\S~~/.test(text);
+}
+
+/**
+ * Strike the selected words through, or take the strike off again.
+ *
+ * With nothing selected the whole text is used. The selection that comes back
+ * covers the same words, so pressing the shortcut twice undoes itself.
+ */
+export function toggleStruck(text: string, from: number, to: number): { text: string; from: number; to: number } {
+  let start = Math.max(0, Math.min(from, to));
+  let end = Math.min(text.length, Math.max(from, to));
+  if (start === end) {
+    start = 0;
+    end = text.length;
+  }
+  while (start < end && /\s/.test(text[start])) start += 1;
+  while (end > start && /\s/.test(text[end - 1])) end -= 1;
+  if (start === end) return { text, from, to };
+  // Already struck, with the marks just outside the selection or just inside it.
+  if (text.slice(start - 2, start) === "~~" && text.slice(end, end + 2) === "~~") {
+    return { text: `${text.slice(0, start - 2)}${text.slice(start, end)}${text.slice(end + 2)}`, from: start - 2, to: end - 2 };
+  }
+  const chosen = text.slice(start, end);
+  if (chosen.length >= 5 && chosen.startsWith("~~") && chosen.endsWith("~~")) {
+    return { text: `${text.slice(0, start)}${chosen.slice(2, -2)}${text.slice(end)}`, from: start, to: end - 4 };
+  }
+  // Marks inside the selection would end the strike early; one clean run instead.
+  const plain = chosen.replace(/~~/g, "");
+  if (!plain.trim()) return { text, from, to };
+  return { text: `${text.slice(0, start)}~~${plain}~~${text.slice(end)}`, from: start + 2, to: start + 2 + plain.length };
+}
+
+/** Ctrl / Cmd + Shift + S or X: the strikethrough shortcut of the text editor. */
+export function isStrikeShortcut(event: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }): boolean {
+  return (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && /^[sx]$/i.test(event.key);
+}

@@ -1,10 +1,12 @@
 import { fileName } from "./vault";
 
-export type FileKind = "markdown" | "text" | "image" | "audio" | "video" | "pdf" | "ebook" | "link" | "todo" | "whiteboard" | "other";
+export type FileKind = "markdown" | "text" | "image" | "audio" | "video" | "pdf" | "ebook" | "link" | "todo" | "whiteboard" | "archive" | "other";
 const TEXT_EXTENSIONS = new Set(["txt", "text", "log", "csv", "tsv", "json", "jsonl", "xml", "yaml", "yml", "toml", "ini", "cfg", "conf", "html", "htm", "css", "js", "jsx", "ts", "tsx", "py", "rs", "sh", "sql", "tex", "rst"]);
 const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "avif"]);
 const AUDIO_EXTENSIONS = new Set(["mp3", "wav", "ogg", "opus", "m4a", "aac", "flac", "weba"]);
 const VIDEO_EXTENSIONS = new Set(["mp4", "webm", "m4v", "mov", "ogv"]);
+/** Compressed folders. Comet keeps them as they are; it does not unpack them. */
+const ARCHIVE_EXTENSIONS = new Set(["zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "zst", "cab"]);
 
 export function extensionOf(path: string): string {
   const name = fileName(path);
@@ -24,6 +26,7 @@ export function fileKind(path: string): FileKind {
   if (extension === "url") return "link";
   if (extension === "comet-todo") return "todo";
   if (extension === "comet-whiteboard") return "whiteboard";
+  if (ARCHIVE_EXTENSIONS.has(extension)) return "archive";
   return "other";
 }
 
@@ -44,6 +47,7 @@ export function fileKindLabel(path: string): string {
   if (kind === "link") return "Web link";
   if (kind === "todo") return "To-do board";
   if (kind === "whiteboard") return "Whiteboard";
+  if (kind === "archive") return `Compressed folder (${extensionOf(path).toUpperCase()})`;
   const extension = extensionOf(path);
   return extension ? `${extension.toUpperCase()} file` : "File";
 }

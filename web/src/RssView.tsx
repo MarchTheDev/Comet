@@ -44,6 +44,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { openExternalWebUrl } from "./utils/linkEmbeds";
+import { morph } from "./utils/morph";
 import {
   articleNeedsFullExtraction,
   compareArticleDates,
@@ -409,7 +410,7 @@ export function RssView({
       const target = event.target;
       if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
       event.preventDefault();
-      setReaderExpanded(false);
+      morph("rss-reader", () => setReaderExpanded(false));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -1475,7 +1476,7 @@ export function RssView({
                         <button
                           type="button"
                           className={`icon-button rss-expand-reader-btn${readerExpanded ? " active" : ""}`}
-                          onClick={() => setReaderExpanded((v) => !v)}
+                          onClick={() => morph("rss-reader", () => setReaderExpanded((v) => !v))}
                           aria-label={readerExpanded ? "Show feed list" : "Expand article reader"}
                           title={readerExpanded ? "Show feed list (Esc)" : "Expand article reader"}
                         >

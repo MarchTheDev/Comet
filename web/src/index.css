@@ -3729,6 +3729,11 @@ input[type="checkbox"]:not(.setting-toggle):disabled {
 .whiteboard-todo-field.is-editing > .whiteboard-todo-input { opacity: 1; }
 /* While editing, the shown text only holds the space open. */
 .whiteboard-todo-field.is-editing > .whiteboard-todo-shown { visibility: hidden; pointer-events: none; }
+/* Struck words show as they are typed: the drawing stays visible, the field's letters do not. */
+.whiteboard-todo-field.is-live > .whiteboard-todo-shown { visibility: visible; }
+.whiteboard-todo-field.is-live > .whiteboard-todo-input { color: transparent; caret-color: var(--text); text-decoration: none; }
+.whiteboard-todo-mark { color: var(--text-muted); opacity: .55; }
+.whiteboard-todo-shown s { text-decoration-thickness: 1.5px; color: var(--text-muted); }
 .whiteboard-todo-shown a {
   color: var(--accent);
   text-decoration: underline;
@@ -3821,3 +3826,143 @@ input[type="checkbox"]:not(.setting-toggle):disabled {
 .window-glyph { display: block; width: 10px; height: 10px; overflow: visible; }
 .app-topbar.is-title-bar, .app-topbar.is-title-bar .topbar-left, .app-topbar.is-title-bar .topbar-actions { user-select: none; }
 @media (max-width: 760px) { .window-controls { height: 60px; margin-right: -15px; } .window-controls button { width: 40px; } }
+
+/* Changes that the browser animates from before to after (utils/morph.ts). */
+::view-transition-group(*) { animation-duration: .28s; animation-timing-function: cubic-bezier(.2, 0, 0, 1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .2s; }
+/* The piece that grows or shrinks is shown at its real size and cut to the moving frame, never stretched. */
+::view-transition-old(comet-morph), ::view-transition-new(comet-morph) { width: 100%; height: 100%; object-fit: none; object-position: left top; overflow: clip; }
+@keyframes comet-morph-leave { to { opacity: 0; transform: translateX(-28px); } }
+@keyframes comet-morph-arrive { from { opacity: 0; transform: translateX(-28px); } }
+::view-transition-old(comet-morph-side):only-child, ::view-transition-old(comet-morph-list):only-child { animation: comet-morph-leave .22s cubic-bezier(.2, 0, 0, 1) both; }
+::view-transition-new(comet-morph-side):only-child, ::view-transition-new(comet-morph-list):only-child { animation: comet-morph-arrive .26s cubic-bezier(.2, 0, 0, 1) both; }
+/* RSS: the article reader opening to full width and closing again. */
+:root[data-morph="rss-reader"] .rss-reader { view-transition-name: comet-morph; }
+:root[data-morph="rss-reader"] .rss-sidebar { view-transition-name: comet-morph-side; }
+:root[data-morph="rss-reader"] .rss-stream { view-transition-name: comet-morph-list; }
+
+/* To-do boards: "~~words~~" in a task or an item are struck once the field is left. */
+.struck-input { position: relative; display: flex; flex: 1; width: 0; min-width: 0; }
+.struck-input > input { flex: 1; width: 0; min-width: 0; }
+.struck-input.is-struck > input { color: transparent !important; text-decoration: none !important; }
+.struck-input-shown { position: absolute; inset: 0; display: block; width: auto; overflow: hidden; white-space: pre; text-overflow: ellipsis; pointer-events: none; border: 0; background: transparent; }
+.todo-subtask .struck-input-shown { padding: 4px; color: var(--text-secondary); font-size: calc(11px * var(--interface-text-scale, 1)); line-height: normal; }
+.todo-subtask .struck-input-shown.completed { color: var(--text-muted); text-decoration: line-through; }
+.struck-input-shown s { color: var(--text-muted); text-decoration-thickness: 1.5px; }
+
+/* Full screen: one panel (a whiteboard, the Tree view, the Brain view) fills the window. */
+.is-full-screen { position: fixed !important; z-index: 30; inset: var(--window-bar-height, 0px) 0 0 0; display: flex; flex-direction: column; width: auto !important; max-width: none !important; margin: 0 !important; padding: 14px 18px 18px; border: 0 !important; border-radius: 0 !important; background: var(--canvas, var(--panel)); box-shadow: none !important; animation: none !important; overflow: hidden; }
+:root[data-morph="panel"] .is-full-screen, :root[data-morph="panel"] .can-full-screen { view-transition-name: comet-morph; }
+.todo-board.whiteboard.is-full-screen > .todo-header { flex: 0 0 auto; margin-bottom: 10px; }
+.todo-board.whiteboard.is-full-screen > .whiteboard-toolbar { flex: 0 0 auto; }
+.todo-board.whiteboard.is-full-screen .whiteboard-stage { flex: 1 1 auto; height: auto; min-height: 0; max-height: none; }
+.full-screen-btn.active { color: var(--accent-ink); border-color: var(--accent); background: var(--accent-soft); }
+/* On Windows the top bar is the title bar: a full-screen panel leaves it in place. */
+.comet-root.has-title-bar { --window-bar-height: 67px; }
+@media (max-width: 760px) { .comet-root.has-title-bar { --window-bar-height: 60px; } }
+
+/* Tree view: lines that meet every item at its middle, however tall its branch is. */
+.tree-map-children::before { content: none; }
+.tree-map-branch::before {
+  top: -6px; bottom: -6px; left: -20px; width: 20px; height: auto;
+  border-top: 0; border-left: 1px solid var(--border-strong);
+  background: linear-gradient(var(--border-strong), var(--border-strong)) left center / 100% 1px no-repeat;
+}
+.tree-map-branch:first-child::before { top: calc(50% - .5px); background-position: left top; }
+.tree-map-branch:last-child::before { bottom: calc(50% - .5px); background-position: left bottom; }
+.tree-map-branch:first-child:last-child::before { top: calc(50% - .5px); bottom: auto; height: 1px; border-left: 0; }
+@media (max-width: 760px) { .tree-map-children { padding-left: 40px; } .tree-map-branch::before { left: -20px; width: 20px; } }
+/* Folding a branch away plays before it is removed. */
+.tree-map-children.is-closing, .tree-map-empty.is-closing { transform-origin: left center; animation: tree-conceal .2s ease-in both; pointer-events: none; }
+@keyframes tree-conceal { from { opacity: 1; transform: translateX(0) scale(1); } to { opacity: 0; transform: translateX(-14px) scale(.94); } }
+.brain-graph .brain-node.is-folding { opacity: 0; transition: opacity .26s ease-in; pointer-events: none; }
+.brain-graph .brain-edges line.is-folding { stroke-opacity: 0; transition: stroke-opacity .2s ease-in; }
+@media (prefers-reduced-motion: reduce) { .tree-map-children.is-closing, .tree-map-empty.is-closing { animation: none; } }
+
+/* Tree and Brain in full screen. */
+.explore-card.is-full-screen > .explore-heading { flex: 0 0 auto; }
+.tree-map-card.is-full-screen > .tree-map { flex: 1 1 auto; height: auto; min-height: 0; max-height: none; transition: none; }
+.brain-card.is-full-screen > .brain-stage { flex: 1 1 auto; height: auto; min-height: 0; }
+.brain-card.is-full-screen > .brain-controls, .brain-card.is-full-screen > .brain-caption { flex: 0 0 auto; }
+.explore-fold-actions .full-screen-btn { margin-left: 4px; }
+
+/* Copy format is armed: the next text selected takes the copied look. */
+.ProseMirror.is-format-painting { cursor: copy; }
+
+/* Drag to arrange: neighbours slide aside and the dragged item sits, lifted, in the gap. */
+[data-arranging="source"] { position: relative; z-index: 3; opacity: .92; }
+.tree-branch[data-arranging="source"] > .tree-row,
+.workspace-entry[data-arranging="source"],
+.vault-option-row[data-arranging="source"],
+.tree-map-branch[data-arranging="source"] > .tree-map-node { border-radius: 8px; background: var(--accent-soft); box-shadow: 0 0 0 1.5px var(--accent), 0 8px 22px #0000002e; }
+/* The gap says where it lands, so the line is not drawn as well. */
+[data-arranging-group] .tree-row.drop-before::before, [data-arranging-group] .tree-row.drop-after::before,
+[data-arranging-group] .tree-row.drop-before::after, [data-arranging-group] .tree-row.drop-after::after,
+[data-arranging-group] > .workspace-entry.drop-before::before, [data-arranging-group] > .workspace-entry.drop-after::before,
+[data-arranging-group] > .workspace-entry.drop-before::after, [data-arranging-group] > .workspace-entry.drop-after::after,
+[data-arranging-group] .tree-map-node.drop-before::after, [data-arranging-group] .tree-map-node.drop-after::after,
+[data-arranging-group] > .vault-option-row.drop-before::before, [data-arranging-group] > .vault-option-row.drop-after::before,
+[data-arranging-group] > .vault-option-row.drop-before::after, [data-arranging-group] > .vault-option-row.drop-after::after { display: none; }
+
+/* To-dos: a grip in front of each one, to drag it to another place in its card. */
+.todo-reorder-grip { display: grid; flex: 0 0 14px; place-items: center; align-self: flex-start; width: 14px; height: 20px; margin: 0 -3px 0 -2px; padding: 0; color: var(--text-muted); border: 0; border-radius: 4px; background: transparent; opacity: 0; cursor: grab; touch-action: none; }
+.whiteboard-todo-row:hover .todo-reorder-grip, .todo-subtask:hover .todo-reorder-grip, .todo-reorder-grip:focus-visible { opacity: .8; }
+.todo-reorder-grip:hover { color: var(--accent-ink); opacity: 1; }
+.todo-reorder-grip:active { cursor: grabbing; }
+.todo-subtask .todo-reorder-grip { align-self: center; }
+.whiteboard-todo-row[data-arranging="source"], .todo-subtask[data-arranging="source"] { background: var(--accent-soft); box-shadow: 0 0 0 1.5px var(--accent), 0 6px 16px #00000026; }
+@media (hover: none) { .todo-reorder-grip { opacity: .6; } }
+
+/* Whiteboard file cards: a file of the workspace, shown on the board and opened from it. */
+.whiteboard-file-body { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 9px 10px 10px; overflow: hidden; }
+.whiteboard-file-head { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; padding: 4px 5px; color: var(--text); border: 0; border-radius: 8px; background: transparent; text-align: left; }
+button.whiteboard-file-head { cursor: pointer; }
+button.whiteboard-file-head:hover, button.whiteboard-file-head:focus-visible { background: color-mix(in srgb, var(--item-color, var(--accent)) 16%, transparent); }
+.whiteboard-file-icon { display: grid; flex: 0 0 30px; place-items: center; width: 30px; height: 30px; color: var(--item-color, var(--accent)); border-radius: 8px; background: color-mix(in srgb, var(--item-color, var(--accent)) 16%, transparent); }
+.whiteboard-file-names { display: grid; min-width: 0; gap: 1px; }
+.whiteboard-file-names strong { overflow: hidden; font-size: calc(12.5px * var(--interface-text-scale, 1)); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.whiteboard-file-names small { overflow: hidden; color: var(--text-muted); font-size: calc(10px * var(--interface-text-scale, 1)); text-overflow: ellipsis; white-space: nowrap; }
+.whiteboard-file-preview { position: relative; display: grid; flex: 1 1 auto; min-height: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-soft); cursor: default; }
+.whiteboard-file-preview:empty { display: none; }
+.whiteboard-file-preview > p { margin: 0; padding: 8px 10px; overflow: hidden; color: var(--text-secondary); font-size: calc(11px * var(--interface-text-scale, 1)); line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.whiteboard-file-preview > img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+.whiteboard-file-preview > svg { width: 100%; height: 100%; min-height: 0; padding: 6px; }
+.whiteboard-file-big-icon { display: grid; place-items: center; color: var(--text-muted); opacity: .7; }
+.whiteboard-file-todo { display: grid; align-content: start; gap: 3px; padding: 8px 10px; overflow: hidden; font-size: calc(11px * var(--interface-text-scale, 1)); }
+.whiteboard-file-todo small { margin-bottom: 2px; color: var(--text-muted); font-size: calc(10px * var(--interface-text-scale, 1)); font-weight: 700; }
+.whiteboard-file-todo span { overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }
+.whiteboard-file-todo span::before { content: "○  "; color: var(--text-muted); }
+.whiteboard-file-todo span.is-done { color: var(--text-muted); text-decoration: line-through; }
+.whiteboard-file-todo span.is-done::before { content: "●  "; }
+.whiteboard-file-body.is-missing .whiteboard-file-icon { color: var(--text-muted); background: var(--panel-soft); }
+.whiteboard-file-note { margin: 0; padding: 0 5px; color: var(--text-muted); font-size: calc(10.5px * var(--interface-text-scale, 1)); line-height: 1.5; overflow-wrap: anywhere; }
+.modal.whiteboard-file-picker { display: flex; flex-direction: column; width: min(100%, 520px); padding: 22px; }
+.whiteboard-file-picker h2 { margin: 0 0 4px; }
+.whiteboard-file-picker > p { margin: 0 0 12px; color: var(--text-muted); font-size: calc(11.5px * var(--interface-text-scale, 1)); }
+.whiteboard-file-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; color: var(--text-muted); border: 1px solid var(--border); border-radius: 8px; background: var(--panel-soft); }
+.whiteboard-file-search:focus-within { border-color: var(--accent); }
+.whiteboard-file-search input { flex: 1; min-width: 0; padding: 9px 0; color: var(--text); border: 0; outline: 0; background: transparent; font-size: calc(12.5px * var(--interface-text-scale, 1)); }
+.whiteboard-file-list { display: grid; align-content: start; gap: 2px; height: min(46vh, 340px); margin: 10px 0 4px; overflow-y: auto; }
+.whiteboard-file-list button { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; padding: 6px 8px; color: var(--text); border: 0; border-radius: 8px; background: transparent; text-align: left; }
+.whiteboard-file-list button.is-active { background: var(--accent-soft); }
+.whiteboard-file-list .whiteboard-file-icon { flex-basis: 28px; width: 28px; height: 28px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.whiteboard-file-empty { margin: 24px 0; color: var(--text-muted); font-size: calc(11.5px * var(--interface-text-scale, 1)); text-align: center; }
+
+/* Compressed folders: kept as they are, with a list of what is inside a ZIP. */
+.archive-view { display: grid; gap: 14px; max-width: 860px; margin: 26px auto 0; }
+.archive-summary { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-soft); }
+.archive-summary > div { flex: 1; min-width: 0; }
+.archive-summary strong { color: var(--text); font-size: calc(13.5px * var(--interface-text-scale, 1)); }
+.archive-summary p { margin: 3px 0 0; color: var(--text-secondary); font-size: calc(11.5px * var(--interface-text-scale, 1)); line-height: 1.5; }
+.archive-summary p.archive-hint { color: var(--text-muted); }
+.archive-summary-icon { display: grid; flex: 0 0 44px; place-items: center; width: 44px; height: 44px; color: var(--accent); border-radius: 11px; background: var(--accent-soft); }
+.archive-list { max-height: min(58vh, 620px); padding: 6px 0; overflow: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-raised); }
+.archive-row { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 3px 14px 3px 12px; color: var(--text-secondary); font-size: calc(12px * var(--interface-text-scale, 1)); }
+.archive-row:hover { background: var(--panel-soft); }
+.archive-row svg { flex: none; color: var(--text-muted); }
+.archive-row.is-folder { color: var(--text); font-weight: 650; }
+.archive-row.is-folder svg { color: var(--accent); }
+.archive-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.archive-row small { flex: none; color: var(--text-muted); font-size: calc(10.5px * var(--interface-text-scale, 1)); font-variant-numeric: tabular-nums; }
+.archive-empty { margin: 14px; color: var(--text-muted); font-size: calc(11.5px * var(--interface-text-scale, 1)); text-align: center; }
+@media (max-width: 640px) { .archive-summary { flex-wrap: wrap; } }

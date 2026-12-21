@@ -60,7 +60,7 @@ export type RssReaderBlock =
   | { kind: "table"; headers: string[]; rows: string[][] }
   | { kind: "image"; url: string; altUrl?: string; alt: string; caption?: string };
 
-export const CURRENT_EXTRACTOR_VERSION = 3;
+export const CURRENT_EXTRACTOR_VERSION = 5;
 
 export interface RssArticle {
   id: string;
@@ -667,7 +667,7 @@ const HIDDEN_UTILITY_CLASSES = new Set([
 ]);
 
 function isLikelyAvatarOrBadgeUrl(url: string): boolean {
-  return /(?:\/(?:pixel|tracker|beacon|1x1|spacer)\b|\/images\/users\/|\/avatars?\/|gravatar\.com\/avatar|ca\.slack-edge\.com\/)/i.test(
+  return /(?:\/(?:pixel|tracker|beacon|1x1|spacer)\b|\/images\/users\/|\/avatars?\/|gravatar\.com\/avatar|ca\.slack-edge\.com\/|\/\/avatars\.githubusercontent\.com\/)/i.test(
     url,
   );
 }
@@ -1003,23 +1003,6 @@ function extractBlocksFromRoot(
     }
   };
 
-  const INLINE_TAGS = new Set([
-    "a",
-    "span",
-    "strong",
-    "b",
-    "em",
-    "i",
-    "u",
-    "s",
-    "code",
-    "mark",
-    "small",
-    "sup",
-    "sub",
-    "abbr",
-    "time",
-  ]);
 
   const walk = (parent: ParentNode) => {
     for (const node of [...parent.childNodes]) {
@@ -1038,6 +1021,18 @@ function extractBlocksFromRoot(
         continue;
       }
 
+      // A command on a line of its own (<code> with nothing beside it) is a
+      // code block in all but name; as running text it reads as a stray sentence.
+      if ((tag === "code" || tag === "samp" || tag === "kbd") && standsOnOwnLine(el)) {
+        const code = (el.textContent ?? "").replace(/\r\n?/g, "\n").trim();
+        if (code.length >= 8) {
+          flushInline();
+          blocks.push({ kind: "code", text: code.slice(0, 12000) });
+          lastImageUrl = "";
+          continue;
+        }
+      }
+
       if (INLINE_TAGS.has(tag)) {
         const nestedImgs = [...el.querySelectorAll("img")];
         if (nestedImgs.length > 0) {
@@ -1047,7 +1042,8 @@ function extractBlocksFromRoot(
           }
         }
         const txt = (el.textContent ?? "").replace(/\s+/g, " ").trim();
-        if (txt) inlineBuffer.push(txt);
+        // A link that is really a button ("Download GIF") is not part of the sentence.
+        if (txt && !(tag === "a" && ACTION_LABEL_RE.test(txt))) inlineBuffer.push(txt);
         continue;
       }
 
@@ -1134,8 +1130,7 @@ function extractBlocksFromRoot(
       }
 
       if (tag === "ul" || tag === "ol") {
-        const items = [...el.querySelectorAll(":scope > li")]
-          .map((li) => (li.textContent ?? "").replace(/\s+/g, " ").trim())
+        const items = listItemTexts(el)
           .filter((li) => Boolean(li) && !STANDALONE_AD_TEXT_RE.test(li))
           .slice(0, 60);
         if (items.length) {
@@ -1544,6 +1539,121 @@ function hasNoiseToken(el: Element): boolean {
  * Extracts the main readable article body from a full webpage HTML document
  * (Readability-style container scoring + hidden/ad/metadata removal + table & image support).
  */
+/** Elements that sit inside a line of text rather than starting one. */
+const INLINE_TAGS = new Set([
+  "a",
+  "span",
+  "strong",
+  "b",
+  "em",
+  "i",
+  "u",
+  "s",
+  "code",
+  "mark",
+  "small",
+  "sup",
+  "sub",
+  "abbr",
+  "time",
+]);
+
+/** True when nothing else shares the line with this element: no text, no other inline element. */
+function standsOnOwnLine(el: Element): boolean {
+  const parent = el.parentNode;
+  if (!parent) return false;
+  for (const sibling of [...parent.childNodes]) {
+    if (sibling === el) continue;
+    if (sibling.nodeType === 3) {
+      if ((sibling.textContent ?? "").trim()) return false;
+    } else if (sibling.nodeType === 1) {
+      const tag = (sibling as Element).tagName.toLowerCase();
+      if (tag === "br" || !INLINE_TAGS.has(tag)) continue;
+      // Another command of the same kind, each under its own caption.
+      if ((tag === "code" || tag === "samp" || tag === "kbd") && (sibling.textContent ?? "").trim().length >= 8) continue;
+      // A "Copy" or "Download ZIP" button beside the command does not make it a sentence.
+      if (ACTION_LABEL_RE.test((sibling.textContent ?? "").replace(/\s+/g, " ").trim())) continue;
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * The lines of a list. A list inside an item used to be read as part of that
+ * item's sentence ("Input You REST GraphQL"); its entries now follow the item
+ * as lines of their own, marked with a dash.
+ */
+function listItemTexts(list: Element, depth = 0): string[] {
+  const out: string[] = [];
+  for (const li of [...list.children]) {
+    if (li.tagName.toLowerCase() !== "li") continue;
+    const inner = [...li.querySelectorAll("ul, ol")].filter((nested) => nested.parentElement?.closest("li") === li);
+    let own = li.textContent ?? "";
+    if (inner.length) {
+      const copy = li.cloneNode(true) as Element;
+      copy.querySelectorAll("ul, ol").forEach((nested) => nested.remove());
+      own = copy.textContent ?? "";
+    }
+    own = own.replace(/\s+/g, " ").trim();
+    if (own) out.push(depth ? `${"– ".repeat(Math.min(depth, 3))}${own}` : own);
+    if (depth < 3) for (const nested of inner) out.push(...listItemTexts(nested, depth + 1));
+  }
+  return out;
+}
+
+/** Buttons that came through as text: "Download ZIP", "Copy", "Clone". */
+const ACTION_LABEL_RE = /^(download( (zip|gif|png|svg|pdf|image))?|copy( (link|url|command))?|copied!?|clone|share|star|fork|watch|sponsor|https|ssh|github cli|open in github|view on github)$/i;
+
+/** A scrap of page furniture rather than a sentence: "Stars", "81,173", "Clone". */
+function isFragmentBlock(block: RssReaderBlock): block is { kind: "paragraph"; text: string } {
+  if (block.kind !== "paragraph") return false;
+  const text = block.text.trim();
+  return text.length > 0 && text.length <= 28 && !/[.!?:…]$/.test(text) && text.split(/\s+/).length <= 4;
+}
+
+/**
+ * Pages that are not articles (a project card, a product page, a profile) are
+ * built from counters and labels, each in a box of its own. Read as text they
+ * come out as a column of one-word paragraphs, which looks broken. A run of
+ * three or more such scraps becomes one line instead: "Stars 81,173 · Forks
+ * 6.3k" when they pair up as label and number, otherwise joined as they are.
+ */
+export function compactFragmentRuns(input: RssReaderBlock[]): RssReaderBlock[] {
+  // Buttons first, so that they neither stand alone nor end up inside a joined line.
+  // A page made of nothing else is left as it is rather than emptied.
+  const kept = input.filter((block) => block.kind !== "paragraph" || !ACTION_LABEL_RE.test(block.text.trim()));
+  const blocks = kept.length ? kept : input;
+  const out: RssReaderBlock[] = [];
+  for (let i = 0; i < blocks.length; ) {
+    let end = i;
+    while (end < blocks.length && isFragmentBlock(blocks[end])) end += 1;
+    const run = blocks.slice(i, end) as { kind: "paragraph"; text: string }[];
+    if (run.length < 3) {
+      out.push(blocks[i]);
+      i += 1;
+      continue;
+    }
+    const texts = run.map((block) => block.text.trim());
+    const startsWithNumber = (text: string) => /^[+\-−]?[\d#]/.test(text);
+    const parts: string[] = [];
+    for (let at = 0; at < texts.length; at += 1) {
+      // A label takes every number that follows it: "Stars" "81,173" "+81 this week".
+      if (!startsWithNumber(texts[at])) {
+        let label = texts[at];
+        while (at + 1 < texts.length && startsWithNumber(texts[at + 1])) {
+          label += ` ${texts[at + 1]}`;
+          at += 1;
+        }
+        parts.push(label);
+      } else parts.push(texts[at]);
+    }
+    out.push({ kind: "paragraph", text: parts.join(" · ") });
+    i = end;
+  }
+  return out;
+}
+
 export function extractReadableArticleFromHtml(
   rawHtml: string,
   articleUrl: string,
@@ -1709,10 +1819,8 @@ export function extractReadableArticleFromHtml(
   }
 
   const extracted = extractBlocksFromRoot(bestEl, effectiveBaseUrl, 280);
-  let cleanedBlocks = cleanExtractedArticleBlocks(
-    extracted.blocks,
-    detectedAuthor,
-    articleTitle,
+  let cleanedBlocks = compactFragmentRuns(
+    cleanExtractedArticleBlocks(extracted.blocks, detectedAuthor, articleTitle),
   );
 
   // Fallback to JSON-LD articleBody if DOM extraction produced little/no prose
@@ -1733,7 +1841,8 @@ export function extractReadableArticleFromHtml(
 
   return {
     blocks: cleanedBlocks,
-    heroImage: extracted.firstImage || ogImage,
+    // The page's own card picture stands in when the body has none worth showing.
+    heroImage: extracted.firstImage || (ogImage && !isLikelyAvatarOrBadgeUrl(ogImage) ? ogImage : ""),
     author: detectedAuthor,
   };
 }

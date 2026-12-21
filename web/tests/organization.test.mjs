@@ -7,7 +7,7 @@ import { readVaultList, saveVaultList, reorderVaults } from '../src/utils/vaultL
 let failures = 0;
 function check(name, ok) { if (ok) console.log(`  ok   ${name}`); else { failures++; console.log(`  FAIL ${name}`); } }
 console.log('\nfile types and organization');
-check('classifies common text, image, audio, video and unknown extensions', fileKind('note.MARKDOWN') === 'markdown' && fileKind('data.json') === 'text' && fileKind('photo.JPG') === 'image' && fileKind('song.mp3') === 'audio' && fileKind('clip.webm') === 'video' && fileKind('archive.zip') === 'other');
+check('classifies common text, image, audio, video, archive and unknown extensions', fileKind('note.MARKDOWN') === 'markdown' && fileKind('data.json') === 'text' && fileKind('photo.JPG') === 'image' && fileKind('song.mp3') === 'audio' && fileKind('clip.webm') === 'video' && fileKind('archive.zip') === 'archive' && fileKind('thing.xyz') === 'other');
 check('does not treat unknown or media files as editable text', !isTextFile('archive.zip') && !isTextFile('song.mp3') && isTextFile('notes.txt'));
 check('validates YouTube hosts and IDs, deduplicating links', JSON.stringify(youtubeIds('https://youtu.be/dQw4w9WgXcQ https://www.youtube.com/watch?v=dQw4w9WgXcQ https://evil-youtube.com/watch?v=dQw4w9WgXcQ https://youtube.com/watch?v=not-valid')) === JSON.stringify(['dQw4w9WgXcQ']));
 const memory = new Map();

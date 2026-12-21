@@ -19,8 +19,12 @@ import {
   Link2,
   List,
   ListChecks,
+  ArrowUpRight,
+  FileText,
   ListOrdered,
   LoaderCircle,
+  Maximize2,
+  Minimize2,
   Minus,
   PaintBucket,
   Pencil,
@@ -56,6 +60,7 @@ import {
   openExternalWebUrl,
 } from "./utils/linkEmbeds";
 import { trackConnectorDots } from "./utils/connectorDot";
+import { useFullScreen } from "./utils/useFullScreen";
 import { inlineLinkAt, insertInlineLink, removeInlineLink } from "./utils/inlineLinks";
 import { droppedBrowserLink } from "./utils/links";
 import { cleanNoteMarkdown } from "./utils/markdown";
@@ -68,6 +73,13 @@ import { richTextExtensions } from "./utils/richText";
 import type { SaveState } from "./utils/saveQueue";
 import { TODO_MAX_COORD, todoId } from "./utils/todo";
 import { connectionGeometry, type Point } from "./utils/todoGeometry";
+import { routeConnection } from "./utils/connectionRoute";
+import { beginListReorder, movedInList } from "./utils/arrange";
+import { WhiteboardFileBody, WhiteboardFilePicker, findWorkspaceFile } from "./WhiteboardFileCard";
+import { relativePath, type Entry } from "./utils/vault";
+import { isWorkspaceFilePath } from "./utils/whiteboard";
+
+const NO_ENTRIES: readonly Entry[] = [];
 import { isStandaloneTextInput, UndoHistory, undoRedoKey } from "./utils/undoHistory";
 import { VideoEmbeds } from "./utils/videoEmbeds";
 import {
@@ -933,7 +945,14 @@ export function Whiteboard({
   onChange,
   onRename,
   onRetry,
+  vault = "",
+  entries = NO_ENTRIES,
+  onOpenFile,
 }: {
+  /** The workspace the board is in, its files, and how to open one: for file cards. */
+  vault?: string;
+  entries?: readonly Entry[];
+  onOpenFile?: (path: string) => void;
   board: WhiteboardDocument;
   name: string;
   path?: string;
@@ -1149,6 +1168,8 @@ export function Whiteboard({
     return true;
   };
 
+  const [fullScreen, toggleFullScreen] = useFullScreen("panel");
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (clearOpen) return;
@@ -1252,6 +1273,35 @@ export function Whiteboard({
     }
   };
 
+  // File cards: a file of the workspace shown on the board, opened from there.
+  const [pickingFile, setPickingFile] = useState(false);
+  const addFiles = (files: readonly Entry[]) => {
+    let items = latest.current.items;
+    let lastId = "";
+    for (const entry of files) {
+      const place = relativePath(entry.path, vault);
+      if (entry.kind !== "file" || !isWorkspaceFilePath(place) || entry.path === path) continue;
+      const prototype = newWhiteboardItem("file", 0, 0);
+      const spot = findOpenWhiteboardSpot(items, { width: prototype.width, height: prototype.height }, currentViewport());
+      items = [...items, { ...prototype, x: spot.x, y: spot.y, text: place }];
+      lastId = prototype.id;
+    }
+    if (!lastId) return;
+    setPen(false);
+    setShapeOpen(false);
+    setShapeTool(null);
+    if (commit({ ...latest.current, items })) bringToFront(lastId, items);
+  };
+  const draggedWorkspaceFiles = (data: DataTransfer): Entry[] => {
+    try {
+      const dragged = JSON.parse(data.getData("application/x-comet-entry"));
+      const paths: unknown[] = Array.isArray(dragged.paths) && dragged.paths.length ? dragged.paths : [dragged.path];
+      return paths.map((item) => entries.find((entry) => entry.path === item)).filter((entry): entry is Entry => !!entry && entry.kind === "file");
+    } catch {
+      return [];
+    }
+  };
+
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
       if (clearOpen) return;
@@ -1323,6 +1373,35 @@ export function Whiteboard({
       setPendingTodoFocus({ itemId: item.id, entryId: prevEntry ? prevEntry.id : null });
     }
   };
+
+  // Any to-do of a card can be dragged to any place in it. The first one is
+  // kept on the card itself and the rest in its list, so a move rewrites both.
+  const moveTodoEntry = (itemId: string, from: number, to: number, after: boolean) => {
+    const item = latest.current.items.find((other) => other.id === itemId);
+    if (!item) return;
+    const all = [{ id: "", text: item.text, done: item.done }, ...(item.todos ?? [])];
+    const next = movedInList(all, from, to, after);
+    if (next.every((entry, index) => entry === all[index])) return;
+    const [first, ...rest] = next;
+    update(item.id, {
+      text: first.text,
+      done: first.done,
+      todos: rest.map((entry) => ({ id: entry.id || todoId(), text: entry.text, done: entry.done })),
+    });
+  };
+  const todoGrip = (item: WhiteboardItem, label: string) => (
+    <button
+      type="button"
+      className="todo-reorder-grip"
+      aria-label={`Drag to reorder ${label}`}
+      title="Drag to reorder"
+      onPointerDown={(event) =>
+        beginListReorder(event, ".whiteboard-todo-row", (from, to, after) => moveTodoEntry(item.id, from, to, after))
+      }
+    >
+      <GripVertical size={12} />
+    </button>
+  );
 
   const todoText = (item: WhiteboardItem, entryId: string) =>
     entryId ? item.todos?.find((entry) => entry.id === entryId)?.text : item.text;
@@ -1567,6 +1646,14 @@ export function Whiteboard({
   };
 
   const byId = new Map(board.items.map((item) => [item.id, item]));
+  // A connection goes around the cards between its two ends, not behind them.
+  const liveRects = board.items.map((item) => ({ id: item.id, box: rect(item) }));
+  const routeAround = (from: WhiteboardItem, to: WhiteboardItem) =>
+    routeConnection(
+      rect(from),
+      rect(to),
+      liveRects.filter((entry) => entry.id !== from.id && entry.id !== to.id).map((entry) => entry.box),
+    );
   const upload = (chosen: File | undefined) => {
     if (!chosen) return;
     if (!/^image\/(?:png|jpeg|gif|webp)$/i.test(chosen.type) || chosen.size > 2 * 1024 * 1024) {
@@ -1608,7 +1695,10 @@ export function Whiteboard({
   };
 
   return (
-    <section className="todo-board whiteboard" aria-labelledby="whiteboard-title">
+    <section
+      className={`todo-board whiteboard${fullScreen ? " is-full-screen" : ""}`}
+      aria-labelledby="whiteboard-title"
+    >
       <div className="todo-header">
         <div className="explore-heading-icon">
           <Square size={20} />
@@ -1653,6 +1743,11 @@ export function Whiteboard({
         <button type="button" onClick={() => add("link")}>
           <Link2 size={16} /> Link
         </button>
+        {vault && (
+          <button type="button" title="Add a file of this workspace as a card" onClick={() => setPickingFile(true)}>
+            <FileText size={16} /> File
+          </button>
+        )}
         <div className="whiteboard-shape-menu">
           <button
             type="button"
@@ -1764,8 +1859,30 @@ export function Whiteboard({
         >
           <Plus size={15} />
         </button>
+        <button
+          type="button"
+          className={`full-screen-btn${fullScreen ? " active" : ""}`}
+          aria-label={fullScreen ? "Leave full screen" : "Full screen"}
+          aria-pressed={fullScreen}
+          title={fullScreen ? "Leave full screen (Esc)" : "Full screen"}
+          onClick={toggleFullScreen}
+        >
+          {fullScreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+        </button>
       </div>
 
+      {pickingFile && (
+        <WhiteboardFilePicker
+          vault={vault}
+          entries={entries}
+          exclude={path}
+          onCancel={() => setPickingFile(false)}
+          onPick={(entry) => {
+            setPickingFile(false);
+            addFiles([entry]);
+          }}
+        />
+      )}
       {clearOpen && (
         <ClearBoardDialog
           kind="whiteboard"
@@ -1817,6 +1934,13 @@ export function Whiteboard({
         ref={stage}
         aria-label="Whiteboard canvas"
         onDragOver={(event) => {
+          // A file dragged in from the sidebar becomes a card that links to it.
+          if (vault && [...event.dataTransfer.types].includes("application/x-comet-entry")) {
+            event.preventDefault();
+            event.stopPropagation();
+            event.dataTransfer.dropEffect = "link";
+            return;
+          }
           if (droppedBrowserLink(event.dataTransfer)) {
             event.preventDefault();
             event.stopPropagation();
@@ -1824,6 +1948,12 @@ export function Whiteboard({
           }
         }}
         onDrop={(event) => {
+          if (vault && [...event.dataTransfer.types].includes("application/x-comet-entry")) {
+            event.preventDefault();
+            event.stopPropagation();
+            addFiles(draggedWorkspaceFiles(event.dataTransfer));
+            return;
+          }
           const url = droppedBrowserLink(event.dataTransfer);
           if (!url) return;
           event.preventDefault();
@@ -1946,7 +2076,7 @@ export function Whiteboard({
                 const from = byId.get(edge.from);
                 const to = byId.get(edge.to);
                 if (!from || !to) return null;
-                const d = connectionGeometry(rect(from), rect(to)).path;
+                const d = routeAround(from, to).path;
                 const key = JSON.stringify([edge.from, edge.to]);
                 return (
                   <g className={selected === key ? "selected" : ""} key={key}>
@@ -1982,12 +2112,12 @@ export function Whiteboard({
               const to = byId.get(edge.to);
               const key = JSON.stringify([edge.from, edge.to]);
               if (!from || !to || key !== selected) return null;
-              const { from: a, to: b } = connectionGeometry(rect(from), rect(to));
+              const { mid } = routeAround(from, to);
               return (
                 <div
                   className="todo-link-controls"
                   key={key}
-                  style={{ left: (a.x + b.x) / 2, top: (a.y + b.y) / 2 }}
+                  style={{ left: mid.x, top: mid.y }}
                 >
                   <ColorMenu
                     color={edge.color}
@@ -2116,6 +2246,19 @@ export function Whiteboard({
                       <span>{item.type === "shape" ? item.shape.toUpperCase() : item.type.toUpperCase()}</span>
                     )}
 
+                    {item.type === "file" && findWorkspaceFile(entries, vault, item.text) && (
+                      <button
+                        type="button"
+                        aria-label="Open this file"
+                        title="Open this file"
+                        onClick={() => {
+                          const target = findWorkspaceFile(entries, vault, item.text);
+                          if (target) onOpenFile?.(target.path);
+                        }}
+                      >
+                        <ArrowUpRight size={15} />
+                      </button>
+                    )}
                     <ColorMenu
                       color={item.color}
                       label={`Color ${item.type}`}
@@ -2175,6 +2318,7 @@ export function Whiteboard({
                     <div className="whiteboard-item-content whiteboard-todo-body">
                       <div className="whiteboard-todo-list">
                         <div className="whiteboard-todo-row">
+                          {extraTodos.length > 0 && todoGrip(item, "to-do item 1")}
                           <input
                             type="checkbox"
                             checked={item.done}
@@ -2209,6 +2353,7 @@ export function Whiteboard({
                         </div>
                         {extraTodos.map((entry, idx) => (
                           <div key={entry.id} className="whiteboard-todo-row">
+                            {todoGrip(item, `to-do item ${idx + 2}`)}
                             <input
                               type="checkbox"
                               checked={entry.done}
@@ -2270,6 +2415,18 @@ export function Whiteboard({
                         </button>
                       </div>
                     </div>
+                  ) : item.type === "file" ? (
+                    (() => {
+                      const target = findWorkspaceFile(entries, vault, item.text);
+                      return (
+                        <WhiteboardFileBody
+                          vault={vault}
+                          place={item.text}
+                          entry={target}
+                          onOpen={() => target && onOpenFile?.(target.path)}
+                        />
+                      );
+                    })()
                   ) : item.type === "link" ? (
                     <WhiteboardLinkBody
                       item={item}

@@ -931,7 +931,93 @@ const CometLinkEditGuard = Extension.create({
   },
 });
 
+/**
+ * Finished "~~words~~" in the block the cursor is in become struck text.
+ *
+ * Typing the second "~~" already does this through the editor's own rule, but
+ * that rule only watches typing. On a keyboard without a "~" key the marks are
+ * pasted, so the same change is made here after a paste.
+ */
+export function strikePastedMarks(state: EditorState): EditorState["tr"] | null {
+  const strike = state.schema.marks.strike;
+  if (!strike) return null;
+  const { $head } = state.selection;
+  const block = $head.parent;
+  if (!block.isTextblock || block.type.spec.code) return null;
+  const text = block.textBetween(0, block.content.size, undefined, "\ufffc");
+  if (!text.includes("~~")) return null;
+  const start = $head.start();
+  const code = state.schema.marks.code;
+  const hits = [...text.matchAll(/~~(?=\S)([^~\n\ufffc]*?\S)~~/g)];
+  let tr: EditorState["tr"] | null = null;
+  for (const hit of hits.reverse()) {
+    const from = start + (hit.index ?? 0);
+    const to = from + hit[0].length;
+    if (code && state.doc.rangeHasMark(from, to, code)) continue;
+    tr = tr ?? state.tr;
+    tr.delete(to - 2, to).delete(from, from + 2).addMark(from, to - 4, strike.create());
+  }
+  if (tr) tr.removeStoredMark(strike);
+  return tr;
+}
+
+/**
+ * Small guards around typing that every Comet text editor shares.
+ *
+ * - A second Enter that arrives within a few hundredths of a second of the
+ *   first, and is not the key repeating, is the same press delivered twice
+ *   (some systems do this). It is ignored, so one press makes one new line.
+ * - Pasted "~~" marks strike text the way typed ones do.
+ */
+/** No one presses Enter twice this fast; a second one inside it is the first one again. */
+export const DOUBLE_ENTER_MS = 70;
+
+const CometTypingGuards = Extension.create({
+  name: "cometTypingGuards",
+  priority: 1000,
+  addProseMirrorPlugins() {
+    let lastEnterAt = -Infinity;
+    let textBeforeEnter: unknown = null;
+    return [
+      new Plugin({
+        key: new PluginKey("cometTypingGuards"),
+        props: {
+          handleKeyDown(view, event) {
+            if (event.key !== "Enter" && event.keyCode !== 13) return false;
+            if (event.ctrlKey || event.metaKey || event.altKey) return false;
+            const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+            const again = !event.repeat && now - lastEnterAt < DOUBLE_ENTER_MS;
+            lastEnterAt = now;
+            if (!again) textBeforeEnter = view.state.doc;
+            return again;
+          },
+          handleDOMEvents: {
+            // The same press arriving a second time as an "insert a paragraph"
+            // request, after the key press itself was already acted on.
+            beforeinput(view, event) {
+              const kind = (event as InputEvent).inputType;
+              if (kind !== "insertParagraph" && kind !== "insertLineBreak") return false;
+              const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+              if (now - lastEnterAt >= DOUBLE_ENTER_MS) return false;
+              // Only when the key press already made its new line. If it did
+              // nothing, this request is the one real Enter and must go through.
+              if (view.state.doc === textBeforeEnter) return false;
+              event.preventDefault();
+              return true;
+            },
+          },
+        },
+        appendTransaction(transactions, _oldState, newState) {
+          if (!transactions.some((tr) => tr.docChanged && (tr.getMeta("paste") || tr.getMeta("uiEvent") === "paste"))) return null;
+          return strikePastedMarks(newState);
+        },
+      }),
+    ];
+  },
+});
+
 export const noteBlockExtensions = [
+  CometTypingGuards,
   CometParagraph,
   CometCodeBlock,
   CometBulletList,

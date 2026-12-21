@@ -6,7 +6,15 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from "react";
-import { insertInlineLink, parseInlineLinks, splitStruckText } from "./utils/inlineLinks";
+import {
+  hasStruckText,
+  insertInlineLink,
+  isStrikeShortcut,
+  parseInlineLinks,
+  splitStruckLive,
+  splitStruckText,
+  toggleStruck,
+} from "./utils/inlineLinks";
 import { openExternalWebUrl } from "./utils/linkEmbeds";
 import { safeWebUrl } from "./utils/links";
 
@@ -83,13 +91,18 @@ export function WhiteboardTodoText({
   const [editing, setEditing] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const shown = useRef<HTMLDivElement>(null);
-  const caretAfterChange = useRef<number | null>(null);
+  const caretAfterChange = useRef<number | [number, number] | null>(null);
+  // While typing, finished "~~words~~" are struck at once: the same text is
+  // drawn under the field with the marks dimmed, and the field's own letters
+  // are made see-through so only that drawing and the caret show.
+  const live = editing && hasStruckText(value);
 
   useLayoutEffect(() => {
     const caret = caretAfterChange.current;
     if (caret === null) return;
     caretAfterChange.current = null;
-    input.current?.setSelectionRange(caret, caret);
+    if (typeof caret === "number") input.current?.setSelectionRange(caret, caret);
+    else input.current?.setSelectionRange(caret[0], caret[1]);
   }, [value]);
 
   const startEditing = (event: MouseEvent<HTMLDivElement>) => {
@@ -131,14 +144,29 @@ export function WhiteboardTodoText({
 
   return (
     <div
-      className={`whiteboard-todo-field${editing ? " is-editing" : ""}${done ? " is-done" : ""}`}
+      className={`whiteboard-todo-field${editing ? " is-editing" : ""}${live ? " is-live" : ""}${done ? " is-done" : ""}`}
     >
       <div
         ref={shown}
         className={`whiteboard-todo-shown${!editing && !value ? " is-empty" : ""}`}
         onMouseDown={startEditing}
       >
-        {editing
+        {live
+          ? [
+              ...splitStruckLive(value).map((piece, index) =>
+                piece.kind === "struck" ? (
+                  <s key={index}>{piece.text}</s>
+                ) : piece.kind === "mark" ? (
+                  <span key={index} className="whiteboard-todo-mark">
+                    {piece.text}
+                  </span>
+                ) : (
+                  piece.text
+                ),
+              ),
+              "\u200b",
+            ]
+          : editing
           ? // Sized by the saved text while editing. The zero-width space keeps an empty line open.
             `${value}\u200b`
           : value
@@ -191,6 +219,16 @@ export function WhiteboardTodoText({
         onKeyDown={(event) => {
           // Enter also confirms a word in an input method; that is not a new to-do.
           if (event.nativeEvent.isComposing) return;
+          if (isStrikeShortcut(event)) {
+            event.preventDefault();
+            const field = event.currentTarget;
+            const next = toggleStruck(value, field.selectionStart, field.selectionEnd);
+            if (next.text !== value && next.text.length <= maxLength) {
+              caretAfterChange.current = [next.from, next.to];
+              onChange(next.text);
+            }
+            return;
+          }
           onKeyDown?.(event);
         }}
         onPaste={linkSelection}

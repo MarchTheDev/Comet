@@ -1,3 +1,5 @@
+import { dataBus } from "./dataBus";
+import { storedObjectReadable } from "./portable";
 import { isPathInside, normalizePath, parentPath } from "./vault";
 
 export interface WorkspaceTag { id: string; name: string; color: string }
@@ -47,8 +49,13 @@ export function readWorkspaceMeta(vault: string, store: Store | undefined = stor
   } catch { return emptyWorkspaceMeta(); }
 }
 
+/** False when something is stored for this workspace but can't be read: it must not be taken for "no tags, no pins". */
+export function workspaceMetaReadable(vault: string, store: Store | undefined = storage()): boolean {
+  try { return !!store && storedObjectReadable(store.getItem(keyFor(vault))); } catch { return false; }
+}
+
 export function saveWorkspaceMeta(vault: string, meta: WorkspaceMeta, store: Store | undefined = storage()): boolean {
-  try { if (!store) return false; store.setItem(keyFor(vault), JSON.stringify(meta)); return true; } catch { return false; }
+  try { if (!store) return false; store.setItem(keyFor(vault), JSON.stringify(meta)); dataBus.touched("organization", vault); return true; } catch { return false; }
 }
 
 export function itemMeta(meta: WorkspaceMeta, path: string): ItemMeta {

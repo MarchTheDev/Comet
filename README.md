@@ -73,12 +73,21 @@ GStreamer packages needed for sound.
 ## Where your files live
 
 Your notes and files stay in the workspace folder you choose — Comet never
-moves them into a database. Tags, pins, favorites, calendar events, RSS feeds,
-layout positions and shortcuts are kept in Comet's local profile
-(`%LOCALAPPDATA%\com.comet` on Windows, `~/.local/share/com.comet` on
-Linux), not in the files. The list of subscriptions is the exception: it is a
-readable file in the workspace, `.comet/subscriptions.json`, so it travels with
-the workspace and syncs with it.
+moves them into a database.
+
+Tags, pins, favorites, the order you put files in, calendar events, the list of
+RSS feeds, the positions in the brain view and the keyboard shortcuts you
+changed are kept in Comet's local profile (`%LOCALAPPDATA%\com.comet` on
+Windows, `~/.local/share/com.comet` on Linux) and also written to small
+readable files in the workspace, in its `.comet` folder: `organization.json`,
+`calendar.json`, `feeds.json`, `layout.json` and `shortcuts.json`, next to
+`subscriptions.json`. So they travel with the workspace and sync with it.
+Files are named in them by their place inside the workspace, so the workspace
+can sit in a different folder on each computer.
+
+What stays on the device: the articles fetched from your feeds and which ones
+you read or saved, the theme and the other settings, window layout, and which
+workspaces you opened.
 
 ## Sync between your computers
 
@@ -98,6 +107,11 @@ and they are on the same network.
 - A file changed on both computers is kept twice, one copy with "conflict" in
   its name. A file the sync replaces or removes is put aside for 30 days
   (Settings, Sync, Replaced files) instead of being destroyed.
+- Tags, pins, favorites, calendar events, feeds, brain view positions and
+  shortcuts are the exception to "kept twice": Comet puts the two versions
+  together itself, entry by entry. What you added on either computer is kept,
+  what you removed on one is removed on the other, and when the same entry was
+  changed on both the later change stands (by each computer's clock).
 - The pairing keys are stored in Comet's settings folder in your user profile
   (on Linux the file is readable by your account only).
 - On Windows, the firewall may ask the first time whether Comet may be reached:

@@ -1,3 +1,5 @@
+import { dataBus } from "./dataBus";
+import { storedObjectReadable } from "./portable";
 import { DEFAULT_SHORTCUTS, readShortcuts, type Shortcuts } from "./shortcuts";
 
 export type ThemePreference = "dark" | "light" | "system" | "emerald" | "rubellite" | "navy" | "0807-light" | "0807-dark" | "sakura" | "matcha" | "ember" | "gothic" | "frog" | "nightjar" | "onyx";
@@ -82,11 +84,17 @@ export function readSettings(store: SettingsStorage | undefined = storage()): Se
   }
 }
 
+/** False when settings are stored but can't be read: the shortcuts in them must not be taken for "never changed". */
+export function settingsReadable(store: SettingsStorage | undefined = storage()): boolean {
+  try { return !!store && storedObjectReadable(store.getItem(SETTINGS_KEY)); } catch { return false; }
+}
+
 /** Returns whether preferences could be saved, so the UI can describe temporary settings. */
 export function saveSettings(settings: Settings, store: SettingsStorage | undefined = storage()): boolean {
   try {
     if (!store) return false;
     store.setItem(SETTINGS_KEY, JSON.stringify({ ...settings, scaleVersion: 2 }));
+    dataBus.touched("shortcuts");
     return true;
   } catch {
     return false;

@@ -27,6 +27,17 @@ export async function readAppFile(vault: string, name: string): Promise<string |
   if (!all.some((entry) => entry.kind === "file" && entry.path === path)) return null;
   return readNote(vault, path);
 }
+/** Read several of Comet's own files in a workspace at once, looking at the folder only one time. Null for a file that has not been made yet. */
+export async function readAppFiles(vault: string, names: readonly string[]): Promise<Record<string, string | null>> {
+  const all = isSamplePath(vault) ? sampleVault.list() : await invoke<Entry[]>("list_vault", { path: vault });
+  const present = new Set(all.filter((entry) => entry.kind === "file").map((entry) => entry.path));
+  const result: Record<string, string | null> = {};
+  for (const name of names) {
+    const path = joinPath(joinPath(vault, APP_FOLDER), name);
+    result[name] = present.has(path) ? await readNote(vault, path) : null;
+  }
+  return result;
+}
 /** Write one of Comet's own files in a workspace, making it the first time. */
 export async function writeAppFile(vault: string, name: string, content: string, exists: boolean): Promise<void> {
   const path = joinPath(joinPath(vault, APP_FOLDER), name);

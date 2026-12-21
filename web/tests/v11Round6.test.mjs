@@ -1,7 +1,6 @@
 /**
  * Comet 1.1, sixth round: Subscriptions is a page of its own in the sidebar,
- * ways of paying are drawn in their real colours, and the buttons on top of a
- * file shown as an icon on the whiteboard grow with the card.
+ * and ways of paying are drawn in their real colours.
  */
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
@@ -22,24 +21,8 @@ Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, co
 dom.window.HTMLElement.prototype.attachEvent = function (name, listener) { this.addEventListener(name.replace(/^on/, ''), listener); };
 dom.window.HTMLElement.prototype.detachEvent = function (name, listener) { this.removeEventListener(name.replace(/^on/, ''), listener); };
 
-// ---------------------------------------------------------------------------
-console.log('\nthe buttons on top of a file icon grow with the card');
-{
-  const { fileIconScale, FILE_ICON_SIZE } = await import('../src/utils/whiteboard.ts');
-  check('a card of the usual size has buttons of the usual size', fileIconScale(FILE_ICON_SIZE.width, FILE_ICON_SIZE.height) === 1 && same(FILE_ICON_SIZE, { width: 160, height: 128 }));
-  check('a card made twice as large gets clearly larger buttons, a little less than twice', fileIconScale(320, 256) === 1.6);
-  check('the buttons keep growing as the card does', fileIconScale(353, 301) > fileIconScale(320, 256) && fileIconScale(480, 384) === 2.2 && fileIconScale(640, 512) > fileIconScale(480, 384));
-  check('it is the shorter side that counts, so the buttons always fit', fileIconScale(1000, 128) === 1 && fileIconScale(160, 1000) === 1 && fileIconScale(1000, 256) === 1.6);
-  check('the buttons never get smaller than usual and stop growing at three times', fileIconScale(160, 110) === 1 && fileIconScale(20000, 20000) === 3 && fileIconScale(NaN, 10) === 1);
-  const board = read('src/Whiteboard.tsx'), css = read('src/index.css');
-  check('the card hands its scale to the strip of buttons, only while it is shown as an icon', /item\.type === "file" && item\.view !== "preview" \? \{ "--file-scale": fileIconScale\(itemSize\.width, itemSize\.height\) \}/.test(board));
-  const rule = (selector) => css.split('\n').filter((line) => line.startsWith(selector + ' {')).join('\n');
-  check('the strip, its buttons, their drawings and the colour square all follow that scale',
-    /--s: var\(--file-scale, 1\); height: calc\(34px \* var\(--s\)\)/.test(rule('.whiteboard-item.is-file-icon .whiteboard-item-header'))
-    && /height: calc\(25px \* var\(--s\)\)/.test(rule('.whiteboard-item.is-file-icon .whiteboard-item-header button'))
-    && /width: calc\(15px \* var\(--s\)\)/.test(rule('.whiteboard-item.is-file-icon .whiteboard-item-header button > svg'))
-    && /width: calc\(22px \* var\(--s\)\)/.test(rule('.whiteboard-item.is-file-icon .whiteboard-item-header .color-current')));
-}
+// (The buttons on top of a file icon once grew with the card. That was taken back in the
+// seventh round, where the strip is checked to be the same as on every other box.)
 
 // ---------------------------------------------------------------------------
 console.log('\nways of paying in their own colours');

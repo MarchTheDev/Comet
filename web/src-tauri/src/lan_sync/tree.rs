@@ -271,6 +271,14 @@ pub fn stamp(seconds: i64) -> String {
     format!("{year:04}-{month:02}-{day:02} {:02}.{:02}.{:02}", rest / 3600, rest % 3600 / 60, rest % 60)
 }
 
+/// The files in which Comet keeps what travels with a workspace besides the notes: tags, pins and
+/// favorites, calendar events, RSS feeds, positions in the brain view, keyboard shortcuts. Every record
+/// in them carries the time it changed, and Comet merges two versions itself; see `utils/portable.ts`.
+pub const MERGED_BY_APP: [&str; 5] = [".comet/organization.json", ".comet/calendar.json", ".comet/feeds.json", ".comet/layout.json", ".comet/shortcuts.json"];
+
+/// True for a file whose two versions Comet merges itself, so that no conflict copy is needed.
+pub fn merged_by_app(path: &str) -> bool { MERGED_BY_APP.contains(&path) }
+
 /// A name for the version that lost when both computers changed a file.
 pub fn conflict_name(path: &str, device: &str, stamp: &str, taken: &dyn Fn(&str) -> bool) -> String {
     let (folder, name) = match path.rfind('/') { Some(at) => (&path[..=at], &path[at + 1..]), None => ("", path) };

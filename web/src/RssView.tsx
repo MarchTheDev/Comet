@@ -1,3 +1,4 @@
+import { dataBus } from "./utils/dataBus";
 import {
   useCallback,
   useEffect,
@@ -389,6 +390,17 @@ export function RssView({
   const [statusFilter, setStatusFilter] = useState<"all" | "unread" | "saved">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [activeArticleId, setActiveArticleId] = useState<string>("");
+  // Feeds that another device added, changed, reordered or removed arrive with a sync. The list held here is
+  // replaced at once, so that nothing saves the older list over the one that arrived.
+  useEffect(() => dataBus.onArrived((kind, changed) => {
+    if (kind !== "feeds" || changed !== vault) return;
+    const stored = readRssState(vault);
+    if (stored.status !== "ready") return;
+    stateRef.current = stored.state;
+    setRssState(stored.state);
+    setSelection((current) => (current.startsWith("feed:") && !stored.state.feeds.some((feed) => `feed:${feed.id}` === current) ? "all" : current));
+    setActiveArticleId((current) => (current && !stored.state.articles.some((article) => article.id === current) ? "" : current));
+  }), [vault]);
   const [refreshingIds, setRefreshingIds] = useState<Set<string>>(() => new Set());
   const [dialogDraft, setDialogDraft] = useState<FeedDialogDraft | null>(null);
   const [dialogBusy, setDialogBusy] = useState(false);
@@ -429,12 +441,19 @@ export function RssView({
     [rssState.feeds],
   );
 
+  const mountedRef = useRef(true);
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   const commitState = useCallback(
     (updater: (prev: RssState) => RssState) => {
-      setRssState((prev) => {
+      setRssState((held) => {
+        // A feed still being fetched can finish after this view was closed. By then a sync may have brought
+        // another list of feeds, so the change is made to what is stored now, not to what this view last held.
+        let prev = held;
+        if (!mountedRef.current) { const stored = readRssState(vault); if (stored.status === "ready") prev = stored.state; }
         const next = updater(prev);
         stateRef.current = next;
-        saveRssState(vault, next);
+        // The list of feeds travels with the workspace; what was fetched and read stays on this device.
+        if (saveRssState(vault, next) && next.feeds !== prev.feeds) dataBus.touched("feeds", vault);
         return next;
       });
     },

@@ -1,3 +1,4 @@
+import { dataBus } from "./utils/dataBus";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Download, Pencil, Plus, Trash2, WalletCards, X } from "lucide-react";
 import { calendarDate, calendarId, calendarIcs, dateKey, MAX_CALENDAR_EVENTS, monthDays, parseCalendarDate, readCalendar, saveCalendar, type CalendarEvent } from "./utils/calendar";
@@ -9,7 +10,7 @@ const monthLabel = (date: Date) => new Intl.DateTimeFormat(undefined, { month: "
 const weekdays = monthDays(2024, 0).slice(0, 7).map((date) => new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date));
 const blankEvent = (date: string): CalendarEvent => ({ id: calendarId(), title: "", date, time: "", notes: "" });
 
-/** Calendar events remain on this device, scoped to the workspace. */
+/** Calendar events belong to the workspace: kept on this device and written to `.comet/calendar.json`, which syncs with it. */
 export function CalendarView({ vault, name, showSubscriptions = false }: { vault: string; name: string; showSubscriptions?: boolean }) {
   // Payments of the Subscriptions tool, when Settings asks for them here. They
   // are worked out from the list each time, so they never go stale or double.
@@ -24,6 +25,12 @@ export function CalendarView({ vault, name, showSubscriptions = false }: { vault
   }, [vault, showSubscriptions]);
   const [initial] = useState(() => readCalendar(vault));
   const [events, setEvents] = useState<CalendarEvent[]>(initial.events);
+  // Events that another device added, changed or removed arrive with a sync: show them straight away.
+  useEffect(() => dataBus.onArrived((kind, changed) => {
+    if (kind !== "calendar" || changed !== vault) return;
+    const stored = readCalendar(vault);
+    if (stored.status === "ready") setEvents(stored.events);
+  }), [vault]);
   const [selected, setSelected] = useState(() => dateKey(new Date()));
   const [month, setMonth] = useState(() => { const today = new Date(); return calendarDate(today.getFullYear(), today.getMonth(), 1); });
   const [picker, setPicker] = useState<"days" | "months" | "years">("days");
@@ -99,7 +106,7 @@ export function CalendarView({ vault, name, showSubscriptions = false }: { vault
   };
   const ready = initial.status === "ready";
   return <section className="calendar-card" aria-labelledby="calendar-title">
-    <div className="calendar-heading"><span className="calendar-heading-icon"><CalendarDays size={21} /></span><div><span className="section-eyebrow">MAKE ROOM FOR WHAT MATTERS</span><h1 id="calendar-title">Calendar</h1><p>Local plans for {name}, stored on this device.</p></div><div className="calendar-heading-actions"><button type="button" className="secondary-button" disabled={(!events.length && !subscriptions.length) || !ready} onClick={exportCalendar} title="Export events as an iCalendar file"><Download size={15} /> Export</button><button type="button" className="primary-button" disabled={!ready || events.length >= MAX_CALENDAR_EVENTS} onClick={createEvent}><Plus size={16} /> New event</button></div></div>
+    <div className="calendar-heading"><span className="calendar-heading-icon"><CalendarDays size={21} /></span><div><span className="section-eyebrow">MAKE ROOM FOR WHAT MATTERS</span><h1 id="calendar-title">Calendar</h1><p>Plans for {name}, kept with the workspace.</p></div><div className="calendar-heading-actions"><button type="button" className="secondary-button" disabled={(!events.length && !subscriptions.length) || !ready} onClick={exportCalendar} title="Export events as an iCalendar file"><Download size={15} /> Export</button><button type="button" className="primary-button" disabled={!ready || events.length >= MAX_CALENDAR_EVENTS} onClick={createEvent}><Plus size={16} /> New event</button></div></div>
     {!ready && <div className="dialog-error" role="alert">{initial.status === "invalid" ? "This calendar has an unknown or damaged format. Its stored data has not been changed." : "Calendar storage isn't available on this device. Your stored events have not been changed."}</div>}
     <div className="calendar-layout">
       <div ref={monthPanelRef} className="calendar-month">

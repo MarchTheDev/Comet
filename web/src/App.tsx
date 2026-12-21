@@ -80,6 +80,9 @@ import { displayWorkspacePath, planWorkspacePath, type PathPlan } from "./utils/
 import { selectRange, selectionRoots } from "./utils/selection";
 import { keyboardShortcut, shortcutLabel } from "./utils/shortcuts";
 import { readSettings, saveSettings, type Settings } from "./utils/settings";
+import { dataBus } from "./utils/dataBus";
+import { kindsOfPaths } from "./utils/workspaceData";
+import { onWorkspaceDataWritten, workspaceData } from "./utils/workspaceDataLive";
 import { loadMarkdownNote } from "./utils/editor";
 import { SAMPLE_ROOT, SAMPLE_WELCOME, sampleVault } from "./utils/sampleVault";
 import { SaveQueue, type SaveState } from "./utils/saveQueue";
@@ -153,6 +156,9 @@ function pokeSync(vault: string) {
   if (!desktopAvailable || !vault || isSamplePath(vault)) return;
   void invoke("lan_sync_poke", { path: vault }).catch(() => undefined);
 }
+
+// Tags, calendar, feeds and the like are written to files in the workspace; a sync should send them soon, like any other file.
+onWorkspaceDataWritten(pokeSync);
 
 function App() {
   const [settings, setSettings] = useState(readSettings);
@@ -421,6 +427,22 @@ function App() {
     appRedoRef.current = [];
   }, [vaultPath]);
   useEffect(() => { sourceHistoryRef.current.clear(); }, [selectedPath]);
+  // Workspace data that travels with the workspace (tags and pins, calendar, feeds, brain view positions, shortcuts):
+  // its files in the workspace are read when the workspace is opened, and what this device has is written to them.
+  useEffect(() => { void workspaceData.open(vaultPath); }, [vaultPath]);
+  useEffect(() => dataBus.onArrived((kind, vault) => {
+    // Another device's changes were just put into this device's storage. What the window holds is replaced at
+    // once, before anything else can save the older picture over them. (The calendar, the feeds and the brain
+    // view listen for themselves.)
+    if (kind === "shortcuts") setSettings((previous) => ({ ...previous, shortcuts: readSettings().shortcuts }));
+    if (kind !== "organization") return;
+    const next = readWorkspaceMeta(vault);
+    metaCache.current[vault] = next;
+    if (vaultRef.current !== vault) return;
+    metaRef.current = next; setMetadata(next);
+    // Undo steps remember the whole of the tags and pins as they were: taking one now would undo the other device's changes too.
+    appUndoRef.current = []; appRedoRef.current = [];
+  }), []);
   useEffect(() => { try { localStorage.setItem("comet:workspace-layout", layout); localStorage.setItem("comet:workspace-icon-size", String(iconSize)); } catch {} }, [layout, iconSize]);
   const commitMeta = useCallback((change: (current: WorkspaceMeta) => WorkspaceMeta) => {
     const prev = metaRef.current;
@@ -952,6 +974,8 @@ function App() {
   const syncChanged = useCallback(async (vault: string, paths: string[]) => {
     if (!vault || !vaultRef.current || !sameSyncPath(vaultRef.current, vault)) return;
     vault = vaultRef.current;
+    // Tags, calendar, feeds and the like that arrived are put together with what is here.
+    void workspaceData.filesChanged(vault, kindsOfPaths(paths));
     let next: Entry[];
     try { next = await listVault(vault); } catch { return; }
     if (vaultRef.current !== vault) return;
@@ -1008,6 +1032,7 @@ function App() {
     // Before a sync reads the folder it asks for what is still being typed to be saved.
     void listen<{ id?: number }>("lan-sync-flush", async (event) => {
       try { await saveQueue.current?.flushAll(); } catch { /* an edit that can't be saved stays in the editor */ }
+      try { await workspaceData.flush(); } catch { /* written with the next change */ }
       void invoke("lan_sync_flushed", { id: event.payload?.id ?? 0 }).catch(() => undefined);
     }).then(keep, () => undefined);
     void listen<{ vault?: string; paths?: string[] }>("lan-sync-changed", (event) => {

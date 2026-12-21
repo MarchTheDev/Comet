@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GitBranch, Maximize2, Minimize2, Minus, Network, Plus, RotateCcw } from "lucide-react";
+import { dataBus } from "./utils/dataBus";
 import { FileIcon } from "./FileIcon";
 import { graphEdges, graphPositionWithoutOverlap, graphRepulsion } from "./utils/graph";
+import { readGraphLayout, saveGraphLayout } from "./utils/graphLayout";
 import { isStandaloneTextInput, UndoHistory, undoRedoKey } from "./utils/undoHistory";
 import { displayEntryName, isMarkdown, isPathInside, normalizePath, noteTitle, parentPath, type Entry, type TreeNode } from "./utils/vault";
 import { readNote } from "./utils/vaultBridge";
@@ -105,26 +107,24 @@ export function TreeExplore({ tree, name, vault, selectedPaths, onActivate, onCo
 
 type Point = { x: number; y: number };
 interface Positioned extends Point { entry: Entry }
-const graphKey = (vault: string) => `comet:graph-layout:v1:${encodeURIComponent(normalizePath(vault))}`;
-function readPositions(vault: string): Record<string, Point> {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(graphKey(vault)) || "{}");
-    if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-    return Object.fromEntries(Object.entries(value).filter(([path, point]) => isPathInside(path, vault) && point && typeof point === "object" && Number.isFinite((point as Point).x) && Number.isFinite((point as Point).y) && Math.abs((point as Point).x) < 100_000 && Math.abs((point as Point).y) < 100_000).slice(0, 1000)) as Record<string, Point>;
-  } catch { return {}; }
-}
-
 export function BrainExplore({ vault, name, entries, onOpen, onActivate, onContext, selectedPaths, onClearSelection }: Common & { entries: Entry[] }) {
   const [contents, setContents] = useState<Record<string, string>>({});
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(() => new Set());
   const [loading, setLoading] = useState(true);
   const [zoom, setZoom] = useState(() => typeof window !== "undefined" && window.innerWidth <= 600 ? 1.3 : 1);
   const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
-  const [positions, setPositions] = useState<Record<string, Point>>(() => readPositions(vault));
+  const [positions, setPositions] = useState<Record<string, Point>>(() => readGraphLayout(vault));
   // Saved user moves and transient positions are intentionally separate. A
   // drag may freeze visible defaults for the gesture, but never writes them.
   const persistedPositions = useRef<Record<string, Point> | null>(null);
-  if (!persistedPositions.current) persistedPositions.current = readPositions(vault);
+  if (!persistedPositions.current) persistedPositions.current = readGraphLayout(vault);
+  // Positions set on another device arrive with a sync: the nodes move to them, and ones reset there are let go here.
+  useEffect(() => dataBus.onArrived((kind, changed) => {
+    if (kind !== "layout" || changed !== vault) return;
+    const before = persistedPositions.current ?? {}, next = readGraphLayout(vault);
+    persistedPositions.current = next;
+    setPositions((previous) => ({ ...Object.fromEntries(Object.entries(previous).filter(([key]) => !(key in before))), ...next }));
+  }), [vault]);
   const positionsRef = useRef(positions);
   positionsRef.current = positions;
   const graphHistory = useRef(new UndoHistory<{ persisted: Record<string, Point>; positions: Record<string, Point> }>(60, 0));
@@ -142,8 +142,7 @@ export function BrainExplore({ vault, name, entries, onOpen, onActivate, onConte
       persistedPositions.current = target.persisted;
       setPositions(target.positions);
       try {
-        if (Object.keys(target.persisted).length > 0) localStorage.setItem(graphKey(vault), JSON.stringify(target.persisted));
-        else localStorage.removeItem(graphKey(vault));
+        saveGraphLayout(vault, target.persisted);
       } catch { /* layout is optional */ }
       event.preventDefault();
       event.stopPropagation();
@@ -374,7 +373,7 @@ export function BrainExplore({ vault, name, entries, onOpen, onActivate, onConte
           positions: { ...positions },
         });
         const saved = { ...persistedPositions.current, [key]: nextPoint }; persistedPositions.current = saved;
-        try { localStorage.setItem(graphKey(vault), JSON.stringify(saved)); } catch { /* layout is optional */ }
+        try { saveGraphLayout(vault, saved); } catch { /* layout is optional */ }
       } else if (!node && !moved) onClearSelection();
     };
     const cancel = (e: PointerEvent) => { if (e.pointerId === pointer) { cleanup(); if (node && moved) setPositions(positions); else if (!node && moved) setPan(initialPan); } };
@@ -382,7 +381,7 @@ export function BrainExplore({ vault, name, entries, onOpen, onActivate, onConte
   };
   return <section className={`explore-card brain-card can-full-screen${fullScreen ? " is-full-screen" : ""}`} aria-labelledby="brain-title"><div className="explore-heading"><span className="explore-heading-icon"><Network size={20} /></span><div><span className="section-eyebrow">EXPLORE YOUR SPACE</span><h2 id="brain-title">Brain view</h2><p>Click a folder to reveal its contents. Drag nodes or the background to arrange the graph; right-click a node for more actions.</p></div></div>
     <div className="brain-controls"><label><span className="sr-only">Filter graph</span><input aria-label="Filter graph" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a node…" /></label><button type="button" aria-pressed={filter === "notes"} onClick={() => setFilter((value) => value === "all" ? "notes" : "all")}>Notes only</button><button type="button" className="brain-fold" disabled={!folderKeys.length || allFoldersOpen} onClick={expandAllFolders} title="Open every folder"><ChevronsUpDown size={14} />Expand all</button><button type="button" className="brain-fold" disabled={expandedFolders.size === 0 || folding.size > 0} onClick={collapseAllFolders} title="Close every folder"><ChevronsDownUp size={14} />Collapse all</button><span className="brain-spacer" /><button type="button" onClick={() => { setResetLayout(true); setLayoutError(""); }}>Reset layout</button><button type="button" aria-label="Reset graph view" title="Reset view" onClick={() => { setZoom(window.innerWidth <= 600 ? 1.3 : 1); setPan({ x: 0, y: 0 }); }}><RotateCcw size={14} /></button><button type="button" aria-label="Zoom graph out" onClick={() => setZoom((value) => Math.max(.6, Math.round((value - .2) * 10) / 10))}><Minus size={15} /></button><span>{Math.round(zoom * 100)}%</span><button type="button" aria-label="Zoom graph in" onClick={() => setZoom((value) => Math.min(2, Math.round((value + .2) * 10) / 10))}><Plus size={15} /></button><button type="button" className={`full-screen-btn${fullScreen ? " active" : ""}`} aria-pressed={fullScreen} aria-label={fullScreen ? "Leave full screen" : "Full screen"} title={fullScreen ? "Leave full screen (Esc)" : "Full screen"} onClick={toggleFullScreen}>{fullScreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button></div>
-    {resetLayout && <div className="brain-reset-confirm" role="group" aria-label="Reset saved graph layout"><span>Reset all saved node positions? Your files won't change.</span><button type="button" onClick={() => setResetLayout(false)}>Cancel</button><button type="button" onClick={() => { try { graphHistory.current.record({ persisted: { ...(persistedPositions.current ?? {}) }, positions: { ...positionsRef.current } }); localStorage.removeItem(graphKey(vault)); persistedPositions.current = {}; setPositions({}); setExpandedFolders(new Set()); setResetLayout(false); } catch { setLayoutError("Couldn't reset the saved graph positions on this device."); } }}>Reset positions</button>{layoutError && <span role="alert">{layoutError}</span>}</div>}
+    {resetLayout && <div className="brain-reset-confirm" role="group" aria-label="Reset saved graph layout"><span>Reset all saved node positions? Your files won't change.</span><button type="button" onClick={() => setResetLayout(false)}>Cancel</button><button type="button" onClick={() => { try { graphHistory.current.record({ persisted: { ...(persistedPositions.current ?? {}) }, positions: { ...positionsRef.current } }); saveGraphLayout(vault, {}); persistedPositions.current = {}; setPositions({}); setExpandedFolders(new Set()); setResetLayout(false); } catch { setLayoutError("Couldn't reset the saved graph positions on this device."); } }}>Reset positions</button>{layoutError && <span role="alert">{layoutError}</span>}</div>}
     <div className={`brain-stage${dragging ? " dragging" : ""}`}><svg ref={svg} viewBox="0 0 1200 1040" preserveAspectRatio="xMidYMid meet" role="group" aria-label={`Workspace graph for ${name}`} onPointerDown={(event) => startDrag(event)}>
       <g className={lit && !dragging ? "brain-graph has-hover" : "brain-graph"} transform={`translate(${pan.x} ${pan.y}) translate(600 520) scale(${zoom}) translate(-600 -520)`}>
         <g className="brain-edges">{drawn.map((edge) => { const fromKey = normalizePath(edge.from), toKey = normalizePath(edge.to), from = at(fromKey), to = at(toKey); return <line key={`${edge.kind}:${edge.from}:${edge.to}`} className={`${edge.kind}${foldTarget(fromKey) || foldTarget(toKey) ? " is-folding" : ""}${lit && fromKey !== toKey && lit.has(fromKey) && lit.has(toKey) && (fromKey === hovered || toKey === hovered) ? " is-lit" : ""}`} x1={from.x} y1={from.y} x2={to.x} y2={to.y} />; })}</g>

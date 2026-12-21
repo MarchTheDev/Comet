@@ -3922,9 +3922,11 @@ button.whiteboard-file-head:hover, button.whiteboard-file-head:focus-visible { b
 .whiteboard-item.is-file-icon { border-color: transparent; background: transparent; box-shadow: none; transition: border-color .14s ease, background-color .14s ease, box-shadow .14s ease; }
 .whiteboard-item.is-file-icon .whiteboard-item-header { border-bottom-color: transparent; opacity: 0; transition: opacity .14s ease; }
 .whiteboard-item.is-file-icon:hover, .whiteboard-item.is-file-icon:focus-within { border-color: color-mix(in srgb, var(--item-color) 45%, var(--border)); background: color-mix(in srgb, var(--panel) 92%, transparent); box-shadow: 0 8px 22px #1a2b3814; }
-.whiteboard-item.is-file-icon:hover .whiteboard-item-header, .whiteboard-item.is-file-icon:focus-within .whiteboard-item-header { opacity: 1; }
-.whiteboard-item.is-file-icon .whiteboard-item-header > span:not(.whiteboard-header-spacer) { display: none; }
-.whiteboard-item.is-file-icon .whiteboard-item-header { gap: 2px; }
+.whiteboard-item.is-file-icon:hover .whiteboard-item-header, .whiteboard-item.is-file-icon:focus-within .whiteboard-item-header { border-bottom-color: var(--border); opacity: 1; }
+/* The strip on top is laid out like on every other box: the handle on the left, the buttons at the right edge, at their usual size however large the box is made. */
+.whiteboard-item.is-file-icon .whiteboard-item-header > span:not(.whiteboard-header-spacer) { min-width: 0; overflow: hidden; white-space: nowrap; }
+/* Only a card too narrow for the usual strip brings its buttons a little closer; from there on the strip is the one every box has. */
+.whiteboard-item.is-file-icon.is-narrow .whiteboard-item-header { gap: 2px; }
 .whiteboard-file-body.is-icon { flex: 1 1 auto; padding: 0 6px 8px; }
 .whiteboard-file-tile { display: flex; flex: 1 1 auto; flex-direction: column; align-items: center; justify-content: center; gap: 7px; width: 100%; min-height: 0; padding: 2px 4px; color: var(--text); border: 0; border-radius: 10px; background: transparent; cursor: pointer; touch-action: none; }
 .whiteboard-file-tile .whiteboard-file-icon { flex: 0 0 54px; width: 54px; height: 54px; border-radius: 15px; background: color-mix(in srgb, var(--item-color, var(--accent)) 20%, var(--panel)); box-shadow: 0 5px 14px #1a2b381f, inset 0 0 0 1px color-mix(in srgb, var(--item-color, var(--accent)) 34%, transparent); transition: transform .16s cubic-bezier(.2, .8, .2, 1); }
@@ -4046,14 +4048,6 @@ button.whiteboard-file-head { touch-action: none; }
 .whiteboard-file-tile strong { font-size: calc(clamp(11px, 9.5cqh, 30px) * var(--interface-text-scale, 1)); }
 .whiteboard-file-body.is-missing .whiteboard-file-tile .whiteboard-file-icon { --icon-side: clamp(30px, min(36cqw, 40cqh), 480px); flex-basis: var(--icon-side, 40px); width: var(--icon-side, 40px); height: var(--icon-side, 40px); }
 .whiteboard-file-body.is-missing .whiteboard-file-tile small { font-size: calc(clamp(10px, 7.5cqh, 22px) * var(--interface-text-scale, 1)); }
-
-/* The strip of buttons on top of a file shown as an icon grows with the card too, not only the icon and the name under it. */
-.whiteboard-item.is-file-icon .whiteboard-item-header { --s: var(--file-scale, 1); height: calc(34px * var(--s)); padding: calc(3px * var(--s)) calc(6px * var(--s)); gap: calc(2px * var(--s)); }
-.whiteboard-item.is-file-icon .whiteboard-item-header button { min-width: calc(25px * var(--s)); height: calc(25px * var(--s)); padding: 0 calc(3px * var(--s)); border-radius: calc(5px * var(--s)); }
-.whiteboard-item.is-file-icon .whiteboard-item-header button > svg { width: calc(15px * var(--s)); height: calc(15px * var(--s)); }
-.whiteboard-item.is-file-icon .whiteboard-item-header .color-menu-trigger { width: calc(32px * var(--s)); padding: 0; }
-.whiteboard-item.is-file-icon .whiteboard-item-header .color-current { width: calc(22px * var(--s)); height: calc(22px * var(--s)); border-width: calc(2px * var(--s)); border-radius: calc(6px * var(--s)); }
-.whiteboard-item.is-file-icon .whiteboard-item-header button.whiteboard-delete-confirm { height: calc(24px * var(--s)); padding: 0 calc(9px * var(--s)); margin-right: calc(2px * var(--s)); border-radius: calc(6px * var(--s)); font-size: calc(11px * var(--s)); }
 
 /* Site icons (link previews and subscriptions) */
 .site-logo { display: block; flex: 0 0 auto; border-radius: 4px; object-fit: contain; }

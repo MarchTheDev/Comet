@@ -48,6 +48,7 @@ const checks = [
   'tests/v11Round4.test.mjs',
   'tests/v11Round5.test.mjs',
   'tests/v11Round6.test.mjs',
+  'tests/v11Round7.test.mjs',
   'tests/rss.test.mjs',
 ];
 try {

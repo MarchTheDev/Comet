@@ -164,6 +164,47 @@ fn a_file_changed_on_both_computers_is_kept_twice() {
 }
 
 #[test]
+fn comets_own_merged_files_changed_on_both_computers_leave_no_copy() {
+    let (a, b) = (Computer::new("Desk"), Computer::new("Laptop"));
+    pair(&a, &b);
+    let (here, _place, there) = shared(&a, &b, &[(".comet/calendar.json", "start"), (".comet/subscriptions.json", "start"), ("note.md", "x")]);
+    let there = Path::new(&there);
+    here.write(".comet/calendar.json", "as the desk has it");
+    here.write(".comet/subscriptions.json", "as the desk has it");
+    // the laptop's files are the later ones
+    std::thread::sleep(Duration::from_millis(1100));
+    std::fs::write(there.join(".comet/calendar.json"), "as the laptop has it").unwrap();
+    std::fs::write(there.join(".comet/subscriptions.json"), "as the laptop has it").unwrap();
+    quiet(&a, &b);
+    assert_eq!(a.engine.sync_now(), 1);
+    settled(&b);
+
+    let files = here.all();
+    assert_eq!(listing(there), files);
+    // the later calendar file is on both, with no second copy; the desk is told so it can add what it knows
+    assert!(files.contains(&".comet/calendar.json=as the laptop has it".to_string()), "{files:?}");
+    assert_eq!(files.iter().filter(|line| line.contains("calendar")).count(), 1, "{files:?}");
+    assert!(a.told_changed().iter().any(|path| path.ends_with("calendar.json")), "{:?}", a.told_changed());
+    // a file Comet does not merge itself is still kept twice
+    assert_eq!(files.iter().filter(|line| line.contains("subscriptions")).count(), 2, "{files:?}");
+
+    // the other way round: the computer that starts the sync has the later file
+    let told = |computer: &Computer| computer.told_changed().iter().filter(|path| path.ends_with("calendar.json")).count();
+    let before = told(&b);
+    std::fs::write(there.join(".comet/calendar.json"), "laptop again").unwrap();
+    std::thread::sleep(Duration::from_millis(1100));
+    here.write(".comet/calendar.json", "desk again, later");
+    quiet(&a, &b);
+    assert_eq!(a.engine.sync_now(), 1);
+    settled(&b);
+    let files = here.all();
+    assert_eq!(listing(there), files);
+    assert!(files.contains(&".comet/calendar.json=desk again, later".to_string()), "{files:?}");
+    assert_eq!(files.iter().filter(|line| line.contains("calendar")).count(), 1, "{files:?}");
+    wait("the laptop to be told its calendar file changed", || told(&b) > before);
+}
+
+#[test]
 fn a_removal_does_not_win_over_a_change() {
     let (a, b) = (Computer::new("Desk"), Computer::new("Laptop"));
     pair(&a, &b);

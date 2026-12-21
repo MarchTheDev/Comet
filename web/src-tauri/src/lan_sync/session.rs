@@ -285,6 +285,18 @@ pub fn drive(channel: &mut Channel, job: &Job) -> Result<Outcome, String> {
             (Step::DropRemote, _, _) => {
                 if driver.drop_remote(path)? { driver.outcome.removed += 1; } else { carry(&mut next, path); }
             }
+            (Step::Clash { keep_local }, Some(mine), Some(theirs)) if tree::merged_by_app(path) => {
+                // Comet puts the two versions of these files together itself, record by record, from what
+                // each computer remembers. The later file takes the place; the computer that had the other
+                // one is told its file changed and writes back whatever the later one lacks. No second
+                // copy is made: nobody would ever see it or clear it away.
+                if *keep_local {
+                    if driver.push(path, mine, path)? { next.insert(path.clone(), mine.hash.clone()); driver.outcome.pushed += 1; } else { carry(&mut next, path); }
+                } else if driver.pull(path, theirs, path, Some(mine))?.is_some() {
+                    next.insert(path.clone(), theirs.hash.clone());
+                    driver.outcome.pulled += 1;
+                } else { carry(&mut next, path); }
+            }
             (Step::Clash { keep_local }, Some(mine), Some(theirs)) => {
                 let owner = if *keep_local { job.theirs } else { job.mine };
                 let copy = tree::conflict_name(path, owner, job.stamp, &|candidate| {

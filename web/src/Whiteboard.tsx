@@ -91,7 +91,7 @@ import {
   newWhiteboardItem,
   pictureCardSize,
   FILE_ICON_SIZE,
-  fileIconScale,
+  FILE_LABEL_ROOM,
   FILE_PICTURE_SIZE,
   FILE_PREVIEW_SIZE,
   newWhiteboardLink,
@@ -2331,7 +2331,7 @@ export function Whiteboard({
 
               return (
                 <article
-                  className={`whiteboard-item whiteboard-${item.type}${item.type === "shape" && item.filled ? " is-filled" : ""}${item.type === "file" ? (item.view === "preview" ? " is-file-preview" : " is-file-icon") : ""}`}
+                  className={`whiteboard-item whiteboard-${item.type}${item.type === "shape" && item.filled ? " is-filled" : ""}${item.type === "file" ? (item.view === "preview" ? " is-file-preview" : ` is-file-icon${itemSize.width < FILE_LABEL_ROOM ? " is-narrow" : ""}`) : ""}`}
                   data-whiteboard-id={item.id}
                   key={item.id}
                   onPointerDownCapture={(event) => {
@@ -2346,8 +2346,6 @@ export function Whiteboard({
                       height: itemSize.height,
                       zIndex: layer < 0 ? (item.type === "shape" ? 1 : 2) : layer + 3,
                       "--item-color": item.color,
-                      // The buttons on top of a file shown as an icon grow with the card.
-                      ...(item.type === "file" && item.view !== "preview" ? { "--file-scale": fileIconScale(itemSize.width, itemSize.height) } : {}),
                     } as CSSProperties
                   }
                 >
@@ -2391,7 +2389,10 @@ export function Whiteboard({
                         <span className="whiteboard-header-spacer" />
                       </>
                     ) : (
-                      <span>{item.type === "shape" ? item.shape.toUpperCase() : item.type.toUpperCase()}</span>
+                      // The name of the kind of box takes the room that is left, so the buttons
+                      // after it stay at the right edge however wide the box is made. A file
+                      // shown as a small icon has no room for the word, only for the space.
+                      <span>{item.type === "shape" ? item.shape.toUpperCase() : item.type === "file" && item.view !== "preview" && itemSize.width < FILE_LABEL_ROOM ? "" : item.type.toUpperCase()}</span>
                     )}
 
                     {item.type === "file" && findWorkspaceFile(entries, vault, item.text) && (

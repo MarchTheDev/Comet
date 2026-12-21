@@ -1,22 +1,20 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  ArrowLeft, ArrowLeftRight, ArrowRight, Calculator, CalendarDays, Copy,
-  Delete, KeyRound, LockKeyhole, Percent, RefreshCw, Ruler, ShieldCheck, type LucideIcon,
+  ArrowLeft, ArrowLeftRight, ArrowRight, Calculator, CalendarDays,
+  Delete, Percent, Ruler, ShieldCheck, type LucideIcon,
 } from "lucide-react";
 import { AppSelect } from "./AppSelect";
 import { ToolDateField } from "./ToolDateField";
 import { dateKey } from "./utils/calendar";
-import { APPLE_STYLE_ENTROPY, makeAppleStylePassword, makeCharacterPassword, makeWordPassphrase, passphraseEntropy, type CharacterOptions } from "./utils/toolPasswords";
 import {
   addToDate, adjustedByPercent, calculateTax, civilDay, cleanToolNumber, CONVERSION_CATEGORIES, convertUnits,
   evaluateCalculation, formatToolNumber, parseToolNumber, percentOf, percentageChange, percentageOf, weekdaysBetween, type DateUnit,
 } from "./utils/toolsMath";
 
-export type ToolId = "calculator" | "password" | "date" | "percent" | "converter";
+export type ToolId = "calculator" | "date" | "percent" | "converter";
 type Tool = { id: ToolId; title: string; description: string; detail: string; icon: LucideIcon };
 const TOOLS: Tool[] = [
   { id: "calculator", title: "Calculator", description: "A little help with the numbers.", detail: "Do the math, without leaving your workspace.", icon: Calculator },
-  { id: "password", title: "Password generator", description: "Create strong passwords and passphrases.", detail: "Generate a new password privately, right on this device.", icon: KeyRound },
   { id: "date", title: "Date calculator", description: "Count days or find a future date.", detail: "Find the time between dates, or add and subtract days.", icon: CalendarDays },
   { id: "percent", title: "Percent & tax", description: "Work out percentages, changes and VAT.", detail: "Everyday percentages and tax, made a little simpler.", icon: Percent },
   { id: "converter", title: "Unit converter", description: "Convert measurements in a moment.", detail: "Convert everyday measurements and digital storage.", icon: Ruler },
@@ -39,7 +37,7 @@ export function ToolsView({ active: controlled, onToolChange }: { active?: ToolI
   };
   return <section ref={root} className="tools-page" aria-labelledby="tools-title">
     {!tool ? <>
-      <div className="tools-section-heading"><div><span className="tools-kicker">READY WHEN YOU ARE</span><h1 id="tools-title">Everyday tools</h1></div><span className="tools-count">05 TOOLS</span></div>
+      <div className="tools-section-heading"><div><span className="tools-kicker">READY WHEN YOU ARE</span><h1 id="tools-title">Everyday tools</h1></div><span className="tools-count">{String(TOOLS.length).padStart(2, "0")} TOOLS</span></div>
       <div className="tools-grid">
         {TOOLS.map(({ id, title, description, icon: Icon }, index) => <button type="button" className={`tools-tile tools-tile-${id}`} key={id} onClick={() => changeTool(id)}>
           <span className="tools-tile-top"><span className="tools-tile-icon"><Icon size={21} strokeWidth={1.8} aria-hidden="true" /></span><ArrowRight size={16} className="tools-tile-arrow" aria-hidden="true" /></span>
@@ -50,7 +48,7 @@ export function ToolsView({ active: controlled, onToolChange }: { active?: ToolI
     </> : <>
       <button type="button" className="tools-back" onClick={() => changeTool(null)}><ArrowLeft size={15} /> All tools</button>
       <header className="tools-detail-heading"><span className="tools-detail-icon"><tool.icon size={22} aria-hidden="true" /></span><div><span className="tools-kicker">COMET TOOLS</span><h1 id="tools-title" tabIndex={-1}>{tool.title}</h1><p>{tool.detail}</p></div></header>
-      {tool.id === "calculator" ? <CalculatorTool /> : tool.id === "password" ? <PasswordTool /> : tool.id === "date" ? <DateTool /> : tool.id === "percent" ? <PercentTool /> : <ConverterTool />}
+      {tool.id === "calculator" ? <CalculatorTool /> : tool.id === "date" ? <DateTool /> : tool.id === "percent" ? <PercentTool /> : <ConverterTool />}
     </>}
   </section>;
 }
@@ -113,65 +111,6 @@ function CalculatorTool() {
     <aside className="tool-surface calculator-history"><SurfaceTitle eyebrow="THIS SESSION" title="Recent calculations">{history.length > 0 && <button type="button" className="tool-text-button" onClick={() => setHistory([])}>Clear</button>}</SurfaceTitle>
       {history.length ? <div className="calculator-history-list">{history.map((item, index) => <button type="button" key={`${index}-${item.expression}`} onClick={() => { setExpression(item.expression); setFinished(false); setError(""); focusAt(item.expression.length); }}><span>{item.expression}</span><strong>= {formatToolNumber(Number(item.result))}</strong></button>)}</div> : <div className="tool-empty"><span><Calculator size={20} /></span><strong>Your calculations will appear here</strong><p>History stays in this view and clears when you leave it.</p></div>}
     </aside>
-  </div>;
-}
-
-function PasswordTool() {
-  const [mode, setMode] = useState<"apple" | "words" | "characters">("apple");
-  const [wordCount, setWordCount] = useState(7), [separator, setSeparator] = useState("-"), [capitalize, setCapitalize] = useState(false), [digit, setDigit] = useState(false);
-  const [length, setLength] = useState(24);
-  const [options, setOptions] = useState<CharacterOptions>({ lowercase: true, uppercase: true, numbers: true, symbols: true });
-  const [password, setPassword] = useState(""), [error, setError] = useState(""), [notice, setNotice] = useState("");
-  const [pointerFocus, setPointerFocus] = useState(false);
-  const output = useRef<HTMLTextAreaElement>(null), request = useRef(0);
-  const generate = () => {
-    request.current++;
-    try {
-      const value = mode === "apple" ? makeAppleStylePassword() : mode === "words" ? makeWordPassphrase(wordCount, separator, capitalize, digit) : makeCharacterPassword(length, options);
-      setPassword(value); setError(""); setNotice("");
-    } catch (failure) { setPassword(""); setError(failure instanceof Error ? failure.message : "Couldn't generate a password."); setNotice(""); }
-  };
-  useEffect(() => { generate(); }, [mode, wordCount, separator, capitalize, digit, length, options]);
-  useLayoutEffect(() => {
-    const area = output.current, container = area?.parentElement;
-    if (!area || !container) return;
-    const resize = () => { area.style.height = "auto"; area.style.height = `${Math.max(57, area.scrollHeight)}px`; };
-    resize();
-    let width = container.clientWidth;
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
-      if (container.clientWidth !== width) { width = container.clientWidth; resize(); }
-    });
-    observer?.observe(container); window.addEventListener("resize", resize);
-    return () => { observer?.disconnect(); window.removeEventListener("resize", resize); };
-  }, [password, mode]);
-  const copy = async () => {
-    const started = request.current;
-    try {
-      await navigator.clipboard.writeText(password);
-      if (started === request.current) setNotice("Copied. Your system clipboard may retain it until you replace it.");
-    } catch {
-      if (started === request.current) { output.current?.focus(); output.current?.select(); setNotice("Couldn't access the clipboard. The password is selected so you can copy it manually."); }
-    }
-  };
-  return <div className="tool-centered password-tool-layout">
-    <div className="tool-surface">
-      <SurfaceTitle eyebrow="GENERATED LOCALLY" title="Make a password" />
-      <div className="tool-segments" role="group" aria-label="Password style">
-        <button type="button" aria-pressed={mode === "apple"} onClick={() => setMode("apple")}>Grouped</button>
-        <button type="button" aria-pressed={mode === "words"} onClick={() => setMode("words")}>Passphrase</button>
-        <button type="button" aria-pressed={mode === "characters"} onClick={() => setMode("characters")}>Characters</button>
-      </div>
-      <div className="password-generator-result"><div className="password-result-top"><span>YOUR NEW PASSWORD</span><LockKeyhole size={14} aria-hidden="true" /></div><textarea ref={output} className={pointerFocus ? "pointer-focused" : ""} onPointerDown={() => setPointerFocus(true)} onBlur={() => setPointerFocus(false)} aria-label="Generated password" readOnly value={password} rows={mode === "words" && wordCount > 7 ? 3 : 2} spellCheck={false} autoComplete="off" /><div className="password-result-bottom"><span>{mode === "apple" ? `Approximately ${Math.floor(APPLE_STYLE_ENTROPY)} bits of randomness` : mode === "words" ? `Approximately ${Math.floor(passphraseEntropy(wordCount, digit))} bits of randomness` : "Securely generated on this device"}</span><button type="button" className="tool-copy-button" onClick={() => void copy()} disabled={!password}><Copy size={15} /> Copy</button></div></div>
-      {error && <Message>{error}</Message>}{notice && <Message>{notice}</Message>}
-      {mode === "words" ? <div className="tool-options">
-        <div className="tool-field-row"><SelectField label="Number of words" value={wordCount} onChange={(value) => setWordCount(Number(value))}>{[4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => <option key={n} value={n}>{n} words</option>)}</SelectField><SelectField label="Word separator" value={separator} onChange={setSeparator}><option value="-">Hyphen ( - )</option><option value=" ">Space</option><option value=".">Period ( . )</option><option value="_">Underscore ( _ )</option></SelectField></div>
-        <div className="tool-checks"><label><input type="checkbox" checked={capitalize} onChange={(event) => setCapitalize(event.target.checked)} /> Capitalize words</label><label><input type="checkbox" checked={digit} onChange={(event) => setDigit(event.target.checked)} /> Add a digit</label></div>
-        {wordCount < 6 && <p className="tool-footnote">For sensitive accounts, consider six or more words; seven is the default.</p>}
-      </div> : mode === "characters" ? <div className="tool-options"><label className="tool-range-label" htmlFor="password-length"><span>Length</span><strong>{length} characters</strong></label><input id="password-length" className="tool-range" type="range" min="12" max="64" value={length} onChange={(event) => setLength(Number(event.target.value))} />
-        <div className="tool-checks">{([ ["lowercase", "Lowercase"], ["uppercase", "Uppercase"], ["numbers", "Numbers"], ["symbols", "Symbols"] ] as const).map(([key, label]) => <label key={key}><input type="checkbox" checked={options[key]} onChange={(event) => setOptions((current) => ({ ...current, [key]: event.target.checked }))} /> {label}</label>)}</div>
-      </div> : null}
-      <button type="button" className="primary-button tool-generate" onClick={generate}><RefreshCw size={15} /> Generate another</button>
-    </div>
   </div>;
 }
 

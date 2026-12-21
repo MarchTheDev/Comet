@@ -21,7 +21,6 @@ mod artwork;
 mod link_preview;
 mod rss;
 mod upload;
-mod password_backup;
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -554,7 +553,6 @@ fn create_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
 pub fn run() {
     tauri::Builder::default()
         .manage(upload::DroppedUploads::default())
-        .manage(password_backup::PasswordBackups::default())
         // Re-launching a tray-resident Comet restores the existing window.
         // A file opened from the file manager while Comet runs is passed on to it.
         .manage(OpenedFiles::default())
@@ -600,9 +598,6 @@ pub fn run() {
             artwork::remember_audio_metadata,
             artwork::read_music_cover_for_file,
             artwork::remember_music_cover_for_file,
-            password_backup::choose_password_backup,
-            password_backup::write_password_backup,
-            password_backup::cancel_password_backup,
             quit_app,
             open_vault_file,
             open_workspace_directory,

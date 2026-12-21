@@ -8,7 +8,25 @@ import {
   siTwitch, siUber, siWhatsapp, siWikipedia, siWise, siX, siYoutube, siZoom,
   type SimpleIcon,
 } from "simple-icons";
-import { faviconUrl, siteIconHost } from "./passwords";
+
+/** A web address that is safe to show and to take a host name from: http(s), no sign-in part. */
+export function siteWebsite(value: string): string | null {
+  try { const url = new URL(value.includes("://") ? value : `https://${value}`); if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || !url.hostname || url.hostname.length > 253) return null; return url.href; } catch { return null; }
+}
+/** Reject IPs and obvious local/reserved names before disclosing a hostname. */
+export function siteIconHost(website: string): string | null {
+  const safe = siteWebsite(website); if (!safe) return null;
+  const host = new URL(safe).hostname.toLowerCase().replace(/\.$/, "");
+  const labels = host.split(".");
+  if (labels.length < 2 || host.startsWith("[") || /^\d+\.\d+\.\d+\.\d+$/.test(host) ||
+      labels.some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) ||
+      /\.(?:local|internal|localhost|localdomain|lan|home|arpa|test|invalid|example|onion)$/.test(host)) return null;
+  return host;
+}
+export function faviconUrl(website: string): string | null {
+  const host = siteIconHost(website);
+  return host ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64` : null;
+}
 
 // Locally bundled, so these work offline and need no external request. The
 // explicit host list avoids guessing that unrelated sites share a brand.

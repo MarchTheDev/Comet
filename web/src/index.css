@@ -1339,44 +1339,6 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 .whiteboard-item-content input { align-self:flex-start; accent-color:var(--accent); }
 .whiteboard-shape { border-width:2px; background:color-mix(in srgb,var(--item-color) 16%,var(--panel-raised)); }
 .whiteboard-item > img { display:block; flex:1; width:100%; min-height:0; padding:5px; object-fit:contain; }
-.passwords-card { max-width:1100px; min-height:600px; margin:0 auto; padding:30px; color:var(--text); border:1px solid var(--border); border-radius:16px; background:color-mix(in srgb,var(--panel) 96%,transparent); box-shadow:var(--shadow); }
-.passwords-heading { display:flex; align-items:flex-start; gap:14px; }
-.passwords-heading h1 { margin:0; font-size:calc(23px * var(--interface-text-scale,1)); letter-spacing:-.03em; }
-.passwords-heading p, .password-unlock p { margin:7px 0 0; color:var(--text-secondary); font-size:calc(11.5px * var(--interface-text-scale,1)); line-height:1.6; }
-.passwords-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:7px; margin-left:auto; }
-.password-unlock { display:flex; flex-direction:column; gap:14px; max-width:430px; margin:55px auto; padding:28px; border:1px solid var(--border); border-radius:14px; background:var(--panel-soft); }
-.password-unlock h2, .password-form h2 { margin:0; font-size:calc(17px * var(--interface-text-scale,1)); }
-.password-lock-icon { display:grid; place-items:center; width:48px; height:48px; color:var(--accent-ink); border-radius:12px; background:var(--accent-soft); }
-.password-unlock .password-warning { padding:10px; color:var(--text-secondary); border-left:3px solid var(--accent); background:var(--panel-raised); }
-.password-unlock label, .password-form label { display:flex; flex-direction:column; gap:6px; color:var(--text-secondary); font-size:calc(11px * var(--interface-text-scale,1)); font-weight:700; }
-.password-unlock input, .password-form input, .password-form textarea, .password-list-tools > input { width:100%; min-width:0; padding:10px 11px; color:var(--text); border:1px solid var(--border-strong); border-radius:8px; outline:none; background:var(--panel-raised); font:inherit; }
-.password-unlock input:focus, .password-form input:focus, .password-form textarea:focus, .password-list-tools > input:focus { border-color:var(--accent); box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 15%,transparent); }
-.password-import { align-self:center; color:var(--accent-ink); border:0; background:transparent; font-size:calc(11px * var(--interface-text-scale,1)); }
-.password-content { margin-top:28px; }
-.password-list-tools { display:flex; align-items:center; gap:16px; }
-.password-list-tools > input { max-width:360px; font-size:calc(12px * var(--interface-text-scale,1)); }
-.password-list-tools label { display:flex; gap:7px; align-items:center; color:var(--text-secondary); font-size:calc(11px * var(--interface-text-scale,1)); }
-.password-list-tools input[type=checkbox] { accent-color:var(--accent); }
-.password-icon-note, .password-security-note, .password-notice { color:var(--text-muted); font-size:calc(10.5px * var(--interface-text-scale,1)); line-height:1.55; }
-.password-security-note { margin:28px 0 0; }
-.password-list { display:grid; gap:8px; margin-top:18px; }
-.password-item { display:flex; align-items:center; gap:10px; padding:10px; border:1px solid var(--border); border-radius:10px; background:var(--panel-soft); }
-.password-item-icon { display:grid; flex:0 0 38px; place-items:center; width:38px; height:38px; overflow:hidden; color:var(--accent-ink); border-radius:9px; background:var(--accent-soft); }
-.password-item-icon .password-site-logo { box-sizing:border-box; width:28px; height:28px; padding:3px; border-radius:6px; background:#fff; object-fit:contain; }
-.password-item-main { display:flex; flex:1; flex-direction:column; gap:4px; min-width:0; padding:0; color:var(--text); border:0; background:transparent; text-align:left; }
-.password-item-main strong, .password-item-main span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.password-item-main span { color:var(--text-muted); font-size:calc(10px * var(--interface-text-scale,1)); }
-.password-delete { color:#d97979; border:0; background:transparent; font-weight:700; }
-.password-empty { display:flex; flex-direction:column; align-items:center; gap:8px; padding:50px; color:var(--text-muted); text-align:center; }
-.password-form { display:grid; gap:14px; max-width:650px; margin:20px auto; padding:24px; border:1px solid var(--border); border-radius:12px; background:var(--panel-soft); }
-.password-form-heading, .password-form-actions, .password-field { display:flex; align-items:center; gap:8px; }
-.password-form-heading h2 { flex:1; }
-.password-form-heading button, .password-field button { display:grid; place-items:center; flex:none; width:34px; height:34px; color:var(--text-secondary); border:0; border-radius:7px; background:transparent; }
-.password-form-heading button:hover, .password-field button:hover { color:var(--accent-ink); background:var(--accent-soft); }
-.password-field input { flex:1; }
-.password-form textarea { min-height:80px; resize:vertical; }
-.password-form-actions { justify-content:flex-end; }
-@media (max-width:600px) { .passwords-card { padding:18px; } .passwords-heading { flex-wrap:wrap; } .passwords-actions { width:100%; margin:10px 0 0; justify-content:flex-start; } .password-list-tools { align-items:flex-start; flex-direction:column; } .password-unlock { margin:30px auto; padding:20px; } }
 .settings-tabs { display:flex; gap:5px; margin:0 0 18px; padding:5px; width:max-content; max-width:100%; border:1px solid var(--border); border-radius:10px; background:var(--panel-soft); }
 .settings-tabs button { position:relative; padding:8px 14px; color:var(--text-secondary); border:0; border-radius:7px; background:transparent; font-weight:700; }
 .settings-tabs button[aria-selected="true"] { color:var(--accent-ink); background:var(--accent-soft); }
@@ -1463,14 +1425,6 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 .audio-fullscreen .audio-controls { flex:0 1 auto; min-height:0; margin-top:14px; }
 .audio-fullscreen .audio-visualizer { height:min(60px,9vh); }
 @media (max-height:520px) { .audio-fullscreen .audio-art { width:min(23vh,150px); max-height:23vh; margin-bottom:5px; } .audio-fullscreen .audio-copy h3 { font-size:16px; } .audio-fullscreen .audio-controls { margin-top:5px; } }
-.password-recovery-panel { display:grid; gap:12px; margin:18px 0; padding:18px; border:1px solid var(--border-strong); border-radius:12px; background:var(--panel-soft); font-size:calc(11px * var(--interface-text-scale,1)); }
-.password-recovery-panel form { display:grid; gap:10px; }
-.password-recovery-panel p { margin:0; color:var(--text-secondary); line-height:1.55; }
-.password-recovery-panel code { display:block; overflow-wrap:anywhere; padding:12px; color:var(--text); border:1px solid var(--border); border-radius:8px; background:var(--panel-raised); font-size:calc(13px * var(--interface-text-scale,1)); user-select:all; }
-.password-recovery-panel label { display:flex; align-items:center; flex-wrap:wrap; gap:7px; color:var(--text-secondary); }
-.password-recovery-panel input[type=password] { flex:1; min-width:180px; padding:8px; color:var(--text); border:1px solid var(--border-strong); border-radius:7px; background:var(--panel-raised); }
-.password-recovery-panel .primary-button, .password-recovery-panel .secondary-button { justify-self:start; }
-.password-recovery-panel small { color:var(--text-muted); }
 
 /* Palettes inspired by 0807 (light and dark), alongside Comet's own themes. */
 :root[data-palette="0807-light"] { --canvas:#f6f8fc; --panel:#fff; --panel-raised:#fff; --panel-soft:#f6f8fc; --border:#dee4ef; --border-strong:#c4cddd; --text:#333f5c; --text-secondary:#5b6882; --text-muted:#737e94; --accent:#e25c5c; --accent-ink:#b73e42; --accent-soft:#fbe9e9; }
@@ -1547,13 +1501,6 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 .theme-preview-nightjar { background:#10131c; } .theme-preview-nightjar::before { background:#07080d; } .theme-preview-nightjar span { background:#00a3e8; }
 .theme-preview-onyx { background:#0e0e0e; } .theme-preview-onyx::before { background:#050505; } .theme-preview-onyx span { background:#d8cfbc; }
 .epub-toolbar .epub-section-select { max-width:min(220px,30vw); font-size:calc(10px * var(--interface-text-scale,1)); }
-.password-settings-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:16px 0 3px; }
-.password-settings-actions .password-reset-link { display:inline-flex; align-items:center; gap:6px; color:var(--danger-text,#c76b61); }
-.password-settings .password-recovery-panel { margin-top:16px; }
-.password-settings .password-recovery-panel form { display:grid; gap:12px; }
-.password-settings .password-recovery-panel label { display:grid; gap:5px; }
-.password-settings .password-recovery-panel label:has(input[type="checkbox"]) { display:flex; }
-.password-settings .password-recovery-panel select { width:100%; }
 /* Keep cards above transparent shape hit areas, regardless of creation order. */
 .whiteboard-item:not(.whiteboard-shape) { z-index:2; }
 .whiteboard-resize { background:transparent; }
@@ -1575,9 +1522,6 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 .app-shell .toolbar-select select { max-width:120px; padding:0 26px 0 8px; line-height:normal; font-size:calc(11px * var(--interface-text-scale,1)); }
 .app-shell .size-select select { max-width:80px; }
 .app-shell .video-control-row select { padding:3px 27px 3px 7px; color:#fff; border-color:#ffffff36; background-color:#172a33; font-size:calc(10px * var(--interface-text-scale,1)); }
-.password-settings-actions .password-reset-link { padding:7px 8px; border:0; border-radius:7px; background:transparent; font-size:calc(11px * var(--interface-text-scale,1)); font-weight:700; }
-.password-settings-actions .password-reset-link:hover { background:color-mix(in srgb,#c76b61 12%,transparent); }
-.password-settings .password-recovery-panel input:not([type="checkbox"]) { width:100%; min-width:0; padding:8px 10px; color:var(--text); border:1px solid var(--border-strong); border-radius:7px; background:var(--panel-raised); }
 .setting-toggle:checked { background:var(--accent); }
 
 /* Selection and every scrollable surface inherit the active palette. */
@@ -1608,8 +1552,7 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 .epub-toolbar .app-select-trigger, .pdf-toolbar .app-select-trigger { min-height:30px; width:auto; height:30px; flex:auto; }
 .epub-toolbar .epub-section-select { width:min(220px,30vw); }
 .epub-options .app-select-root { min-width:125px; }
-.epub-options .app-select-trigger, .calendar-form .app-select-trigger, .password-settings .app-select-trigger { width:100%; }
-.password-settings .app-select-root { display:flex; }
+.epub-options .app-select-trigger, .calendar-form .app-select-trigger { width:100%; }
 .toolbar-select .app-select-trigger { min-width:0; height:31px; padding:4px 7px; border-color:transparent; background:transparent; font-size:calc(11px * var(--interface-text-scale,1)); }
 .toolbar-select .app-select-root { max-width:120px; } .size-select .app-select-root { max-width:80px; }
 .video-control-row .app-select-trigger { min-width:65px; min-height:27px; padding:3px 7px; color:#fff; border-color:#ffffff36; background:#172a33; font-size:calc(10px * var(--interface-text-scale,1)); }
@@ -1754,16 +1697,8 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 .tool-tip { display: flex; gap: 8px; margin-top: 12px; padding: 12px; color: var(--text-secondary); border-radius: 8px; background: var(--panel-soft); font-size: calc(10px * var(--interface-text-scale, 1)); line-height: 1.6; }
 .tool-tip svg { flex: 0 0 auto; color: var(--accent-ink); }
 
-/* Passwords */
-.password-generator-result { margin-top: 15px; padding: 15px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-soft); }
-.password-result-top, .password-result-bottom { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-muted); font-size: calc(9px * var(--interface-text-scale, 1)); font-weight: 800; letter-spacing: .08em; }
-.password-result-top svg { color: var(--accent-ink); }
-.password-generator-result textarea { display: block; width: 100%; min-height: 57px; margin: 12px 0 9px; padding: 0; resize: none; color: var(--text); border: 0; outline: 0; background: transparent; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: calc(16px * var(--interface-text-scale, 1)); font-weight: 700; line-height: 1.65; overflow-wrap: anywhere; }
-.password-generator-result textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.password-result-bottom { align-items: flex-end; font-weight: 650; letter-spacing: 0; line-height: 1.5; }
 .tool-copy-button { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; padding: 7px 9px; color: var(--accent-ink); border: 1px solid var(--border-strong); border-radius: 7px; background: var(--panel-raised); font-size: calc(10px * var(--interface-text-scale, 1)); font-weight: 800; }
 .tool-copy-button:hover:not(:disabled) { border-color: var(--accent); } .tool-copy-button:disabled { opacity: .5; }
-.password-style-description { margin: 17px 0 0; color: var(--text-secondary); font-size: calc(11px * var(--interface-text-scale, 1)); line-height: 1.7; }
 .tool-options { display: grid; gap: 13px; margin-top: 18px; }
 .tool-checks { display: flex; flex-wrap: wrap; gap: 12px 18px; color: var(--text-secondary); font-size: calc(10.5px * var(--interface-text-scale, 1)); font-weight: 700; }
 .tool-checks label { display: inline-flex; align-items: center; gap: 6px; } .tool-checks input { accent-color: var(--accent); }
@@ -1846,7 +1781,6 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 /* Compact, centered tools and the themed civil-date picker. */
 .tools-section-heading h1 { margin: 4px 0 0; font-size: calc(18px * var(--interface-text-scale, 1)); font-weight: 800; letter-spacing: -.035em; }
 .tool-centered { width: min(100%, 660px); margin: 0 auto; }
-.password-generator-result textarea.pointer-focused:focus-visible { outline: none; box-shadow: none; }
 .tool-date-input { overflow: visible; }
 .tool-date-trigger { display: grid; flex: 0 0 40px; place-items: center; height: 40px; padding: 0; color: var(--text-secondary); border: 0; border-radius: 7px; background: transparent; }
 .tool-date-trigger:hover, .tool-date-trigger[aria-expanded="true"] { color: var(--accent-ink); background: var(--accent-soft); }

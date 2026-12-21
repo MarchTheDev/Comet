@@ -7,7 +7,7 @@ import { ExternalLink, Globe, X } from "lucide-react";
 import { useEffect, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { safeWebUrl, videoLink } from "./links";
-import { faviconUrl } from "./passwords";
+import { faviconUrl } from "./siteIcons";
 import { desktopAvailable } from "./vaultBridge";
 
 export interface LinkPreview {

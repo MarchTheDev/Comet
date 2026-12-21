@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Banknote, CalendarClock, CreditCard, Landmark, Pencil, Plus, Trash2, Wallet, X } from "lucide-react";
+import { Banknote, CalendarClock, CreditCard, Landmark, Pencil, Plus, Trash2, Wallet, WalletCards, X } from "lucide-react";
 import { AppSelect } from "./AppSelect";
 import { SiteIcon } from "./SiteIcon";
 import { ToolDateField } from "./ToolDateField";
@@ -7,7 +7,7 @@ import { dateKey, parseCalendarDate } from "./utils/calendar";
 import { siteForName } from "./utils/siteIcons";
 import {
   blankSubscription, CURRENCIES, CYCLES, daysUntil, formatMoney, inkOn, MAX_SUBSCRIPTIONS, nextPayment, parseAmount, parseSubscriptions,
-  PAYMENT_METHODS, paymentMethod, serializeSubscriptions, sortByNextPayment, subscriptionBrand, SUBSCRIPTIONS_FILE, subscriptionTotals, tileHue,
+  PAYMENT_METHODS, paymentArt, paymentMethod, serializeSubscriptions, sortByNextPayment, subscriptionBrand, SUBSCRIPTIONS_FILE, subscriptionTotals, tileHue,
   type PaymentMethod, type Subscription, type SubscriptionCycle,
 } from "./utils/subscriptions";
 import { readAppFile, writeAppFile } from "./utils/vaultBridge";
@@ -20,17 +20,27 @@ export function SubscriptionIcon({ subscription, online }: { subscription: Pick<
       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill={inkOn(brand.hex)} d={brand.path} /></svg>
     </span>;
   }
-  const letter = <span className="subscription-letter" aria-hidden="true">{(subscription.name.trim()[0] ?? "?").toUpperCase()}</span>;
+  // The letter tile has a colour of its own, also when it stands in for a site icon that could not be fetched.
+  const letter = <span className="subscription-letter" style={{ background: `hsl(${tileHue(subscription.name)} 46% 46%)` }} aria-hidden="true">{(subscription.name.trim()[0] ?? "?").toUpperCase()}</span>;
   const site = online ? siteForName(subscription.name, subscription.website) : "";
-  return <span className={`subscription-icon${site ? " is-site" : " is-letter"}`} style={site ? undefined : { background: `hsl(${tileHue(subscription.name)} 46% 46%)` }}>
+  return <span className={`subscription-icon${site ? " is-site" : " is-letter"}`}>
     {site ? <SiteIcon website={site} fallback={letter} /> : letter}
   </span>;
 }
 
-export function PaymentIcon({ method, size = 16 }: { method: PaymentMethod; size?: number }) {
-  if (method.icon) return <svg className="payment-icon" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d={method.icon.path} /></svg>;
+/**
+ * A way of paying, drawn as a small badge in the shape of a card: the brand's
+ * mark in its own colours, or a symbol on a coloured tile for the ways of
+ * paying that have no mark. `size` is the height; the badge is half as wide again.
+ */
+export function PaymentIcon({ method, size = 20 }: { method: PaymentMethod; size?: number }) {
+  const art = paymentArt(method), width = Math.round(size * 1.5);
   const Icon = method.kind === "card" ? CreditCard : method.kind === "bank" ? Landmark : method.kind === "cash" ? Banknote : Wallet;
-  return <Icon className="payment-icon" size={size} aria-hidden="true" />;
+  return <span className={`payment-icon${art.tile.toLowerCase() === "#ffffff" ? " is-light" : ""}`} data-payment={method.id || "none"} style={{ width, height: size, background: art.tile, borderRadius: Math.max(3, Math.round(size * 0.2)) }} aria-hidden="true">
+    {art.box
+      ? <svg viewBox={art.box.join(" ")} preserveAspectRatio="xMidYMid meet">{art.shapes.map((shape, index) => <path key={index} fill={shape.fill} d={shape.d} transform={shape.transform} />)}</svg>
+      : <Icon size={Math.round(size * 0.7)} color={art.ink} strokeWidth={2.1} />}
+  </span>;
 }
 
 const shortDate = (key: string) => { const date = parseCalendarDate(key); return date ? new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" }).format(date) : key; };
@@ -146,8 +156,8 @@ export function SubscriptionsTool({ vault, iconsOnline, onCalendar }: { vault: s
         <ToolDateField label={draft.item.cycle === "once" ? "Paid on" : "A day it is paid on"} value={draft.item.date} onChange={(value) => change({ date: value })} />
         <div className="tool-field is-wide"><span>Paid with</span>
           <div className="payment-choices" role="radiogroup" aria-label="Paid with">{PAYMENT_METHODS.filter((method) => method.id).map((method) =>
-            <button type="button" role="radio" key={method.id} aria-checked={draft.item.payment === method.id} className={`payment-choice${draft.item.payment === method.id ? " is-chosen" : ""}`} style={method.icon ? { "--brand": `#${method.icon.hex}` } as React.CSSProperties : undefined} onClick={() => change({ payment: draft.item.payment === method.id ? "" : method.id })}>
-              <PaymentIcon method={method} /><span>{method.label}</span>
+            <button type="button" role="radio" key={method.id} aria-checked={draft.item.payment === method.id} className={`payment-choice${draft.item.payment === method.id ? " is-chosen" : ""}`} onClick={() => change({ payment: draft.item.payment === method.id ? "" : method.id })}>
+              <PaymentIcon method={method} size={22} /><span>{method.label}</span>
             </button>)}</div>
         </div>
         <label className="tool-field is-wide"><span>Notes <small>optional</small></span><textarea className="subscription-notes" maxLength={2000} aria-label="Notes" placeholder="Plan, who shares it, when to cancel…" value={draft.item.notes} onChange={(event) => change({ notes: event.target.value })} /></label>
@@ -177,7 +187,7 @@ export function SubscriptionsTool({ vault, iconsOnline, onCalendar }: { vault: s
         <div className="subscription-cost">
           <strong>{formatMoney(item.amount, item.currency)}</strong>
           <small>{item.cycle === "once" ? "one payment" : `every ${cycle?.each ?? "month"}`}</small>
-          {method.id && <span className="payment-chip" style={method.icon ? { "--brand": `#${method.icon.hex}` } as React.CSSProperties : undefined} title={`Paid with ${method.label}`}><PaymentIcon method={method} size={14} />{method.label}</span>}
+          {method.id && <span className="payment-chip" title={`Paid with ${method.label}`}><PaymentIcon method={method} size={18} /><span>{method.label}</span></span>}
         </div>
         <button type="button" className="subscription-edit" aria-label={`Edit ${item.name}`} title="Edit" onClick={() => begin(item)}><Pencil size={15} /></button>
       </article>;
@@ -189,4 +199,12 @@ export function SubscriptionsTool({ vault, iconsOnline, onCalendar }: { vault: s
     </div>}
     <p className="tool-footnote subscriptions-footnote">Kept in this workspace, so it is the same on every computer the workspace is synced to. {onCalendar ? "Payments are shown on the calendar." : "To see payments on the calendar, turn that on in Settings."}</p>
   </div>;
+}
+
+/** Subscriptions as a page of its own, opened from the sidebar. */
+export function SubscriptionsView({ vault, iconsOnline, onCalendar }: { vault: string; iconsOnline: boolean; onCalendar: boolean }) {
+  return <section className="tools-page subscriptions-page" aria-labelledby="subscriptions-title">
+    <header className="tools-detail-heading"><span className="tools-detail-icon"><WalletCards size={22} aria-hidden="true" /></span><div><span className="tools-kicker">WHAT YOU PAY FOR</span><h1 id="subscriptions-title">Subscriptions</h1><p>Keep track of what you pay for regularly, and when the next payment is due.</p></div></header>
+    <SubscriptionsTool vault={vault} iconsOnline={iconsOnline} onCalendar={onCalendar} />
+  </section>;
 }

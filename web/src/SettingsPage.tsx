@@ -110,7 +110,7 @@ export function SettingsPage({ settings, persisted, isSample, modifier, desktop,
         </section>
 
         <section className="settings-card" aria-labelledby="subscription-settings-title">
-          <div className="settings-card-heading"><div><h2 id="subscription-settings-title">Subscriptions</h2><p>For the list you keep under Tools.</p></div></div>
+          <div className="settings-card-heading"><div><h2 id="subscription-settings-title">Subscriptions</h2><p>For the list you open from the sidebar.</p></div></div>
           <label className="setting-row">
             <span className="setting-copy"><strong>Show payments on the calendar</strong><small>Every payment of a subscription appears on its day in the calendar, and follows the list when it changes.</small></span>
             <input className="setting-toggle" type="checkbox" aria-label="Show subscription payments on the calendar" checked={settings.subscriptionsOnCalendar} onChange={(event) => onChange({ subscriptionsOnCalendar: event.target.checked })} />

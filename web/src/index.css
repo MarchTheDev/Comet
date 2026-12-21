@@ -4047,10 +4047,18 @@ button.whiteboard-file-head { touch-action: none; }
 .whiteboard-file-body.is-missing .whiteboard-file-tile .whiteboard-file-icon { --icon-side: clamp(30px, min(36cqw, 40cqh), 480px); flex-basis: var(--icon-side, 40px); width: var(--icon-side, 40px); height: var(--icon-side, 40px); }
 .whiteboard-file-body.is-missing .whiteboard-file-tile small { font-size: calc(clamp(10px, 7.5cqh, 22px) * var(--interface-text-scale, 1)); }
 
+/* The strip of buttons on top of a file shown as an icon grows with the card too, not only the icon and the name under it. */
+.whiteboard-item.is-file-icon .whiteboard-item-header { --s: var(--file-scale, 1); height: calc(34px * var(--s)); padding: calc(3px * var(--s)) calc(6px * var(--s)); gap: calc(2px * var(--s)); }
+.whiteboard-item.is-file-icon .whiteboard-item-header button { min-width: calc(25px * var(--s)); height: calc(25px * var(--s)); padding: 0 calc(3px * var(--s)); border-radius: calc(5px * var(--s)); }
+.whiteboard-item.is-file-icon .whiteboard-item-header button > svg { width: calc(15px * var(--s)); height: calc(15px * var(--s)); }
+.whiteboard-item.is-file-icon .whiteboard-item-header .color-menu-trigger { width: calc(32px * var(--s)); padding: 0; }
+.whiteboard-item.is-file-icon .whiteboard-item-header .color-current { width: calc(22px * var(--s)); height: calc(22px * var(--s)); border-width: calc(2px * var(--s)); border-radius: calc(6px * var(--s)); }
+.whiteboard-item.is-file-icon .whiteboard-item-header button.whiteboard-delete-confirm { height: calc(24px * var(--s)); padding: 0 calc(9px * var(--s)); margin-right: calc(2px * var(--s)); border-radius: calc(6px * var(--s)); font-size: calc(11px * var(--s)); }
+
 /* Site icons (link previews and subscriptions) */
 .site-logo { display: block; flex: 0 0 auto; border-radius: 4px; object-fit: contain; }
 
-/* Subscriptions (Tools) */
+/* Subscriptions */
 .subscriptions { display: grid; gap: 14px; }
 .subscriptions-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: center; gap: 12px; padding: 18px 20px; border: 1px solid var(--border); border-radius: 13px; background: color-mix(in srgb, var(--panel) 97%, transparent); box-shadow: var(--shadow); }
 .subscriptions-stat { display: grid; min-width: 0; gap: 3px; }
@@ -4072,8 +4080,7 @@ button.whiteboard-file-head { touch-action: none; }
 .subscription-icon.is-brand svg { width: 23px; height: 23px; }
 .subscription-icon.is-site { border: 1px solid var(--border); background: #fff; }
 .subscription-icon.is-site .site-logo { width: 28px; height: 28px; border-radius: 5px; }
-.subscription-icon.is-site .subscription-letter { color: #4b4f58; }
-.subscription-letter { font-size: calc(18px * var(--interface-text-scale, 1)); font-weight: 800; line-height: 1; }
+.subscription-letter { display: grid; place-items: center; width: 100%; height: 100%; color: #fff; font-size: calc(18px * var(--interface-text-scale, 1)); font-weight: 800; line-height: 1; }
 
 .subscription-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .subscription-card { position: relative; display: flex; min-width: 0; align-items: flex-start; gap: 13px; padding: 15px 16px; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, var(--panel) 97%, transparent); transition: border-color .16s, box-shadow .16s; }
@@ -4088,8 +4095,11 @@ button.whiteboard-file-head { touch-action: none; }
 .subscription-cost { display: grid; flex: 0 0 auto; justify-items: end; gap: 2px; padding-right: 26px; text-align: right; }
 .subscription-cost strong { color: var(--text); font-size: calc(14px * var(--interface-text-scale, 1)); font-weight: 800; letter-spacing: -.03em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .subscription-cost small { color: var(--text-muted); font-size: calc(9.5px * var(--interface-text-scale, 1)); white-space: nowrap; }
-.payment-icon { flex: 0 0 auto; }
-.payment-chip { display: inline-flex; max-width: 150px; align-items: center; gap: 5px; margin-top: 5px; padding: 3px 7px; overflow: hidden; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 20px; background: var(--panel-soft); font-size: calc(9.5px * var(--interface-text-scale, 1)); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+/* A way of paying: a small card-shaped badge with the mark in its own colours. */
+.payment-icon { display: inline-grid; flex: 0 0 auto; place-items: center; overflow: hidden; box-shadow: inset 0 0 0 1px #00000024; }
+.payment-icon.is-light { box-shadow: inset 0 0 0 1px #0000003d; }
+.payment-icon > svg:not(.lucide) { width: 76%; height: 64%; }
+.payment-chip { display: inline-flex; max-width: 170px; align-items: center; gap: 6px; margin-top: 5px; padding: 3px 9px 3px 4px; overflow: hidden; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 20px; background: var(--panel-soft); font-size: calc(9.5px * var(--interface-text-scale, 1)); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .subscription-edit, .subscription-close { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; color: var(--text-muted); border: 0; border-radius: 7px; background: transparent; }
 .subscription-edit { position: absolute; top: 9px; right: 9px; opacity: 0; transition: opacity .14s; }
 .subscription-card:hover .subscription-edit, .subscription-edit:focus-visible, .subscription-card.is-open .subscription-edit { opacity: 1; }
@@ -4106,8 +4116,9 @@ button.whiteboard-file-head { touch-action: none; }
 .subscription-notes { width: 100%; min-height: 62px; padding: 10px 12px; resize: vertical; color: var(--text); border: 1px solid var(--border); border-radius: 8px; outline: 0; background: var(--panel-soft); font: inherit; font-size: calc(12px * var(--interface-text-scale, 1)); font-weight: 600; line-height: 1.55; }
 .subscription-notes:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
 .subscription-notes::placeholder { color: var(--text-muted); }
+.payment-chip > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .payment-choices { display: flex; flex-wrap: wrap; gap: 6px; }
-.payment-choice { display: inline-flex; align-items: center; gap: 6px; min-height: 31px; padding: 5px 10px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 20px; background: var(--panel-soft); font-size: calc(10.5px * var(--interface-text-scale, 1)); font-weight: 700; }
+.payment-choice { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 5px 11px 5px 6px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 20px; background: var(--panel-soft); font-size: calc(10.5px * var(--interface-text-scale, 1)); font-weight: 700; }
 .payment-choice:hover { color: var(--text); border-color: var(--accent); }
 .payment-choice.is-chosen { color: var(--accent-ink); border-color: var(--accent); background: var(--accent-soft); }
 .subscription-form .dialog-error { margin-top: 0; }

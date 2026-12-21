@@ -38,9 +38,12 @@ export, kept on this device.
 **RSS:** Custom RSS, Atom and JSON feeds with custom names and icons, full-post
 reading with images and tables, and OPML import/export.
 
-**Tools:** Calculator, date calculator, percent and tax calculator, unit
-converter, and a list of your subscriptions with what they cost per month and
-per year, the day each is paid and, if you like, the payments on the calendar.
+**Subscriptions:** A list of what you pay for regularly, opened from the
+sidebar: what each costs per month and per year, the day it is paid, what you
+pay it with and, if you like, the payments on the calendar.
+
+**Tools:** Calculator, date calculator, percent and tax calculator and unit
+converter.
 
 **Sync:** Keep a workspace the same on your own computers. They talk to each
 other directly over your home or office network, encrypted, after you pair
@@ -113,7 +116,7 @@ web/
     CalendarView.tsx       the local calendar
     RssView.tsx            custom RSS feeds and built-in article reader
     ToolsView.tsx          calculator, converters, date tools
-    SubscriptionsTool.tsx  subscriptions, their cost and payment days
+    SubscriptionsTool.tsx  the Subscriptions page: cost, payment days, ways of paying
     SyncSettings.tsx       pairing computers and choosing what syncs
     utils/                 markdown, search, RSS parsing, storage and helpers
   src-tauri/

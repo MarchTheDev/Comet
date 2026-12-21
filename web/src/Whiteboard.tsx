@@ -91,6 +91,7 @@ import {
   newWhiteboardItem,
   pictureCardSize,
   FILE_ICON_SIZE,
+  fileIconScale,
   FILE_PICTURE_SIZE,
   FILE_PREVIEW_SIZE,
   newWhiteboardLink,
@@ -2345,6 +2346,8 @@ export function Whiteboard({
                       height: itemSize.height,
                       zIndex: layer < 0 ? (item.type === "shape" ? 1 : 2) : layer + 3,
                       "--item-color": item.color,
+                      // The buttons on top of a file shown as an icon grow with the card.
+                      ...(item.type === "file" && item.view !== "preview" ? { "--file-scale": fileIconScale(itemSize.width, itemSize.height) } : {}),
                     } as CSSProperties
                   }
                 >

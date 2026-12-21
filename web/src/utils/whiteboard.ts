@@ -43,6 +43,17 @@ export interface WhiteboardItem {
 export type WhiteboardFileView = "icon" | "preview";
 /** The size a file card takes in each view. Pictures get more room, to be readable. */
 export const FILE_ICON_SIZE = { width: 160, height: 128 };
+/**
+ * How much larger than usual the strip of buttons on top of a file shown as an
+ * icon is drawn. It follows the size the card was given, a little more gently
+ * than the icon itself so the buttons never take the card over, and it is never
+ * smaller than on a card of the usual size.
+ */
+export function fileIconScale(width: number, height: number): number {
+  const grown = Math.min(width / FILE_ICON_SIZE.width, height / FILE_ICON_SIZE.height);
+  if (!Number.isFinite(grown) || grown <= 1) return 1;
+  return Math.round(Math.min(3, 1 + (grown - 1) * 0.6) * 1000) / 1000;
+}
 export const FILE_PREVIEW_SIZE = { width: 280, height: 220 };
 export const FILE_PICTURE_SIZE = { width: 420, height: 340 };
 

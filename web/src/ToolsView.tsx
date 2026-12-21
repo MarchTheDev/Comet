@@ -1,10 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft, ArrowLeftRight, ArrowRight, Calculator, CalendarDays,
-  Delete, Percent, Ruler, ShieldCheck, WalletCards, type LucideIcon,
+  Delete, Percent, Ruler, ShieldCheck, type LucideIcon,
 } from "lucide-react";
 import { AppSelect } from "./AppSelect";
-import { SubscriptionsTool } from "./SubscriptionsTool";
 import { ToolDateField } from "./ToolDateField";
 import { dateKey } from "./utils/calendar";
 import {
@@ -12,17 +11,16 @@ import {
   evaluateCalculation, formatToolNumber, parseToolNumber, percentOf, percentageChange, percentageOf, weekdaysBetween, type DateUnit,
 } from "./utils/toolsMath";
 
-export type ToolId = "calculator" | "subscriptions" | "date" | "percent" | "converter";
+export type ToolId = "calculator" | "date" | "percent" | "converter";
 type Tool = { id: ToolId; title: string; description: string; detail: string; icon: LucideIcon };
 const TOOLS: Tool[] = [
   { id: "calculator", title: "Calculator", description: "A little help with the numbers.", detail: "Do the math, without leaving your workspace.", icon: Calculator },
-  { id: "subscriptions", title: "Subscriptions", description: "What you pay for, how much, and when.", detail: "Keep track of what you pay for regularly, and when the next payment is due.", icon: WalletCards },
   { id: "date", title: "Date calculator", description: "Count days or find a future date.", detail: "Find the time between dates, or add and subtract days.", icon: CalendarDays },
   { id: "percent", title: "Percent & tax", description: "Work out percentages, changes and VAT.", detail: "Everyday percentages and tax, made a little simpler.", icon: Percent },
   { id: "converter", title: "Unit converter", description: "Convert measurements in a moment.", detail: "Convert everyday measurements and digital storage.", icon: Ruler },
 ];
 
-export function ToolsView({ active: controlled, onToolChange, vault = "", iconsOnline = true, subscriptionsOnCalendar = false }: { active?: ToolId | null; onToolChange?: (tool: ToolId | null) => void; vault?: string; iconsOnline?: boolean; subscriptionsOnCalendar?: boolean } = {}) {
+export function ToolsView({ active: controlled, onToolChange }: { active?: ToolId | null; onToolChange?: (tool: ToolId | null) => void } = {}) {
   const [localActive, setLocalActive] = useState<ToolId | null>(null);
   const active = controlled === undefined ? localActive : controlled;
   const root = useRef<HTMLElement>(null), previousTool = useRef<ToolId | null>(null);
@@ -46,11 +44,11 @@ export function ToolsView({ active: controlled, onToolChange, vault = "", iconsO
           <span className="tools-tile-copy"><strong>{title}</strong><small>{description}</small></span><span className="tools-tile-number">0{index + 1}</span>
         </button>)}
       </div>
-      <div className="tools-privacy"><ShieldCheck size={17} aria-hidden="true" /><span><strong>Made for your workspace.</strong> These tools work offline. Only Subscriptions keeps what you enter: its list is saved in your workspace.</span></div>
+      <div className="tools-privacy"><ShieldCheck size={17} aria-hidden="true" /><span><strong>Made for your workspace.</strong> These tools work offline; their inputs and results aren't saved by the tools.</span></div>
     </> : <>
       <button type="button" className="tools-back" onClick={() => changeTool(null)}><ArrowLeft size={15} /> All tools</button>
       <header className="tools-detail-heading"><span className="tools-detail-icon"><tool.icon size={22} aria-hidden="true" /></span><div><span className="tools-kicker">COMET TOOLS</span><h1 id="tools-title" tabIndex={-1}>{tool.title}</h1><p>{tool.detail}</p></div></header>
-      {tool.id === "calculator" ? <CalculatorTool /> : tool.id === "subscriptions" ? <SubscriptionsTool key={vault} vault={vault} iconsOnline={iconsOnline} onCalendar={subscriptionsOnCalendar} /> : tool.id === "date" ? <DateTool /> : tool.id === "percent" ? <PercentTool /> : <ConverterTool />}
+      {tool.id === "calculator" ? <CalculatorTool /> : tool.id === "date" ? <DateTool /> : tool.id === "percent" ? <PercentTool /> : <ConverterTool />}
     </>}
   </section>;
 }

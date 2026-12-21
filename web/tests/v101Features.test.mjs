@@ -70,12 +70,15 @@ const appSource = readFileSync('src/App.tsx', 'utf8');
 
 // Checked against the VERSION file rather than a number written here, so the
 // next release only has to change the version, not this check as well.
+// A label may have two parts ("1.1"); npm, Tauri and Cargo then carry the same
+// release with three ("1.1.0"), which is what packaging/version.mjs writes.
+const versionInFull = /^\d+\.\d+$/.test(versionText) ? `${versionText}.0` : versionText;
 check(
   `version manifests are synchronized to ${versionText}`,
-  /^\d+\.\d+\.\d+$/.test(versionText) &&
-    webPkg.version === versionText &&
-    tauriConf.version === versionText &&
-    cargoToml.match(/^version = "([^"]*)"/m)?.[1] === versionText &&
+  /^\d+\.\d+(?:\.\d+)?$/.test(versionText) &&
+    webPkg.version === versionInFull &&
+    tauriConf.version === versionInFull &&
+    cargoToml.match(/^version = "([^"]*)"/m)?.[1] === versionInFull &&
     pkgbuild.match(/^pkgver=(.*)$/m)?.[1] === versionText,
 );
 check(

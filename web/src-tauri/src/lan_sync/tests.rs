@@ -65,8 +65,17 @@ fn shared(a: &Computer, b: &Computer, files: &[(&str, &str)]) -> (Folder, Folder
     assert!(offered[0]["here"].is_null());
     let place = Folder::new("place");
     let there = b.engine.join(offered[0]["id"].as_str().unwrap(), offered[0]["name"].as_str().unwrap(), &place.0.to_string_lossy(), false).unwrap();
+    quiet(a, b);
     assert_eq!(b.engine.sync_now(), 1);
     (here, place, there)
+}
+
+/// Neither computer is in the middle of a sync. The one that answered a sync is
+/// still busy for a moment after the one that asked is done, and a workspace
+/// that is busy is left for the next round.
+fn quiet(a: &Computer, b: &Computer) {
+    settled(a);
+    settled(b);
 }
 
 fn settled(computer: &Computer) {
@@ -89,6 +98,7 @@ fn a_workspace_travels_to_a_paired_computer_and_changes_travel_both_ways() {
     std::fs::write(there.join("a.md"), "one, changed on the laptop").unwrap();
     std::fs::write(there.join("new.md"), "made on the laptop").unwrap();
     std::fs::remove_file(there.join("sub/b.md")).unwrap();
+    quiet(&a, &b);
     assert_eq!(b.engine.sync_now(), 1);
     settled(&a);
     assert_eq!(here.all(), vec![".comet/", ".comet/subscriptions.json={}", "a.md=one, changed on the laptop", "empty/", "new.md=made on the laptop", "sub/"]);
@@ -105,13 +115,16 @@ fn a_workspace_travels_to_a_paired_computer_and_changes_travel_both_ways() {
     here.remove("empty");
     here.remove("sub");
     here.write("deep/er/c.md", "three");
+    quiet(&a, &b);
     assert_eq!(a.engine.sync_now(), 1);
     assert_eq!(here.all(), vec![".comet/", ".comet/subscriptions.json={}", "a.md=one, changed again, on the desk", "deep/", "deep/er/", "deep/er/c.md=three", "new.md=made on the laptop"]);
     assert_eq!(listing(there), here.all());
 
     // nothing left to do: another sync changes nothing on either side
     let before = (a.told_changed().len(), b.told_changed().len());
+    quiet(&a, &b);
     assert_eq!(a.engine.sync_now(), 1);
+    quiet(&a, &b);
     assert_eq!(b.engine.sync_now(), 1);
     settled(&a);
     settled(&b);
@@ -128,6 +141,7 @@ fn a_file_changed_on_both_computers_is_kept_twice() {
     let there = Path::new(&there);
     here.write("plan.md", "the plan, as the desk has it");
     std::fs::write(there.join("plan.md"), "the plan, as the laptop sees it now").unwrap();
+    quiet(&a, &b);
     assert_eq!(a.engine.sync_now(), 1);
     settled(&b);
 
@@ -139,7 +153,9 @@ fn a_file_changed_on_both_computers_is_kept_twice() {
     assert!(files.iter().any(|line| line.starts_with("plan (conflict from ")), "{files:?}");
 
     // and that is the end of it: no copy of the copy the next time
+    quiet(&a, &b);
     assert_eq!(b.engine.sync_now(), 1);
+    quiet(&a, &b);
     assert_eq!(a.engine.sync_now(), 1);
     settled(&a);
     settled(&b);
@@ -155,6 +171,7 @@ fn a_removal_does_not_win_over_a_change() {
     let there = Path::new(&there);
     here.remove("keep.md");
     std::fs::write(there.join("keep.md"), "changed on the laptop meanwhile").unwrap();
+    quiet(&a, &b);
     assert_eq!(a.engine.sync_now(), 1);
     assert_eq!(here.read("keep.md").as_deref(), Some("changed on the laptop meanwhile"));
     assert_eq!(listing(there), here.all());
@@ -176,6 +193,7 @@ fn two_folders_that_already_have_files_are_joined_without_losing_any() {
     let offered = b.engine.remote_shares(&a.id()).unwrap();
     let path = b.engine.join(offered[0]["id"].as_str().unwrap(), "Notes", &there.0.to_string_lossy(), true).unwrap();
     assert_eq!(Path::new(&path), there.0.as_path());
+    quiet(&a, &b);
     assert_eq!(b.engine.sync_now(), 1);
     let files = here.all();
     assert_eq!(there.all(), files);
@@ -198,17 +216,20 @@ fn a_folder_that_is_suddenly_empty_removes_nothing_on_the_other_computer() {
     // as when a disk is not connected: the folder is there, the files are not
     std::fs::remove_file(there.join("a.md")).unwrap();
     std::fs::remove_file(there.join("b.md")).unwrap();
+    quiet(&a, &b);
     assert_eq!(b.engine.sync_now(), 1);
     assert_eq!(b.share(0)["state"], "error");
     assert!(b.share(0)["message"].as_str().unwrap().contains("empty"));
     assert_eq!(here.all(), vec!["a.md=one", "b.md=two"]);
     // the same when the desk is the one that asks
+    quiet(&a, &b);
     assert_eq!(a.engine.sync_now(), 1);
     assert_eq!(a.share(0)["state"], "error");
     assert_eq!(here.all(), vec!["a.md=one", "b.md=two"]);
     // once the folder holds something again the sync goes on. From here the two
     // files look removed on purpose, so they leave the desk too (put aside, not destroyed)
     std::fs::write(there.join("c.md"), "three").unwrap();
+    quiet(&a, &b);
     assert_eq!(b.engine.sync_now(), 1);
     assert_eq!(b.share(0)["state"], "idle");
     assert_eq!(here.all(), vec!["c.md=three"]);
@@ -247,6 +268,7 @@ fn a_computer_that_was_forgotten_is_refused() {
     let (here, _place, there) = shared(&a, &b, &[("a.md", "one")]);
     a.engine.forget(&b.id());
     std::fs::write(Path::new(&there).join("a.md"), "changed after being forgotten").unwrap();
+    quiet(&a, &b);
     assert_eq!(b.engine.sync_now(), 1);
     assert_eq!(b.share(0)["state"], "error");
     assert!(b.share(0)["message"].as_str().unwrap().contains("no longer has this computer paired"));
@@ -322,6 +344,7 @@ fn sync_turned_off_answers_nobody_and_a_workspace_no_longer_shared_stays_as_it_i
     a.engine.share(&here.0.to_string_lossy(), false).unwrap();
     assert_eq!(a.engine.status()["shares"].as_array().unwrap().len(), 0);
     std::fs::write(there.join("a.md"), "changed on the laptop").unwrap();
+    quiet(&a, &b);
     assert_eq!(b.engine.sync_now(), 1);
     assert_eq!(b.share(0)["state"], "idle");
     assert!(b.share(0)["message"].as_str().unwrap().contains("doesn't have this workspace"));
@@ -329,6 +352,7 @@ fn sync_turned_off_answers_nobody_and_a_workspace_no_longer_shared_stays_as_it_i
 
     a.engine.set_enabled(false).unwrap();
     assert_eq!(a.engine.status()["running"], false);
+    quiet(&a, &b);
     assert_eq!(b.engine.sync_now(), 1);
     assert!(b.share(0)["message"].as_str().unwrap().contains("Waiting for Desk"));
     assert!(a.engine.pair_start().is_err());

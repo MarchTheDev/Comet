@@ -121,8 +121,8 @@ fn a_workspace_travels_to_a_paired_computer_and_changes_travel_both_ways() {
     assert_eq!(listing(there), here.all());
 
     // nothing left to do: another sync changes nothing on either side
-    let before = (a.told_changed().len(), b.told_changed().len());
     quiet(&a, &b);
+    let before = (a.told_changed().len(), b.told_changed().len());
     assert_eq!(a.engine.sync_now(), 1);
     quiet(&a, &b);
     assert_eq!(b.engine.sync_now(), 1);

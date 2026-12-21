@@ -87,7 +87,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .tree-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tree-action { display: grid; flex: 0 0 27px; place-items: center; height: 27px; margin-right: 3px; padding: 0; opacity: 0; color: #91a3ae; border: 0; border-radius: 6px; background: transparent; }
 .tree-row:hover .tree-action, .tree-row:focus-within .tree-action { opacity: 1; }
-.tree-action:hover { color: #476e85; background: #dfeef4; }
+.tree-action:hover { color: var(--accent-ink); background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .tree-message { padding: 10px; color: #83929b; font-size: calc(11px * var(--interface-text-scale, 1)); line-height: 1.8; }
 .tree-message span { color: #adbac0; }
 .search-results { display: grid; gap: 3px; }
@@ -228,13 +228,16 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .toast { position: fixed; z-index: 30; right: 22px; bottom: 22px; display: flex; align-items: center; max-width: min(430px, calc(100vw - 40px)); gap: 10px; padding: 12px 13px; color: #526e7c; border: 1px solid #dce9ee; border-radius: 10px; background: #fff; box-shadow: 0 10px 30px #394d5c1e; font-size: calc(11.5px * var(--interface-text-scale, 1)); line-height: 1.5; }
 .toast > svg { flex-shrink: 0; color: #80a3b4; }
 .toast button { display: grid; flex-shrink: 0; place-items: center; margin-left: auto; padding: 3px; color: #a1afb7; border: 0; background: transparent; }
-.context-menu { position: fixed; z-index: 35; width: 210px; padding: 6px; border: 1px solid #e3ebee; border-radius: 10px; background: #fff; box-shadow: 0 12px 32px #3c53632b; }
-.context-heading { overflow: hidden; padding: 8px 9px 9px; color: #a5b3bb; font-size: calc(10px * var(--interface-text-scale, 1)); font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
-.context-menu > button { display: flex; align-items: center; width: 100%; height: 33px; gap: 9px; padding: 0 9px; color: #607784; border: 0; border-radius: 6px; background: transparent; font-size: calc(11px * var(--interface-text-scale, 1)); font-weight: 650; text-align: left; }
-.context-menu > button svg { color: #9bafb9; }
-.context-menu > button:hover { background: #f1f7f9; }
+/* The menu takes every colour from the theme, so it looks right in each of them, not only in the two Comet started with. */
+.context-menu { position: fixed; z-index: 35; width: 210px; padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-raised); box-shadow: 0 12px 32px #3c53632b; }
+.context-heading { overflow: hidden; padding: 8px 9px 9px; color: var(--text-muted); font-size: calc(10px * var(--interface-text-scale, 1)); font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+.context-menu > button { display: flex; align-items: center; width: 100%; height: 33px; gap: 9px; padding: 0 9px; color: var(--text-secondary); border: 0; border-radius: 6px; background: transparent; font-size: calc(11px * var(--interface-text-scale, 1)); font-weight: 650; text-align: left; }
+.context-menu > button svg { color: var(--text-muted); }
+.context-menu > button:hover, .context-menu > button:focus-visible { color: var(--text); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.context-menu > button:hover svg, .context-menu > button:focus-visible svg { color: var(--accent-ink); }
 .context-menu > button.danger, .context-menu > button.danger svg { color: #bc7771; }
-.context-menu > button.danger:hover { background: #fbf2f1; }
+.context-menu > button.danger:hover, .context-menu > button.danger:focus-visible { color: #bc7771; background: color-mix(in srgb, currentColor 15%, transparent); }
+.context-menu > button.danger:hover svg, .context-menu > button.danger:focus-visible svg { color: inherit; }
 .context-divider { height: 1px; margin: 5px 3px; background: #edf1f2; }
 .modal-backdrop { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; padding: 20px; background: #243b4b66; backdrop-filter: blur(3px); }
 .modal { position: relative; width: min(100%, 450px); max-height: calc(100vh - 40px); overflow: auto; padding: 28px; border: 1px solid #eaf0f2; border-radius: 15px; background: #fff; box-shadow: 0 25px 70px #243a4d33; }
@@ -513,7 +516,6 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 :root[data-theme="dark"] .tree-disclosure, :root[data-theme="dark"] .tree-icon { color: #718f9b; }
 :root[data-theme="dark"] .tree-icon.folder { color: #8badb9; }
 :root[data-theme="dark"] .tree-row.selected .tree-icon { color: #b3d4df; }
-:root[data-theme="dark"] .tree-action:hover { color: #c0dce6; background: #304955; }
 :root[data-theme="dark"] .tree-scroll, :root[data-theme="dark"] .workspace-scroll { scrollbar-color: #344650 transparent; }
 :root[data-theme="dark"] .tree-message, :root[data-theme="dark"] .search-result { color: #91a7b1; }
 :root[data-theme="dark"] .tree-message span, :root[data-theme="dark"] .search-result-snippet { color: #718792; }
@@ -568,12 +570,8 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 :root[data-theme="dark"] .workspace-endnote { color: #67818d; }
 :root[data-theme="dark"] .toast, :root[data-theme="dark"] .context-menu, :root[data-theme="dark"] .modal { color: var(--text); border-color: var(--border); background: var(--panel-raised); box-shadow: 0 18px 50px #0006; }
 :root[data-theme="dark"] .toast > svg { color: #a5ccd8; }
-:root[data-theme="dark"] .context-heading { color: #8ba1ac; }
-:root[data-theme="dark"] .context-menu > button { color: #c1d0d6; }
-:root[data-theme="dark"] .context-menu > button svg { color: #8caab6; }
-:root[data-theme="dark"] .context-menu > button:hover { background: #2b414b; }
 :root[data-theme="dark"] .context-menu > button.danger, :root[data-theme="dark"] .context-menu > button.danger svg { color: #e2a29b; }
-:root[data-theme="dark"] .context-menu > button.danger:hover { background: #493335; }
+:root[data-theme="dark"] .context-menu > button.danger:hover, :root[data-theme="dark"] .context-menu > button.danger:focus-visible { color: #e2a29b; }
 :root[data-theme="dark"] .context-divider { background: #344650; }
 :root[data-theme="dark"] .modal-backdrop { background: #080e13b8; }
 :root[data-theme="dark"] .modal-icon { color: #acd0dc; background: #2b4652; }

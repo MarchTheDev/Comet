@@ -86,6 +86,19 @@ jobs:
           # is exactly where the greps below are looking.
           cargo test --locked --color=never --message-format=short 2>&1 | tee ../cargo.log
 
+      # The sync tests run two engines against each other over real sockets and
+      # threads. A race there fails only now and then, so one green run says
+      # little: they are run ten more times, and all of them have to pass.
+      - name: The two-computer sync tests, ten more times
+        working-directory: web/src-tauri
+        shell: bash
+        run: |
+          set -o pipefail
+          for round in 1 2 3 4 5 6 7 8 9 10; do
+            echo "round $round" | tee -a ../cargo.log
+            cargo test --locked --color=never --message-format=short --lib lan_sync:: 2>&1 | tee -a ../cargo.log
+          done
+
       # A failed run's log cannot always be downloaded, so anything worth
       # reading is turned into an annotation, which can.
       - name: Put the failures where they can be read

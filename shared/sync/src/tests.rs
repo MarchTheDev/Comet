@@ -456,3 +456,50 @@ fn ids_names_and_codes_are_checked() {
     // every letter of a code is one that is hard to misread
     for letter in CODE_LETTERS { assert!(!b"01IO".contains(letter)); }
 }
+
+#[test]
+fn a_workspace_whose_folder_the_system_moved_is_found_again_by_its_name() {
+    let settings = Folder::new("phone-settings");
+    let before = Folder::new("phone-before");
+    before.write("Notes/a.md", "one");
+    before.write("Recipes/b.md", "two");
+    let stays = Folder::new("phone-stays");
+    stays.write("Work/c.md", "three");
+    let options = Options { port: 0, discovery: false, schedule: false, rounds: 100, flush_wait: Duration::ZERO, period: Duration::from_secs(3600) };
+    let place = |folder: &Path, name: &str| folder.join(name).to_string_lossy().to_string();
+    {
+        let first = Engine::new(settings.0.clone(), options.clone(), Box::new(|_: &str, _: Value| {}));
+        first.share(&place(&before.0, "Notes"), true).unwrap();
+        first.share(&place(&before.0, "Recipes"), true).unwrap();
+        first.share(&place(&stays.0, "Work"), true).unwrap();
+    }
+    assert!(settings.has("sync.json"));
+    assert_eq!(rehome(&settings.0, &before.0), 0, "nothing moved, so nothing is changed");
+
+    // the system moves the app's folder, as a phone does on an update; one workspace is nowhere any more
+    let after = Folder::new("phone-after");
+    std::fs::rename(before.0.join("Notes"), after.0.join("Notes")).unwrap();
+    before.remove("Recipes");
+    assert_eq!(rehome(&settings.0, &after.0), 1);
+
+    let second = Engine::new(settings.0.clone(), options, Box::new(|_: &str, _: Value| {}));
+    let status = second.status();
+    let at = |name: &str| status["shares"].as_array().unwrap().iter()
+        .find(|share| share["name"].as_str() == Some(name))
+        .and_then(|share| share["path"].as_str()).unwrap_or_default().to_string();
+    assert_eq!(at("Notes"), place(&after.0, "Notes"));
+    assert_eq!(at("Recipes"), place(&before.0, "Recipes"), "a workspace found nowhere is left as it was");
+    assert_eq!(at("Work"), place(&stays.0, "Work"), "a workspace that is where it was is left alone");
+    assert_eq!(after.read("Notes/a.md").as_deref(), Some("one"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(settings.0.join("sync.json")).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600, "the keys stay for this person only");
+    }
+
+    // with no settings yet there is nothing to move, and none are made
+    let empty = Folder::new("phone-empty");
+    assert_eq!(rehome(&empty.0, &after.0), 0);
+    assert!(!empty.has("sync.json"));
+}

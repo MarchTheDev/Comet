@@ -66,7 +66,7 @@ import { useFullScreen } from "./utils/useFullScreen";
 import { inlineLinkAt, insertInlineLink, removeInlineLink } from "./utils/inlineLinks";
 import { droppedBrowserLink } from "./utils/links";
 import { noteTypingEvent } from "./utils/typingLog";
-import { cleanNoteMarkdown } from "./utils/markdown";
+import { cleanNoteMarkdown } from "../../shared/ts/markdown";
 import {
   cometLinkExtension,
   noteBlockExtensions,

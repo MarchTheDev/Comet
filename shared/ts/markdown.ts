@@ -2,6 +2,10 @@
  * Comet note parsing: a small, safe Markdown subset rendered as plain data
  * structures rather than into HTML, so the editor and the preview can never
  * disagree about what a note says.
+ *
+ * This file is shared. The desktop app tidies a note's text, counts its words
+ * and ticks its tasks with it; Comet Mobile also draws a note from what
+ * `parseBlocks` makes of it. A change here changes both apps.
  */
 
 export type Inline =

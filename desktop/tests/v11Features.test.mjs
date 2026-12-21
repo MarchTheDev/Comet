@@ -34,7 +34,7 @@ dom.window.SVGSVGElement.prototype.getScreenCTM = () => ({ inverse: () => ({}) }
 
 const { parseFeedDocument, feedUrlCandidatesFromHtml } = await import('../src/utils/rss.ts');
 const { splitStruckText } = await import('../src/utils/inlineLinks.ts');
-const { cleanNoteMarkdown } = await import('../src/utils/markdown.ts');
+const { cleanNoteMarkdown } = await import('../../shared/ts/markdown.ts');
 const { trackConnectorDots } = await import('../src/utils/connectorDot.ts');
 const { desktopOs } = await import('../src/utils/windowChrome.ts');
 const { WindowControls } = await import('../src/WindowControls.tsx');

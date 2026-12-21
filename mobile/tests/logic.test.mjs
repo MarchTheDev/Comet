@@ -1,0 +1,196 @@
+/**
+ * Comet Mobile: the parts that decide things without drawing anything. Names
+ * and places of files, where the person is in the app, favorites and pins,
+ * what a note is read as, and the stand-in device the browser preview uses.
+ */
+import { afterRename as navAfterRename, back, depth, goneWith, openDetail, pushList, START, topList } from '../src/nav.ts';
+import { extensionOf, fileKind, freeName, isWithin, joinPath, kindLabel, nameOf, nameProblem, parentOf, sizeText, titleOf, whenText } from '../src/paths.ts';
+import { afterRemoval, afterRename, markedIn, marksOf, organizationKind, readOrganization, saveOrganization, tagsIn, withMarks } from '../src/organization.ts';
+import { inDeviceWords, placeOf } from '../src/device.ts';
+import { standInDevice } from '../src/standIn.ts';
+import { createData } from '../src/data.ts';
+import { forReading, pictureInWorkspace } from '../src/NoteView.tsx';
+import { firstDeviceName } from '../src/App.tsx';
+import { parseDoc } from '../../shared/ts/portable.ts';
+import { parseBlocks } from '../../shared/ts/markdown.ts';
+
+let failures = 0;
+const check = (name, ok) => { if (ok) console.log(`  ok   ${name}`); else { failures++; console.log(`  FAIL ${name}`); } };
+// the same whatever order the keys were written in
+const plain = (value) => (Array.isArray(value) ? value.map(plain) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, plain(value[key])])) : value);
+const same = (a, b) => JSON.stringify(plain(a)) === JSON.stringify(plain(b));
+const memory = () => { const held = new Map(); return { getItem: (key) => (held.has(key) ? held.get(key) : null), setItem: (key, value) => { held.set(key, String(value)); }, held }; };
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+console.log('\nnames and places of files');
+check('a place is joined from a folder and a name', joinPath('', 'a.md') === 'a.md' && joinPath('Trips', 'Rome.md') === 'Trips/Rome.md');
+check('the folder, name, ending and title of a place', parentOf('Trips/Rome.md') === 'Trips' && parentOf('a.md') === '' && nameOf('Trips/Rome.md') === 'Rome.md' && extensionOf('A.MD') === 'md' && extensionOf('.hidden') === '' && titleOf('x/Rome.final.md') === 'Rome.final');
+check('"Trips2" is not inside "Trips"', isWithin('Trips/Rome.md', 'Trips') && isWithin('Trips', 'Trips') && !isWithin('Trips2/a.md', 'Trips'));
+check('kinds of files', fileKind('a.md') === 'note' && fileKind('a.markdown') === 'note' && fileKind('a.txt') === 'text' && fileKind('a.PNG') === 'image' && fileKind('b.comet-todo') === 'todo' && fileKind('b.comet-whiteboard') === 'whiteboard' && fileKind('a.pdf') === 'other' && fileKind('README') === 'other');
+check('kinds in words', kindLabel('b.comet-whiteboard') === 'Whiteboard' && kindLabel('a.pdf') === 'PDF document' && kindLabel('a.zip') === 'ZIP file' && kindLabel('README') === 'File');
+for (const good of ['Note.md', 'a b', 'über.txt', '日記.md', 'x.tar.gz', 'COM0', 'CONSOLE.md']) check(`"${good}" can be a name`, nameProblem(good) === '');
+for (const bad of ['', '   ', '.hidden', 'a/b', 'a\\b', 'a:b', 'what?', 'tab\there', 'end.', 'end ', ' start', 'CON', 'con.txt', 'LPT1', 'com9.md', 'x'.repeat(201)]) check(`${JSON.stringify(bad.slice(0, 12))} can't be a name`, nameProblem(bad) !== '');
+check('a free name counts up, whatever the capitals', freeName([], 'Untitled', '.md') === 'Untitled.md' && freeName(['untitled.md', 'Untitled 2.md'], 'Untitled', '.md') === 'Untitled 3.md');
+check('sizes in words', sizeText(12) === '12 B' && sizeText(2048) === '2 KB' && sizeText(5 * 1024 * 1024) === '5.0 MB' && sizeText(50 * 1024 * 1024) === '50 MB');
+{
+  const now = new Date(2026, 5, 17, 12, 0).getTime();
+  check('when a file was changed: yesterday, then the weekday', whenText(new Date(2026, 5, 16, 23, 59).getTime(), now) === 'Yesterday' && whenText(0, now) === '' && /\w+day/.test(whenText(new Date(2026, 5, 13, 9, 0).getTime(), now)));
+}
+check('a full path on the device is a workspace and a place in it', same(placeOf('/data/Documents', '/data/Documents/Notes/Trips/Rome.md'), { workspace: 'Notes', path: 'Trips/Rome.md' }) && same(placeOf('/data/Documents/', '/data/Documents/Notes'), { workspace: 'Notes', path: '' }));
+check('a path outside the folder of the workspaces is in none', placeOf('/data/Documents', '/data/Documents-other/Notes/a.md') === null && placeOf('/data/Documents', '/data/Documents') === null && placeOf('/data/Documents', '/elsewhere/a.md') === null);
+check('what the sync says about "this computer" is said about this device', inDeviceWords("That workspace folder can't be found on this computer.") === "That workspace folder can't be found on this device." && inDeviceWords('This computer is not paired. The other computer is.') === 'This device is not paired. The other computer is.');
+
+console.log('\nwhere the person is');
+{
+  let nav = START;
+  check('the app starts at the workspaces, with nowhere to go back to', depth(nav) === 0 && topList(nav).kind === 'workspaces' && back(nav, false) === nav);
+  nav = pushList(nav, { kind: 'folder', workspace: 'Notes', folder: '' });
+  nav = pushList(nav, { kind: 'folder', workspace: 'Notes', folder: 'Trips' });
+  const first = openDetail(nav, { kind: 'file', workspace: 'Notes', path: 'Trips/Rome.md' });
+  check('opening a file is one step forward', first.step && depth(first.nav) === 3);
+  const second = openDetail(first.nav, { kind: 'file', workspace: 'Notes', path: 'Trips/Packing.md' });
+  check('opening another file while one is open takes its place: no further step', !second.step && depth(second.nav) === 3 && second.nav.detail.path === 'Trips/Packing.md');
+  const phone = back(second.nav, false);
+  check('on a phone, back closes the file first', phone.detail === null && phone.lists.length === 3);
+  const tablet = back(second.nav, true);
+  check('on a tablet, back goes up a folder and leaves the open file where it is', tablet.detail?.path === 'Trips/Packing.md' && tablet.lists.length === 2);
+  const last = back(back(tablet, true), true);
+  check('on a tablet, the open file is closed last', last.detail === null && last.lists.length === 1 && depth(last) === 0);
+  const renamed = navAfterRename(second.nav, 'Notes', 'Trips', 'Journeys');
+  check('renaming a folder keeps the person in it and keeps its file open', renamed.lists[2].folder === 'Journeys' && renamed.detail.path === 'Journeys/Packing.md' && renamed.lists[1].folder === '');
+  check('renaming in another workspace changes nothing here', same(navAfterRename(second.nav, 'Journal', 'Trips', 'X'), second.nav));
+  check('a removed folder takes the places inside it with it', goneWith(second.nav.lists[2], 'Notes', 'Trips') && goneWith(second.nav.detail, 'Notes', 'Trips') && !goneWith(second.nav.lists[1], 'Notes', 'Trips') && !goneWith(second.nav.lists[0], 'Notes', 'Trips'));
+  check('a removed workspace takes all its places with it, and no other', goneWith(second.nav.lists[1], 'Notes', '') && !goneWith(second.nav.lists[1], 'Journal', '') && !goneWith({ kind: 'sync' }, 'Notes', ''));
+}
+
+console.log('\nfavorites, pins and tags');
+{
+  const store = memory();
+  check('a workspace with nothing remembered has no marks', same(readOrganization('Notes', store), {}));
+  let records = withMarks({}, 'Trips/Rome.md', { tags: ['travel'], pinned: false, favorite: true });
+  records = withMarks(records, 'a.md', { tags: [], pinned: true, favorite: false });
+  records['tag:travel'] = { name: 'Travel', color: '#3b82f6' };
+  records['order:'] = ['a.md', 'Trips'];
+  records['order:Trips'] = ['Trips/Rome.md'];
+  records['later:thing'] = { kept: true };
+  check('marks are read back', marksOf(records, 'Trips/Rome.md').favorite && marksOf(records, 'a.md').pinned && !marksOf(records, 'none.md').favorite);
+  check('a file with no mark left has no record', !('item:a.md' in withMarks(records, 'a.md', { tags: [], pinned: false, favorite: false })));
+  check('tags are found', tagsIn(records).get('travel')?.name === 'Travel' && tagsIn(records).size === 1);
+  check('everything with a mark is listed by its place', same(markedIn(records).map((item) => item.path), ['a.md', 'Trips/Rome.md']));
+  const moved = afterRename(records, 'Trips', 'Journeys');
+  check('renaming a folder takes the marks of what is in it along', marksOf(moved, 'Journeys/Rome.md').favorite && !('item:Trips/Rome.md' in moved));
+  check('and the order a computer keeps for it', same(moved['order:'], ['a.md', 'Journeys']) && same(moved['order:Journeys'], ['Journeys/Rome.md']) && !('order:Trips' in moved));
+  check('records Comet Mobile does not know are kept as they are', same(moved['later:thing'], { kept: true }) && same(moved['tag:travel'], records['tag:travel']));
+  const gone = afterRemoval(records, 'Trips');
+  check('removing a folder forgets the marks of what was in it', !('item:Trips/Rome.md' in gone) && !('order:Trips' in gone) && same(gone['order:'], ['a.md']) && marksOf(gone, 'a.md').pinned && same(gone['later:thing'], { kept: true }));
+  check('saved marks are read back from the store', saveOrganization('Notes', records, store) && same(readOrganization('Notes', store), records));
+  check('each workspace has its own', same(readOrganization('Journal', store), {}));
+  store.setItem('comet-mobile:organization:v1:Broken', '{not json');
+  check('a store that can\'t be read is "unknown", never "empty"', readOrganization('Broken', store) === null && readOrganization('Notes', undefined) === null && organizationKind(store).read('Broken') === null);
+}
+
+console.log('\nwhat a note is read as');
+{
+  check('the desktop editor\'s non-breaking spaces and tags are not shown', forReading('a&nbsp;b&amp;nbsp;c\u00a0d <u>e</u> <span style="color:red">f</span><br>g') === 'a b c d e f g');
+  check('ordinary text is left alone', forReading('1 < 2 & 3 > 2, <b>bold</b>') === '1 < 2 & 3 > 2, <b>bold</b>');
+  check('a picture beside the note is a file of the workspace', pictureInWorkspace('Trips/Rome.md', 'photo.png') === 'Trips/photo.png' && pictureInWorkspace('Rome.md', './img/a%20b.png') === 'img/a b.png' && pictureInWorkspace('Trips/Rome.md', '../cover.jpg') === 'cover.jpg' && pictureInWorkspace('Trips/Rome.md', '/cover.jpg') === 'cover.jpg');
+  check('a picture on the web is never fetched', pictureInWorkspace('a.md', 'https://example.org/a.png') === null && pictureInWorkspace('a.md', '//example.org/a.png') === null && pictureInWorkspace('a.md', 'data:image/png;base64,AAAA') === null && pictureInWorkspace('a.md', 'file:///etc/passwd') === null);
+  check('a picture can\'t be named out of the workspace', pictureInWorkspace('a.md', '../../secret.png') === null && pictureInWorkspace('Trips/a.md', '../../x.png') === null);
+  const blocks = parseBlocks('# Title\n\n- [ ] one\n- [x] two\n\ntext');
+  check('the parser shared with the desktop reads headings and tasks', blocks[0].kind === 'h' && blocks.some((block) => block.kind === 'ul' && block.items.length === 2 && block.items[0].box && block.items[1].done));
+}
+
+console.log('\nthe name a device gets the first time');
+check('an iPhone', firstDeviceName('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)', 5, 390) === 'iPhone');
+check('an iPad, also when it says it is a Mac', firstDeviceName('Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)', 5, 820) === 'iPad' && firstDeviceName('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5, 820) === 'iPad');
+check('an Android phone and tablet', firstDeviceName('Mozilla/5.0 (Linux; Android 14; Pixel 8) Mobile Safari', 5, 412) === 'Android phone' && firstDeviceName('Mozilla/5.0 (Linux; Android 14; SM-X710) Safari', 5, 800) === 'Android tablet');
+
+console.log('\nthe stand-in device (browser preview)');
+{
+  const store = memory();
+  let now = 1_800_000_000_000;
+  const device = standInDevice(store, () => now);
+  check('it has the sample workspaces', same((await device.workspaces()).map((item) => item.name), ['Journal', 'Notes']));
+  const top = await device.list('Notes', '');
+  check('folders come first, and Comet\'s own folder is not listed', top[0].name === 'Trips' && top[0].dir && !top.some((item) => item.name.startsWith('.')));
+  check('entries are named by their place inside the workspace', same((await device.list('Notes', 'Trips')).map((item) => item.path), ['Trips/Packing.md', 'Trips/Rome.md']));
+  check('a folder that is not there fails, rather than looking empty', await device.list('Notes', 'Nowhere').then(() => false, () => true));
+  check('a file that is not there reads as null', await device.read('Notes', 'none.md') === null && typeof (await device.read('Notes', 'Welcome.md')) === 'string');
+  await device.createNote('Notes', 'New.md', 'hello');
+  check('a new note never replaces a file', await device.createNote('Notes', 'New.md', 'other').then(() => false, () => true) && await device.read('Notes', 'New.md') === 'hello');
+  check('a name that could not be synced is refused', await device.createNote('Notes', 'a:b.md', '').then(() => false, () => true) && await device.createFolder('Notes', 'CON').then(() => false, () => true));
+  check('renaming a folder moves what is in it', await device.rename('Notes', 'Trips', 'Journeys') === 'Journeys' && await device.read('Notes', 'Journeys/Rome.md') !== null && await device.read('Notes', 'Trips/Rome.md') === null);
+  check('renaming onto a name that is taken is refused', await device.rename('Notes', 'New.md', 'Ideas.md').then(() => false, () => true));
+  check('search finds names and text, and needs every word', same((await device.search('Notes', 'rome')).map((hit) => hit.path), ['Journeys/Rome.md']) && (await device.search('Notes', 'pantheon friday')).length === 1 && (await device.search('Notes', 'pantheon zebra')).length === 0 && (await device.search('Notes', '  ')).length === 0);
+  await device.remove('Notes', 'Journeys');
+  check('removing a folder removes what is in it', await device.read('Notes', 'Journeys/Rome.md') === null && !(await device.list('Notes', '')).some((item) => item.name === 'Journeys'));
+  const again = standInDevice(store, () => now);
+  check('what was changed is still there when the preview is opened again', await again.read('Notes', 'New.md') === 'hello');
+
+  check('sync is off until it is turned on', (await device.syncStatus()).enabled === false);
+  const heard = [];
+  const stop = device.listen((event) => heard.push(event));
+  await device.syncEnable(true);
+  check('turning it on is told to the window', heard.at(-1)?.kind === 'status' && heard.at(-1).status.enabled && heard.at(-1).status.found.length === 1);
+  check('a wrong code does not pair', await device.pair('192.168.1.20', 'AAAA-BBBB-CCCC').then(() => false, () => true) && (await device.syncStatus()).peers.length === 0);
+  check('the right code pairs', await device.pair('192.168.1.20', 'K7QM-2HXP-9RTD') === 'Desk' && (await device.syncStatus()).peers[0].name === 'Desk');
+  await device.share('Notes', true);
+  check('a workspace turned on is listed with its folder', (await device.syncStatus()).shares[0].path === `${device.home}/Notes`);
+  const remote = await device.remote('b'.repeat(32));
+  check('the other computer\'s workspace is not here yet', remote[0].name === 'Recipes' && remote[0].here === null);
+  check('getting it brings its files under the name chosen', await device.join(remote[0].id, 'Cooking') === 'Cooking' && await device.read('Cooking', 'Focaccia.md') !== null && (await device.remote('b'.repeat(32)))[0].here === `${device.home}/Cooking`);
+  check('the same workspace can\'t be brought a second time', await device.join(remote[0].id, 'Again').then(() => false, () => true));
+  await device.removeWorkspace('Cooking');
+  check('removing a workspace stops its sync', !(await device.syncStatus()).shares.some((share) => share.path.endsWith('/Cooking')) && !(await device.workspaces()).some((item) => item.name === 'Cooking'));
+  await device.write('Journal', 'Focaccia.md', 'mine');
+  check('joined with a workspace here, the files of both are kept and one already here is not replaced', await device.join(remote[0].id, 'Recipes', 'Journal') === 'Journal' && await device.read('Journal', 'Focaccia.md') === 'mine' && await device.read('Journal', 'Pesto.md') !== null && await device.read('Journal', 'Monday.md') !== null);
+  stop();
+}
+
+console.log('\nfavorites and pins travel in the workspace\'s own file');
+{
+  const store = memory(), files = memory();
+  const device = standInDevice(files, () => Date.now());
+  let arrivals = 0;
+  const data = createData(device, () => { arrivals += 1; }, { delay: 5, store });
+  await data.open('Notes');
+  const held = readOrganization('Notes', store);
+  check('opening a workspace reads the marks a computer wrote into it', marksOf(held, 'Trips/Rome.md').favorite && marksOf(held, 'Welcome.md').pinned && tagsIn(held).get('travel')?.name === 'Travel' && arrivals === 1);
+
+  saveOrganization('Notes', withMarks(held, 'Ideas.md', { tags: [], pinned: false, favorite: true }), store);
+  data.touched('Notes');
+  await data.flush();
+  const doc = parseDoc('organization', await device.read('Notes', '.comet/organization.json'));
+  check('a favorite set here is written to the file, in the form the desktop app reads', doc.status === 'ready' && same(doc.records['item:Ideas.md']?.value, { tags: [], pinned: false, favorite: true }));
+  check('what the computer wrote is still in the file', same(doc.records['item:Trips/Rome.md']?.value, { tags: ['travel'], pinned: false, favorite: true }) && same(doc.records['tag:home']?.value, { name: 'Home', color: '#22c55e' }));
+
+  // a computer changes the file: it unpins Welcome, stars Shopping, and orders the files, which Comet Mobile does not show
+  const theirs = JSON.parse(await device.read('Notes', '.comet/organization.json'));
+  const at = Date.now() + 1000;
+  theirs.records['item:Welcome.md'] = { at, gone: true };
+  theirs.records['item:Shopping.txt'] = { at, value: { tags: ['home'], pinned: false, favorite: true } };
+  theirs.records['order:'] = { at, value: ['Ideas.md', 'Welcome.md'] };
+  await device.write('Notes', '.comet/organization.json', JSON.stringify(theirs));
+  await data.filesChanged('Notes', ['.comet/organization.json']);
+  const after = readOrganization('Notes', store);
+  check('a change a computer made arrives here', !marksOf(after, 'Welcome.md').pinned && marksOf(after, 'Shopping.txt').favorite && marksOf(after, 'Ideas.md').favorite && arrivals === 2);
+  check('what Comet Mobile does not show is kept on the device', same(after['order:'], ['Ideas.md', 'Welcome.md']));
+  await data.filesChanged('Notes', ['Welcome.md', 'Trips/Rome.md']);
+  check('a sync that changed only notes does not touch the marks', arrivals === 2);
+
+  saveOrganization('Notes', withMarks(after, 'Ideas.md', { tags: [], pinned: true, favorite: true }), store);
+  data.touched('Notes');
+  await data.flush();
+  const last = parseDoc('organization', await device.read('Notes', '.comet/organization.json'));
+  check('and is still in the file after the next change made here', same(last.records['order:']?.value, ['Ideas.md', 'Welcome.md']) && last.records['item:Ideas.md'].value.pinned === true);
+
+  await device.write('Notes', '.comet/organization.json', '{"format":"comet-workspace-data","kind":"organization","version":99,"records":{}}');
+  await data.filesChanged('Notes', ['.comet/organization.json']);
+  saveOrganization('Notes', withMarks(readOrganization('Notes', store), 'Ideas.md', { tags: [], pinned: false, favorite: false }), store);
+  data.touched('Notes');
+  await data.flush();
+  await sleep(10);
+  check('a file written by a newer Comet is left exactly as it is', (await device.read('Notes', '.comet/organization.json')).includes('"version":99'));
+}
+
+globalThis.__cometFailures = (globalThis.__cometFailures ?? 0) + failures;

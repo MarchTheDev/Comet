@@ -179,6 +179,41 @@ fn same_folder(a: &str, b: &str) -> bool { Path::new(a) == Path::new(b) }
 /// Names the sync never sends: other programs' own folders, and files still arriving.
 pub fn never_synced(name: &str) -> bool { tree::ignored(name) }
 
+/// A phone keeps an app's files in a folder of the app's own, and the system
+/// may move that folder when the app is updated: the place a workspace was
+/// shared from stops existing, while the workspace has only moved with
+/// everything else. Called before `Engine::new`, this points every workspace
+/// whose folder is gone, and which is found under the same folder name inside
+/// `home`, at where it is now, and says how many it moved.
+///
+/// A workspace that is still where it was is never touched, and one that is
+/// found nowhere is left as it was. The desktop app does not call this.
+pub fn rehome(dir: &Path, home: &Path) -> usize {
+    let file = dir.join("sync.json");
+    if !file.is_file() { return 0; }
+    let mut config: Config = session::load(&file);
+    let mut moved = 0;
+    for share in &mut config.shares {
+        let old = Path::new(&share.path);
+        if old.is_dir() { continue; }
+        let Some(name) = old.file_name() else { continue };
+        let now = home.join(name);
+        if now.is_dir() {
+            share.path = now.to_string_lossy().to_string();
+            moved += 1;
+        }
+    }
+    if moved > 0 && session::store(&file, &config).is_ok() {
+        // the keys of the paired devices are in this file: for this person only
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600));
+        }
+    }
+    moved
+}
+
 fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|since| since.as_millis() as u64).unwrap_or(0)
 }

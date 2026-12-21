@@ -172,3 +172,117 @@ jobs:
         run: |
           passed="$(grep -cE '^  ok ' web.log || true)"
           echo "::notice title=Front end::${passed} checks passed; last line: $(tail -1 web.log)"
+
+  # Comet Mobile is an app of its own (mobile/), built from the same shared/
+  # code as the desktop app. Its checks are its own two jobs: nothing here
+  # reads desktop/, and the two jobs above read nothing in mobile/.
+  mobile-rust:
+    name: Mobile, Rust tests
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # The app is compiled here as it runs in a window on a computer while it
+      # is being worked on, which needs the same system libraries as the
+      # desktop app. The builds for phones are made by mobile.yml.
+      - name: Install the system libraries Tauri needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libdbus-1-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      # Tauri's build script wants the front end built before it compiles.
+      - name: Build the front end
+        working-directory: mobile
+        run: |
+          npm ci
+          npm run build
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: mobile/src-tauri
+
+      # Not --locked: mobile/src-tauri/Cargo.lock was started from the desktop
+      # app's, so that both apps are built with the same versions of what they
+      # share, and cargo is allowed to drop from it what the mobile app does
+      # not use. What it ended up with is said below.
+      - name: cargo test
+        working-directory: mobile/src-tauri
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --color=never --message-format=short 2>&1 | tee ../mobile-cargo.log
+
+      - name: Put the failures where they can be read
+        if: failure()
+        run: |
+          test -f mobile/mobile-cargo.log || exit 0
+          sed 's/\x1b\[[0-9;]*m//g' mobile/mobile-cargo.log > mobile/plain.log
+          grep -E "^[^ ]*\.rs:[0-9]+:[0-9]+: error" mobile/plain.log \
+            | head -25 \
+            | sed -E 's/^([^:]+):([0-9]+):([0-9]+): /::error file=\1,line=\2,col=\3::/' || true
+          grep -E "error(\[E[0-9]+\])?:|panicked at|FAILED|^failures:" mobile/plain.log \
+            | head -25 | sed -E 's/^/::error ::/' || true
+          tail -20 mobile/plain.log | sed -E 's/^/::error ::/' || true
+
+      - name: Say what ran
+        if: always()
+        working-directory: mobile
+        run: |
+          test -f mobile-cargo.log || exit 0
+          sed 's/\x1b\[[0-9;]*m//g' mobile-cargo.log > plain.log
+          results="$(grep -hE '^test result:' plain.log | tr -d '\r' | paste -sd' ' -)"
+          echo "::notice title=Mobile, Rust tests::${results:-nothing ran; no test result line was printed}"
+          lock() { awk -v want="$1" '$0 == "name = \"" want "\"" { getline; gsub(/version = |"/, ""); print; exit }' src-tauri/Cargo.lock; }
+          echo "::notice title=Mobile, versions::tauri $(lock tauri), wry $(lock wry), tao $(lock tao); the lock file has $(grep -c '^name = ' src-tauri/Cargo.lock) packages and $(git status --porcelain src-tauri/Cargo.lock | grep -q . && echo 'was changed by cargo' || echo 'was not changed by cargo')"
+
+  mobile-web:
+    name: Mobile, front end
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install dependencies
+        working-directory: mobile
+        run: npm ci
+
+      - name: Types
+        working-directory: mobile
+        run: ./node_modules/.bin/tsc --noEmit
+
+      - name: Tests
+        working-directory: mobile
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee ../mobile-web.log
+
+      - name: Put the failures where they can be read
+        if: failure()
+        run: |
+          test -f mobile-web.log || exit 0
+          grep -E '^  FAIL ' mobile-web.log | head -25 | sed -E 's/^/::error ::/' || true
+          tail -15 mobile-web.log | sed -E 's/^/::error ::/' || true
+
+      - name: Say what ran
+        if: always()
+        run: |
+          test -f mobile-web.log || exit 0
+          passed="$(grep -cE '^  ok ' mobile-web.log || true)"
+          echo "::notice title=Mobile, front end::${passed} checks passed; last line: $(tail -1 mobile-web.log)"
+

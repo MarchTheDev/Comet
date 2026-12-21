@@ -1,0 +1,120 @@
+/**
+ * A note, drawn for reading. What a note says is decided by the parser the
+ * desktop app's own tools use (shared/ts/markdown.ts); here its blocks are
+ * only given a shape. Nothing in a note is ever run or fetched: text is put
+ * on the page as text, and a picture is shown only when it is a file of the
+ * workspace.
+ */
+import { useEffect, useState, type ReactNode } from "react";
+import { parseBlocks, type Block, type Inline, type ListItem } from "../../shared/ts/markdown";
+import { imageType, parentOf } from "./paths";
+
+/** The desktop editor writes a few things that are not Markdown: spaces that don't break, and some marks as tags. For reading they are taken out; the file is not changed. */
+export function forReading(text: string): string {
+  return text.replace(/&(?:amp;)*(?:nbsp|#160|#xa0);/gi, " ").replace(/\u00a0/g, " ").replace(/<br\s*\/?>/gi, " ").replace(/<\/?(?:span|mark|u)\b[^>]*>/gi, "");
+}
+
+/** Where a picture named in a note is, inside the workspace; null when it is not a file of the workspace. */
+export function pictureInWorkspace(notePath: string, source: string): string | null {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(source) || source.startsWith("//")) return null;
+  let wanted = source.split(/[?#]/)[0];
+  try { wanted = decodeURIComponent(wanted); } catch { /* used as written */ }
+  const parts = wanted.startsWith("/") ? [] : parentOf(notePath).split("/").filter(Boolean);
+  for (const part of wanted.replace(/\\/g, "/").split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") { if (!parts.length) return null; parts.pop(); } else parts.push(part);
+  }
+  return parts.length ? parts.join("/") : null;
+}
+
+export interface NoteViewProps {
+  text: string;
+  path: string;
+  /** A box was tapped: the Nth task of the note, counted from 0. */
+  onToggleTask?: (index: number) => void;
+  onLink: (address: string) => void;
+  loadPicture: (path: string) => Promise<Uint8Array>;
+}
+
+function Picture({ path, label, load }: { path: string; label: string; load: (path: string) => Promise<Uint8Array> }) {
+  const [address, setAddress] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
+  useEffect(() => {
+    let made = "", alive = true;
+    setAddress(null); setMissing(false);
+    load(path).then((bytes) => {
+      if (!alive) return;
+      made = URL.createObjectURL(new Blob([bytes as BlobPart], { type: imageType(path) }));
+      setAddress(made);
+    }, () => { if (alive) setMissing(true); });
+    return () => { alive = false; if (made) URL.revokeObjectURL(made); };
+  }, [path, load]);
+  if (missing) return <span className="note-picture-missing">Picture not found: {label || path}</span>;
+  return address ? <img className="note-picture" src={address} alt={label} /> : <span className="note-picture-missing">Loading picture…</span>;
+}
+
+function Spoiler({ text }: { text: string }) {
+  const [shown, setShown] = useState(false);
+  return <span className={shown ? "note-spoiler is-shown" : "note-spoiler"} role="button" tabIndex={0} aria-label={shown ? undefined : "Hidden text, tap to show"} onClick={() => setShown(true)}>{text}</span>;
+}
+
+function inlines(list: Inline[], props: NoteViewProps): ReactNode[] {
+  const out: ReactNode[] = [];
+  list.forEach((item, index) => {
+    const next = list[index + 1];
+    // "![label](place)" is a picture: the parser reads it as a "!" and a link.
+    if (item.kind === "text" && item.text.endsWith("!") && next?.kind === "link") {
+      if (item.text.length > 1) out.push(item.text.slice(0, -1));
+      return;
+    }
+    const before = list[index - 1];
+    if (item.kind === "link" && before?.kind === "text" && before.text.endsWith("!")) {
+      const place = pictureInWorkspace(props.path, item.href);
+      out.push(place
+        ? <Picture key={index} path={place} label={item.text} load={props.loadPicture} />
+        : <button key={index} type="button" className="note-link" onClick={() => props.onLink(item.href)}>{item.text || "Picture on the web"}</button>);
+      return;
+    }
+    switch (item.kind) {
+      case "text": out.push(item.text); break;
+      case "br": out.push(<br key={index} />); break;
+      case "strong": out.push(<strong key={index}>{item.text}</strong>); break;
+      case "strongEm": out.push(<strong key={index}><em>{item.text}</em></strong>); break;
+      case "em": out.push(<em key={index}>{item.text}</em>); break;
+      case "underline": out.push(<u key={index}>{item.text}</u>); break;
+      case "strike": out.push(<s key={index}>{item.text}</s>); break;
+      case "spoiler": out.push(<Spoiler key={index} text={item.text} />); break;
+      case "code": out.push(<code key={index}>{item.text}</code>); break;
+      case "link": out.push(<button key={index} type="button" className="note-link" onClick={() => props.onLink(item.href)}>{item.text}</button>); break;
+    }
+  });
+  return out;
+}
+
+export function NoteView(props: NoteViewProps) {
+  const blocks = parseBlocks(forReading(props.text));
+  let task = 0;
+  const item = (entry: ListItem, index: number) => {
+    if (!entry.box) return <li key={index} value={entry.number}>{inlines(entry.inlines, props)}</li>;
+    const mine = task++;
+    return (
+      <li key={index} className={entry.done ? "note-task is-done" : "note-task"}>
+        <input type="checkbox" checked={!!entry.done} disabled={!props.onToggleTask} onChange={() => props.onToggleTask?.(mine)} aria-label={entry.done ? "Done" : "Not done"} />
+        <span>{inlines(entry.inlines, props)}</span>
+      </li>
+    );
+  };
+  const block = (entry: Block, index: number): ReactNode => {
+    switch (entry.kind) {
+      case "blank": return null;
+      case "p": return <p key={index}>{inlines(entry.inlines, props)}</p>;
+      case "h": { const Heading = `h${entry.level}` as "h1" | "h2" | "h3" | "h4"; return <Heading key={index}>{inlines(entry.inlines, props)}</Heading>; }
+      case "ul": return <ul key={index} className={entry.items.every((one) => one.box) ? "note-tasks" : undefined}>{entry.items.map(item)}</ul>;
+      case "ol": return <ol key={index}>{entry.items.map(item)}</ol>;
+      case "quote": return <blockquote key={index}>{inlines(entry.inlines, props)}</blockquote>;
+      case "code": return <pre key={index}><code>{entry.text}</code></pre>;
+      case "rule": return <hr key={index} />;
+    }
+  };
+  return <div className="note-reading">{blocks.map(block)}</div>;
+}

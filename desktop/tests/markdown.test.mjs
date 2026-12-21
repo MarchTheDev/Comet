@@ -1,5 +1,5 @@
 /** The Markdown subset Comet can parse for notes. */
-import { countWords, parseBlocks, parseInline } from '../src/utils/markdown.ts';
+import { countWords, parseBlocks, parseInline } from '../../shared/ts/markdown.ts';
 
 let failures = 0;
 

@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { Editor } from "@tiptap/core";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
-import { cleanNoteMarkdown } from "./utils/markdown";
+import { cleanNoteMarkdown } from "../../shared/ts/markdown";
 import { cometLinkExtension, noteBlockExtensions } from "./utils/noteExtensions";
 import { richTextExtensions } from "./utils/richText";
 

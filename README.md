@@ -117,10 +117,46 @@ and they are on the same network.
 - On Windows, the firewall may ask the first time whether Comet may be reached:
   allow it on private networks.
 
-## Layout
+## Comet Mobile
+
+Comet for a phone or tablet is a separate app in this repository, in
+`mobile/`. Its first version reads and writes notes, ticks tasks, keeps
+folders, favorites and pins, searches a workspace, and syncs with Comet on
+your computers over your own network, with the same pairing codes. To-do
+boards, whiteboards, the calendar and feeds are not in it yet: their files are
+kept on the device and synced untouched.
+
+- Android: `Comet-Mobile-<version>-android.apk`.
+- iPhone and iPad: `Comet-Mobile-<version>-ios-unsigned.ipa`. It is not
+  signed, because that needs an Apple developer account. An iPhone does not
+  install it as it is; tools such as AltStore or Sideloadly sign it with your
+  own Apple ID.
+
+Mobile releases are tagged `mobile-v<version>`. The desktop app only looks at
+releases tagged `v<version>`, so it never offers a mobile release as an update.
+When publishing a mobile release, untick "Set as the latest release", so that
+the download link at the top of this page keeps leading to the desktop app.
+
+Without the repository secrets `ANDROID_KEYSTORE_BASE64`,
+`ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS` (and `ANDROID_KEY_PASSWORD`
+when it differs), each Android build is signed with a key made for that build
+alone, and one build cannot be installed over another. To sign with a key of
+your own, make one once and keep it safe:
 
 ```
-web/
+keytool -genkeypair -keystore comet-mobile.jks -alias comet -keyalg RSA -keysize 2048 -validity 10000
+base64 -w0 comet-mobile.jks    # the value of ANDROID_KEYSTORE_BASE64
+```
+
+## Layout
+
+Two apps and what they share. Nothing in `desktop/` is used by `mobile/` or
+the other way round; each has its own version, its own tests and its own
+release workflow. A change in `shared/` reaches both.
+
+```
+desktop/                   the desktop app (Windows and Linux)
+  VERSION                  its version; a change here is a desktop release
   src/
     App.tsx                the workspace shell: explorer, editor, navigation
     SettingsPage.tsx       appearance, themes, shortcuts, updates
@@ -132,22 +168,53 @@ web/
     ToolsView.tsx          calculator, converters, date tools
     SubscriptionsTool.tsx  the Subscriptions page: cost, payment days, ways of paying
     SyncSettings.tsx       pairing computers and choosing what syncs
-    utils/                 markdown, search, RSS parsing, storage and helpers
+    utils/                 search, RSS parsing, storage and helpers
   src-tauri/
     src/lib.rs             filesystem commands, window and tray
     src/upload.rs          streamed file imports
     src/rss.rs             RSS, full-article fetching and OPML export
     src/link_preview.rs    link metadata and public URL checks
-    src/lan_sync/          sync between computers on the same network
+    src/lan_sync.rs        what the window can ask of the sync engine
     src/update.rs          the Windows and Linux update handoff
     tauri.conf.json        window, bundle and Linux packaging
   tests/                   front-end checks run by CI
-packaging/
-  linux/                   desktop entries, AppImage entry point, package checks
-  arch/PKGBUILD            Arch package
-  windows/                 installer artwork
+  packaging/
+    linux/                 desktop entries, AppImage entry point, package checks
+    arch/PKGBUILD          Arch package
+    windows/               installer artwork
+
+mobile/                    Comet Mobile (Android, iPhone, iPad)
+  VERSION                  its version; names the files of a mobile release
+  src/
+    App.tsx                the shell: where the person is, back, phone and tablet layout
+    ListPages.tsx          workspaces, folders, search
+    FilePage.tsx           reading and writing a note, pictures
+    NoteView.tsx           a note drawn for reading
+    SyncPage.tsx           pairing and choosing what syncs
+    SettingsPage.tsx       appearance, where the files are, version
+    device.ts              the door to the phone's files and the sync engine
+    standIn.ts             sample notes for looking at the app in a browser
+  src-tauri/
+    src/files.rs           the files of the workspaces kept on the device
+    src/sync.rs            what the window can ask of the sync engine
+    tauri.conf.json        identifier, icons, Android and iOS settings
+    Info.ios.plist         what the app tells iOS it needs
+  packaging/android/       the Android screen that keeps clear of the system's bars
+  tests/                   its own checks, run by CI
+
+shared/                    what both apps are built from
+  sync/                    the sync engine (Rust): pairing, encryption, comparing and sending files
+  ts/markdown.ts           what a note's Markdown means
+  ts/portable.ts           putting two versions of tags, pins and the like together
+  ts/workspaceData.ts      keeping a device's own store and the workspace's files in step
+  ts/organization.ts       how tags, pins and favorites are written down
+  ts/lanSync.ts            what a window knows about the sync
+
 assets/icon/               the icon source and its exported PNG
-.github/workflows/         CI, checks and the draft-release build
+.github/workflows/
+  checks.yml               the tests of both apps, on every push
+  release.yml              builds the desktop app; drafts the release v<version>
+  mobile.yml               builds Comet Mobile; drafts the release mobile-v<version>
 ```
 
 ## License

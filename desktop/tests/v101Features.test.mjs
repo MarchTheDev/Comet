@@ -13,7 +13,7 @@ import {
   splitHardBreaksBeforeListToggle,
 } from '../src/utils/noteExtensions.ts';
 import { richTextExtensions } from '../src/utils/richText.ts';
-import { cleanNoteMarkdown, countWords, parseBlocks, toggleMarkdownTask } from '../src/utils/markdown.ts';
+import { cleanNoteMarkdown, countWords, parseBlocks, toggleMarkdownTask } from '../../shared/ts/markdown.ts';
 import {
   extractLinksFromText,
   isEmbedDismissed,

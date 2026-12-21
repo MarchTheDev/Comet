@@ -1,6 +1,6 @@
 import type { Editor } from "@tiptap/react";
 import { EditorState } from "@tiptap/pm/state";
-import { cleanNoteMarkdown } from "./markdown";
+import { cleanNoteMarkdown } from "../../../shared/ts/markdown";
 
 /** Load a different note without carrying undo/redo history across files. */
 export function loadMarkdownNote(editor: Editor | null, content: string): void {

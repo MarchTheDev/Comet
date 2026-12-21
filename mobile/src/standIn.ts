@@ -1,0 +1,136 @@
+/**
+ * A stand-in for the device, for looking at Comet Mobile in an ordinary
+ * browser and for the tests: a few sample notes kept in the browser's own
+ * storage, and a pretend computer to pair with. Nothing here is used when the
+ * app runs on a phone or tablet.
+ */
+import type { RemoteWorkspace, SyncStatus } from "../../shared/ts/lanSync";
+import type { Device, DeviceEvent, Entry, Hit } from "./device";
+import { isWithin, joinPath, nameOf, nameProblem, parentOf } from "./paths";
+
+interface Item { dir: boolean; text: string; modified: number }
+type Tree = Record<string, Item>;
+const KEY = "comet-mobile:stand-in:v1";
+const DAY = 86_400_000;
+
+const SAMPLE: Array<[string, string]> = [
+  ["Notes/Welcome.md", "# Welcome to Comet Mobile\n\nThis is a preview with sample notes. On a phone or tablet your own workspaces are here instead.\n\n- [x] Open a note\n- [ ] Tick this box\n- [ ] Pair with Comet on a computer in **Sync**\n\n> Notes are ordinary Markdown files. Nothing leaves your own network.\n"],
+  ["Notes/Ideas.md", "## Ideas\n\n1. A reading list for the summer\n2. Photos from the *Matterhorn* walk\n3. Learn `rust`\n\n---\n\nSee https://example.org for more.\n"],
+  ["Notes/Trips/Rome.md", "# Rome\n\n**Friday** arrive at 14:05, hotel near Campo de' Fiori.\n\n- Pantheon\n- Trastevere in the evening\n- ~~Vatican on Monday~~ closed\n\n```\nTrain 9520  Milano C.le 10:10 -> Roma T.ni 13:20\n```\n"],
+  ["Notes/Trips/Packing.md", "- [x] Passport\n- [x] Charger\n- [ ] Sunscreen\n- [ ] Book\n"],
+  ["Notes/Shopping.txt", "milk\nbread\ncoffee\n"],
+  ["Notes/Kitchen plan.comet-whiteboard", "{}"],
+  ["Notes/.comet/organization.json", JSON.stringify({ format: "comet-workspace-data", kind: "organization", version: 1, records: {
+    "tag:travel": { at: 1, value: { name: "Travel", color: "#3b82f6" } },
+    "tag:home": { at: 1, value: { name: "Home", color: "#22c55e" } },
+    "item:Welcome.md": { at: 1, value: { tags: [], pinned: true, favorite: false } },
+    "item:Trips/Rome.md": { at: 1, value: { tags: ["travel"], pinned: false, favorite: true } },
+    "item:Shopping.txt": { at: 1, value: { tags: ["home"], pinned: false, favorite: false } },
+  } })],
+  ["Journal/Monday.md", "Slept well. Walked to the lake.\n"],
+];
+const REMOTE: Array<[string, string]> = [
+  ["Recipes/Focaccia.md", "# Focaccia\n\n- 500 g flour\n- 400 g water\n- 10 g salt\n\nLeave it overnight.\n"],
+  ["Recipes/Pesto.md", "Basil, pine nuts, garlic, parmesan, oil.\n"],
+];
+
+function seeded(files: Array<[string, string]>, now: number): Tree {
+  const tree: Tree = {};
+  files.forEach(([path, text], index) => {
+    for (let folder = parentOf(path); folder; folder = parentOf(folder)) tree[folder] ??= { dir: true, text: "", modified: now - index * DAY };
+    tree[path] = { dir: false, text, modified: now - index * DAY - 3_600_000 };
+  });
+  return tree;
+}
+
+export function standInDevice(store: Pick<Storage, "getItem" | "setItem"> | undefined = typeof localStorage === "undefined" ? undefined : localStorage, clock: () => number = Date.now): Device {
+  let tree: Tree;
+  try { tree = JSON.parse(store?.getItem(KEY) ?? "null") ?? seeded(SAMPLE, clock()); } catch { tree = seeded(SAMPLE, clock()); }
+  const keep = () => { try { store?.setItem(KEY, JSON.stringify(tree)); } catch { /* the preview forgets; nothing real is lost */ } };
+  const full = (workspace: string, path: string) => (path ? joinPath(workspace, path) : workspace);
+  const hidden = (name: string) => name.startsWith(".");
+  const entry = (workspace: string, key: string): Entry => ({ name: nameOf(key), path: workspace ? key.slice(workspace.length + 1) : key, dir: tree[key].dir, size: tree[key].dir ? 0 : new TextEncoder().encode(tree[key].text).length, modified: tree[key].modified });
+  const sorted = (items: Entry[]) => items.sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  const childrenOf = (workspace: string, folder: string) => sorted(Object.keys(tree).filter((key) => parentOf(key) === full(workspace, folder) && !hidden(nameOf(key))).map((key) => entry(workspace, key)));
+  const walk = (workspace: string, folder: string): Entry[] => childrenOf(workspace, folder).flatMap((item) => (item.dir ? [item, ...walk(workspace, item.path)] : [item]));
+  const fail = (message: string) => Promise.reject(new Error(message));
+
+  const status: SyncStatus = { enabled: false, running: false, discovery: false, id: "a".repeat(32), name: "This device", address: "192.168.1.31", port: 47820, peers: [], found: [], shares: [], pairing: null, replaced: "" };
+  const listeners = new Set<(event: DeviceEvent) => void>();
+  const tell = (event: DeviceEvent) => { for (const listener of [...listeners]) listener(event); };
+  const told = () => { status.found = status.enabled && !status.peers.length ? [{ id: "b".repeat(32), name: "Desk", address: "192.168.1.20:47820" }] : []; tell({ kind: "status", status: structuredClone(status) }); };
+  const shareOf = (workspace: string) => status.shares.find((share) => share.path === `/preview/${workspace}`);
+
+  return {
+    sample: true,
+    home: "/preview",
+    workspaces: async () => childrenOf("", "").filter((item) => item.dir),
+    createWorkspace: async (name) => { if (nameProblem(name)) return fail(nameProblem(name)); if (tree[name]) return fail("There is already something with that name here."); tree[name] = { dir: true, text: "", modified: clock() }; keep(); },
+    removeWorkspace: async (name) => { for (const key of Object.keys(tree)) if (isWithin(key, name)) delete tree[key]; status.shares = status.shares.filter((share) => share.path !== `/preview/${name}`); keep(); told(); },
+    list: async (workspace, folder) => (tree[full(workspace, folder)]?.dir ? childrenOf(workspace, folder) : fail("That folder is no longer there.")),
+    all: async (workspace) => walk(workspace, ""),
+    read: async (workspace, path) => { const item = tree[full(workspace, path)]; return item && !item.dir ? item.text : null; },
+    write: async (workspace, path, text) => {
+      const key = full(workspace, path);
+      for (let folder = parentOf(key); folder; folder = parentOf(folder)) tree[folder] ??= { dir: true, text: "", modified: clock() };
+      tree[key] = { dir: false, text, modified: clock() }; keep();
+      return tree[key].modified;
+    },
+    bytes: async (workspace, path) => new TextEncoder().encode(tree[full(workspace, path)]?.text ?? ""),
+    createNote: async (workspace, path, text) => { const key = full(workspace, path); if (nameProblem(nameOf(key))) return fail(nameProblem(nameOf(key))); if (tree[key]) return fail("There is already something with that name here."); tree[key] = { dir: false, text, modified: clock() }; keep(); },
+    createFolder: async (workspace, path) => { const key = full(workspace, path); if (nameProblem(nameOf(key))) return fail(nameProblem(nameOf(key))); if (tree[key]) return fail("There is already something with that name here."); tree[key] = { dir: true, text: "", modified: clock() }; keep(); },
+    rename: async (workspace, path, name) => {
+      const from = full(workspace, path), to = joinPath(parentOf(from), name);
+      if (nameProblem(name)) return fail(nameProblem(name));
+      if (to !== from && tree[to]) return fail("There is already something with that name here.");
+      for (const key of Object.keys(tree)) if (isWithin(key, from)) { const item = tree[key]; delete tree[key]; tree[to + key.slice(from.length)] = item; }
+      keep();
+      return to.slice(workspace.length + 1);
+    },
+    remove: async (workspace, path) => { for (const key of Object.keys(tree)) if (isWithin(key, full(workspace, path))) delete tree[key]; keep(); },
+    search: async (workspace, query) => {
+      const words = query.toLowerCase().split(/\s+/).filter(Boolean), hits: Hit[] = [];
+      if (!words.length) return hits;
+      for (const item of walk(workspace, "").filter((found) => !found.dir)) {
+        const text = tree[full(workspace, item.path)].text;
+        if (words.every((word) => item.name.toLowerCase().includes(word))) hits.push({ path: item.path, line: "" });
+        else if (/\.(md|markdown|txt)$/i.test(item.name) && words.every((word) => text.toLowerCase().includes(word))) hits.push({ path: item.path, line: (text.split("\n").find((line) => line.toLowerCase().includes(words[0])) ?? "").trim().slice(0, 160) });
+      }
+      return hits;
+    },
+
+    syncStatus: async () => structuredClone(status),
+    syncEnable: async (on) => { status.enabled = on; status.running = on; status.discovery = on; if (!on) status.pairing = null; told(); },
+    syncName: async (name) => { status.name = name.trim().slice(0, 60) || status.name; told(); },
+    pairStart: async () => { status.pairing = { code: "K7QM-2HXP-9RTD", seconds: 600 }; told(); return "K7QM2HXP9RTD"; },
+    pairStop: async () => { status.pairing = null; told(); },
+    pair: async (_address, code) => {
+      if (code.replace(/-/g, "") !== "K7QM2HXP9RTD") return fail("That code didn't match the one on the other computer.");
+      status.peers = [{ id: "b".repeat(32), name: "Desk", online: true, address: "192.168.1.20:47820", synced: 0 }]; told();
+      return "Desk";
+    },
+    forget: async (peer) => { status.peers = status.peers.filter((item) => item.id !== peer); told(); },
+    share: async (workspace, on) => {
+      if (on && !shareOf(workspace)) status.shares.push({ id: String(status.shares.length + 1).repeat(32).slice(0, 32), name: workspace, path: `/preview/${workspace}`, state: "idle", message: "", notes: [], synced: status.peers.length ? clock() : 0 });
+      if (!on) status.shares = status.shares.filter((share) => share.path !== `/preview/${workspace}`);
+      told();
+    },
+    remote: async (): Promise<RemoteWorkspace[]> => [{ id: "9".repeat(32), name: "Recipes", here: status.shares.find((share) => share.id === "9".repeat(32))?.path ?? null }],
+    join: async (_share, name, into) => {
+      const folder = into ?? name;
+      if (status.shares.some((share) => share.id === "9".repeat(32))) return fail(`This workspace is already on this computer, in ${status.shares.find((share) => share.id === "9".repeat(32))!.path}.`);
+      if (!into && tree[name]) return fail(`There is already something called "${name}" in that folder. Choose another place.`);
+      if (into && shareOf(into)) return fail("That folder already syncs as another workspace.");
+      // what the pretend computer has arrives in the folder chosen here; a file already there is kept
+      for (const [key, item] of Object.entries(seeded(REMOTE, clock()))) { const here = key === "Recipes" ? folder : `${folder}${key.slice("Recipes".length)}`; tree[here] ??= item; }
+      keep();
+      status.shares.push({ id: "9".repeat(32), name, path: `/preview/${folder}`, state: "idle", message: "", notes: [], synced: clock() });
+      told();
+      return folder;
+    },
+    syncNow: async () => { for (const share of status.shares) if (status.peers.length) share.synced = clock(); told(); return status.shares.length; },
+    poke: () => undefined,
+    flushed: () => undefined,
+    listen: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+  };
+}

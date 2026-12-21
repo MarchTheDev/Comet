@@ -1,0 +1,428 @@
+name: Mobile release
+
+# Builds Comet Mobile: an .apk for Android phones and tablets and an .ipa for
+# iPhone and iPad, and puts them in a draft release named after mobile/VERSION.
+#
+# Comet Mobile and the desktop app are two apps in one repository:
+#
+#   desktop/   the desktop app          built by release.yml   released as v<version>
+#   mobile/    Comet Mobile             built by this file     released as mobile-v<version>
+#   shared/    what both are built from (the sync engine, and the code that
+#              reads notes and keeps favorites and pins in step)
+#
+# The two never get in each other's way:
+#   - nothing under desktop/ starts this workflow and nothing under mobile/
+#     starts release.yml; a change under shared/ starts both, because it is
+#     built into both;
+#   - the tags differ. The desktop app looks for its updates among the releases
+#     tagged "v1.2" or "v1.2.3" and nothing else, so it can never take a mobile
+#     release for an update of itself (desktop/tests/latestFeatures.test.mjs
+#     checks that);
+#   - the versions are separate: mobile/VERSION here, desktop/VERSION there.
+#
+# What comes out, said plainly:
+#   - The .apk is signed, so it can be installed. With the four ANDROID_*
+#     secrets below it is signed with your own key, and a later version
+#     installs over an earlier one. Without them it is signed with a key made
+#     for that one build and thrown away: it installs, but a later build can
+#     not replace it without the app being removed first.
+#   - The .ipa is NOT signed, because signing needs an Apple developer account.
+#     An iPhone will not install it as it is. It is what tools such as
+#     AltStore or Sideloadly take, which sign it with your own Apple ID.
+
+on:
+  push:
+    paths:
+      - 'mobile/**'
+      # The sync engine and the shared TypeScript are built into the app.
+      - 'shared/**'
+      - '.github/workflows/mobile.yml'
+  workflow_dispatch:
+
+# A newer push to the same branch makes the older build pointless.
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      # mobile/VERSION is the one place the version is decided. The other files
+      # that have to name it are checked against it here (and by the app's own
+      # tests), so a release can never be built with two different numbers in it.
+      - id: read
+        shell: bash
+        run: |
+          version="$(tr -d ' \r\n' < mobile/VERSION)"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=mobile/VERSION::mobile/VERSION must be three numbers, like 0.1.0. It says: $version"
+            exit 1
+          fi
+          for found in \
+            "mobile/package.json:$(node -p "require('./mobile/package.json').version")" \
+            "mobile/src-tauri/tauri.conf.json:$(node -p "require('./mobile/src-tauri/tauri.conf.json').version")" \
+            "mobile/src-tauri/Cargo.toml:$(grep -m1 -E '^version = ' mobile/src-tauri/Cargo.toml | cut -d'"' -f2)"; do
+            if [ "${found##*:}" != "$version" ]; then
+              echo "::error file=${found%%:*}::${found%%:*} says version ${found##*:}, but mobile/VERSION says $version. Make them the same."
+              exit 1
+            fi
+          done
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Comet Mobile::version $version"
+
+  android:
+    name: Android (.apk)
+    needs: version
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # The runner comes with the Android SDK and NDK. Tauri looks for the NDK
+      # under the name NDK_HOME.
+      - name: Find the Android NDK
+        shell: bash
+        run: |
+          ndk="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
+          if [ -z "$ndk" ] || [ ! -d "$ndk" ]; then
+            ndk="$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1)"
+          fi
+          if [ -z "$ndk" ] || [ ! -d "$ndk" ]; then
+            echo "::error ::No Android NDK was found on this runner."
+            exit 1
+          fi
+          echo "NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          echo "::notice title=Android::NDK at $ndk"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: mobile/src-tauri
+
+      - name: Install dependencies
+        working-directory: mobile
+        run: npm ci
+
+      # The Android project is not kept in the repository: it is made here,
+      # from mobile/src-tauri, by the version of Tauri named in package.json.
+      - name: Make the Android project
+        working-directory: mobile
+        shell: bash
+        run: |
+          set -o pipefail
+          npx tauri android init --ci 2>&1 | tee ../mobile-android.log
+          # Now that the project exists, the icon is written into it.
+          npx tauri icon ../assets/icon/comet.png 2>&1 | tee -a ../mobile-android.log
+
+      # Comet Mobile's own MainActivity keeps the page clear of the status bar,
+      # the navigation bar and the keyboard (the reason is written in the file).
+      # It replaces the one just made, and only if that one is where and what it
+      # is expected to be.
+      - name: Keep the page clear of the system's bars
+        working-directory: mobile
+        shell: bash
+        run: |
+          made="$(find src-tauri/gen/android/app/src/main/java -name MainActivity.kt)"
+          if [ "$(echo "$made" | grep -c .)" != "1" ] || ! grep -q '^package com.comet.mobile$' "$made" || ! grep -q 'TauriActivity()' "$made"; then
+            echo "::error ::The Android project's MainActivity is not where or what mobile/packaging/android/MainActivity.kt expects: $made"
+            exit 1
+          fi
+          cp packaging/android/MainActivity.kt "$made"
+
+      # The project Tauri makes says the app was written for Android 17
+      # (targetSdk 37). An app that says so is, on Android 17, kept from the
+      # local network until the person grants a permission the app would have
+      # to ask for, and Comet Mobile does not ask for it yet. Saying 36 keeps
+      # the sync with a computer working on every Android. The step fails if
+      # the line it changes is not there, rather than building something else.
+      - name: Keep the sync working on Android 17
+        working-directory: mobile/src-tauri/gen/android
+        shell: bash
+        run: |
+          grep -qE '^\s*targetSdk = [0-9]+' app/build.gradle.kts
+          sed -i -E 's/^(\s*)targetSdk = [0-9]+/\1targetSdk = 36/' app/build.gradle.kts
+          grep -E '^\s*(compileSdk|targetSdk|minSdk) = ' app/build.gradle.kts | sed -E 's/^\s*/::notice title=Android::/'
+          grep -q 'android.permission.INTERNET' app/src/main/AndroidManifest.xml
+
+      - name: Build
+        working-directory: mobile
+        shell: bash
+        run: |
+          set -o pipefail
+          npx tauri android build --apk --ci --target aarch64 armv7 x86_64 2>&1 | tee -a ../mobile-android.log
+
+      # What Gradle makes is not signed, and Android installs nothing that is
+      # not. With the secrets, it is signed with the owner's key. Without them
+      # a key is made here and thrown away with the runner.
+      - name: Sign
+        working-directory: mobile
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          unsigned="$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | grep -i release | head -1)"
+          if [ -z "$unsigned" ]; then
+            echo "::error ::The build made no .apk."
+            find src-tauri/gen/android/app/build/outputs -type f | head -40 | sed -E 's/^/::error ::/'
+            exit 1
+          fi
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          store="$RUNNER_TEMP/comet-mobile.jks"
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$store"
+            KEY_PASSWORD="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+            echo "::notice title=Android::signed with the key in the repository's secrets: later versions install over earlier ones"
+            echo "own" > ../mobile-android-key.txt
+          else
+            KEYSTORE_PASSWORD="$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')"
+            KEY_PASSWORD="$KEYSTORE_PASSWORD"
+            KEY_ALIAS="comet"
+            keytool -genkeypair -keystore "$store" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" -alias "$KEY_ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Comet Mobile (key of one build)" >/dev/null 2>&1
+            echo "::warning title=Android::signed with a key made for this one build. The .apk installs, but a later build can't replace it without removing the app first. Add the ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS secrets to sign with a key of your own."
+            echo "one-build" > ../mobile-android-key.txt
+          fi
+          mkdir -p ../mobile-out
+          out="../mobile-out/Comet-Mobile-${VERSION}-android.apk"
+          "$tools/zipalign" -p -f 4 "$unsigned" "$RUNNER_TEMP/aligned.apk"
+          KS_PASS="$KEYSTORE_PASSWORD" K_PASS="$KEY_PASSWORD" "$tools/apksigner" sign --ks "$store" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KS_PASS --key-pass env:K_PASS --out "$out" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" verify "$out"
+          rm -f "$store" "$out.idsig"
+          # What is inside, for reading without downloading it.
+          "$tools/aapt2" dump badging "$out" | grep -E "^package:|^sdkVersion|^targetSdkVersion|^native-code|^application-label:" | sed -E 's/^/::notice title=Android::/' || true
+          echo "::notice title=Android::$(basename "$out") is $(du -h "$out" | cut -f1)"
+          cp ../mobile-android-key.txt ../mobile-out/android-key.txt
+
+      - name: Put the failures where they can be read
+        if: failure()
+        shell: bash
+        run: |
+          test -f mobile-android.log || exit 0
+          sed 's/\x1b\[[0-9;]*m//g' mobile-android.log > mobile-android.plain.log
+          grep -E "error(\[E[0-9]+\])?:|^e: |FAILED|What went wrong|Could not|Exception" mobile-android.plain.log | head -30 | sed -E 's/^/::error ::/' || true
+          tail -25 mobile-android.plain.log | sed -E 's/^/::error ::/' || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-android
+          path: mobile-out/
+          if-no-files-found: error
+
+  ios:
+    name: iPhone and iPad (.ipa, not signed)
+    needs: version
+    runs-on: macos-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: mobile/src-tauri
+
+      # Tauri writes the Xcode project with XcodeGen.
+      - name: Install XcodeGen
+        run: command -v xcodegen >/dev/null || brew install xcodegen
+
+      - name: Install dependencies
+        working-directory: mobile
+        run: npm ci
+
+      # The Xcode project is not kept in the repository either: it is made
+      # here, from mobile/src-tauri.
+      - name: Make the Xcode project
+        working-directory: mobile
+        shell: bash
+        run: |
+          set -o pipefail
+          npx tauri ios init --ci 2>&1 | tee ../mobile-ios.log
+          npx tauri icon ../assets/icon/comet.png 2>&1 | tee -a ../mobile-ios.log
+
+      # --no-sign: the app is built and packed, and nothing is signed, because
+      # that needs an Apple developer account this repository does not have.
+      - name: Build
+        working-directory: mobile
+        shell: bash
+        run: |
+          set -o pipefail
+          npx tauri ios build --no-sign --ci 2>&1 | tee -a ../mobile-ios.log
+
+      - name: Collect the .ipa
+        working-directory: mobile
+        shell: bash
+        run: |
+          ipa="$(find src-tauri/gen/apple -name '*.ipa' | head -1)"
+          if [ -z "$ipa" ]; then
+            echo "::error ::The build made no .ipa."
+            find src-tauri/gen/apple/build -maxdepth 3 | head -40 | sed -E 's/^/::error ::/' || true
+            exit 1
+          fi
+          mkdir -p ../mobile-out
+          out="../mobile-out/Comet-Mobile-${VERSION}-ios-unsigned.ipa"
+          cp "$ipa" "$out"
+          # What is inside, for reading without downloading it.
+          plist="$(unzip -Z1 "$out" | grep -E '^Payload/[^/]+\.app/Info\.plist$' | head -1)"
+          if [ -z "$plist" ]; then
+            echo "::error ::The .ipa has no Payload/<app>/Info.plist, so it is not an app an iPhone could take."
+            unzip -Z1 "$out" | head -20 | sed -E 's/^/::error ::/'
+            exit 1
+          fi
+          unzip -p "$out" "$plist" > "$RUNNER_TEMP/Info.plist"
+          for key in CFBundleIdentifier CFBundleShortVersionString MinimumOSVersion NSLocalNetworkUsageDescription UIFileSharingEnabled LSSupportsOpeningDocumentsInPlace; do
+            echo "::notice title=iOS::$key = $(/usr/libexec/PlistBuddy -c "Print :$key" "$RUNNER_TEMP/Info.plist" 2>/dev/null || echo 'not set')"
+          done
+          echo "::notice title=iOS::$(basename "$out") is $(du -h "$out" | cut -f1)"
+
+      - name: Put the failures where they can be read
+        if: failure()
+        shell: bash
+        run: |
+          test -f mobile-ios.log || exit 0
+          sed 's/\x1b\[[0-9;]*m//g' mobile-ios.log > mobile-ios.plain.log
+          grep -E "error(\[E[0-9]+\])?:|error: |\*\* [A-Z ]+ FAILED|failed to|Error " mobile-ios.plain.log | head -30 | sed -E 's/^/::error ::/' || true
+          tail -25 mobile-ios.plain.log | sed -E 's/^/::error ::/' || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-ios
+          path: mobile-out/
+          if-no-files-found: error
+
+  release:
+    name: Draft release
+    needs: [version, android, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+
+      - name: Write what the release says
+        shell: bash
+        run: |
+          key="$(cat out/android-key.txt 2>/dev/null || echo one-build)"
+          rm -f out/android-key.txt
+          ls -l out
+          (cd out && sha256sum Comet-Mobile-* > "Comet-Mobile-${VERSION}-SHA256SUMS.txt")
+          {
+            echo "Comet Mobile ${VERSION}: Comet on a phone or tablet."
+            echo
+            echo "**Android**: \`Comet-Mobile-${VERSION}-android.apk\`. Open it on the phone or tablet and allow the installation."
+            if [ "$key" = "own" ]; then
+              echo "It is signed with this project's own key, so it installs over an earlier version."
+            else
+              echo "This build is signed with a key made for this one build. It installs, but it can't replace another build of Comet Mobile: remove the app first. Removing the app removes the workspaces kept in it, so sync them to a computer before."
+            fi
+            echo
+            echo "**iPhone and iPad**: \`Comet-Mobile-${VERSION}-ios-unsigned.ipa\`. It is **not signed**, so an iPhone or iPad does not install it as it is. It is for tools that sign an app with your own Apple ID, such as AltStore or Sideloadly."
+            echo
+            echo "This is a release of Comet Mobile only. The desktop app's releases are the ones tagged \`v…\`."
+          } > notes.md
+
+      # Whether this version is already out there. Publishing is the owner's
+      # decision, made by hand, and a build that ran afterwards must not take it
+      # back: a published release is left exactly as it is.
+      - name: Is this version already published?
+        id: published
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="mobile-v${VERSION}"
+          record=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate \
+            --jq ".[] | select(.tag_name == \"$tag\") | [.id, .draft] | @tsv")
+          record="${record%%$'\n'*}"
+          if [ -n "$record" ]; then
+            IFS=$'\t' read -r release_id state <<< "$record"
+          else
+            release_id=
+            state=missing
+          fi
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+          echo "release_id=$release_id" >> "$GITHUB_OUTPUT"
+          if [ "$state" = "false" ]; then
+            echo "::notice title=Comet Mobile::$tag is published already, so it is left as it is. Raise mobile/VERSION to make a new release."
+          fi
+
+      # Old files are cleared first, so a draft never holds one file from
+      # yesterday's build beside one from today's.
+      - name: Clear the files of an older draft
+        if: steps.published.outputs.state == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.published.outputs.release_id }}
+        run: |
+          asset_ids=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate --jq '.[].id')
+          while read -r asset_id; do
+            [ -z "$asset_id" ] && continue
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" >/dev/null
+          done <<< "$asset_ids"
+
+      # A draft: nothing is published until it has been looked at.
+      - uses: softprops/action-gh-release@v2
+        if: steps.published.outputs.state != 'false'
+        with:
+          tag_name: mobile-v${{ needs.version.outputs.version }}
+          name: Comet Mobile ${{ needs.version.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          draft: true
+          prerelease: false
+          # "Latest release" is where the desktop app's download link leads.
+          make_latest: false
+          overwrite_files: true
+          body_path: notes.md
+          files: out/Comet-Mobile-*
+          fail_on_unmatched_files: true
+
+      - name: Put the notes on the draft
+        if: steps.published.outputs.state != 'false'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release edit "mobile-v${VERSION}" --notes-file notes.md
+          echo "::notice title=Comet Mobile::The draft mobile-v${VERSION} is ready. When you publish it, untick \"Set as the latest release\": the read-me's download link leads to the latest release, and that should stay the desktop app's."

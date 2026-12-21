@@ -75,7 +75,7 @@ import { itemMeta, orderItems as sortWorkspaceItems, readWorkspaceMeta, saveWork
 import { identityFor, readWorkspaceIdentities, saveWorkspaceIdentities } from "./utils/workspaceIdentity";
 import { readVaultList, reorderVaults, saveVaultList, vaultLabel } from "./utils/vaultList";
 import { folderOfFile, samePath, workspaceOfFile } from "./utils/openedFiles";
-import { cleanNoteMarkdown, countWords } from "./utils/markdown";
+import { cleanNoteMarkdown, countWords } from "../../shared/ts/markdown";
 import { displayWorkspacePath, planWorkspacePath, type PathPlan } from "./utils/pathNavigation";
 import { selectRange, selectionRoots } from "./utils/selection";
 import { keyboardShortcut, shortcutLabel } from "./utils/shortcuts";

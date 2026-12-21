@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Asked the first time the sync is turned on: without it an iPhone or
+	     iPad lets no app talk to another device on the same network. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Comet syncs your workspaces with your own computers on this network.</string>
+	<!-- The workspaces are ordinary files: these two show them in the Files
+	     app under Comet, where they can be copied in and out. -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+</dict>
+</plist>

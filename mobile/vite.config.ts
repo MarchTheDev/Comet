@@ -1,0 +1,47 @@
+import { readFileSync } from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+/**
+ * Comet Mobile's version, read from mobile/VERSION: the one line that also
+ * names the files of a mobile release. It has nothing to do with the desktop
+ * app's version in desktop/VERSION.
+ */
+const VERSION = process.env.COMET_MOBILE_VERSION?.trim() || readFileSync(path.resolve(here, "VERSION"), "utf8").trim();
+
+const versionModule = {
+  name: "comet-mobile-version",
+  resolveId(id: string) {
+    return id === "virtual:comet-mobile-version" ? "\0virtual:comet-mobile-version" : null;
+  },
+  load(id: string) {
+    return id === "\0virtual:comet-mobile-version" ? `export const APP_VERSION = ${JSON.stringify(VERSION)};` : null;
+  },
+};
+
+// When the app runs on a phone attached to this computer, the phone loads the
+// page from here, so the server has to be reachable at the address Tauri names.
+const host = process.env.TAURI_DEV_HOST;
+
+export default defineConfig({
+  plugins: [react(), versionModule],
+  clearScreen: false,
+  build: {
+    target: ["es2020", "safari15", "chrome100"],
+    chunkSizeWarningLimit: 900,
+  },
+  server: {
+    host: host || true,
+    port: 1430,
+    strictPort: true,
+    allowedHosts: true,
+    hmr: host ? { protocol: "ws", host, port: 1431 } : undefined,
+    // The code shared with the desktop app lives beside this folder, in shared/ts.
+    fs: { allow: [here, path.resolve(here, "../shared")] },
+    watch: { ignored: ["**/src-tauri/**"] },
+  },
+});

@@ -1,0 +1,33 @@
+[package]
+name = "comet-mobile"
+version = "0.1.0"
+description = "Comet Mobile - your Comet workspaces on a phone or tablet"
+authors = ["Marco"]
+edition = "2024"
+publish = false
+
+# Comet Mobile is an app of its own: nothing in desktop/ is built into it and
+# nothing here is built into the desktop app. The two meet only in shared/.
+
+[lib]
+# The `_lib` suffix keeps the library's name apart from the binary's.
+name = "comet_mobile_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The sync between this person's devices on the same network: the same engine
+# the desktop app is built from, so a phone and a computer understand each other.
+comet-sync = { path = "../../shared/sync" }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

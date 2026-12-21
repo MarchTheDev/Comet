@@ -238,7 +238,7 @@ export function subscriptionIcsLines(subscriptions: readonly Subscription[], sta
     const day = start.getDate();
     const lastDays = day > 28 ? `;BYMONTHDAY=${Array.from({ length: day - 27 }, (_, index) => 28 + index).join(",")};BYSETPOS=-1` : "";
     const rule = item.cycle === "weekly" ? "FREQ=WEEKLY" : item.cycle === "monthly" ? `FREQ=MONTHLY${lastDays}` : item.cycle === "quarterly" ? `FREQ=MONTHLY;INTERVAL=3${lastDays}`
-      : item.cycle === "halfyearly" ? `FREQ=MONTHLY;INTERVAL=6${lastDays}` : item.cycle === "yearly" ? "FREQ=YEARLY" : "";
+      : item.cycle === "halfyearly" ? `FREQ=MONTHLY;INTERVAL=6${lastDays}` : item.cycle === "yearly" ? (start.getMonth() === 1 && day === 29 ? "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=28,29;BYSETPOS=-1" : "FREQ=YEARLY") : "";
     const method = paymentMethod(item.payment);
     const notes = [method.id ? `Paid with ${method.label}` : "", item.notes].filter(Boolean).join("\n");
     lines.push("BEGIN:VEVENT", `UID:subscription-${escapeIcs(item.id)}@comet.local`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${item.date.replace(/-/g, "")}`);

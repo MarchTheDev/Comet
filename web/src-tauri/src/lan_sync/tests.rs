@@ -206,7 +206,8 @@ fn a_folder_that_is_suddenly_empty_removes_nothing_on_the_other_computer() {
     assert_eq!(a.engine.sync_now(), 1);
     assert_eq!(a.share(0)["state"], "error");
     assert_eq!(here.all(), vec!["a.md=one", "b.md=two"]);
-    // putting anything back lets the sync go on, and the files return
+    // once the folder holds something again the sync goes on. From here the two
+    // files look removed on purpose, so they leave the desk too (put aside, not destroyed)
     std::fs::write(there.join("c.md"), "three").unwrap();
     assert_eq!(b.engine.sync_now(), 1);
     assert_eq!(b.share(0)["state"], "idle");

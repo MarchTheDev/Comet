@@ -6,15 +6,14 @@ import { AudioPlayer } from '../src/MediaPlayer.tsx';
 import { zipSync, strToU8 } from 'fflate';
 import { boundedEpubResponse, resolveEpubSection, validateEpubArchive } from '../src/utils/epubSafety.ts';
 import { newWhiteboard, newWhiteboardItem, parseWhiteboard, serializeWhiteboard } from '../src/utils/whiteboard.ts';
-import { derivePasswordKey, encryptPasswordData, unlockPasswordData, parsePasswordEnvelope, validPasswordData, faviconUrl, makePassword } from '../src/utils/passwords.ts';
-import { parseGoogleEvents, googleEventPatch } from '../src/utils/googleCalendar.ts';
+import { faviconUrl } from '../src/utils/siteIcons.ts';
 import { newestUpdate, newerVersion } from '../src/utils/updates.ts';
 
 if (!globalThis.crypto) Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
 let failures = 0; const check = (name, ok) => { if (ok) console.log(`  ok   ${name}`); else { failures++; console.log(`  FAIL ${name}`); } };
 const rejects = async (fn) => { try { await fn(); return false; } catch { return true; } };
 const buf = bytes => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-console.log('\nwhiteboard, passwords, ebooks and cloud helpers');
+console.log('\nwhiteboard, site icons and ebook helpers');
 const audioMarkup = renderToStaticMarkup(React.createElement(AudioPlayer, {url: 'data:audio/wav;base64,AA==', name: 'song.wav'}));
 check('audio player reserves artwork metadata and lookup space while loading', audioMarkup.includes('audio-artist') && audioMarkup.includes('audio-cover-slot'));
 const board = newWhiteboard(), a = newWhiteboardItem('text', 5, 8), b = newWhiteboardItem('todo', 250, 8);
@@ -42,17 +41,7 @@ check('EPUB wrapper styles cannot constrain epub.js paginated inner views',css.i
 check('EPUB section links resolve relative to the navigation file and only target the reading spine',resolveEpubSection('../Text/two.xhtml#part','nav/toc.xhtml','OEBPS/content.opf',['Text/two.xhtml'])==='Text/two.xhtml#part'&&!resolveEpubSection('https://evil.test/x','nav/toc.xhtml','OEBPS/content.opf',['Text/two.xhtml'])&&!resolveEpubSection('../../outside.xhtml','nav/toc.xhtml','OEBPS/content.opf',['Text/two.xhtml'])&&!resolveEpubSection('%6aavascript:alert(1)','nav/toc.xhtml','OEBPS/content.opf',['Text/two.xhtml']));
 
 
-const salt = crypto.getRandomValues(new Uint8Array(16)), key = await derivePasswordKey('correct horse battery staple', salt);
-const data = {format:'comet-passwords-data',version:1,entries:[{id:'one',name:'Example',website:'https://example.com/',username:'alice@example.com',password:'hidden secret',notes:''}]};
-const encrypted = await encryptPasswordData(data, key, salt), another = await encryptPasswordData(data, key, salt);
-check('password entries are encrypted with a fresh nonce', !encrypted.includes('hidden secret') && !encrypted.includes('alice@example.com') && JSON.parse(encrypted).iv !== JSON.parse(another).iv);
-check('the correct master password restores the encrypted entries', (await unlockPasswordData(encrypted, 'correct horse battery staple')).data.entries[0].password === 'hidden secret');
-check('wrong passwords and modified ciphertext are rejected', await rejects(()=>unlockPasswordData(encrypted, 'wrong')) && await rejects(()=>{const value=JSON.parse(encrypted); value.ciphertext = `${value.ciphertext[0] === 'A' ? 'B' : 'A'}${value.ciphertext.slice(1)}`; return unlockPasswordData(JSON.stringify(value),'correct horse battery staple')}));
-check('unknown vault versions and invalid entries are never accepted', !parsePasswordEnvelope(encrypted.replace('"version":1','"version":2')) && !validPasswordData({...data,entries:[{...data.entries[0],website:'javascript:alert(1)'}]}));
 check('site icons do not disclose local addresses', !faviconUrl('http://127.0.0.1/private') && !faviconUrl('http://0.0.0.0/') && !faviconUrl('http://100.64.0.1/') && !faviconUrl('http://printer.local/') && !!faviconUrl('https://example.com/a'));
-check('generated passwords have the requested length', makePassword().length === 24);
-const hugeEntries = Array.from({length: 950}, (_, i) => ({id:`${i}`,name:`site ${i}`,website:'',username:'a'.repeat(500),password:'b'.repeat(1000),notes:'🗻'.repeat(2500)}));
-check('a vault too large to read back is rejected before it can be saved', await rejects(()=>encryptPasswordData({...data,entries:hugeEntries}, key, salt)));
 const zip = zipSync({'META-INF/container.xml':strToU8('<container/>'),'OEBPS/chapter.xhtml':strToU8('hello'.repeat(5000))});
 validateEpubArchive(buf(zip)); check('accepts a normal compressed ebook archive', true);
 check('rejects unsafe ebook paths', await rejects(()=>validateEpubArchive(buf(zipSync({'../escape':strToU8('x')})))));
@@ -62,12 +51,6 @@ if (central >= 0) dv.setUint32(central+24, 1, true);
 check('catches forged ZIP sizes by counting actual deflate output', central >= 0 && await rejects(()=>validateEpubArchive(buf(forged))));
 const stream = new ReadableStream({start(c){c.enqueue(new Uint8Array(12)); c.enqueue(new Uint8Array(12)); c.close();}});
 check('limits streamed EPUB bytes even without Content-Length', await rejects(()=>boundedEpubResponse(new Response(stream), 16)));
-const raw = [{id:'google-123',etag:'"etag"',summary:'Meeting',description:'Notes',start:{dateTime:'2026-10-27T10:00:00Z'},end:{dateTime:'2026-10-27T12:00:00Z'},recurringEventId:'series'}];
-const parsed = parseGoogleEvents(raw)[0], patch = googleEventPatch({...parsed,title:'Changed'}, parsed);
-check('Google event edits send only changed fields and preserve recurrence metadata', parsed.recurring && parsed.etag === '"etag"' && JSON.stringify(patch) === '{"summary":"Changed"}');
-const timed = googleEventPatch({...parsed,time:'13:30'}, parsed);
-check('Google time changes preserve the existing event duration', Date.parse(timed.end.dateTime) - Date.parse(timed.start.dateTime) === 7200000);
-check('invalid Google events and cancelled events are ignored', !parseGoogleEvents([{...raw[0],id:'../bad'}, {...raw[0],status:'cancelled'}]).length);
 const version='0.2.0', filename=`Comet-${version}-windows-setup.exe`, url=`https://github.com/MarchTheDev/Comet/releases/download/v${version}/${filename}`;
 const releases=[{tag_name:'v0.9.0',draft:true},{tag_name:`v${version}`,assets:[{name:filename,digest:`sha256:${'a'.repeat(64)}`,browser_download_url:url}]}];
 const update = newestUpdate(releases,'0.1.0');

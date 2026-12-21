@@ -1,13 +1,12 @@
 import { JSDOM } from 'jsdom';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { SiteIcon } from '../src/PasswordsView.tsx';
-import { faviconUrl, siteIconHost } from '../src/utils/passwords.ts';
-import { siteIconSources } from '../src/utils/siteIcons.ts';
+import { SiteIcon } from '../src/SiteIcon.tsx';
+import { faviconUrl, siteIconHost, siteIconSources } from '../src/utils/siteIcons.ts';
 
 let failures = 0;
 function check(name, ok) { if (ok) console.log(`  ok   ${name}`); else { failures++; console.log(`  FAIL ${name}`); } }
-console.log('\npassword site logos');
+console.log('\nsite logos');
 const known = siteIconSources('https://open.spotify.com/track/SECRET?q=PRIVATE', '');
 check('popular brands have a real bundled logo without a network request', known[0]?.kind === 'local' && known[0].icon.slug === 'spotify');
 check('brand matching respects domain boundaries', siteIconSources('spotify.com.evil.com', '')[0]?.kind === 'duckduckgo');

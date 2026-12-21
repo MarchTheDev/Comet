@@ -166,6 +166,9 @@ impl Drop for Held {
 #[derive(Clone)]
 pub struct Engine(Arc<Inner>);
 
+/// Two ways of writing the same folder ("C:\\Notes" and "C:/Notes/") are one folder.
+fn same_folder(a: &str, b: &str) -> bool { Path::new(a) == Path::new(b) }
+
 /// Names the sync never sends: other programs' own folders, and files still arriving.
 pub fn never_synced(name: &str) -> bool { tree::ignored(name) }
 
@@ -691,7 +694,7 @@ impl Inner {
     // ---- workspaces --------------------------------------------------------
 
     fn share_of(&self, path: &str) -> Option<Share> {
-        self.lock().config.shares.iter().find(|share| share.path == path).cloned()
+        self.lock().config.shares.iter().find(|share| same_folder(&share.path, path)).cloned()
     }
 
     fn add_share(&self, id: &str, name: &str, path: &str) -> Result<(), String> {
@@ -702,7 +705,7 @@ impl Inner {
             if let Some(existing) = state.config.shares.iter().find(|share| share.id == id) {
                 return Err(format!("This workspace is already on this computer, in {}.", existing.path));
             }
-            if state.config.shares.iter().any(|share| share.path == path) { return Err("That folder already syncs as another workspace.".into()); }
+            if state.config.shares.iter().any(|share| same_folder(&share.path, path)) { return Err("That folder already syncs as another workspace.".into()); }
             let inside = |a: &str, b: &str| Path::new(a).starts_with(Path::new(b));
             if state.config.shares.iter().any(|share| inside(path, &share.path) || inside(&share.path, path)) {
                 return Err("That folder is inside another synced workspace, or holds one. Each synced workspace needs a folder of its own.".into());
@@ -725,8 +728,8 @@ impl Inner {
         }
         let (config, removed) = {
             let mut state = self.lock();
-            let removed: Vec<Share> = state.config.shares.iter().filter(|share| share.path == path).cloned().collect();
-            state.config.shares.retain(|share| share.path != path);
+            let removed: Vec<Share> = state.config.shares.iter().filter(|share| same_folder(&share.path, path)).cloned().collect();
+            state.config.shares.retain(|share| !same_folder(&share.path, path));
             for share in &removed { state.progress.remove(&share.id); state.poked.remove(&share.id); }
             state.tried.retain(|key, _| !removed.iter().any(|share| share.id == key.0));
             (state.config.clone(), removed)

@@ -19,6 +19,9 @@ export class SaveQueue {
     private readonly delay = 450,
   ) {}
 
+  /** The file whose latest edit is not written yet, if there is one. */
+  get unsaved(): string | null { return this.pending?.path ?? null; }
+
   queue(path: string, content: string) {
     this.pending = { path, content, revision: ++this.revision };
     this.onState("unsaved");

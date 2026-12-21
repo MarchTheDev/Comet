@@ -11,10 +11,12 @@ or use the comet-x11.desktop entry. Both are the same program, with
 GDK_BACKEND=x11 set before it starts. If the only symptom is a blank window,
 try WEBKIT_DISABLE_DMABUF_RENDERER=1 ./comet first: it keeps the native backend.
 
-Comet needs WebKitGTK 4.1 and a Secret Service provider (GNOME Keyring or
-KWallet) for the password vault. The packaged builds declare these; a tarball
-cannot, so install them with the package manager of your distribution if they
-are missing.
+Comet needs WebKitGTK 4.1. The packaged builds declare it; a tarball cannot, so
+install it with the package manager of your distribution if it is missing.
+
+To sync with your other computers (Settings, Sync), a firewall on this computer
+has to let Comet be reached from your own network: TCP port 47820, and UDP port
+47821 so the computers find each other by themselves.
 
 Opening whiteboards from the file manager
 -----------------------------------------

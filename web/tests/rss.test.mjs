@@ -77,10 +77,10 @@ const appSrc = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const cssSrc = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
 const calNavIdx = appSrc.indexOf('showOverview("calendar")');
 const rssNavIdx = appSrc.indexOf('showOverview("rss")');
-const passNavIdx = appSrc.indexOf('showOverview("passwords")');
+const toolsNavIdx = appSrc.indexOf('showOverview("tools")');
 check(
   'RSS navigation item is placed directly below Calendar in the primary sidebar',
-  calNavIdx > 0 && rssNavIdx > calNavIdx && passNavIdx > rssNavIdx,
+  calNavIdx > 0 && rssNavIdx > calNavIdx && toolsNavIdx > rssNavIdx,
 );
 check(
   'RSS view locks outer workspace-scroll overflow on desktop/full-screen so only inner panes scroll',

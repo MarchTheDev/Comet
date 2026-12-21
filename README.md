@@ -38,11 +38,13 @@ export, kept on this device.
 **RSS:** Custom RSS, Atom and JSON feeds with custom names and icons, full-post
 reading with images and tables, and OPML import/export.
 
-**Tools:** Calculator, password generator, date calculator, percent and tax
-calculator, and unit converter, all offline.
+**Tools:** Calculator, date calculator, percent and tax calculator, unit
+converter, and a list of your subscriptions with what they cost per month and
+per year, the day each is paid and, if you like, the payments on the calendar.
 
-**Passwords:** an AES-256-GCM vault with a master password, recovery code and
-encrypted backups.
+**Sync:** Keep a workspace the same on your own computers. They talk to each
+other directly over your home or office network, encrypted, after you pair
+them once with a code. No account, no server, nothing over the internet.
 
 **Make it yours:** 14 palettes plus System, interface scaling, a
 width-adjustable sidebar and rebindable shortcuts.
@@ -62,8 +64,7 @@ that reopens where you left it.
 | Any Linux, no package manager | `Comet-<version>-linux-portable.tar.gz` |
 
 Windows 10 and 11 already have the WebView2 runtime Comet draws its interface
-with. On Linux, install WebKitGTK 4.1 and a Secret Service provider (GNOME
-Keyring or KWallet) for the password vault; each bundle's readme lists the
+with. On Linux, install WebKitGTK 4.1; each bundle's readme lists the
 GStreamer packages needed for sound.
 
 ## Where your files live
@@ -72,8 +73,32 @@ Your notes and files stay in the workspace folder you choose — Comet never
 moves them into a database. Tags, pins, favorites, calendar events, RSS feeds,
 layout positions and shortcuts are kept in Comet's local profile
 (`%LOCALAPPDATA%\com.comet` on Windows, `~/.local/share/com.comet` on
-Linux), not in the files. The password vault is encrypted in that profile, and
-a backup is only as safe as the password you give it.
+Linux), not in the files. The list of subscriptions is the exception: it is a
+readable file in the workspace, `.comet/subscriptions.json`, so it travels with
+the workspace and syncs with it.
+
+## Sync between your computers
+
+In Settings, under Sync, turn sync on, on each computer. On one choose "Show a
+code", on the other "Type a code": that pairs the two, once. Then turn on "Sync
+this workspace" on the computer that has it, and choose "Get a workspace" on
+the other. From then on changes travel both ways while Comet is open on both
+and they are on the same network.
+
+- Nothing leaves your network. The computers find each other with a local
+  broadcast (UDP 47821) and talk over TCP 47820; a firewall has to allow both
+  on your private network. If they don't find each other, type the address the
+  code is shown with.
+- Everything sent is encrypted and signed with a key only the paired computers
+  have (AES-256 with HMAC-SHA-256). The pairing code proves both sides are
+  yours; it is good for ten minutes and for one computer.
+- A file changed on both computers is kept twice, one copy with "conflict" in
+  its name. A file the sync replaces or removes is put aside for 30 days
+  (Settings, Sync, Replaced files) instead of being destroyed.
+- The pairing keys are stored in Comet's settings folder in your user profile
+  (on Linux the file is readable by your account only).
+- On Windows, the firewall may ask the first time whether Comet may be reached:
+  allow it on private networks.
 
 ## Layout
 
@@ -88,14 +113,15 @@ web/
     CalendarView.tsx       the local calendar
     RssView.tsx            custom RSS feeds and built-in article reader
     ToolsView.tsx          calculator, converters, date tools
-    PasswordsView.tsx      the encrypted password vault
+    SubscriptionsTool.tsx  subscriptions, their cost and payment days
+    SyncSettings.tsx       pairing computers and choosing what syncs
     utils/                 markdown, search, RSS parsing, storage and helpers
   src-tauri/
     src/lib.rs             filesystem commands, window and tray
     src/upload.rs          streamed file imports
     src/rss.rs             RSS, full-article fetching and OPML export
     src/link_preview.rs    link metadata and public URL checks
-    src/password_backup.rs encrypted vault backups
+    src/lan_sync/          sync between computers on the same network
     src/update.rs          the Windows and Linux update handoff
     tauri.conf.json        window, bundle and Linux packaging
   tests/                   front-end checks run by CI
@@ -111,6 +137,6 @@ assets/icon/               the icon source and its exported PNG
 
 GPL-3.0. See [LICENSE](LICENSE).
 
-The password generator's word list is the
-[EFF Long Wordlist](https://www.eff.org/dice), used under CC BY 3.0 US. Icons
-come from [Lucide](https://lucide.dev) and [Simple Icons](https://simpleicons.org).
+Icons come from [Lucide](https://lucide.dev) and
+[Simple Icons](https://simpleicons.org). The marks of services and payment
+methods belong to their owners and are shown only to identify them.

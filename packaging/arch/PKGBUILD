@@ -27,7 +27,6 @@ license=('GPL-3.0-only')
 # the plugin libraries, not the plugin files that carry the elements.
 depends=('webkit2gtk-4.1' 'gtk3' 'libappindicator-gtk3' 'librsvg' 'openssl'
          'libsoup3' 'gst-plugins-base' 'gst-plugins-good' 'gst-plugin-pipewire')
-optdepends=('gnome-keyring: store the password-vault key' 'kwallet: store the password-vault key on KDE')
 options=('!strip')
 source=('comet' 'comet.desktop' 'comet-x11' 'comet-x11.desktop' 'com.comet.desktop' 'com.comet.xml' 'comet.png' 'LICENSE')
 sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')

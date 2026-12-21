@@ -46,7 +46,8 @@ import { useAutosizeTextarea } from "./utils/useAutosizeTextarea";
 import { deleteShortcutPaths } from "./utils/deleteShortcut";
 import { BrainExplore, TreeExplore } from "./ExploreViews";
 import { ColorMenu } from "./ColorMenu";
-import { SettingsPage } from "./SettingsPage";
+import { SettingsPage, type SettingsSection } from "./SettingsPage";
+import { conflictCopyPath, sameSyncPath, timeZoneMinutes, touchedBy } from "./utils/lanSync";
 import { WorkspacePanel, workspacePlacement, type WorkspaceDropIndicator, type WorkspaceLayout } from "./WorkspacePanel";
 import { FileIcon } from "./FileIcon";
 import { FolderTreePicker, MovePicker } from "./MovePicker";
@@ -81,7 +82,6 @@ import { readSettings, saveSettings, type Settings } from "./utils/settings";
 import { loadMarkdownNote } from "./utils/editor";
 import { SAMPLE_ROOT, SAMPLE_WELCOME, sampleVault } from "./utils/sampleVault";
 import { SaveQueue, type SaveState } from "./utils/saveQueue";
-import { pauseStoredCloudBindings } from "./utils/pauseCloud";
 import { clearSession, readSampleSelection, readSession, saveSampleSelection, saveSession } from "./utils/session";
 import {
   buildTree,
@@ -146,10 +146,17 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+
+/** A file of this workspace changed here: have it synced soon, if the workspace is synced. */
+function pokeSync(vault: string) {
+  if (!desktopAvailable || !vault || isSamplePath(vault)) return;
+  void invoke("lan_sync_poke", { path: vault }).catch(() => undefined);
+}
+
 function App() {
   const [settings, setSettings] = useState(readSettings);
   const [settingsPersisted, setSettingsPersisted] = useState(true);
-  const [settingsSection, setSettingsSection] = useState<"general" | "updates">("general");
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>("general");
   const [availableUpdate, setAvailableUpdate] = useState<UpdateInfo | null>(null);
   const [updateNotice, setUpdateNotice] = useState(false), [updateStatus, setUpdateStatus] = useState("");
   const [updateChecking, setUpdateChecking] = useState(false);
@@ -337,7 +344,7 @@ function App() {
   const previousWorkspaceView = useRef<WorkspaceView>(workspaceView);
   const saveQueue = useRef<SaveQueue | null>(null);
   if (!saveQueue.current) {
-    saveQueue.current = new SaveQueue((path, value) => writeNote(vaultRef.current, path, value), setSaveState, (error) => setNotice(`Couldn't save (${errorMessage(error)}). Your changes are still here; use Retry to try again.`));
+    saveQueue.current = new SaveQueue(async (path, value) => { const vault = vaultRef.current; await writeNote(vault, path, value); pokeSync(vault); }, setSaveState, (error) => setNotice(`Couldn't save (${errorMessage(error)}). Your changes are still here; use Retry to try again.`));
   }
   const loadRequest = useRef(0);
   const queueSaveRef = useRef<(path: string, value: string) => void>(() => {});
@@ -687,6 +694,8 @@ function App() {
   const refresh = useCallback(async (path: string) => {
     const next = await listVault(path);
     if (vaultRef.current === path) setEntries(next);
+    // whatever made the list worth reading again is worth sending to the other computers
+    pokeSync(path);
   }, []);
 
   const expandParents = useCallback((path: string, root: string) => {
@@ -801,13 +810,6 @@ function App() {
     }
   }, [expandParents, flushAll, persistSession, recordNavigation]);
   selectNoteRef.current = (path) => { void selectNote(path); };
-
-  // Cloud sync is paused in this version. Existing bindings are flipped to
-  // disabled so nothing starts in the background; baselines, identities and
-  // remote history are preserved for a future, explicitly started design.
-  useEffect(() => {
-    try { pauseStoredCloudBindings(window.localStorage); } catch { /* storage unavailable */ }
-  }, []);
 
   useEffect(() => {
     if (!lastSession) return;
@@ -942,6 +944,78 @@ function App() {
     // A file given at launch: after the last workspace has had its moment to start loading.
     const timer = window.setTimeout(() => { void openOutsideFilesRef.current(); }, 500);
     return () => { active = false; window.clearTimeout(timer); stop?.(); };
+  }, []);
+
+  // Sync between computers. The desktop app says which files a sync changed here;
+  // the list is read again, and the open file is shown as it now is.
+  const syncChanged = useCallback(async (vault: string, paths: string[]) => {
+    if (!vault || !vaultRef.current || !sameSyncPath(vaultRef.current, vault)) return;
+    vault = vaultRef.current;
+    let next: Entry[];
+    try { next = await listVault(vault); } catch { return; }
+    if (vaultRef.current !== vault) return;
+    setEntries(next);
+    const open = selectedRef.current;
+    if (!open || !touchedBy(paths, open)) return;
+    const kind = fileKind(open);
+    const editable = isTextFile(open) || ["link", "todo", "whiteboard"].includes(kind);
+    const present = next.some((entry) => entry.path === open);
+    if (saveQueue.current!.unsaved === open) {
+      // Typed since Comet last saved: what was typed stays and is saved as usual.
+      // The version that arrived is kept beside it instead of being written over.
+      if (!present || !editable) return;
+      try {
+        const incoming = await readNote(vault, open);
+        if (selectedRef.current !== open || incoming === contentRef.current) return;
+        const copy = conflictCopyPath(open, new Date());
+        await createNote(vault, copy, incoming);
+        setNotice(`"${fileName(open)}" changed on another computer while you were typing. Your version is kept; the other one is saved next to it as "${fileName(copy)}".`);
+        if (vaultRef.current === vault) setEntries(await listVault(vault));
+      } catch { /* the other computer still has its version, put aside when ours arrives */ }
+      return;
+    }
+    try { await flushAll(); } catch { return; }
+    if (selectedRef.current !== open || vaultRef.current !== vault) return;
+    if (!present) {
+      // removed on another computer (the file itself was put aside, not destroyed)
+      selectedRef.current = ""; contentRef.current = "";
+      setSelectedPath(""); setContent("");
+      setWorkspaceView((view) => (view === "note" || view === "file" || view === "todo" || view === "whiteboard" ? "all" : view));
+      loadMarkdownNote(editorRef.current, "");
+      persistSession(vault, "");
+      setNotice(`"${fileName(open)}" was removed on another computer.`);
+      return;
+    }
+    if (!editable) return;
+    try {
+      const disk = await readNote(vault, open);
+      if (selectedRef.current !== open || saveQueue.current!.unsaved || disk === contentRef.current) return;
+      if ((kind === "todo" && !parseTodo(disk)) || (kind === "whiteboard" && !parseWhiteboard(disk))) { selectNoteRef.current(open); return; }
+      contentRef.current = disk;
+      setContent(disk);
+      if (isMarkdown(open)) loadMarkdownNote(editorRef.current, disk);
+      setSaveState("saved");
+    } catch { /* it is read again the next time the file is opened */ }
+  }, [flushAll, persistSession]);
+  const syncChangedRef = useRef(syncChanged);
+  syncChangedRef.current = syncChanged;
+  useEffect(() => {
+    if (!desktopAvailable) return;
+    let active = true;
+    const stops: (() => void)[] = [];
+    const keep = (unlisten: () => void) => { if (active) stops.push(unlisten); else unlisten(); };
+    // Before a sync reads the folder it asks for what is still being typed to be saved.
+    void listen<{ id?: number }>("lan-sync-flush", async (event) => {
+      try { await saveQueue.current?.flushAll(); } catch { /* an edit that can't be saved stays in the editor */ }
+      void invoke("lan_sync_flushed", { id: event.payload?.id ?? 0 }).catch(() => undefined);
+    }).then(keep, () => undefined);
+    void listen<{ vault?: string; paths?: string[] }>("lan-sync-changed", (event) => {
+      const paths = Array.isArray(event.payload?.paths) ? event.payload.paths.filter((path): path is string => typeof path === "string") : [];
+      void syncChangedRef.current(typeof event.payload?.vault === "string" ? event.payload.vault : "", paths);
+    }).then(keep, () => undefined);
+    // kept copies are named with this computer's local time
+    void invoke("lan_sync_status", { zone: timeZoneMinutes() }).catch(() => undefined);
+    return () => { active = false; stops.forEach((stop) => stop()); };
   }, []);
 
   const openVault = useCallback(async () => {
@@ -2558,7 +2632,7 @@ function App() {
           </header>
 
           <div ref={workspaceScrollRef} className={`workspace-scroll without-cover${workspaceView === "rss" ? " rss-viewport" : ""}${dropIndicator?.surface === "workspace" && dropIndicator.path === workspaceDestination && dropIndicator.position === "into" ? " drop-target" : ""}`} data-drop-folder={workspaceDestination} onScroll={(event) => { const stuck = event.currentTarget.scrollTop > 64; setToolbarStuck((prev) => (prev === stuck ? prev : stuck)); if (linkContextMenu) setLinkContextMenu(null); }} onClick={(event) => { const target = event.target as Element; if (!target.closest("button, a, input, select, textarea, [contenteditable=true], .workspace-entry, .brain-node, .todo-card, .todo-link-hit, .note-card, .media-card")) clearSelection(); }} onDragOver={(event) => { event.preventDefault(); showDropIndicator({ path: workspaceDestination, position: "into", surface: "workspace" }); }} onDrop={(event) => dropToFolder(event, workspaceDestination)} onContextMenu={(event) => { if (event.target === event.currentTarget) openNewMenu(event, workspaceDestination); }}>
-            {workspaceView === "tree" ? <TreeExplore key={vaultPath} vault={vaultPath} name={vaultName} tree={tree} onOpen={openEntry} onContext={entryContext} selectedPaths={selection} onActivate={activateSelection} onClearSelection={clearSelection} dropIndicator={dropIndicator?.surface === "map" ? dropIndicator : null} dropGroup={dropIndicator?.surface === "map" ? dropGroup : ""} onDragStart={dragStart} onDragOverNode={(event, item) => dragOverTree(event, item, "map")} onDropNode={(event, item) => dropOnTree(event, item, "map")} onDragOverRoot={(event) => { event.preventDefault(); event.stopPropagation(); const root = (event.target as Element).closest<HTMLElement>("[data-map-path]"); if (root?.dataset.mapPath === vaultPath && (!dragSourceRef.current || normalizePath(parentPath(dragSourceRef.current)) !== normalizePath(vaultPath))) showDropIndicator({ path: vaultPath, position: "into", surface: "map", source: dragSourceRef.current }); else showDropIndicator(null); }} onDropRoot={(event) => { const root = (event.target as Element).closest<HTMLElement>("[data-map-path]"); if (root?.dataset.mapPath === vaultPath) dropToFolder(event, vaultPath); else { event.preventDefault(); event.stopPropagation(); showDropIndicator(null); } }} /> : workspaceView === "brain" ? <BrainExplore key={vaultPath} vault={vaultPath} name={vaultName} entries={entries} onOpen={openEntry} onContext={entryContext} selectedPaths={selection} onActivate={activateSelection} onClearSelection={clearSelection} /> : workspaceView === "calendar" ? <CalendarView key={vaultPath} vault={vaultPath} name={vaultName} showSubscriptions={settings.subscriptionsOnCalendar} /> : workspaceView === "rss" ? <RssView key={vaultPath} vault={vaultPath} name={vaultName} /> : workspaceView === "tools" ? <ToolsView active={activeTool} vault={vaultPath} iconsOnline={settings.subscriptionIconsOnline} subscriptionsOnCalendar={settings.subscriptionsOnCalendar} onToolChange={(tool) => { setActiveTool(tool); recordNavigation("tools", "", tool); }} /> : workspaceView === "settings" ? <SettingsPage settings={settings} persisted={settingsPersisted} isSample={isSample} modifier={modifier} desktop={desktopAvailable} trayAvailable={trayAvailable} section={settingsSection} onSection={setSettingsSection} version={APP_VERSION} update={availableUpdate} updateStatus={updateStatus} updateInstallStep={updateInstallStep} updateChecking={updateChecking} updatePreferences={updatePreferences} onUpdatePreferencesChange={(next) => { changeUpdatePreferences(next); if (next.includePrereleases !== updatePreferences.includePrereleases) void runUpdateCheck(false, next); }} onCheckUpdate={() => void runUpdateCheck()} onInstallUpdate={() => void installUpdate()} onUpdatePage={openUpdatePage} onChange={updateSettings} onBack={() => history.index > 0 ? void navigateHistory(-1) : void showOverview("all")} onOpenVault={() => void openVault()} /> : workspaceView === "whiteboard" && selectedPath && parseWhiteboard(content) ? <div className="todo-workspace"><div className="media-top-actions"><button className="icon-button" type="button" aria-label={`More options for ${selectedName}`} onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={19} /></button></div><Whiteboard key={selectedPath} path={selectedPath} vault={vaultPath} entries={entries} onOpenFile={(file) => void selectNote(file)} board={parseWhiteboard(content)!} name={selectedName.replace(/\.comet-whiteboard$/i, "")} saveState={saveState} onChange={updateWhiteboard} onRename={() => openRename({ name: selectedName, path: selectedPath, kind: "file", children: [] })} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} /></div> : workspaceView === "todo" && selectedPath && parseTodo(content) ? <div className="todo-workspace"><div className="media-top-actions"><button className={`icon-button ${itemMeta(metadata, selectedPath).pinned ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).pinned ? "Unpin board" : "Pin board"} onClick={() => toggleProperty(selectedPath, "pinned")}><Pin size={17} /></button><button className={`icon-button ${itemMeta(metadata, selectedPath).favorite ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).favorite ? "Remove board from favorites" : "Add board to favorites"} onClick={() => toggleProperty(selectedPath, "favorite")}><Star size={17} /></button><button className="icon-button" type="button" aria-label="Edit board tags" onClick={() => openTags(selectedPath)}><Tag size={17} /></button><button className="icon-button" type="button" aria-label={`More options for ${selectedName}`} onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={19} /></button></div><TodoBoard key={selectedPath} board={parseTodo(content)!} arrowheads={settings.todoArrowheads} name={selectedName.replace(/\.comet-todo$/i, "")} onRename={() => openRename({ name: selectedName, path: selectedPath, kind: "file", children: [] })} saveState={saveState} onChange={updateTodo} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} /></div> : workspaceView === "note" && selectedPath ? <section className="note-card" aria-label={`File: ${selectedName}`}>
+            {workspaceView === "tree" ? <TreeExplore key={vaultPath} vault={vaultPath} name={vaultName} tree={tree} onOpen={openEntry} onContext={entryContext} selectedPaths={selection} onActivate={activateSelection} onClearSelection={clearSelection} dropIndicator={dropIndicator?.surface === "map" ? dropIndicator : null} dropGroup={dropIndicator?.surface === "map" ? dropGroup : ""} onDragStart={dragStart} onDragOverNode={(event, item) => dragOverTree(event, item, "map")} onDropNode={(event, item) => dropOnTree(event, item, "map")} onDragOverRoot={(event) => { event.preventDefault(); event.stopPropagation(); const root = (event.target as Element).closest<HTMLElement>("[data-map-path]"); if (root?.dataset.mapPath === vaultPath && (!dragSourceRef.current || normalizePath(parentPath(dragSourceRef.current)) !== normalizePath(vaultPath))) showDropIndicator({ path: vaultPath, position: "into", surface: "map", source: dragSourceRef.current }); else showDropIndicator(null); }} onDropRoot={(event) => { const root = (event.target as Element).closest<HTMLElement>("[data-map-path]"); if (root?.dataset.mapPath === vaultPath) dropToFolder(event, vaultPath); else { event.preventDefault(); event.stopPropagation(); showDropIndicator(null); } }} /> : workspaceView === "brain" ? <BrainExplore key={vaultPath} vault={vaultPath} name={vaultName} entries={entries} onOpen={openEntry} onContext={entryContext} selectedPaths={selection} onActivate={activateSelection} onClearSelection={clearSelection} /> : workspaceView === "calendar" ? <CalendarView key={vaultPath} vault={vaultPath} name={vaultName} showSubscriptions={settings.subscriptionsOnCalendar} /> : workspaceView === "rss" ? <RssView key={vaultPath} vault={vaultPath} name={vaultName} /> : workspaceView === "tools" ? <ToolsView active={activeTool} vault={vaultPath} iconsOnline={settings.subscriptionIconsOnline} subscriptionsOnCalendar={settings.subscriptionsOnCalendar} onToolChange={(tool) => { setActiveTool(tool); recordNavigation("tools", "", tool); }} /> : workspaceView === "settings" ? <SettingsPage settings={settings} persisted={settingsPersisted} isSample={isSample} workspace={vaultPath} workspaceName={vaultName} onOpenWorkspace={(path) => { void activateVault(path, false); }} modifier={modifier} desktop={desktopAvailable} trayAvailable={trayAvailable} section={settingsSection} onSection={setSettingsSection} version={APP_VERSION} update={availableUpdate} updateStatus={updateStatus} updateInstallStep={updateInstallStep} updateChecking={updateChecking} updatePreferences={updatePreferences} onUpdatePreferencesChange={(next) => { changeUpdatePreferences(next); if (next.includePrereleases !== updatePreferences.includePrereleases) void runUpdateCheck(false, next); }} onCheckUpdate={() => void runUpdateCheck()} onInstallUpdate={() => void installUpdate()} onUpdatePage={openUpdatePage} onChange={updateSettings} onBack={() => history.index > 0 ? void navigateHistory(-1) : void showOverview("all")} onOpenVault={() => void openVault()} /> : workspaceView === "whiteboard" && selectedPath && parseWhiteboard(content) ? <div className="todo-workspace"><div className="media-top-actions"><button className="icon-button" type="button" aria-label={`More options for ${selectedName}`} onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={19} /></button></div><Whiteboard key={selectedPath} path={selectedPath} vault={vaultPath} entries={entries} onOpenFile={(file) => void selectNote(file)} board={parseWhiteboard(content)!} name={selectedName.replace(/\.comet-whiteboard$/i, "")} saveState={saveState} onChange={updateWhiteboard} onRename={() => openRename({ name: selectedName, path: selectedPath, kind: "file", children: [] })} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} /></div> : workspaceView === "todo" && selectedPath && parseTodo(content) ? <div className="todo-workspace"><div className="media-top-actions"><button className={`icon-button ${itemMeta(metadata, selectedPath).pinned ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).pinned ? "Unpin board" : "Pin board"} onClick={() => toggleProperty(selectedPath, "pinned")}><Pin size={17} /></button><button className={`icon-button ${itemMeta(metadata, selectedPath).favorite ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).favorite ? "Remove board from favorites" : "Add board to favorites"} onClick={() => toggleProperty(selectedPath, "favorite")}><Star size={17} /></button><button className="icon-button" type="button" aria-label="Edit board tags" onClick={() => openTags(selectedPath)}><Tag size={17} /></button><button className="icon-button" type="button" aria-label={`More options for ${selectedName}`} onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={19} /></button></div><TodoBoard key={selectedPath} board={parseTodo(content)!} arrowheads={settings.todoArrowheads} name={selectedName.replace(/\.comet-todo$/i, "")} onRename={() => openRename({ name: selectedName, path: selectedPath, kind: "file", children: [] })} saveState={saveState} onChange={updateTodo} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} /></div> : workspaceView === "note" && selectedPath ? <section className="note-card" aria-label={`File: ${selectedName}`}>
               <div className="document-header">
                 <div className="document-heading">
                   <div className="document-icon"><FileText size={20} /></div>

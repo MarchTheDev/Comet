@@ -11,8 +11,8 @@ the workspace folder you choose; settings and organization are kept in Comet's
 application profile (~/.local/share/com.comet).
 
 The AppImage is thin on purpose: it carries the binary, the menu entries and the
-icon, and asks the host for the libraries it needs. Install WebKitGTK 4.1 and a
-Secret Service provider (GNOME Keyring or KWallet) for the password vault.
+icon, and asks the host for the libraries it needs. Install WebKitGTK 4.1 if it
+is missing.
 
 On Linux, WebKitGTK needs a few GStreamer plugins that WebKit itself does not
 pull in. Install them, for example:

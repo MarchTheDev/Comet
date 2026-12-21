@@ -130,7 +130,7 @@ console.log('\nreordering: the place comes from the pointer, and is held');
 }
 
 // ---------------------------------------------------------------------------
-console.log('\na file shown as an icon has one size');
+console.log('\na file shown as an icon keeps the size it was given');
 {
   const board = newWhiteboard();
   const icon = { ...newWhiteboardItem('file', 40, 40), text: 'Notes.md', view: 'icon', width: 420, height: 300 };
@@ -139,10 +139,12 @@ console.log('\na file shown as an icon has one size');
   const back = parseWhiteboard(serializeWhiteboard(board));
   const readIcon = back.items.find((item) => item.text === 'Notes.md');
   const readBox = back.items.find((item) => item.text === 'Plan.md');
-  check('an icon stretched by an older version comes back at the icon size', readIcon.width === FILE_ICON_SIZE.width && readIcon.height === FILE_ICON_SIZE.height && readIcon.view === 'icon');
+  // since round five an icon can be made larger or smaller, so its size is kept as it is
+  check('an icon keeps the size it was given, like a box', readIcon.width === 420 && readIcon.height === 300 && readIcon.view === 'icon');
+  check('a new icon still starts at the icon size', FILE_ICON_SIZE.width === 160 && FILE_ICON_SIZE.height >= 110);
   check('a box keeps the size it was given', readBox.width === 420 && readBox.height === 300 && readBox.view === 'preview');
   const source = readFileSync('src/Whiteboard.tsx', 'utf8');
-  check('the box size is remembered while the file is an icon', /boxSizes\.current\.set\(item\.id/.test(source) && /boxSizes\.current\.get\(item\.id\)/.test(source));
+  check('each way of showing a file remembers its own size while the other is in use', source.includes('(toPreview ? iconSizes : boxSizes).current.set(item.id') && /boxSizes\.current\.get\(item\.id\)/.test(source) && /iconSizes\.current\.get\(item\.id\)/.test(source));
 }
 
 // ---------------------------------------------------------------------------

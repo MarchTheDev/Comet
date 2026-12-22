@@ -9,11 +9,15 @@ import type { SyncStatus } from "../../shared/ts/lanSync";
 import { createData, type Data } from "./data";
 import type { Device } from "./device";
 import { FilePage } from "./FilePage";
-import { FolderPage, SearchPage, WorkspacesPage } from "./ListPages";
-import { START, afterRename, back, depth, goneWith, openDetail, pushList, type DetailRoute, type ListRoute, type Nav } from "./nav";
+import { CalendarPage } from "./CalendarPage";
+import { ArticlePage, ArticlesPage, FeedsPage } from "./FeedsPages";
+import { More as Art } from "./icons";
+import { FolderPage, MorePage, SearchPage, WorkspacesPage } from "./ListPages";
+import { historySteps, START, afterRename, atTab, back, depth, goneWith, openDetail, pushList, tabOf, type DetailRoute, type ListRoute, type Nav, type Tab } from "./nav";
 import { afterRemoval, afterRename as marksAfterRename, readOrganization, saveOrganization } from "./organization";
 import { SettingsPage } from "./SettingsPage";
 import { SyncPage } from "./SyncPage";
+import { ToolPage, ToolsPage } from "./ToolsPages";
 import { Empty, useWide } from "./ui";
 
 export interface AppState {
@@ -24,10 +28,23 @@ export interface AppState {
   status: SyncStatus | null;
   /** Goes up whenever files may have changed, here or by a sync: lists read again. */
   filesVersion: number;
-  /** Goes up whenever favorites, pins or tags may have changed. */
+  /** Goes up whenever favorites, pins, tags, the calendar or the feeds may have changed. */
   marksVersion: number;
+  /** The part of the app the person is in. */
+  tab: Tab;
+  /** Go to a part's first page. */
+  switchTab(tab: Tab): void;
+  /** The workspace whose feeds, calendar and subscriptions are shown: the one last opened, or chosen on those pages. "" when there is none. */
+  workspace: string;
+  /** The names of the workspaces on this device; null until they are known. */
+  workspaces: string[] | null;
+  chooseWorkspace(name: string): void;
+  /** The calendar or the feeds of a workspace were changed here. */
+  dataChanged(workspace: string, kind: "calendar" | "feeds"): void;
   /** The files a sync last changed, so an open note can tell whether it is one of them. */
   lastSync: { workspace: string; paths: string[]; count: number };
+  /** Goes up each time the app is looked at again after being put aside: what is open looks at its file once more. */
+  woken: number;
   go(route: ListRoute): void;
   open(route: DetailRoute): void;
   goBack(): void;
@@ -59,6 +76,14 @@ export function firstDeviceName(agent: string, touchPoints: number, shortSide: n
   return shortSide >= 600 ? "Tablet" : "Phone";
 }
 const NAMED = "comet-mobile:device-named";
+const CHOSEN = "comet-mobile:workspace";
+const TABS: Array<{ id: Tab; label: string; icon: () => ReactNode }> = [
+  { id: "notes", label: "Home", icon: Art.home },
+  { id: "feeds", label: "Feeds", icon: Art.feeds },
+  { id: "calendar", label: "Calendar", icon: Art.calendar },
+  { id: "tools", label: "Tools", icon: Art.tools },
+  { id: "more", label: "More", icon: Art.menu },
+];
 
 export function App({ device }: { device: Device }) {
   const wide = useWide();
@@ -69,6 +94,7 @@ export function App({ device }: { device: Device }) {
   const [filesVersion, setFilesVersion] = useState(0);
   const [marksVersion, setMarksVersion] = useState(0);
   const [lastSync, setLastSync] = useState({ workspace: "", paths: [] as string[], count: 0 });
+  const [woken, setWoken] = useState(0);
   const [message, setMessage] = useState("");
   const savers = useRef(new Set<() => Promise<void>>());
   /** Moves back in the window's history that the app itself asked for and has already acted on. */
@@ -105,6 +131,17 @@ export function App({ device }: { device: Device }) {
     window.history.go(-steps);
   }, []);
 
+  /** Go to the first page of a part of the app. The steps taken so far are given back to the window's history. */
+  const switchTab = useCallback((tab: Tab) => {
+    const have = historySteps(navRef.current);
+    const next = atTab(tab);
+    const want = historySteps(next);
+    navRef.current = next;
+    setNav(next);
+    if (have > want) { expected.current += 1; window.history.go(want - have); }
+    else if (have < want) window.history.pushState(null, "");
+  }, []);
+
   // --- the device ----------------------------------------------------------------------------------------------------
   const refreshStatus = useCallback(() => { void device.syncStatus().then((next) => { if (next) setStatus(next); }, () => undefined); }, [device]);
   useEffect(() => {
@@ -138,7 +175,7 @@ export function App({ device }: { device: Device }) {
     const onHide = () => {
       if (document.visibilityState === "hidden") void Promise.allSettled([...savers.current].map((save) => save())).then(() => data.flush()).catch(() => undefined);
       // Back in front: a phone may have closed the sync's connections meanwhile, and files may have changed.
-      else { device.wake(); setFilesVersion((version) => version + 1); }
+      else { device.wake(); setFilesVersion((version) => version + 1); setWoken((count) => count + 1); }
     };
     document.addEventListener("visibilitychange", onHide);
     return () => document.removeEventListener("visibilitychange", onHide);
@@ -148,10 +185,22 @@ export function App({ device }: { device: Device }) {
   const workspace = [...nav.lists].reverse().find((route): route is Extract<ListRoute, { workspace: string }> => "workspace" in route)?.workspace ?? "";
   useEffect(() => { if (workspace) void data.open(workspace).then(() => setMarksVersion((version) => version + 1), () => undefined); }, [workspace, data]);
 
+  // The workspace whose feeds, calendar and subscriptions are shown: the one last opened, as long as it is still here.
+  const [names, setNames] = useState<string[] | null>(null);
+  const [chosen, setChosen] = useState(() => { try { return localStorage.getItem(CHOSEN) ?? ""; } catch { return ""; } });
+  useEffect(() => { let alive = true; device.workspaces().then((found) => { if (alive) setNames(found.map((item) => item.name)); }, () => { if (alive) setNames([]); }); return () => { alive = false; }; }, [device, filesVersion]);
+  const chooseWorkspace = useCallback((name: string) => { setChosen(name); try { localStorage.setItem(CHOSEN, name); } catch { /* it is remembered until the app closes */ } }, []);
+  useEffect(() => { if (workspace) chooseWorkspace(workspace); }, [workspace, chooseWorkspace]);
+  const current = names === null ? chosen : names.includes(chosen) ? chosen : names[0] ?? "";
+  useEffect(() => { if (current && current !== workspace) void data.open(current).then(() => setMarksVersion((version) => version + 1), () => undefined); }, [current, workspace, data]);
+  const tab = tabOf(nav);
+
   useEffect(() => { if (!message) return; const timer = setTimeout(() => setMessage(""), 3200); return () => clearTimeout(timer); }, [message]);
 
   const app = useMemo<AppState>(() => ({
-    device, data, wide, nav, status, filesVersion, marksVersion, lastSync, go, open, goBack, refreshStatus,
+    device, data, wide, nav, status, filesVersion, marksVersion, lastSync, woken, go, open, goBack, refreshStatus,
+    tab, switchTab, workspace: current, workspaces: names, chooseWorkspace,
+    dataChanged: (name, kind) => { data.touched(name, kind); setMarksVersion((version) => version + 1); },
     closeDetail: () => leave((route) => route === navRef.current.detail),
     // On a phone the closed page is one step back and the list one step forward: the window's history already has the right number of steps, and is left alone.
     show: (route) => {
@@ -178,28 +227,43 @@ export function App({ device }: { device: Device }) {
     },
     say: setMessage,
     beforeSync: (save) => { savers.current.add(save); return () => { savers.current.delete(save); }; },
-  }), [device, data, wide, nav, status, filesVersion, marksVersion, lastSync, go, open, goBack, refreshStatus, leave]);
+  }), [device, data, wide, nav, status, filesVersion, marksVersion, lastSync, woken, go, open, goBack, refreshStatus, leave, tab, switchTab, current, names, chooseWorkspace]);
 
   const list = (route: ListRoute, index: number): ReactNode => {
     const shown = index === nav.lists.length - 1;
-    const key = route.kind === "workspaces" ? "workspaces" : route.kind === "folder" ? `folder:${route.workspace}:${route.folder}` : `search:${route.workspace}`;
+    const key = route.kind === "folder" ? `folder:${route.workspace}:${route.folder}` : route.kind === "search" ? `search:${route.workspace}` : route.kind === "articles" ? `articles:${current}:${route.feed}` : route.kind === "workspaces" ? route.kind : `${route.kind}:${current}`;
     return (
       <div key={`${index}:${key}`} className="page" hidden={!shown}>
-        {route.kind === "workspaces" ? <WorkspacesPage /> : route.kind === "folder" ? <FolderPage workspace={route.workspace} folder={route.folder} /> : <SearchPage workspace={route.workspace} />}
+        {route.kind === "workspaces" ? <WorkspacesPage /> : route.kind === "folder" ? <FolderPage workspace={route.workspace} folder={route.folder} /> : route.kind === "search" ? <SearchPage workspace={route.workspace} />
+          : route.kind === "feeds" ? <FeedsPage /> : route.kind === "articles" ? <ArticlesPage feed={route.feed} /> : route.kind === "calendar" ? <CalendarPage /> : route.kind === "tools" ? <ToolsPage /> : <MorePage />}
       </div>
     );
   };
   const detail = nav.detail;
+  // The calendar is one page with nothing to open beside it: on a tablet it takes the whole width.
+  const solo = wide && tab === "calendar";
   return (
     <Context.Provider value={app}>
-      <div className={`app${wide ? " is-wide" : ""}${detail ? " has-detail" : ""}`}>
-        {/* A phone shows one of the two at a time; the other is not there for a screen reader either. */}
-        <div className="pane pane-lists" hidden={!wide && !!detail}>{nav.lists.map(list)}</div>
-        <div className="pane pane-detail" hidden={!wide && !detail}>
-          {detail?.kind === "file" ? <FilePage key={`${detail.workspace}:${detail.path}`} workspace={detail.workspace} path={detail.path} />
-            : detail?.kind === "sync" ? <SyncPage />
-            : detail?.kind === "settings" ? <SettingsPage />
-            : <Empty title="Nothing open" text="Choose a note on the left to read or write it here." />}
+      <div className={`app${wide ? " is-wide" : ""}${detail ? " has-detail" : ""}${solo ? " is-solo" : ""}`}>
+        {/* The parts of the app: along the bottom of a phone, down the side of a tablet. A phone hides them while something is open, so a note has the whole window. */}
+        <nav className="tabs" aria-label="Parts of Comet" hidden={!wide && !!detail}>
+          {TABS.map((item) => (
+            <button key={item.id} type="button" className={item.id === tab ? "tab is-on" : "tab"} aria-current={item.id === tab ? "page" : undefined} onClick={() => switchTab(item.id)}>
+              <span className="tab-icon">{item.icon()}</span><span className="tab-label">{item.label}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="panes">
+          {/* A phone shows one of the two at a time; the other is not there for a screen reader either. */}
+          <div className="pane pane-lists" hidden={!wide && !!detail}>{nav.lists.map(list)}</div>
+          <div className="pane pane-detail" hidden={solo || (!wide && !detail)}>
+            {detail?.kind === "file" ? <FilePage key={`${detail.workspace}:${detail.path}`} workspace={detail.workspace} path={detail.path} />
+              : detail?.kind === "sync" ? <SyncPage />
+              : detail?.kind === "settings" ? <SettingsPage />
+              : detail?.kind === "article" ? <ArticlePage key={`${current}:${detail.id}`} id={detail.id} />
+              : detail?.kind === "tool" ? <ToolPage key={`${current}:${detail.tool}`} tool={detail.tool} />
+              : <Empty title="Nothing open" text={tab === "feeds" ? "Choose an article on the left to read it here." : tab === "tools" ? "Choose a tool on the left." : tab === "more" ? "Choose something on the left." : "Choose a note on the left to read or write it here."} />}
+          </div>
         </div>
         {message ? <div className="toast" role="status">{message}</div> : null}
       </div>

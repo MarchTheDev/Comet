@@ -48,6 +48,11 @@ export interface Device {
   remove(workspace: string, path: string): Promise<void>;
   search(workspace: string, query: string): Promise<Hit[]>;
 
+  /** A feed, or the page that names one, from the web. Only public addresses are asked. */
+  fetchText(url: string): Promise<{ finalUrl: string; contentType: string; body: string }>;
+  /** A picture from the web as a `data:` address. `referer`: the article it is in. */
+  fetchImage(url: string, referer?: string): Promise<string>;
+
   syncStatus(): Promise<SyncStatus | null>;
   syncEnable(on: boolean): Promise<void>;
   syncName(name: string): Promise<void>;
@@ -135,6 +140,8 @@ async function tauriDevice(): Promise<Device> {
     remote: async (peer) => parseRemoteWorkspaces(await ask<unknown>("lan_sync_remote", { peer })),
     join: async (share, name, into) => placeOf(home, await ask<string>("lan_sync_join", { share, name, folder: into ? full(into) : home, merge: !!into }))?.workspace ?? into ?? name,
     syncNow: () => ask<number>("lan_sync_now"),
+    fetchText: (url) => ask("mobile_fetch_text", { url }),
+    fetchImage: (url, referer) => ask("mobile_fetch_image", { url, referer: referer ?? null }),
     poke: (workspace) => { void invoke("lan_sync_poke", { path: full(workspace) }).catch(() => undefined); },
     flushed: (id) => { void invoke("lan_sync_flushed", { id }).catch(() => undefined); },
     wake: () => { void invoke("lan_sync_wake").catch(() => undefined); },

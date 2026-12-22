@@ -5,10 +5,10 @@ import type { ItemMarks } from "../../shared/ts/organization";
 import type { Records } from "../../shared/ts/portable";
 import { useApp } from "./App";
 import { inDeviceWords, type Entry, type Hit } from "./device";
-import { Icon } from "./icons";
+import { Icon, More as Art } from "./icons";
 import { markedIn, marksOf, readOrganization, saveOrganization, tagsIn, withMarks, type Tag } from "./organization";
 import { fileKind, freeName, joinPath, kindLabel, nameOf, nameProblem, parentOf, shownTitle, titleOf, whenText } from "./paths";
-import { ChoiceSheet, ConfirmSheet, Empty, Header, IconButton, NameSheet, type Choice } from "./ui";
+import { ChoiceSheet, ConfirmSheet, Empty, Fab, Header, IconButton, NameSheet, Tile, hueOf, type Choice } from "./ui";
 
 /** The favorites, pins and tags of a workspace, and how to change the marks of one file or folder. */
 export function useMarks(workspace: string): { records: Records; tags: Map<string, Tag>; change(path: string, change: Partial<ItemMarks>): void } {
@@ -28,10 +28,31 @@ export function useMarks(workspace: string): { records: Records; tags: Map<strin
   };
 }
 
+/** Each kind of thing has a drawing and a colour of its own, so a list can be read at a glance. */
 function entryIcon(entry: { dir: boolean; path: string }): ReactNode {
-  if (entry.dir) return Icon.folder();
+  if (entry.dir) return <Tile tone="accent">{Icon.folder()}</Tile>;
   const kind = fileKind(entry.path);
-  return kind === "note" || kind === "text" ? Icon.note() : kind === "image" ? Icon.image() : kind === "todo" || kind === "whiteboard" ? Icon.board() : Icon.file();
+  return kind === "note" || kind === "text" ? <Tile tone="grey">{Icon.note()}</Tile> : kind === "image" ? <Tile tone="green">{Icon.image()}</Tile> : kind === "todo" ? <Tile tone="amber">{Art.todo()}</Tile> : kind === "whiteboard" ? <Tile tone="violet">{Icon.board()}</Tile> : <Tile tone="grey">{Icon.file()}</Tile>;
+}
+
+/** Which workspace's feeds, calendar or subscriptions are shown, and a way to choose another. */
+export function WorkspaceChoice() {
+  const app = useApp();
+  const [open, setOpen] = useState(false);
+  const names = app.workspaces ?? [];
+  if (!app.workspace) return null;
+  if (names.length < 2) return <span className="where">{app.workspace}</span>;
+  return (
+    <>
+      <button type="button" className="where is-button" onClick={() => setOpen(true)} aria-label={`Workspace: ${app.workspace}. Choose another`}>{app.workspace}{Icon.chevron()}</button>
+      {open ? <ChoiceSheet title="Workspace" onClose={() => setOpen(false)} choices={names.map((name) => ({ label: name, icon: name === app.workspace ? Icon.check() : undefined, run: () => app.chooseWorkspace(name) }))} /> : null}
+    </>
+  );
+}
+/** What a page that belongs to a workspace says when there is none yet. */
+export function NoWorkspace({ what }: { what: string }) {
+  const app = useApp();
+  return <Empty title="No workspace yet" text={`${what} belong to a workspace. Make one first, or bring one over from Comet on your computer.`}><button type="button" className="button is-main" onClick={() => app.switchTab("notes")}>Go to workspaces</button></Empty>;
 }
 
 function Row({ icon, title, meta, chips, marks, onOpen, onMore, selected, folder }: { icon: ReactNode; title: string; meta?: string; chips?: Tag[]; marks?: ItemMarks; onOpen: () => void; onMore?: () => void; selected?: boolean; folder?: boolean }) {
@@ -62,7 +83,7 @@ export function WorkspacesPage() {
   const opened = app.nav.lists.find((route) => route.kind === "folder")?.workspace;
   return (
     <>
-      <Header title="Comet">
+      <Header title="Comet" large>
         <IconButton label="Sync" onClick={() => app.open({ kind: "sync" })} active={app.nav.detail?.kind === "sync"}>{Icon.sync()}</IconButton>
         <IconButton label="Settings" onClick={() => app.open({ kind: "settings" })} active={app.nav.detail?.kind === "settings"}>{Icon.settings()}</IconButton>
       </Header>
@@ -78,13 +99,19 @@ export function WorkspacesPage() {
             <h2 className="section">Workspaces</h2>
             <ul className="rows">
               {workspaces.map((workspace) => (
-                <Row key={workspace.name} icon={Icon.workspace()} title={workspace.name} meta={line(workspace.name)} folder selected={app.wide && opened === workspace.name}
+                <Row key={workspace.name} icon={<Tile hue={hueOf(workspace.name)}>{Icon.workspace()}</Tile>} title={workspace.name} meta={line(workspace.name)} folder selected={app.wide && opened === workspace.name}
                   onOpen={() => app.go({ kind: "folder", workspace: workspace.name, folder: "" })} onMore={() => setSheet({ kind: "more", name: workspace.name })} />
               ))}
             </ul>
             <div className="below">
               <button type="button" className="button" onClick={() => setSheet({ kind: "new" })}>{Icon.plus()} New workspace</button>
               <button type="button" className="button" onClick={() => app.open({ kind: "sync" })}>{Icon.sync()} Get one from a computer</button>
+            </div>
+            <h2 className="section">Everything else</h2>
+            <div className="shortcuts">
+              <button type="button" className="shortcut" onClick={() => app.switchTab("feeds")}><Tile tone="amber">{Art.feeds()}</Tile><span>Feeds</span></button>
+              <button type="button" className="shortcut" onClick={() => app.switchTab("calendar")}><Tile tone="rose">{Art.calendar()}</Tile><span>Calendar</span></button>
+              <button type="button" className="shortcut" onClick={() => app.switchTab("tools")}><Tile tone="violet">{Art.tools()}</Tile><span>Tools</span></button>
             </div>
           </>
         )}
@@ -160,9 +187,8 @@ export function FolderPage({ workspace, folder }: { workspace: string; folder: s
     <>
       <Header title={title} subtitle={folder ? [workspace, ...parentOf(folder).split("/").filter(Boolean)].join(" › ") : undefined} onBack={app.goBack}>
         <IconButton label="Search" onClick={() => app.go({ kind: "search", workspace })}>{Icon.search()}</IconButton>
-        <IconButton label="New" onClick={() => setSheet({ kind: "add" })}>{Icon.plus()}</IconButton>
       </Header>
-      <div className="scroll">
+      <div className="scroll has-fab">
         {gone ? <Empty title="This folder is no longer here" text="It was removed or renamed, here or on another device." />
           : entries === null ? null
           : entries.length === 0 && !favorites.length ? (
@@ -176,6 +202,7 @@ export function FolderPage({ workspace, folder }: { workspace: string; folder: s
             </>
           )}
       </div>
+      {gone ? null : <Fab label="New" onClick={() => setSheet({ kind: "add" })}>{Icon.plus()}</Fab>}
       {sheet?.kind === "add" ? <ChoiceSheet title="New" onClose={() => setSheet(null)} choices={[{ label: "Note", icon: Icon.note(), run: () => setSheet({ kind: "note" }) }, { label: "Folder", icon: Icon.folder(), run: () => setSheet({ kind: "folder" }) }]} /> : null}
       {sheet?.kind === "note" ? (
         <NameSheet title="New note" label="Title" action="Create" initial={titleOf(freeName(names, "Untitled", ".md"))} onClose={() => setSheet(null)}
@@ -246,6 +273,24 @@ export function SearchPage({ workspace }: { workspace: string }) {
             <Row key={hit.path} icon={entryIcon({ dir: false, path: hit.path })} title={shownTitle(hit.path)} meta={[parentOf(hit.path), hit.line].filter(Boolean).join(" · ")}
               selected={app.wide && app.nav.detail?.kind === "file" && app.nav.detail.path === hit.path} onOpen={() => app.open({ kind: "file", workspace, path: hit.path })} />
           ))}</ul>}
+      </div>
+    </>
+  );
+}
+
+// --- the rest: sync and settings ----------------------------------------------------------------------------------------
+export function MorePage() {
+  const app = useApp();
+  const { status } = app;
+  const syncLine = !status ? "" : !status.enabled ? "Off" : status.peers.length ? `On · ${status.peers.length === 1 ? status.peers[0].name : `${status.peers.length} computers`}` : "On · no computer paired yet";
+  return (
+    <>
+      <Header title="More" large />
+      <div className="scroll">
+        <ul className="rows">
+          <Row icon={<Tile tone="accent">{Icon.sync()}</Tile>} title="Sync" meta={syncLine} folder selected={app.wide && app.nav.detail?.kind === "sync"} onOpen={() => app.open({ kind: "sync" })} />
+          <Row icon={<Tile tone="grey">{Icon.settings()}</Tile>} title="Settings" meta="Appearance, where your files are, the version" folder selected={app.wide && app.nav.detail?.kind === "settings"} onOpen={() => app.open({ kind: "settings" })} />
+        </ul>
       </div>
     </>
   );

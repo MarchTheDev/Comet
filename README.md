@@ -120,11 +120,26 @@ and they are on the same network.
 ## Comet Mobile
 
 Comet for a phone or tablet is a separate app in this repository, in
-`mobile/`. Its first version reads and writes notes, ticks tasks, keeps
-folders, favorites and pins, searches a workspace, and syncs with Comet on
-your computers over your own network, with the same pairing codes. To-do
-boards, whiteboards, the calendar and feeds are not in it yet: their files are
-kept on the device and synced untouched.
+`mobile/`. It has five parts, always one tap away (along the bottom of a
+phone, down the side of a tablet):
+
+- **Home**: the workspaces; notes to read and write, tasks to tick, folders,
+  favorites and pins, search.
+- **Feeds**: follow a site by its address and read its articles; mark them
+  read, save them. An article is shown as plain text and pictures, never as
+  the page the site wrote.
+- **Calendar**: a month, the events of a day, and the payments of the
+  subscriptions.
+- **Tools**: a calculator, dates, percentages and tax, a unit converter, and
+  subscriptions.
+- **More**: sync and settings.
+
+It syncs with Comet on your computers over your own network, with the same
+pairing codes. The events of the calendar, the feeds followed and the
+subscriptions are files of the workspace, so they are the same on every device
+it syncs with; which articles were read or saved is kept on each device.
+To-do boards and whiteboards are opened on a computer: their files are kept on
+the device and synced untouched.
 
 - Android: `Comet-Mobile-<version>-android.apk`.
 - iPhone and iPad: `Comet-Mobile-<version>-ios-unsigned.ipa`. It is not

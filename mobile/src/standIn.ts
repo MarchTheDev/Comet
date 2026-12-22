@@ -43,6 +43,16 @@ function seeded(files: Array<[string, string]>, now: number): Tree {
   return tree;
 }
 
+/** A feed with three articles, as a site would send it. */
+function sampleFeed(host: string, now: number): string {
+  const item = (title: string, path: string, age: number, text: string) => `<item><title>${title}</title><link>https://${host}/${path}</link><guid>https://${host}/${path}</guid><pubDate>${new Date(now - age).toUTCString()}</pubDate><description><![CDATA[${text}]]></description></item>`;
+  return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>${host.replace(/^www\./, "")}</title><link>https://${host}/</link>${[
+    item("A quiet place to write", "quiet", 2 * 3_600_000, "<p>Writing goes better with <strong>fewer</strong> things on the page. <a href=\"/more\">Read on</a>.</p><h2>Start small</h2><ul><li>One note a day</li><li>No formatting until the end</li></ul><script>alert(1)</script>"),
+    item("Notes that find each other", "links", 26 * 3_600_000, "<p>A link between two notes is worth more than a folder around them.</p><blockquote>Write it down where you will look for it.</blockquote>"),
+    item("What a week of walking taught me", "walking", 5 * DAY, "<p>Seven days, seventy kilometres, and a notebook that got wet twice.</p>"),
+  ].join("")}</channel></rss>`;
+}
+
 export function standInDevice(store: Pick<Storage, "getItem" | "setItem"> | undefined = typeof localStorage === "undefined" ? undefined : localStorage, clock: () => number = Date.now): Device {
   let tree: Tree;
   try { tree = JSON.parse(store?.getItem(KEY) ?? "null") ?? seeded(SAMPLE, clock()); } catch { tree = seeded(SAMPLE, clock()); }
@@ -98,6 +108,15 @@ export function standInDevice(store: Pick<Storage, "getItem" | "setItem"> | unde
       }
       return hits;
     },
+
+    // The preview asks nothing of the web: every address gives the same pretend feed, and a page names its feed.
+    fetchText: async (url) => {
+      const site = (() => { try { return new URL(url); } catch { return null; } })();
+      if (!site || site.hostname.startsWith("nothing.")) return fail("Couldn't reach that site. Check the address and the connection.");
+      if (!/feed|rss|atom|xml/i.test(site.pathname)) return { finalUrl: url, contentType: "text/html", body: `<!doctype html><html><head><title>${site.hostname}</title><link rel="alternate" type="application/rss+xml" href="/feed.xml"></head><body>A page.</body></html>` };
+      return { finalUrl: url, contentType: "application/rss+xml", body: sampleFeed(site.hostname, clock()) };
+    },
+    fetchImage: async () => fail("The preview shows no pictures from the web."),
 
     syncStatus: async () => structuredClone(status),
     syncEnable: async (on) => { status.enabled = on; status.running = on; status.discovery = on; if (!on) status.pairing = null; told(); },

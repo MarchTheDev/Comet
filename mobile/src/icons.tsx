@@ -27,3 +27,23 @@ export const Icon = {
   device: () => svg(<><rect x="3.5" y="5" width="17" height="11" rx="1.5" /><path d="M9 20h6M12 16v4" /></>),
   phone: () => svg(<><rect x="7" y="3" width="10" height="18" rx="2" /><path d="M11 18h2" /></>),
 };
+
+/** The drawings of the app's parts and of what the newer pages need. */
+export const More = {
+  home: () => svg(<><path d="M4 11l8-6.5 8 6.5" /><path d="M6 10v9.5h12V10" /><path d="M10 19.5v-5h4v5" /></>),
+  feeds: () => svg(<><path d="M5 5a14 14 0 0 1 14 14" /><path d="M5 11.5a7.5 7.5 0 0 1 7.5 7.5" /><circle cx="6" cy="18" r="1.4" fill="currentColor" /></>),
+  calendar: () => svg(<><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>),
+  tools: () => svg(<><rect x="4" y="4" width="6.5" height="6.5" rx="1.6" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6" /></>),
+  menu: () => svg(<path d="M4 7h16M4 12h16M4 17h16" />),
+  calculator: () => svg(<><rect x="5" y="3" width="14" height="18" rx="2.5" /><path d="M8.5 7.5h7" /><path d="M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01" strokeWidth="2.4" /></>),
+  percent: () => svg(<><path d="M18.5 5.5l-13 13" /><circle cx="7.5" cy="7.5" r="2.5" /><circle cx="16.5" cy="16.5" r="2.5" /></>),
+  ruler: () => svg(<><path d="M4 15.5L15.5 4l4.5 4.5L8.5 20z" /><path d="M8 11.5l2 2M11 8.5l2 2M14 5.5l2 2" /></>),
+  card: () => svg(<><rect x="3" y="5.5" width="18" height="13" rx="2.5" /><path d="M3 10h18M7 15h3" /></>),
+  refresh: () => svg(<><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" /><path d="M19.5 4.5v4h-4" /></>),
+  bookmark: (filled = false) => <svg width="22" height="22" viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z" /></svg>,
+  inbox: () => svg(<><path d="M4 13l2.5-7.5h11L20 13v5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18z" /><path d="M4 13h4.5l1 2.5h5l1-2.5H20" /></>),
+  swap: () => svg(<><path d="M7 4v15M7 19l-3.5-3.5M7 19l3.5-3.5" /><path d="M17 20V5M17 5l-3.5 3.5M17 5l3.5 3.5" /></>),
+  erase: () => svg(<><path d="M9 6h10.5a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5.5-6z" /><path d="M12 9.5l5 5M17 9.5l-5 5" /></>),
+  link: () => svg(<><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></>),
+  todo: () => svg(<><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M8 12.5l2.8 2.8L16 9.5" /></>),
+};

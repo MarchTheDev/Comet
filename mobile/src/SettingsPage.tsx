@@ -48,7 +48,7 @@ export function SettingsPage() {
         <h2 className="section">About</h2>
         <div className="card">
           <p><strong>Comet Mobile {APP_VERSION}</strong></p>
-          <p className="hint">A first version: notes, folders, favorites and pins, search, and sync with Comet on your computers over your own network. Whiteboards, to-do boards, the calendar and feeds are not in it yet; their files are kept and synced untouched.</p>
+          <p className="hint">Notes, folders, favorites and pins and search; the feeds you follow; the calendar; the calculator, dates, percentages, units and subscriptions; and sync with Comet on your computers over your own network. Whiteboards and to-do boards are opened on a computer: their files are kept and synced untouched.</p>
         </div>
       </div>
     </>

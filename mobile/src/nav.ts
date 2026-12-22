@@ -11,12 +11,28 @@
  * Every step forward is also a step in the window's history, so the system's
  * own way of going back (the back button or gesture on Android) takes one
  * step back here, and leaves the app when there is nothing left to go back to.
+ * From the first page of another part of the app it leads home first.
  */
 import { isWithin } from "./paths";
 
-export type ListRoute = { kind: "workspaces" } | { kind: "folder"; workspace: string; folder: string } | { kind: "search"; workspace: string };
-export type DetailRoute = { kind: "file"; workspace: string; path: string } | { kind: "sync" } | { kind: "settings" };
+export type Tab = "notes" | "feeds" | "calendar" | "tools" | "more";
+export type ToolId = "calculator" | "dates" | "percent" | "units" | "subscriptions";
+export type ListRoute =
+  | { kind: "workspaces" } | { kind: "folder"; workspace: string; folder: string } | { kind: "search"; workspace: string }
+  /** The feeds of the chosen workspace, and the articles of one of them ("" for all of them, "saved" for the saved ones). */
+  | { kind: "feeds" } | { kind: "articles"; feed: string }
+  | { kind: "calendar" } | { kind: "tools" } | { kind: "more" };
+export type DetailRoute = { kind: "file"; workspace: string; path: string } | { kind: "sync" } | { kind: "settings" } | { kind: "article"; id: string } | { kind: "tool"; tool: ToolId };
 export interface Nav { lists: ListRoute[]; detail: DetailRoute | null }
+
+/** The app has five parts, each with a first page of its own. Which part one is in is told by the first list. */
+export const TAB_ROOTS: Record<Tab, ListRoute> = { notes: { kind: "workspaces" }, feeds: { kind: "feeds" }, calendar: { kind: "calendar" }, tools: { kind: "tools" }, more: { kind: "more" } };
+export function tabOf(nav: Nav): Tab {
+  const first = nav.lists[0]?.kind;
+  return first === "feeds" || first === "calendar" || first === "tools" || first === "more" ? first : "notes";
+}
+/** The first page of a part, with nothing open. */
+export const atTab = (tab: Tab): Nav => ({ lists: [TAB_ROOTS[tab]], detail: null });
 
 export const START: Nav = { lists: [{ kind: "workspaces" }], detail: null };
 /** How many steps back there are. */
@@ -31,8 +47,11 @@ export const openDetail = (nav: Nav, route: DetailRoute): { nav: Nav; step: bool
 export function back(nav: Nav, wide: boolean): Nav {
   if (nav.detail && (!wide || nav.lists.length === 1)) return { lists: nav.lists, detail: null };
   if (nav.lists.length > 1) return { lists: nav.lists.slice(0, -1), detail: nav.detail };
-  return nav;
+  // from the first page of another part, back leads home; from home, out of the app
+  return tabOf(nav) === "notes" ? nav : START;
 }
+/** How many steps of the window's history lead here: the steps back, and one more in a part other than the first. */
+export const historySteps = (nav: Nav) => depth(nav) + (tabOf(nav) === "notes" ? 0 : 1);
 
 const moved = (path: string, from: string, to: string) => (path === from ? to : `${to}${path.slice(from.length)}`);
 /** The same places after a file or folder of a workspace got another name. */

@@ -14,7 +14,7 @@ import { build } from 'esbuild';
 // Written inside the project, so that `import 'jsdom'` in the bundle finds the copy installed here.
 const dir = path.join('.test-build');
 mkdirSync(dir, { recursive: true });
-const checks = ['tests/logic.test.mjs', 'tests/separation.test.mjs', 'tests/app.test.mjs'];
+const checks = ['tests/logic.test.mjs', 'tests/feeds.test.mjs', 'tests/separation.test.mjs', 'tests/app.test.mjs']; if (process.env.ONLY) checks.splice(0, checks.length, process.env.ONLY);
 const version = readFileSync('VERSION', 'utf8').trim();
 try {
   for (const file of checks) {

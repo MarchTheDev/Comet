@@ -4,16 +4,17 @@
  * the code the desktop app uses (shared/ts/workspaceData.ts); here it is given
  * this app's own store and this device's files.
  *
- * Comet Mobile keeps one kind for now. The other files in `.comet` (calendar,
- * feeds, the brain view, shortcuts) are synced like any file and left exactly
- * as a computer wrote them.
+ * Comet Mobile keeps three kinds: the marks, the calendar's events and the
+ * feeds followed. The other files in `.comet` (the brain view, shortcuts) are
+ * synced like any file and left exactly as a computer wrote them.
  */
 import { createWorkspaceData, kindsOfPaths, type DataKind } from "../../shared/ts/workspaceData";
 import type { Device } from "./device";
 import { organizationKind } from "./organization";
+import { calendarKind, feedsKind } from "./stores";
 
 export function createData(device: Device, arrived: (workspace: string) => void, options: { delay?: number; store?: Pick<Storage, "getItem" | "setItem"> } = {}) {
-  const kinds = [organizationKind(options.store)];
+  const kinds = [organizationKind(options.store), calendarKind(options.store), feedsKind(options.store)];
   const store = () => { try { return options.store ?? (typeof localStorage === "undefined" ? undefined : localStorage); } catch { return undefined; } };
   const keeper = createWorkspaceData({
     // A file that is not there reads as null; one that can't be read fails, so it is never taken for missing and written over.
@@ -29,8 +30,8 @@ export function createData(device: Device, arrived: (workspace: string) => void,
   });
   return {
     open: (workspace: string) => keeper.open(workspace),
-    /** The marks of this workspace were changed here. */
-    touched: (workspace: string) => keeper.touched("organization", workspace),
+    /** Something of this workspace was changed here: its marks, unless another kind is named. */
+    touched: (workspace: string, kind: "organization" | "calendar" | "feeds" = "organization") => keeper.touched(kind, workspace),
     /** A sync changed these files of a workspace (places inside it). */
     filesChanged: (workspace: string, paths: readonly string[]) => keeper.filesChanged(workspace, kindsOfPaths(paths, kinds)),
     flush: () => keeper.flush(),

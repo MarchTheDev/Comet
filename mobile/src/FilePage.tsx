@@ -75,26 +75,34 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [device, workspace, path, writable]);
 
-  // A sync changed this very file.
-  const syncCount = app.lastSync.count;
+  // A sync changed this very file. Or the app was put aside and is looked at again: a sync may have run meanwhile
+  // without this page hearing of it, and typing on would then write the old text over what arrived.
+  const syncCount = app.lastSync.count, woken = app.woken;
+  const seen = useRef({ syncCount, woken });
   useEffect(() => {
-    if (!writable || !syncCount || app.lastSync.workspace !== workspace || !touchedBy(app.lastSync.paths, path)) return;
+    const before = seen.current;
+    seen.current = { syncCount, woken };
+    const bySync = syncCount !== before.syncCount && app.lastSync.workspace === workspace && touchedBy(app.lastSync.paths, path);
+    if (!writable || (!bySync && woken === before.woken)) return;
     let alive = true;
-    void device.read(workspace, path).then(async (onDisk) => {
-      if (!alive) return;
+    // It waits its turn behind a save that is under way: a file half way to being written here is not a change from elsewhere.
+    queue.current = queue.current.then(async () => {
+      if (!alive || closed.current) return;
+      const onDisk = await device.read(workspace, path);
+      if (!alive || closed.current) return;
       if (onDisk === null) { setProblem("missing"); return; }
       if (onDisk === held.current) return;
-      if (typed.current === held.current) { held.current = onDisk; typed.current = onDisk; setText(onDisk); return; }
+      if (typed.current === held.current || typed.current === onDisk) { held.current = onDisk; typed.current = onDisk; setText(onDisk); setSaving("saved"); return; }
       // Something was typed here since the last save: the version that arrived is kept beside the note, as the desktop does, and this one stays.
       await device.createNote(workspace, conflictCopyPath(path, new Date()), onDisk).catch(() => undefined);
       held.current = onDisk;
       app.say("This note changed on another device while you were typing. That version was kept as a copy beside it.");
       app.filesChanged();
       void save();
-    }, () => undefined);
+    }).catch(() => undefined);
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [syncCount]);
+  }, [syncCount, woken]);
 
   // --- a picture ----------------------------------------------------------------------------------------------------
   const [picture, setPicture] = useState("");
@@ -161,7 +169,7 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
         <Sheet title="Link" onClose={() => setSheet(null)}>
           <div className="form">
             <p className="sheet-text link-address">{sheet.address}</p>
-            <p className="hint">Comet Mobile doesn't open web pages itself yet. Copy the address and paste it in your browser.</p>
+            <p className="hint">Comet doesn't open web pages itself. Copy the address and paste it in your browser.</p>
             <div className="form-actions"><button type="button" className="button is-main" onClick={() => { copy(sheet.address); setSheet(null); }}>Copy the address</button></div>
           </div>
         </Sheet>

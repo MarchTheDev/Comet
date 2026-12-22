@@ -2,9 +2,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./icons";
 
-export function Header({ title, subtitle, onBack, children }: { title: string; subtitle?: string; onBack?: () => void; children?: ReactNode }) {
+/** The top of a page. `large`: the first page of a part of the app, whose name is written big. */
+export function Header({ title, subtitle, onBack, children, large }: { title: string; subtitle?: string; onBack?: () => void; children?: ReactNode; large?: boolean }) {
   return (
-    <header className="bar">
+    <header className={large ? "bar is-large" : "bar"}>
       {onBack ? <button type="button" className="bar-button" onClick={onBack} aria-label="Back">{Icon.back()}</button> : <span className="bar-gap" />}
       <div className="bar-title">
         <h1>{title}</h1>
@@ -119,4 +120,41 @@ export function useWide(): boolean {
     return () => media.removeEventListener("change", heard);
   }, []);
   return wide;
+}
+
+/** The round button at the bottom of a list: the one thing most often done there. */
+export function Fab({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return <button type="button" className="fab" onClick={onClick} aria-label={label} title={label}>{children}</button>;
+}
+
+/** A small coloured square with a drawing or a letter in it. `hue` (0 to 359) gives it a colour of its own. */
+export function Tile({ children, tone, hue }: { children: ReactNode; tone?: "accent" | "green" | "violet" | "amber" | "rose" | "grey"; hue?: number }) {
+  return <span className={`tile is-${tone ?? "accent"}`} style={hue === undefined ? undefined : { background: `hsl(${hue} 55% 46%)`, color: "#fff" }} aria-hidden="true">{children}</span>;
+}
+/** A colour for a name, steady for that name. */
+export function hueOf(name: string): number {
+  let hash = 0;
+  for (const char of name.trim().toLowerCase()) hash = (hash * 31 + char.codePointAt(0)!) % 360;
+  return hash;
+}
+
+export function TextField({ label, value, onChange, type = "text", placeholder, inputMode, suffix, multiline, autoFocus }: { label: string; value: string; onChange: (value: string) => void; type?: string; placeholder?: string; inputMode?: "decimal" | "numeric" | "url" | "text"; suffix?: string; multiline?: boolean; autoFocus?: boolean }) {
+  return (
+    <label className="field"><span>{label}</span>
+      {multiline
+        ? <textarea aria-label={label} value={value} placeholder={placeholder} rows={3} onChange={(event) => onChange(event.target.value)} />
+        : <span className="field-box"><input aria-label={label} type={type} inputMode={inputMode} value={value} placeholder={placeholder} autoFocus={autoFocus} autoComplete="off" autoCorrect="off" autoCapitalize={type === "url" || inputMode === "url" ? "none" : undefined} spellCheck={false} onChange={(event) => onChange(event.target.value)} />{suffix ? <em>{suffix}</em> : null}</span>}
+    </label>
+  );
+}
+export function SelectField({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: ReadonlyArray<{ id: string; label: string }> }) {
+  return (
+    <label className="field"><span>{label}</span>
+      <span className="field-box is-select"><select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>{options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</select></span>
+    </label>
+  );
+}
+/** Two or three choices side by side, one of them on. */
+export function Segments<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (value: T) => void; options: ReadonlyArray<{ id: T; label: string }> }) {
+  return <div className="segments" role="group" aria-label={label}>{options.map((option) => <button key={option.id} type="button" className={option.id === value ? "segment is-on" : "segment"} aria-pressed={option.id === value} onClick={() => onChange(option.id)}>{option.label}</button>)}</div>;
 }

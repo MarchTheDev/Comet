@@ -67,7 +67,8 @@ const mobileFlow = read('.github/workflows/mobile.yml'), desktopFlow = read('.gi
 const triggerPaths = (text) => { const start = text.indexOf('\non:'), end = text.indexOf('\njobs:'); return [...text.slice(start, end).matchAll(/^\s*-\s*["']?([^"'\n#]+?)["']?\s*$/gm)].map((match) => match[1].trim()); };
 check('a change under mobile/ does not start a desktop release', triggerPaths(desktopFlow).length > 3 && !triggerPaths(desktopFlow).some((item) => item.startsWith('mobile')));
 check('a change under desktop/ does not start a mobile release', triggerPaths(mobileFlow).length > 0 && !triggerPaths(mobileFlow).some((item) => item.startsWith('desktop')));
-check('a mobile release is tagged mobile-v…, which the desktop app\'s update check does not read', /mobile-v\$\{\{/.test(mobileFlow) && !/tag_name:\s*v\$\{\{/.test(mobileFlow));
+check('a mobile release is tagged mobile-v…, which the desktop app\'s update check does not read', (() => { const tags = [...mobileFlow.matchAll(/\btag="([^"]*)"/g)].map((match) => match[1]); return tags.length > 0 && tags.every((tag) => tag === 'mobile-v${VERSION}') && /tag_name=\$tag\b/.test(mobileFlow) && !/tag_name[:=]\s*"?v/.test(mobileFlow); })());
+check('and never takes the place of the latest release, where the desktop app\'s download link leads', /make_latest=false/.test(mobileFlow) && !/make_latest[:=]\s*"?true/.test(mobileFlow) && /-F draft=true/.test(mobileFlow));
 check('the desktop app has a check that it never takes a mobile release for an update of itself', read('desktop/tests/latestFeatures.test.mjs').includes("mobile-v"));
 check('the mobile release makes an .ipa and an .apk', /tauri ios build[^\n]*--no-sign/.test(mobileFlow) && /tauri android build[^\n]*--apk/.test(mobileFlow));
 check('the checks build and test the mobile app on its own', /working-directory:\s*mobile\/src-tauri/.test(checksFlow) && /working-directory:\s*mobile\b/.test(checksFlow));

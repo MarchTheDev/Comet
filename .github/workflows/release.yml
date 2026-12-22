@@ -66,6 +66,10 @@ on:
       - 'desktop/package.json'
       - 'desktop/package-lock.json'
       - 'desktop/packaging/tauri-build.sh'
+      # How the front end is put together: where the shared code's packages
+      # are found is decided here, and a mistake in it stops the build.
+      - 'desktop/vite.config.ts'
+      - 'desktop/tsconfig.json'
       # The code the desktop app shares with Comet Mobile: the sync engine and
       # the TypeScript that keeps tags, pins and the like in step. It is built
       # into these installers. Nothing under mobile/ is, so a change there

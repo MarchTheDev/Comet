@@ -766,7 +766,9 @@ impl Inner {
             heard = true;
             let news = self.reached(&peer.id, &peer.name, address);
             let now = reply["token"].as_str().unwrap_or("").to_string();
-            let changed = !token.is_empty() && now != *token;
+            // The first answer ever is always news: whatever changed there before this device began
+            // to wait is fetched now. After that, the same answer means nothing has changed since.
+            let changed = now != *token;
             *token = now;
             // it has just appeared, or something changed there: sync with it now
             if news || changed { self.due(&peer.id); }

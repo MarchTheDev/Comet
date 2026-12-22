@@ -1,4 +1,20 @@
 /** Small, bounded arithmetic parser. No JavaScript execution or expression eval. */
+/**
+ * What may stand in a sum: digits, a point or comma, brackets and the signs. Letters and anything else typed or pasted
+ * are left out; the signs of a keyboard become the ones the calculator shows. An "e" stays only inside a number written
+ * like 1e+21, which is how a very large result is written.
+ */
+export function calculatorInput(text: string): string {
+  const signs = text.replace(/[*xX✕]/g, "×").replace(/[/:]/g, "÷").replace(/[-–]/g, "−");
+  let out = "";
+  for (const char of signs) {
+    if (/[0-9.,+−×÷^%() ]/.test(char)) out += char;
+    else if ((char === "e" || char === "E") && /[0-9]$/.test(out)) out += "e";
+  }
+  // an "e" that no number followed (the "x" of "exp", say) is not part of a number
+  return out.replace(/e(?![+−]?[0-9])/g, "").replace(/e−/g, "e-");
+}
+
 export function evaluateCalculation(input: string): number {
   if (!input.trim() || input.length > 256) throw new Error("Enter an expression of up to 256 characters.");
   const text = input.replace(/,/g, ".").replace(/[×✕]/g, "*").replace(/[÷]/g, "/").replace(/[−–]/g, "-");

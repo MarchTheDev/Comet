@@ -2,9 +2,11 @@ import { AlertCircle, Link2, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { normalizeLinkInput } from "./utils/inlineLinks";
+import { fileUrlToPath } from "./utils/systemPaths";
 
 /**
- * Ask for a web address, and optionally the words that should carry it.
+ * Ask for a web address, or the path of a folder or file of this computer, and optionally the
+ * words that should carry it.
  *
  * Used by whiteboard text boxes and to-dos. It is drawn on the document body:
  * a whiteboard card sits inside the zoomed canvas, where a fixed overlay would
@@ -31,7 +33,8 @@ export function LinkDialog({
   onCancel: () => void;
 }) {
   const [text, setText] = useState(initialText);
-  const [url, setUrl] = useState(initialUrl);
+  // a folder or file is shown as its path, the way it was typed, not as the address it is saved as
+  const [url, setUrl] = useState(() => fileUrlToPath(initialUrl) ?? initialUrl);
   const [error, setError] = useState("");
   const form = useRef<HTMLFormElement>(null);
   const address = useRef<HTMLInputElement>(null);
@@ -45,7 +48,7 @@ export function LinkDialog({
     event.preventDefault();
     const href = normalizeLinkInput(url);
     if (!href) {
-      setError("Enter a web address, such as example.com.");
+      setError("Enter a web address, such as example.com, or the full path of a folder or file.");
       return;
     }
     const problem = onSubmit({ text: text.trim(), href });
@@ -137,7 +140,7 @@ export function LinkDialog({
         )}
         <div className="link-dialog-field">
           <label className="modal-label" htmlFor="link-dialog-url">
-            Web address
+            Web address, or a folder or file
           </label>
           <input
             ref={address}
@@ -148,7 +151,7 @@ export function LinkDialog({
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
-            placeholder="example.com"
+            placeholder="example.com   or   C:\\Users\\…"
             onChange={(event) => {
               setUrl(event.target.value);
               setError("");

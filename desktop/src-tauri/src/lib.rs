@@ -106,6 +106,48 @@ async fn open_workspace_directory(app: tauri::AppHandle, path: String) -> Result
     app.opener().open_path(directory.to_string_lossy().to_string(), None::<&str>).map_err(|e| e.to_string())
 }
 
+/// The names a Windows path may start from between percent signs, as `%APPDATA%\com.comet`.
+/// Only these are filled in; a note cannot read any other variable of this computer.
+const PATH_VARIABLES: [&str; 13] = ["APPDATA", "LOCALAPPDATA", "USERPROFILE", "TEMP", "TMP", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "PUBLIC", "ONEDRIVE", "WINDIR", "SYSTEMROOT", "HOMEPATH"];
+
+/// The place on this computer that a path typed into a note names, if there is one.
+fn system_path(typed: &str, home: Option<PathBuf>) -> Result<PathBuf, String> {
+    let missing = || "That folder or file isn't on this computer.".to_string();
+    let text = typed.trim();
+    if text.is_empty() || text.len() > 4096 || text.chars().any(|c| c < ' ') { return Err(missing()); }
+    // A place on another computer is not opened from a note: going there signs this computer in to it.
+    if text.starts_with("\\\\") || text.starts_with("//") { return Err("Folders on other computers aren't opened from a note.".into()); }
+    let mut text = text.to_string();
+    if let Some(rest) = text.strip_prefix('%') {
+        let (name, after) = rest.split_once('%').ok_or_else(missing)?;
+        let known = PATH_VARIABLES.iter().find(|known| known.eq_ignore_ascii_case(name)).ok_or_else(missing)?;
+        let mut value = std::env::var(known).map_err(|_| missing())?;
+        // "%HOMEPATH%" has no drive of its own
+        if known.eq_ignore_ascii_case("HOMEPATH") { value = format!("{}{}", std::env::var("HOMEDRIVE").unwrap_or_default(), value); }
+        text = format!("{value}{after}");
+    } else if text == "~" || text.starts_with("~/") {
+        let home = home.ok_or_else(missing)?;
+        text = format!("{}{}", home.to_string_lossy(), &text[1..]);
+    }
+    let requested = PathBuf::from(&text);
+    if !requested.is_absolute() || requested.components().any(|part| matches!(part, Component::ParentDir)) { return Err(missing()); }
+    if std::fs::metadata(&requested).is_err() { return Err(missing()); }
+    Ok(requested)
+}
+
+/// Show a folder or a file of this computer in the file manager: a path someone typed into a note
+/// and clicked. Nothing is ever run or opened with a program: a folder is opened as a folder, and a
+/// file is selected inside its folder.
+#[tauri::command]
+async fn show_system_path(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    let shown = system_path(&path, app.path().home_dir().ok())?;
+    if shown.is_dir() {
+        app.opener().open_path(shown.to_string_lossy().to_string(), None::<&str>).map_err(|error| error.to_string())
+    } else {
+        tauri_plugin_opener::reveal_item_in_dir(shown).map_err(|error| error.to_string())
+    }
+}
+
 // Reveal only an existing entry inside the selected workspace. Never pass an
 // arbitrary renderer-supplied path to the system file manager.
 #[tauri::command]
@@ -602,6 +644,7 @@ pub fn run() {
             open_vault_file,
             open_workspace_directory,
             reveal_vault_entry,
+            show_system_path,
             read_note,
             write_note,
             open_vault,
@@ -630,7 +673,10 @@ pub fn run() {
             lan_sync::lan_sync_now,
             lan_sync::lan_sync_poke,
             lan_sync::lan_sync_flushed,
-            lan_sync::lan_sync_open_replaced
+            lan_sync::lan_sync_open_replaced,
+            lan_sync::lan_sync_replaced,
+            lan_sync::lan_sync_set_replaced,
+            lan_sync::lan_sync_clear_replaced
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
@@ -654,6 +700,27 @@ mod tests {
     use super::{checked_new_entry, checked_vault_entry};
     use std::fs;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn a_typed_path_is_shown_only_when_it_is_a_full_path_that_is_here() {
+        use super::system_path;
+        let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let base = std::env::temp_dir().join(format!("comet-path-test-{}-{unique}", std::process::id()));
+        fs::create_dir_all(base.join("inner")).unwrap();
+        let full = base.to_string_lossy().to_string();
+        assert_eq!(system_path(&full, None).unwrap(), base);
+        assert_eq!(system_path(&format!("  {full}  "), None).unwrap(), base);
+        assert!(system_path(&format!("{full}/missing"), None).is_err());
+        assert!(system_path(&format!("{full}/inner/.."), None).is_err(), "no way round by \"..\"");
+        assert!(system_path("relative/path", None).is_err());
+        assert!(system_path("//server/share", None).is_err(), "not a place on another computer");
+        assert!(system_path("\\\\server\\share", None).is_err());
+        assert!(system_path("%NOT_A_KNOWN_NAME%/x", None).is_err(), "only the known names are filled in");
+        assert_eq!(system_path("~/inner", Some(base.clone())).unwrap(), base.join("inner"));
+        assert!(system_path("~/inner", None).is_err());
+        assert!(system_path("", None).is_err());
+        let _ = fs::remove_dir_all(&base);
+    }
 
     #[test]
     fn launch_arguments_that_are_files_are_opened() {

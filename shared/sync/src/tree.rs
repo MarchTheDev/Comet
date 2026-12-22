@@ -251,15 +251,68 @@ pub fn install(part: &Path, target: &Path, mtime: u64) -> Result<(), String> {
     std::fs::rename(part, target).map_err(|error| format!("Couldn't save a file: {error}"))
 }
 
-/// Forget what was put aside more than `days` ago.
-pub fn prune(kept_root: &Path, days: u64) {
+/// How much there is below a folder: bytes, and files.
+pub fn weight(folder: &Path) -> (u64, u64) {
+    let mut total = (0u64, 0u64);
+    let Ok(items) = std::fs::read_dir(folder) else { return total; };
+    for item in items.flatten() {
+        let Ok(meta) = std::fs::symlink_metadata(item.path()) else { continue; };
+        if meta.is_dir() {
+            let inside = weight(&item.path());
+            total = (total.0.saturating_add(inside.0), total.1.saturating_add(inside.1));
+        } else {
+            total = (total.0.saturating_add(meta.len()), total.1 + 1);
+        }
+    }
+    total
+}
+
+/// Forget what was put aside more than `days` ago, and the oldest of the rest
+/// until no more than `most` bytes are kept. What the latest sync put aside
+/// stays whatever its size: it is the one thing a person may still want back.
+pub fn prune(kept_root: &Path, days: u64, most: u64) {
     let Ok(shares) = std::fs::read_dir(kept_root) else { return; };
+    let now = SystemTime::now();
+    let mut sets: Vec<(SystemTime, PathBuf, u64)> = Vec::new();
     for share in shares.flatten() {
         let Ok(stamps) = std::fs::read_dir(share.path()) else { continue; };
         for stamp in stamps.flatten() {
-            let age = stamp.metadata().ok().and_then(|meta| meta.modified().ok()).and_then(|time| SystemTime::now().duration_since(time).ok());
-            if age.is_some_and(|age| age > DAY * days as u32) { let _ = std::fs::remove_dir_all(stamp.path()); }
+            let made = stamp.metadata().ok().and_then(|meta| meta.modified().ok()).unwrap_or(now);
+            let old = now.duration_since(made).ok().is_some_and(|age| age > DAY * days.min(3650) as u32);
+            if old { let _ = std::fs::remove_dir_all(stamp.path()); continue; }
+            let size = weight(&stamp.path()).0;
+            sets.push((made, stamp.path(), size));
         }
+        // a workspace of which nothing is kept any more needs no folder here
+        let _ = std::fs::remove_dir(share.path());
+    }
+    sets.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    let (mut total, mut full) = (0u64, false);
+    for (index, (_, path, size)) in sets.iter().enumerate() {
+        total = total.saturating_add(*size);
+        if index > 0 && total > most { full = true; }
+        if full {
+            let _ = std::fs::remove_dir_all(path);
+            if let Some(share) = path.parent() { let _ = std::fs::remove_dir(share); }
+        }
+    }
+}
+
+/// Destroy everything that was put aside.
+pub fn forget_kept(kept_root: &Path) -> Result<(), String> {
+    let Ok(shares) = std::fs::read_dir(kept_root) else { return Ok(()); };
+    let mut failed = None;
+    for share in shares.flatten() {
+        let gone = match std::fs::symlink_metadata(share.path()) {
+            Ok(meta) if meta.is_dir() => std::fs::remove_dir_all(share.path()),
+            Ok(_) => std::fs::remove_file(share.path()),
+            Err(_) => Ok(()),
+        };
+        if let Err(error) = gone { failed = Some(error.to_string()); }
+    }
+    match failed {
+        Some(error) => Err(format!("Some replaced files couldn't be removed: {error}")),
+        None => Ok(()),
     }
 }
 
@@ -530,5 +583,35 @@ mod tests {
         let name = conflict_name(&long, "pc", "S", &none);
         assert!(name.len() <= 255 && portable(&name), "{name}");
         assert!(name.ends_with(" (conflict from pc, S).md"));
+    }
+
+    #[test]
+    fn what_is_put_aside_is_kept_only_up_to_a_size_and_the_latest_always() {
+        let kept = Folder::new("kept");
+        for (stamp, text) in [("2026-01-01 10.00.00", "ten bytes!"), ("2026-01-02 10.00.00", "ten bytes!"), ("2026-01-03 10.00.00", "ten bytes!")] {
+            kept.write(&format!("Notes 1234abcd/{stamp}/folder/a.md"), text);
+            // the folders are told apart by when they were made
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        kept.write("Other 99999999/2026-01-04 10.00.00/b.md", "a file of some thirty bytes...");
+        assert_eq!(weight(&kept.0), (60, 4));
+
+        // room for everything: nothing goes
+        prune(&kept.0, 30, 60);
+        assert_eq!(weight(&kept.0), (60, 4));
+        // room for the two latest: the older ones go
+        prune(&kept.0, 30, 45);
+        assert_eq!(kept.all(), vec!["Notes 1234abcd/", "Notes 1234abcd/2026-01-03 10.00.00/", "Notes 1234abcd/2026-01-03 10.00.00/folder/", "Notes 1234abcd/2026-01-03 10.00.00/folder/a.md=ten bytes!", "Other 99999999/", "Other 99999999/2026-01-04 10.00.00/", "Other 99999999/2026-01-04 10.00.00/b.md=a file of some thirty bytes..."]);
+        // room for nothing: what the latest sync put aside stays all the same, and an emptied workspace folder goes
+        prune(&kept.0, 30, 0);
+        assert_eq!(kept.all(), vec!["Other 99999999/", "Other 99999999/2026-01-04 10.00.00/", "Other 99999999/2026-01-04 10.00.00/b.md=a file of some thirty bytes..."]);
+        assert_eq!(weight(&kept.0), (30, 1));
+
+        forget_kept(&kept.0).unwrap();
+        assert_eq!(weight(&kept.0), (0, 0));
+        assert!(kept.0.is_dir(), "the folder itself stays");
+        // a folder that is not there is nothing to forget
+        forget_kept(&kept.0.join("nowhere")).unwrap();
+        prune(&kept.0.join("nowhere"), 30, 0);
     }
 }

@@ -7,7 +7,7 @@ use super::plan::Base;
 use super::session::{self, receive_file, send_file};
 use super::tree::{self, Cache, Entry};
 use super::wire::{self, Channel};
-use super::{Held, Inner, KEEP_DAYS, Peer, Share, clean_name, nearby, now_ms, valid_id};
+use super::{Held, Inner, Peer, Share, clean_name, nearby, now_ms, valid_id};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::net::{SocketAddr, TcpStream};
@@ -143,7 +143,17 @@ impl Inner {
                     self.close(open.take(), committed, &peer.id);
                     committed = false;
                     match self.begin(head["share"].as_str().unwrap_or("")) {
-                        Ok((opened, list)) => { open = Some(opened); channel.send(&json!({ "ok": true }), &list) }
+                        Ok((opened, list)) => {
+                            // What the two computers agreed on is remembered on both, and is only good while
+                            // both remember it. A computer that starts anew (the workspace was removed there
+                            // and fetched again) says so, and what is remembered of it here is forgotten too;
+                            // and it is told when nothing is remembered of it here.
+                            let memory = self.memory_file(&opened.share.id, &peer.id);
+                            if head["fresh"] == true { let _ = std::fs::remove_file(&memory); }
+                            let fresh = !memory.is_file();
+                            open = Some(opened);
+                            channel.send(&json!({ "ok": true, "fresh": fresh }), &list)
+                        }
                         Err((reason, message)) => channel.send(&json!({ "ok": false, "reason": reason, "message": message }), &[]),
                     }
                 }
@@ -235,7 +245,7 @@ impl Inner {
             }
         };
         let list = serde_json::to_vec(&scan).map_err(|error| ("error", error.to_string()))?;
-        tree::prune(&self.kept_root(), KEEP_DAYS);
+        self.prune_kept();
         let kept = self.kept_for(&share, &self.stamp());
         Ok((Open { share, root, listed: scan.entries, cache, kept, changed: Vec::new(), crossed: Vec::new(), _held: held }, list))
     }

@@ -640,3 +640,64 @@ fn waking_opens_the_connections_again_and_forgets_nothing() {
     b.engine.wake();
     assert_eq!(b.engine.status()["running"], false);
 }
+
+#[test]
+fn a_workspace_fetched_again_takes_nothing_away_when_its_first_sync_breaks_off() {
+    // A workspace is removed from the phone and fetched again. The phone remembers nothing of it now,
+    // the desk still remembers every file both had. The phone is put aside half way through fetching:
+    // what it has not got yet must not look, to the desk, like something the phone removed.
+    let (desk, phone) = (Computer::new("Desk"), Computer::new("Phone"));
+    pair(&desk, &phone);
+    let (here, _place, there) = shared(&desk, &phone, &[("a/one.md", "one"), ("z/last.md", "last")]);
+    quiet(&desk, &phone);
+    assert_eq!(listing(Path::new(&there)), here.all());
+
+    phone.engine.share(&there, false).unwrap();
+    std::fs::remove_dir_all(&there).unwrap();
+    here.write("m.cut-the-sync", "the sync stops here");
+    let offered = phone.engine.remote_shares(&desk.id()).unwrap();
+    let again = Folder::new("again");
+    let there = phone.engine.join(offered[0]["id"].as_str().unwrap(), offered[0]["name"].as_str().unwrap(), &again.0.to_string_lossy(), false).unwrap();
+    let there = Path::new(&there);
+    quiet(&desk, &phone);
+    phone.engine.sync_now();
+    quiet(&desk, &phone);
+    assert_eq!(listing(there), vec!["a/", "a/one.md=one"], "the first folder arrived before the sync broke off");
+
+    // Now the desk is the one that asks.
+    here.remove("m.cut-the-sync");
+    assert_eq!(desk.engine.sync_now(), 1);
+    quiet(&desk, &phone);
+    assert_eq!(here.all(), vec!["a/", "a/one.md=one", "z/", "z/last.md=last"], "nothing left the desk");
+    assert_eq!(listing(there), here.all(), "and the rest arrived on the phone");
+    assert_eq!(desk.engine.replaced()["files"], 0, "nothing was put aside on the desk");
+}
+
+#[test]
+fn replaced_files_are_counted_limited_and_cleared() {
+    let (desk, laptop) = (Computer::new("Desk"), Computer::new("Laptop"));
+    pair(&desk, &laptop);
+    let (here, _place, _there) = shared(&desk, &laptop, &[("a.md", "the first text")]);
+    quiet(&desk, &laptop);
+    assert_eq!(laptop.engine.replaced()["files"], 0);
+    assert_eq!(laptop.engine.replaced()["days"], 30);
+    assert_eq!(laptop.engine.replaced()["megabytes"], 500);
+
+    // a change arrives: the version the laptop had is put aside
+    here.write("a.md", "the second text, longer");
+    assert_eq!(desk.engine.sync_now(), 1);
+    quiet(&desk, &laptop);
+    assert_eq!(laptop.engine.replaced()["files"], 1);
+    assert_eq!(laptop.engine.replaced()["bytes"], "the first text".len());
+
+    // the choice is remembered, and kept within what makes sense
+    let chosen = laptop.engine.set_replaced(7, 100);
+    assert_eq!((chosen["days"].as_u64(), chosen["megabytes"].as_u64()), (Some(7), Some(100)));
+    assert_eq!(chosen["files"], 1, "what the latest sync put aside stays");
+    let chosen = laptop.engine.set_replaced(0, 10_000_000);
+    assert_eq!((chosen["days"].as_u64(), chosen["megabytes"].as_u64()), (Some(1), Some(100_000)));
+
+    let cleared = laptop.engine.clear_replaced().unwrap();
+    assert_eq!(cleared["files"], 0);
+    assert_eq!(cleared["bytes"], 0);
+}

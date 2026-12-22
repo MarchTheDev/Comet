@@ -6,7 +6,7 @@ import {
 import { AppSelect } from "./AppSelect";
 import { ToolDateField } from "./ToolDateField";
 import { dateKey } from "./utils/calendar";
-import {
+import { calculatorInput,
   addToDate, adjustedByPercent, calculateTax, civilDay, cleanToolNumber, CONVERSION_CATEGORIES, convertUnits,
   evaluateCalculation, formatToolNumber, parseToolNumber, percentOf, percentageChange, percentageOf, weekdaysBetween, type DateUnit,
 } from "./utils/toolsMath";
@@ -94,6 +94,29 @@ function CalculatorTool() {
       setExpression(result); setError(""); setFinished(true); focusAt(result.length);
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Check the expression and try again."); }
   };
+  // The keyboard works wherever the pointer last was in the calculator, not only after a click on the number:
+  // a key pressed while nothing else is being typed into goes to the sum.
+  const keys = useRef({ insert, backspace, calculate });
+  keys.current = { insert, backspace, calculate };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (target === input.current || !input.current?.isConnected) return;
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      if (document.querySelector("[role=dialog], dialog[open]")) return;
+      const onButton = !!target?.closest("button, a, [role=button]");
+      if (event.key === "Enter" || event.key === "=") { if (onButton && event.key === "Enter") return; event.preventDefault(); keys.current.calculate(); return; }
+      if (event.key === "Backspace") { event.preventDefault(); keys.current.backspace(); return; }
+      if (event.key.length !== 1 || (event.key === " " && onButton)) return;
+      const character = calculatorInput(event.key).trim();
+      if (!character) return;
+      event.preventDefault();
+      keys.current.insert(character);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const buttons = [
     { label: "AC", action: () => { setExpression(""); setError(""); setFinished(false); focusAt(0); }, kind: "subtle" },
     { label: "(", value: "(", kind: "subtle" }, { label: ")", value: ")", kind: "subtle" },
@@ -104,7 +127,13 @@ function CalculatorTool() {
   return <div className="tool-two-column calculator-layout">
     <div className="tool-surface calculator-surface">
       <SurfaceTitle eyebrow="YOUR SCRATCHPAD" title="Calculator" />
-      <div className="calculator-display"><label htmlFor="tool-expression">EXPRESSION</label><input id="tool-expression" ref={input} value={expression} aria-label="Calculation expression" placeholder="0" maxLength={256} autoComplete="off" spellCheck={false} onChange={(event) => { setExpression(event.target.value); setFinished(false); setError(""); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === "=") { event.preventDefault(); event.stopPropagation(); calculate(); } else if (event.key === "Escape") { event.stopPropagation(); setExpression(""); setError(""); setFinished(false); } else if (finished && !event.ctrlKey && !event.metaKey && !event.altKey && /^[0-9.,(]$/.test(event.key)) { event.currentTarget.select(); } }} /><output aria-live="polite">{preview || " "}</output></div>
+      <div className="calculator-display"><label htmlFor="tool-expression">EXPRESSION</label><input id="tool-expression" ref={input} value={expression} aria-label="Calculation expression" placeholder="0" maxLength={256} autoComplete="off" spellCheck={false} inputMode="decimal" onChange={(event) => {
+        // Only what a sum is made of is taken: letters typed or pasted are left out, and the caret stays where it was.
+        const field = event.target, typed = field.value, caret = field.selectionStart ?? typed.length;
+        const next = calculatorInput(typed), at = calculatorInput(typed.slice(0, caret)).length;
+        setExpression(next); setFinished(false); setError("");
+        if (next !== typed) requestAnimationFrame(() => { if (document.activeElement === field) field.setSelectionRange(at, at); });
+      }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === "=") { event.preventDefault(); event.stopPropagation(); calculate(); } else if (event.key === "Escape") { event.stopPropagation(); setExpression(""); setError(""); setFinished(false); } else if (finished && !event.ctrlKey && !event.metaKey && !event.altKey && /^[0-9.,(]$/.test(event.key)) { event.currentTarget.select(); } }} /><output aria-live="polite">{preview || " "}</output></div>
       {error && <Message>{error}</Message>}
       <div className="calculator-keys">{buttons.map((button) => <button type="button" key={button.label} className={`calculator-key ${button.kind}`} aria-label={button.label === "=" ? "Calculate" : button.label === "AC" ? "Clear calculation" : button.label} onMouseDown={(event) => event.preventDefault()} onClick={() => button.action ? button.action() : insert(button.value!)}>{button.icon ? <Delete size={19} /> : button.label}</button>)}</div>
     </div>

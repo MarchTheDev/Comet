@@ -65,9 +65,11 @@ fn below(home: &Path, path: &str) -> Result<PathBuf, String> {
     Ok(wanted)
 }
 
-/// Not shown: Comet's own folder (`.comet`), other hidden files, and what the sync never sends.
+/// Not shown: Comet's own folder (`.comet`), and what the sync never sends. Anything else is shown,
+/// as on a computer: a folder whose name starts with a dot is synced like any other, and one that is
+/// here but can't be seen looks like one the sync missed.
 fn hidden(name: &str) -> bool {
-    name.starts_with('.') || comet_sync::never_synced(name)
+    name == ".comet" || comet_sync::never_synced(name)
 }
 
 /// A name that can exist on Windows, Linux and macOS alike, so the file can be synced to a computer.
@@ -337,15 +339,16 @@ mod tests {
         write_whole(&home.join("Notes/a.md"), b"first").unwrap();
         write_whole(&home.join("Notes/.comet/organization.json"), b"{}").unwrap();
         write_whole(&home.join("Notes/.0a.comet-sync-part"), b"x").unwrap();
+        write_whole(&home.join("Notes/.archive/c.md"), b"third").unwrap();
         write_whole(&note, b"second, changed").unwrap();
         assert_eq!(fs::read_to_string(&note).unwrap(), "second, changed");
 
         let names: Vec<String> = children(&home.join("Notes")).into_iter().map(|item| item.name).collect();
-        assert_eq!(names, ["sub", "a.md"], "folders first, nothing hidden");
+        assert_eq!(names, [".archive", "sub", "a.md"], "folders first; Comet's own folder and unfinished files are not shown");
         let mut all = Vec::new();
         walk(&home.join("Notes"), &mut all);
         let paths: Vec<String> = all.iter().map(|item| item.path.replace(&shown(&home), "")).collect();
-        assert_eq!(paths, ["/Notes/sub", "/Notes/sub/b.md", "/Notes/a.md"]);
+        assert_eq!(paths, ["/Notes/.archive", "/Notes/.archive/c.md", "/Notes/sub", "/Notes/sub/b.md", "/Notes/a.md"]);
         assert!(all.iter().all(|item| item.dir || item.modified > 0));
         // nothing is left beside the files that were written
         let left: Vec<String> = fs::read_dir(home.join("Notes/sub")).unwrap().flatten().map(|item| item.file_name().to_string_lossy().to_string()).collect();

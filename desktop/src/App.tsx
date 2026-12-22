@@ -56,7 +56,8 @@ import { UploadProgress, type UploadInfo } from "./UploadProgress";
 import { ensureSampleStorageCapacity, streamDroppedFile } from "./utils/droppedUpload";
 import { MediaView } from "./MediaView";
 import { VideoEmbeds } from "./utils/videoEmbeds";
-import { isEmbedDismissed, LinkEmbeds, openExternalWebUrl, setEmbedDismissed } from "./utils/linkEmbeds";
+import { isEmbedDismissed, LinkEmbeds, openExternalWebUrl, setEmbedDismissed, SystemPaths } from "./utils/linkEmbeds";
+import { fileUrlToPath, systemPathHref } from "./utils/systemPaths";
 import { SearchDialog } from "./SearchDialog";
 import { TagDialog } from "./TagDialog";
 import { fileKind, isTextFile } from "./utils/fileTypes";
@@ -295,6 +296,12 @@ function App() {
     menu.style.top = `${Math.max(8, Math.min(rect.top, window.innerHeight - rect.height - 8)) / scale}px`;
   }, [linkContextMenu]);
   const [notice, setNotice] = useState("");
+  // A part of the app that has no notice of its own (a clicked path that isn't there, say) asks for this one.
+  useEffect(() => {
+    const onNotice = (event: Event) => { const message = (event as CustomEvent<unknown>).detail; if (typeof message === "string" && message) setNotice(message.slice(0, 300)); };
+    window.addEventListener("comet:notice", onNotice);
+    return () => window.removeEventListener("comet:notice", onNotice);
+  }, []);
   const [dropIndicator, setDropIndicator] = useState<DropIndicator | null>(null);
   const dropIndicatorRef = useRef<DropIndicator | null>(null);
   const dragSourceRef = useRef("");
@@ -580,6 +587,7 @@ function App() {
       getScope: () => selectedRef.current || "__note__",
       onOpenUrl: (href) => openExternalWebUrl(href),
     }),
+    SystemPaths,
     localImage,
     Markdown,
   ], [localImage]);
@@ -617,7 +625,7 @@ function App() {
         else window.location.href = url.href;
         return;
       }
-      if (url.protocol === "https:" || url.protocol === "http:") {
+      if (url.protocol === "https:" || url.protocol === "http:" || url.protocol === "file:") {
         openExternalWebUrl(url.href);
         return;
       }
@@ -1450,7 +1458,8 @@ function App() {
 
   const openLink = () => {
     if (!editorRef.current) return;
-    setLinkValue(String(editorRef.current.getAttributes("link").href || ""));
+    const linked = String(editorRef.current.getAttributes("link").href || "");
+    setLinkValue(fileUrlToPath(linked) ?? linked);
     setDialogError("");
     setLinkOpen(true);
   };
@@ -1461,6 +1470,14 @@ function App() {
     if (!current) return;
     try {
       const raw = linkValue.trim();
+      // a folder or a file of this computer: the link shows it in the file manager
+      const place = systemPathHref(raw);
+      if (place) {
+        if (current.state.selection.empty && !current.isActive("link")) current.chain().focus().insertContent({ type: "text", text: raw.replace(/^["']|["']$/g, ""), marks: [{ type: "link", attrs: { href: place } }] }).unsetMark("link").run();
+        else current.chain().focus().extendMarkRange("link").setLink({ href: place }).run();
+        setLinkOpen(false);
+        return;
+      }
       const href = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) ? `mailto:${raw}` : `https://${raw}`;
       const url = new URL(href);
       if (!["http:", "https:", "mailto:"].includes(url.protocol) || !raw) throw new Error();
@@ -1471,7 +1488,7 @@ function App() {
       }
       setLinkOpen(false);
     } catch {
-      setDialogError("Enter a valid web address or email link.");
+      setDialogError("Enter a web address, an email address, or the full path of a folder or file.");
     }
   };
 
@@ -3017,7 +3034,7 @@ function App() {
         <form className="modal" role="dialog" aria-modal="true" aria-labelledby="link-title" onSubmit={submitLink} onMouseDown={(event) => event.stopPropagation()}>
           <div className="modal-icon"><Link2 size={20} /></div><button className="modal-close icon-button" type="button" onClick={() => setLinkOpen(false)} aria-label="Close dialog"><X size={18} /></button>
           <h2 id="link-title">Add a link</h2><p>Link the selected text, or insert an address at the cursor.</p>
-          <label className="modal-label" htmlFor="link-url">Web address or email</label><input id="link-url" autoFocus value={linkValue} onChange={(event) => { setLinkValue(event.target.value); setDialogError(""); }} placeholder="example.com" />
+          <label className="modal-label" htmlFor="link-url">Web address, email, or a folder or file</label><input id="link-url" autoFocus value={linkValue} onChange={(event) => { setLinkValue(event.target.value); setDialogError(""); }} placeholder={"example.com   or   C:\\Users\\…"} spellCheck={false} autoComplete="off" />
           {dialogError && <div className="dialog-error" role="alert"><AlertCircle size={15} /> {dialogError}</div>}
           <div className="modal-actions">{formatting?.link && <button type="button" className="text-button" onClick={() => { editor?.chain().focus().extendMarkRange("link").unsetLink().run(); setLinkOpen(false); }}>Remove link</button>}<button type="button" className="secondary-button" onClick={() => setLinkOpen(false)}>Cancel</button><button type="submit" className="primary-button">Add link</button></div>
         </form>

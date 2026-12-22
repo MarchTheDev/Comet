@@ -4,9 +4,10 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { FolderOpen, Laptop, RefreshCw } from "lucide-react";
 import {
-  codeComplete, countdown, parseRemoteWorkspaces, parseSyncStatus, shareAt, shareLine, shownAddress, sinceText, tidyCode, timeZoneMinutes,
-  type RemoteWorkspace, type SyncPeer, type SyncShare, type SyncStatus,
+  codeComplete, countdown, parseRemoteWorkspaces, parseReplaced, parseSyncStatus, REPLACED_DAYS, REPLACED_MEGABYTES, roomLimit, roomTaken, shareAt, shareLine, shownAddress, sinceText, tidyCode, timeZoneMinutes,
+  type RemoteWorkspace, type ReplacedFiles, type SyncPeer, type SyncShare, type SyncStatus,
 } from "../../shared/ts/lanSync";
+import { AppSelect } from "./AppSelect";
 
 /** How this page reaches the desktop app. Tests put their own in its place. */
 export interface SyncBridge {
@@ -53,7 +54,19 @@ export function SyncSettings({ desktop, workspace, workspaceName, onOpenWorkspac
   const [browsing, setBrowsing] = useState<{ peer: SyncPeer; list: RemoteWorkspace[] | null; problem: string } | null>(null);
   const [joined, setJoined] = useState<{ name: string; path: string } | null>(null);
   const [forgetting, setForgetting] = useState("");
+  const [kept, setKept] = useState<ReplacedFiles | null>(null);
+  const [clearing, setClearing] = useState(false);
   const alive = useRef(true);
+
+  /** How much the syncs have put aside. It is counted when the page opens and after each thing done here, not all the time. */
+  const weigh = useCallback(async () => {
+    try { const next = parseReplaced(await bridge.call("lan_sync_replaced")); if (alive.current && next) setKept(next); } catch { /* an older app: the row shows no amount */ }
+  }, [bridge]);
+  useEffect(() => { if (desktop) void weigh(); }, [desktop, weigh]);
+  const keepFor = (days: number, megabytes: number) => run("replaced", async () => {
+    const next = parseReplaced(await bridge.call("lan_sync_set_replaced", { days, megabytes }));
+    if (alive.current && next) setKept(next);
+  });
 
   const load = useCallback(async () => {
     try {
@@ -224,9 +237,24 @@ export function SyncSettings({ desktop, workspace, workspaceName, onOpenWorkspac
         </label>
         : <p className="sync-note">The sample workspace lives inside Comet and can't be synced. Open a workspace of your own to sync it.</p>}
       {(here || others.length > 0) && <ul className="sync-list" aria-label="Synced workspaces">{here && shareRow(here, true)}{others.map((share) => shareRow(share, false))}</ul>}
-      <div className="setting-row">
-        <span className="setting-copy"><strong>Replaced files</strong><small>When a sync replaces or removes a file on this computer, the file it had is put aside for 30 days instead of being destroyed. When the same file was changed on two computers, both versions stay in the workspace, one of them with "conflict" in its name.</small></span>
-        <span className="setting-actions"><button type="button" className="secondary-button" onClick={() => void run("replaced", async () => { await bridge.call("lan_sync_open_replaced"); })}>Open the folder</button></span>
+      <div className="setting-row sync-replaced">
+        <span className="setting-copy"><strong>Replaced files</strong><small>When a sync replaces or removes a file on this computer, the file it had is put aside instead of being destroyed. It stays for {kept?.days === 1 ? "1 day" : `${kept?.days ?? 30} days`}, and no more than {roomLimit(kept?.megabytes ?? 500)} is ever kept: beyond that the oldest go first. When the same file was changed on two computers, both versions stay in the workspace, one of them with "conflict" in its name.</small>
+          {kept && <small className="sync-replaced-now" aria-live="polite">{kept.files === 0 ? "Nothing is put aside right now." : `Put aside right now: ${kept.files === 1 ? "1 file" : `${kept.files} files`}, ${roomTaken(kept.bytes)}.`}</small>}
+        </span>
+        <span className="setting-actions">
+          {kept && <>
+            <AppSelect label="Keep replaced files for" value={kept.days} disabled={!!busy} onChange={(value) => void keepFor(Number(value), kept.megabytes)}>
+              {[...new Set([...REPLACED_DAYS, kept.days])].sort((a, b) => a - b).map((days) => <option key={days} value={days}>{days === 1 ? "1 day" : `${days} days`}</option>)}
+            </AppSelect>
+            <AppSelect label="Keep at most" value={kept.megabytes} disabled={!!busy} onChange={(value) => void keepFor(kept.days, Number(value))}>
+              {[...new Set([...REPLACED_MEGABYTES, kept.megabytes])].sort((a, b) => a - b).map((megabytes) => <option key={megabytes} value={megabytes}>Up to {roomLimit(megabytes)}</option>)}
+            </AppSelect>
+          </>}
+          <button type="button" className="secondary-button" onClick={() => void run("replaced", async () => { await bridge.call("lan_sync_open_replaced"); })}>Open the folder</button>
+          {kept && kept.files > 0 && (clearing
+            ? <><button type="button" className="danger-button" disabled={!!busy} onClick={() => void run("replaced", async () => { const next = parseReplaced(await bridge.call("lan_sync_clear_replaced")); if (alive.current) { setClearing(false); if (next) setKept(next); } })}>Remove them for good</button><button type="button" className="text-button" onClick={() => setClearing(false)}>Keep them</button></>
+            : <button type="button" className="secondary-button" disabled={!!busy} onClick={() => setClearing(true)}>Clear now</button>)}
+        </span>
       </div>
     </section>}
   </div>;

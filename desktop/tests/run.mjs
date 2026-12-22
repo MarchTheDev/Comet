@@ -50,9 +50,12 @@ const checks = [
   'tests/v11Round6.test.mjs',
   'tests/v11Round7.test.mjs',
   'tests/rss.test.mjs',
+  'tests/v12Features.test.mjs',
 ];
+// `ONLY=tests/x.test.mjs npm test` runs one file.
+const only = process.env.ONLY;
 try {
-  for (const file of checks) {
+  for (const file of only ? checks.filter((file) => file === only) : checks) {
     const out = path.join(dir, path.basename(file).replace('.test.mjs', '.mjs'));
     await build({
       entryPoints: [file],

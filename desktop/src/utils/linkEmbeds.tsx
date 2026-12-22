@@ -7,6 +7,7 @@ import { ExternalLink, Globe, X } from "lucide-react";
 import { useEffect, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { safeWebUrl, videoLink } from "./links";
+import { fileUrlToPath, findSystemPaths, systemPath } from "./systemPaths";
 import { faviconUrl } from "./siteIcons";
 import { desktopAvailable } from "./vaultBridge";
 
@@ -298,7 +299,27 @@ export function resolveLinkPreview(rawUrl: string): Promise<LinkPreview> {
 let lastExternalUrl = "";
 let lastExternalAt = 0;
 
+/** Tell the person something from a place that has no way of its own to say it. */
+function notice(message: string): void {
+  window.dispatchEvent(new CustomEvent("comet:notice", { detail: message }));
+}
+
+/**
+ * Show a folder or a file of this computer in the file manager. Nothing is ever run: a folder is
+ * opened, a file is selected inside its folder.
+ */
+export function showSystemPath(path: string): void {
+  const checked = systemPath(path);
+  if (!checked) return;
+  if (!desktopAvailable) { notice("Folders and files of this computer open from the desktop app."); return; }
+  void invoke("show_system_path", { path: checked })
+    .catch((error) => notice(typeof error === "string" && error ? error : "That folder or file couldn't be shown."));
+}
+
+/** Open what a link leads to: a web page in the browser, a folder or file of this computer in the file manager. */
 export function openExternalWebUrl(url: string): void {
+  const path = /^file:/i.test(url.trim()) ? fileUrlToPath(url) : null;
+  if (path) { showSystemPath(path); return; }
   const safe = safeWebUrl(url);
   if (!safe) return;
   const now = Date.now();
@@ -575,6 +596,53 @@ export const LinkEmbeds = Extension.create<LinkEmbedsOptions>({
               dismissedListeners.delete(onDismissEvent);
             },
           };
+        },
+      }),
+    ];
+  },
+});
+
+const systemPathsKey = new PluginKey<DecorationSet>("cometSystemPaths");
+
+function systemPathDecorations(doc: ProseMirrorNode): DecorationSet {
+  const decorations: Decoration[] = [];
+  doc.descendants((node, pos) => {
+    if (node.type.spec.code) return false;
+    if (!node.isText || !node.text) return undefined;
+    // a link that leads somewhere else keeps leading there
+    if (node.marks.some((mark) => mark.type.name === "link")) return undefined;
+    for (const found of findSystemPaths(node.text)) {
+      decorations.push(Decoration.inline(pos + found.start, pos + found.end, { class: "system-path", "data-system-path": found.path, title: "Show in the file manager" }));
+    }
+    return undefined;
+  });
+  return DecorationSet.create(doc, decorations);
+}
+
+/**
+ * A path to a folder or a file of this computer, typed into a note (`C:\\Users\\…`, `~/Documents`), can be
+ * clicked: the file manager opens there. The text itself is not changed, so nothing new is saved.
+ */
+export const SystemPaths = Extension.create({
+  name: "cometSystemPaths",
+  addProseMirrorPlugins() {
+    return [
+      new Plugin<DecorationSet>({
+        key: systemPathsKey,
+        state: {
+          init: (_, state) => systemPathDecorations(state.doc),
+          apply: (transaction, old) => (transaction.docChanged ? systemPathDecorations(transaction.doc) : old),
+        },
+        props: {
+          decorations: (state) => systemPathsKey.getState(state),
+          handleClick: (_view, _pos, event) => {
+            const target = event.target instanceof Element ? event.target.closest("[data-system-path]") : null;
+            if (!target || event.button !== 0) return false;
+            const selection = window.getSelection?.();
+            if (selection && !selection.isCollapsed) return false;
+            showSystemPath(target.getAttribute("data-system-path") ?? "");
+            return true;
+          },
         },
       }),
     ];

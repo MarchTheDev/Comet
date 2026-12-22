@@ -202,7 +202,7 @@ console.log('\nsync between computers: what the window does');
   check('Comet knows which file still has something typed that is not saved', before === '/w/a.md' && queue.unsaved === null && same(written, [['/w/a.md', 'typed']]));
 
   const app = read('src/App.tsx'), lib = read('src-tauri/src/lib.rs');
-  const commands = ['lan_sync_status', 'lan_sync_set_enabled', 'lan_sync_set_name', 'lan_sync_pair_start', 'lan_sync_pair_stop', 'lan_sync_pair', 'lan_sync_forget', 'lan_sync_share', 'lan_sync_remote', 'lan_sync_join', 'lan_sync_now', 'lan_sync_poke', 'lan_sync_flushed', 'lan_sync_open_replaced'];
+  const commands = ['lan_sync_status', 'lan_sync_set_enabled', 'lan_sync_set_name', 'lan_sync_pair_start', 'lan_sync_pair_stop', 'lan_sync_pair', 'lan_sync_forget', 'lan_sync_share', 'lan_sync_remote', 'lan_sync_join', 'lan_sync_now', 'lan_sync_poke', 'lan_sync_flushed', 'lan_sync_open_replaced', 'lan_sync_replaced', 'lan_sync_set_replaced', 'lan_sync_clear_replaced'];
   const page = read('src/SyncSettings.tsx');
   check('every command the window calls exists in the desktop app', commands.every((command) => lib.includes(`lan_sync::${command}`) && rust.includes(`fn ${command}(`)) && [...new Set([...(page + app).matchAll(/"(lan_sync_[a-z_]+)"/g)].map((match) => match[1]))].every((command) => commands.includes(command)));
   check('what is being typed is saved before a sync reads the folder, and the sync is told', /listen<[^>]*>\("lan-sync-flush"/.test(app) && app.includes('invoke("lan_sync_flushed"') && rust.includes('"lan-sync-flush"'));

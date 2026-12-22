@@ -686,6 +686,8 @@ export const cometLinkExtension = Link.extend({
   },
 }).configure({
   openOnClick: false,
+  // besides the web: a folder or a file of this computer, written as a `file:` address
+  isAllowedUri: (url, context) => context.defaultValidate(url) || /^file:\/\/\//i.test(url),
   autolink: true,
   linkOnPaste: true,
   markdownLinks: true,

@@ -57,6 +57,33 @@ export function parseSyncStatus(value: unknown): SyncStatus | null {
   };
 }
 
+/** What a sync put aside instead of destroying it, and for how long and up to how much it is kept. */
+export interface ReplacedFiles { bytes: number; files: number; days: number; megabytes: number; folder: string }
+
+export const REPLACED_DAYS = [1, 7, 30, 90];
+export const REPLACED_MEGABYTES = [50, 200, 500, 2000];
+
+export function parseReplaced(value: unknown): ReplacedFiles | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  const amount = (given: unknown) => (typeof given === "number" && Number.isFinite(given) && given >= 0 ? Math.floor(given) : 0);
+  const days = amount(raw.days), megabytes = amount(raw.megabytes);
+  if (!days || !megabytes) return null;
+  return { bytes: amount(raw.bytes), files: amount(raw.files), days, megabytes, folder: typeof raw.folder === "string" ? raw.folder : "" };
+}
+
+/** "0 KB", "340 KB", "12.4 MB", "1.2 GB": how much room something takes. */
+export function roomTaken(bytes: number): string {
+  if (!(bytes > 0)) return "0 KB";
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  const megabytes = bytes / (1024 * 1024);
+  if (megabytes < 1000) return `${megabytes < 100 ? megabytes.toFixed(1).replace(/\.0$/, "") : Math.round(megabytes)} MB`;
+  return `${(megabytes / 1024).toFixed(1).replace(/\.0$/, "")} GB`;
+}
+
+/** "2 GB" or "500 MB" for a limit given in megabytes. */
+export const roomLimit = (megabytes: number) => (megabytes >= 1000 ? `${megabytes / 1000} GB` : `${megabytes} MB`);
+
 export function parseRemoteWorkspaces(value: unknown): RemoteWorkspace[] {
   return list(value).filter((item) => text(item.id)).map((item) => ({ id: text(item.id), name: text(item.name) || "Workspace", here: text(item.here) || null }));
 }

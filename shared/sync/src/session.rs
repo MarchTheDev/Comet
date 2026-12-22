@@ -248,24 +248,27 @@ fn remembered(base: &Base, settled: &Settled) -> Base {
 }
 
 pub fn drive(channel: &mut Channel, job: &Job) -> Result<Outcome, String> {
-    let base: Base = load(job.memory);
+    let before: Base = load(job.memory);
+    let mut base = before.clone();
     let mut settled = Settled::default();
-    let result = drive_on(channel, job, &base, &mut settled);
+    let result = drive_on(channel, job, &mut base, &mut settled);
     if result.is_err() {
         // A sync that breaks off half way (a phone put aside, a network that drops) has still
         // carried some files across. Forgetting that would make the next change to one of them
         // look like a change on both computers, and a conflict copy would be made of it.
         let partial = remembered(&base, &settled);
-        if partial != base { let _ = store(job.memory, &partial); }
+        if partial != before { let _ = store(job.memory, &partial); }
     }
     result
 }
 
-fn drive_on(channel: &mut Channel, job: &Job, base: &Base, settled: &mut Settled) -> Result<Outcome, String> {
+fn drive_on(channel: &mut Channel, job: &Job, base: &mut Base, settled: &mut Settled) -> Result<Outcome, String> {
     let mut cache: Cache = load(job.cache);
     let local = tree::scan(job.root, &mut cache)?;
 
-    let (reply, data) = channel.ask(&json!({ "op": "begin", "share": job.share }), &[])?;
+    // Nothing remembered here: this computer starts anew with this workspace, and says so.
+    let fresh = !job.memory.is_file();
+    let (reply, data) = channel.ask(&json!({ "op": "begin", "share": job.share, "fresh": fresh }), &[])?;
     if reply["ok"] != true {
         return match reply["reason"].as_str() {
             Some("absent") => Ok(Outcome { absent: true, ..Outcome::default() }),
@@ -277,6 +280,13 @@ fn drive_on(channel: &mut Channel, job: &Job, base: &Base, settled: &mut Settled
     // a path this computer would refuse is never acted on
     remote.entries.retain(|path, _| tree::valid_rel(path));
     remote.unknown.retain(|path| tree::valid_rel(path));
+
+    // What the two agreed on is only good while both remember it. The other computer remembers
+    // nothing of this one (the workspace was removed there and fetched again, or it never finished
+    // a first sync): everything is compared anew, so that a file it does not have yet is one to send,
+    // never one it removed. An older Comet does not say, and is taken to remember.
+    if reply["fresh"] == true { base.clear(); }
+    let base: &Base = base;
 
     // An empty folder where there were files usually means a disk that is not
     // connected. Removing everything on the other computer is never right then.

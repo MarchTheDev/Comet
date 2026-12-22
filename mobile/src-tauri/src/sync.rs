@@ -68,6 +68,25 @@ pub fn lan_sync_poke(engine: tauri::State<'_, Engine>, path: String) { engine.po
 #[tauri::command]
 pub fn lan_sync_flushed(engine: tauri::State<'_, Engine>, id: u64) { engine.flushed(id) }
 
+/// How much the syncs have put aside on this device, and for how long it is kept.
+#[tauri::command]
+pub async fn lan_sync_replaced(engine: tauri::State<'_, Engine>) -> Result<Value, String> {
+    let engine = engine.inner().clone();
+    blocking(move || Ok(engine.replaced())).await
+}
+
+#[tauri::command]
+pub async fn lan_sync_set_replaced(engine: tauri::State<'_, Engine>, days: u64, megabytes: u64) -> Result<Value, String> {
+    let engine = engine.inner().clone();
+    blocking(move || Ok(engine.set_replaced(days, megabytes))).await
+}
+
+#[tauri::command]
+pub async fn lan_sync_clear_replaced(engine: tauri::State<'_, Engine>) -> Result<Value, String> {
+    let engine = engine.inner().clone();
+    blocking(move || engine.clear_replaced()).await
+}
+
 /// The app is in front again: open the connections anew and sync now. A phone
 /// stops an app that is not in front, and may close what it had open.
 #[tauri::command]

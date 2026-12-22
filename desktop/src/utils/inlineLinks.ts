@@ -1,4 +1,10 @@
 import { safeWebUrl } from "./links";
+import { fileUrlToPath, findSystemPaths, pathToFileUrl, systemPath, systemPathHref } from "./systemPaths";
+
+/** Where a link may lead: an ordinary web address, or a folder or file of this computer (as a `file:` address). */
+export function safeLinkTarget(value: string): string | null {
+  return /^file:/i.test(value.trim()) ? systemPathHref(value) : safeWebUrl(value);
+}
 
 /**
  * Links inside a plain line of text, such as a whiteboard to-do.
@@ -6,7 +12,8 @@ import { safeWebUrl } from "./links";
  * The text stays an ordinary string on disk, so the board format does not
  * change. Two spellings are recognised: a bare address (`https://…`, `www.…`)
  * and the Markdown form `[label](https://…)`, which is what the whiteboard's
- * text boxes already save.
+ * text boxes already save. A path to a folder or file of this computer
+ * (`C:\Users\…`, `~/Documents`) is a link too: it is shown in the file manager.
  */
 export interface InlineTextSegment {
   kind: "text";
@@ -19,7 +26,7 @@ export interface InlineLinkSegment {
   kind: "link";
   /** What is shown: the label, or the address as it was typed. */
   text: string;
-  /** A checked http(s) address; never anything else. */
+  /** A checked http(s) address, or the `file:` address of a path on this computer; never anything else. */
   href: string;
   start: number;
   end: number;
@@ -33,7 +40,7 @@ export type InlineSegment = InlineTextSegment | InlineLinkSegment;
 // A Markdown link whose address may hold one level of balanced brackets, or a
 // bare address. `\b` keeps "awww.example" and "xhttps://" from matching.
 const TOKEN =
-  /\[([^[\]\n]+)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)|\b(?:https?:\/\/|www\.)[^\s<>"]+/gi;
+  /\[([^[\]\n]+)\]\(((?:https?:\/\/|file:\/\/\/)(?:[^\s()]|\([^\s()]*\))+)\)|\b(?:https?:\/\/|www\.)[^\s<>"]+/gi;
 
 const CLOSERS: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
 const count = (value: string, char: string) => value.split(char).length - 1;
@@ -61,9 +68,16 @@ export function parseInlineLinks(text: string): InlineSegment[] {
   const segments: InlineSegment[] = [];
   let plainFrom = 0;
   const pushText = (to: number) => {
-    if (to > plainFrom) {
-      segments.push({ kind: "text", text: text.slice(plainFrom, to), start: plainFrom, end: to });
+    if (to <= plainFrom) return;
+    // what is not a web address may still hold a path to a folder or a file
+    let from = plainFrom;
+    for (const found of findSystemPaths(text.slice(plainFrom, to))) {
+      const start = plainFrom + found.start, end = plainFrom + found.end;
+      if (start > from) segments.push({ kind: "text", text: text.slice(from, start), start: from, end: start });
+      segments.push({ kind: "link", text: text.slice(start, end), href: pathToFileUrl(found.path), start, end, labelStart: start, markdown: false });
+      from = end;
     }
+    if (to > from) segments.push({ kind: "text", text: text.slice(from, to), start: from, end: to });
   };
 
   TOKEN.lastIndex = 0;
@@ -71,7 +85,7 @@ export function parseInlineLinks(text: string): InlineSegment[] {
   while ((match = TOKEN.exec(text)) !== null) {
     const start = match.index;
     if (match[1] !== undefined) {
-      const href = safeWebUrl(match[2]);
+      const href = safeLinkTarget(match[2]);
       if (!href) continue;
       pushText(start);
       const end = start + match[0].length;
@@ -112,12 +126,14 @@ export function inlineLinkAt(text: string, start: number, end = start): InlineLi
 }
 
 /**
- * Turn what someone typed into a dialog into a checked web address.
- * `example.com` becomes `https://example.com/`; anything that is not an
- * ordinary http(s) address is refused.
+ * Turn what someone typed into a dialog into a checked address.
+ * `example.com` becomes `https://example.com/`; a path to a folder or a file of
+ * this computer becomes its `file:` address; anything else is refused.
  */
 export function normalizeLinkInput(raw: string): string | null {
   const value = raw.trim();
+  const path = systemPathHref(value);
+  if (path) return path;
   if (!value || /\s/.test(value)) return null;
   if (/^https?:\/\//i.test(value)) return safeWebUrl(value);
   // "mailto:…" or "javascript:…", but not "localhost:3000".
@@ -131,6 +147,14 @@ export function normalizeLinkInput(raw: string): string | null {
 /** How a link is written into the text: the bare address when that is enough. */
 export function formatInlineLink(label: string, href: string): string {
   const clean = label.replace(/\s+/g, " ").trim().replace(/\[/g, "(").replace(/\]/g, ")");
+  const path = fileUrlToPath(href);
+  if (path) {
+    // a path is written as it is typed when that is enough: no words of its own, and no space in it
+    const typed = parseInlineLinks(path);
+    const survives = typed.length === 1 && typed[0].kind === "link" && typed[0].href === href;
+    if ((!clean || systemPath(clean) === path) && survives) return path;
+    return `[${clean || path.replace(/\[/g, "(").replace(/\]/g, ")")}](${href.replace(/\(/g, "%28").replace(/\)/g, "%29")})`;
+  }
   const parsedBare = parseInlineLinks(href);
   const bareSurvives =
     parsedBare.length === 1 && parsedBare[0].kind === "link" && parsedBare[0].href === href;

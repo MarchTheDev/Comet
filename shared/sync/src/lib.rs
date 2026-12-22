@@ -44,7 +44,9 @@ const PAIRING: Duration = Duration::from_secs(600);
 const CONNECT: Duration = Duration::from_secs(4);
 /// How long one side waits for the other's next message.
 const PATIENCE: Duration = Duration::from_secs(120);
+/// Replaced and removed files are put aside for this long, and up to this much, unless the person chose otherwise.
 const KEEP_DAYS: u64 = 30;
+const KEEP_MB: u64 = 500;
 /// How long a computer that waits for word of a change is kept waiting before it is told "nothing yet".
 const WATCH_WAIT: Duration = Duration::from_secs(10);
 /// A change is told once the typing has paused this long, as a sync started here would wait.
@@ -86,6 +88,11 @@ struct Config {
     peers: Vec<Peer>,
     #[serde(default)]
     shares: Vec<Share>,
+    /// For how many days, and up to how many megabytes, replaced files are kept. 0: the usual.
+    #[serde(default)]
+    keep_days: u64,
+    #[serde(default)]
+    keep_mb: u64,
 }
 
 struct Seen {
@@ -319,6 +326,19 @@ impl Inner {
     fn memory_file(&self, share: &str, peer: &str) -> PathBuf { self.dir.join("sync-state").join(format!("{share}-{peer}.json")) }
     fn cache_file(&self, share: &str) -> PathBuf { self.dir.join("sync-state").join(format!("{share}.cache.json")) }
     fn kept_root(&self) -> PathBuf { self.dir.join("sync-replaced") }
+
+    /// For how many days and up to how many megabytes replaced files are kept.
+    fn keeping(&self) -> (u64, u64) {
+        let state = self.lock();
+        let (days, mb) = (state.config.keep_days, state.config.keep_mb);
+        (if days == 0 { KEEP_DAYS } else { days.min(365) }, if mb == 0 { KEEP_MB } else { mb.min(100_000) })
+    }
+
+    /// Forget what was put aside too long ago, or beyond what may be kept.
+    fn prune_kept(&self) {
+        let (days, mb) = self.keeping();
+        tree::prune(&self.kept_root(), days, mb.saturating_mul(1024 * 1024));
+    }
 
     /// Where one sync puts what it replaces or removes.
     fn kept_for(&self, share: &Share, stamp: &str) -> PathBuf {
@@ -844,7 +864,7 @@ impl Inner {
         let mut channel = self.connect(peer, address)?;
         let stamp = self.stamp();
         let mine = self.lock().config.name.clone();
-        tree::prune(&self.kept_root(), KEEP_DAYS);
+        self.prune_kept();
         let kept = self.kept_for(share, &stamp);
         let memory = self.memory_file(&share.id, &peer.id);
         let cache = self.cache_file(&share.id);
@@ -1093,6 +1113,32 @@ impl Engine {
     pub fn join(&self, share: &str, name: &str, folder: &str, merge: bool) -> Result<String, String> { self.0.join(share, name, folder, merge) }
     pub fn flushed(&self, id: u64) { self.0.flushed(id) }
     pub fn replaced_folder(&self) -> PathBuf { self.0.kept_root() }
+
+    /// What is put aside now and for how long it stays: `{ bytes, files, days, megabytes, folder }`.
+    pub fn replaced(&self) -> Value {
+        let (days, megabytes) = self.0.keeping();
+        let (bytes, files) = tree::weight(&self.0.kept_root());
+        json!({ "bytes": bytes, "files": files, "days": days, "megabytes": megabytes, "folder": self.0.kept_root().to_string_lossy() })
+    }
+
+    /// Choose for how long and up to how much replaced files are kept; what is beyond that goes now.
+    pub fn set_replaced(&self, days: u64, megabytes: u64) -> Value {
+        let config = {
+            let mut state = self.0.lock();
+            state.config.keep_days = days.clamp(1, 365);
+            state.config.keep_mb = megabytes.clamp(1, 100_000);
+            state.config.clone()
+        };
+        self.0.save(&config);
+        self.0.prune_kept();
+        self.replaced()
+    }
+
+    /// Destroy every replaced file that was put aside.
+    pub fn clear_replaced(&self) -> Result<Value, String> {
+        tree::forget_kept(&self.0.kept_root())?;
+        Ok(self.replaced())
+    }
 
     /// A file of this workspace was saved: sync it soon.
     pub fn poke(&self, path: &str) {

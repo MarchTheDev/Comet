@@ -70,6 +70,25 @@ pub fn lan_sync_poke(engine: tauri::State<'_, Engine>, path: String) { engine.po
 #[tauri::command]
 pub fn lan_sync_flushed(engine: tauri::State<'_, Engine>, id: u64) { engine.flushed(id) }
 
+/// How much is put aside, and for how long it is kept.
+#[tauri::command]
+pub async fn lan_sync_replaced(engine: tauri::State<'_, Engine>) -> Result<Value, String> {
+    let engine = engine.inner().clone();
+    blocking(move || Ok(engine.replaced())).await
+}
+
+#[tauri::command]
+pub async fn lan_sync_set_replaced(engine: tauri::State<'_, Engine>, days: u64, megabytes: u64) -> Result<Value, String> {
+    let engine = engine.inner().clone();
+    blocking(move || Ok(engine.set_replaced(days, megabytes))).await
+}
+
+#[tauri::command]
+pub async fn lan_sync_clear_replaced(engine: tauri::State<'_, Engine>) -> Result<Value, String> {
+    let engine = engine.inner().clone();
+    blocking(move || engine.clear_replaced()).await
+}
+
 #[tauri::command]
 pub fn lan_sync_open_replaced(app: tauri::AppHandle, engine: tauri::State<'_, Engine>) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;

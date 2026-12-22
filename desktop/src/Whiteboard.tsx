@@ -60,6 +60,7 @@ import {
   LinkEmbeds,
   normalizeEmbedUrl,
   openExternalWebUrl,
+  SystemPaths,
 } from "./utils/linkEmbeds";
 import { trackConnectorDots } from "./utils/connectorDot";
 import { useFullScreen } from "./utils/useFullScreen";
@@ -347,6 +348,7 @@ function WhiteboardRichText({
           getScope: () => scopeRef.current,
           onOpenUrl: openExternalWebUrl,
         }),
+        SystemPaths,
         Markdown,
       ],
       editorProps: {

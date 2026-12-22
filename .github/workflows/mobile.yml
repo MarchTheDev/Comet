@@ -325,9 +325,15 @@ jobs:
           path: mobile-out/
           if-no-files-found: error
 
+  # The draft is made from whatever was built. GitHub's Mac machines are at times
+  # all taken, and the iPhone build is then given up on before it starts; that
+  # must not keep the Android build from being released. The release says which
+  # file is missing, and "Re-run failed jobs" on the run's page builds it and
+  # makes the draft again with both.
   release:
     name: Draft release
     needs: [version, android, ios]
+    if: ${{ !cancelled() && needs.version.result == 'success' && (needs.android.result == 'success' || needs.ios.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -349,14 +355,22 @@ jobs:
           {
             echo "Comet Mobile ${VERSION}: Comet on a phone or tablet."
             echo
-            echo "**Android**: \`Comet-Mobile-${VERSION}-android.apk\`. Open it on the phone or tablet and allow the installation."
-            if [ "$key" = "own" ]; then
-              echo "It is signed with this project's own key, so it installs over an earlier version."
+            if [ -f "out/Comet-Mobile-${VERSION}-android.apk" ]; then
+              echo "**Android**: \`Comet-Mobile-${VERSION}-android.apk\`. Open it on the phone or tablet and allow the installation."
+              if [ "$key" = "own" ]; then
+                echo "It is signed with this project's own key, so it installs over an earlier version."
+              else
+                echo "This build is signed with a key made for this one build. It installs, but it can't replace another build of Comet Mobile: remove the app first. Removing the app removes the workspaces kept in it, so sync them to a computer before."
+              fi
             else
-              echo "This build is signed with a key made for this one build. It installs, but it can't replace another build of Comet Mobile: remove the app first. Removing the app removes the workspaces kept in it, so sync them to a computer before."
+              echo "**Android**: not in this release. Its build did not finish; see the run on the Actions page."
             fi
             echo
-            echo "**iPhone and iPad**: \`Comet-Mobile-${VERSION}-ios-unsigned.ipa\`. It is **not signed**, so an iPhone or iPad does not install it as it is. It is for tools that sign an app with your own Apple ID, such as AltStore or Sideloadly."
+            if [ -f "out/Comet-Mobile-${VERSION}-ios-unsigned.ipa" ]; then
+              echo "**iPhone and iPad**: \`Comet-Mobile-${VERSION}-ios-unsigned.ipa\`. It is **not signed**, so an iPhone or iPad does not install it as it is. It is for tools that sign an app with your own Apple ID, such as AltStore or Sideloadly."
+            else
+              echo "**iPhone and iPad**: not in this release. GitHub had no Mac free to build it, or its build did not finish. On the Actions page, open the run \"Mobile release\" and choose \"Re-run failed jobs\": the file is then built and added here."
+            fi
             echo
             echo "This is a release of Comet Mobile only. The desktop app's releases are the ones tagged \`v…\`."
           } > notes.md

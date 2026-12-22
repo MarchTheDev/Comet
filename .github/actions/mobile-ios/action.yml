@@ -1,0 +1,99 @@
+name: Build Comet Mobile for iPhone and iPad
+description: >-
+  Builds the unsigned .ipa from mobile/ and uploads it as the artifact
+  "mobile-ios". Kept apart from mobile.yml because that workflow builds it on
+  one kind of Mac and, when GitHub has none of those free, on another.
+
+inputs:
+  version:
+    description: The version of Comet Mobile, as mobile/VERSION holds it.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: mobile/package-lock.json
+
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: aarch64-apple-ios
+
+    - uses: swatinem/rust-cache@v2
+      with:
+        workspaces: mobile/src-tauri
+
+    # Tauri writes the Xcode project with XcodeGen.
+    - name: Install XcodeGen
+      shell: bash
+      run: command -v xcodegen >/dev/null || brew install xcodegen
+
+    - name: Install dependencies
+      working-directory: mobile
+      shell: bash
+      run: npm ci
+
+    # The Xcode project is not kept in the repository either: it is made
+    # here, from mobile/src-tauri.
+    - name: Make the Xcode project
+      working-directory: mobile
+      shell: bash
+      run: |
+        set -o pipefail
+        npx tauri ios init --ci 2>&1 | tee ../mobile-ios.log
+        npx tauri icon ../assets/icon/comet.png 2>&1 | tee -a ../mobile-ios.log
+
+    # --no-sign: the app is built and packed, and nothing is signed, because
+    # that needs an Apple developer account this repository does not have.
+    - name: Build
+      working-directory: mobile
+      shell: bash
+      run: |
+        set -o pipefail
+        npx tauri ios build --no-sign --ci 2>&1 | tee -a ../mobile-ios.log
+
+    - name: Collect the .ipa
+      working-directory: mobile
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        ipa="$(find src-tauri/gen/apple -name '*.ipa' | head -1)"
+        if [ -z "$ipa" ]; then
+          echo "::error ::The build made no .ipa."
+          find src-tauri/gen/apple/build -maxdepth 3 | head -40 | sed -E 's/^/::error ::/' || true
+          exit 1
+        fi
+        mkdir -p ../mobile-out
+        out="../mobile-out/Comet-Mobile-${VERSION}-ios-unsigned.ipa"
+        cp "$ipa" "$out"
+        # What is inside, for reading without downloading it.
+        plist="$(unzip -Z1 "$out" | grep -E '^Payload/[^/]+\.app/Info\.plist$' | head -1)"
+        if [ -z "$plist" ]; then
+          echo "::error ::The .ipa has no Payload/<app>/Info.plist, so it is not an app an iPhone could take."
+          unzip -Z1 "$out" | head -20 | sed -E 's/^/::error ::/'
+          exit 1
+        fi
+        unzip -p "$out" "$plist" > "$RUNNER_TEMP/Info.plist"
+        for key in CFBundleIdentifier CFBundleShortVersionString MinimumOSVersion NSLocalNetworkUsageDescription UIFileSharingEnabled LSSupportsOpeningDocumentsInPlace; do
+          echo "::notice title=iOS::$key = $(/usr/libexec/PlistBuddy -c "Print :$key" "$RUNNER_TEMP/Info.plist" 2>/dev/null || echo 'not set')"
+        done
+        echo "::notice title=iOS::$(basename "$out") is $(du -h "$out" | cut -f1)"
+
+    - name: Put the failures where they can be read
+      if: failure()
+      shell: bash
+      run: |
+        test -f mobile-ios.log || exit 0
+        sed 's/\x1b\[[0-9;]*m//g' mobile-ios.log > mobile-ios.plain.log
+        grep -E "error(\[E[0-9]+\])?:|error: |\*\* [A-Z ]+ FAILED|failed to|Error " mobile-ios.plain.log | head -30 | sed -E 's/^/::error ::/' || true
+        tail -25 mobile-ios.plain.log | sed -E 's/^/::error ::/' || true
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: mobile-ios
+        path: mobile-out/
+        if-no-files-found: error

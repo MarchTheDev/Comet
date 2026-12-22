@@ -70,7 +70,7 @@ check('a change under desktop/ does not start a mobile release', triggerPaths(mo
 check('a mobile release is tagged mobile-v…, which the desktop app\'s update check does not read', (() => { const tags = [...mobileFlow.matchAll(/\btag="([^"]*)"/g)].map((match) => match[1]); return tags.length > 0 && tags.every((tag) => tag === 'mobile-v${VERSION}') && /tag_name=\$tag\b/.test(mobileFlow) && !/tag_name[:=]\s*"?v/.test(mobileFlow); })());
 check('and never takes the place of the latest release, where the desktop app\'s download link leads', /make_latest=false/.test(mobileFlow) && !/make_latest[:=]\s*"?true/.test(mobileFlow) && /-F draft=true/.test(mobileFlow));
 check('the desktop app has a check that it never takes a mobile release for an update of itself', read('desktop/tests/latestFeatures.test.mjs').includes("mobile-v"));
-check('the mobile release makes an .ipa and an .apk', /tauri ios build[^\n]*--no-sign/.test(mobileFlow) && /tauri android build[^\n]*--apk/.test(mobileFlow));
+check('the mobile release makes an .ipa and an .apk', /tauri ios build[^\n]*--no-sign/.test(read('.github/actions/mobile-ios/action.yml')) && /uses: \.\/\.github\/actions\/mobile-ios/.test(mobileFlow) && /tauri android build[^\n]*--apk/.test(mobileFlow));
 check('the checks build and test the mobile app on its own', /working-directory:\s*mobile\/src-tauri/.test(checksFlow) && /working-directory:\s*mobile\b/.test(checksFlow));
 
 globalThis.__cometFailures = (globalThis.__cometFailures ?? 0) + failures;

@@ -36,7 +36,15 @@ const reaches = (file, text, word) => imports(text).some((name) => name.startsWi
 check('no file of Comet Mobile takes anything from desktop/', mobileCode.every((file) => !reaches(file, read(file), 'desktop')));
 check('no file of the desktop app takes anything from mobile/', desktopCode.every((file) => !reaches(file, read(file), 'mobile')));
 check('the shared code takes nothing from either app', sharedCode.every((file) => { const text = read(file); return !reaches(file, text, 'desktop') && !reaches(file, text, 'mobile'); }));
-check('the shared code uses nothing only one app has: no React, no Tauri, no page', sharedCode.every((file) => { const text = read(file); return !imports(text).some((name) => !name.startsWith('.')) && !/\bdocument\.|\bwindow\./.test(text); }));
+// A package the shared code asks for has to be one both apps have installed, and never React or Tauri.
+const packageOf = (name) => (name.startsWith('@') ? name.split('/').slice(0, 2).join('/') : name.split('/')[0]);
+const installed = (app) => new Set(Object.keys(JSON.parse(read(`${app}/package.json`)).dependencies));
+const inBoth = [...installed('mobile')].filter((name) => installed('desktop').has(name));
+const sharedPackages = [...new Set(sharedCode.flatMap((file) => imports(read(file)).filter((name) => !name.startsWith('.')).map(packageOf)))];
+check('the shared code uses nothing only one app has: no React, no Tauri, no page', sharedPackages.every((name) => inBoth.includes(name) && !/^react|^@tauri-apps|^@tiptap\/react$/.test(name)) && sharedCode.every((file) => !/\bdocument\.[a-z]|\bwindow\.[a-z]/.test(read(file))));
+// Read from what each app's lock file fixes, so that the check needs neither app installed.
+const locked = (app, name) => JSON.parse(read(`${app}/package-lock.json`)).packages[`node_modules/${name}`]?.version;
+check('the editor both apps share is the same version in each', sharedPackages.filter((name) => name.startsWith('@tiptap/')).length > 3 && sharedPackages.filter((name) => name.startsWith('@tiptap/')).every((name) => locked('mobile', name) && locked('mobile', name) === locked('desktop', name)));
 
 const mobileCargo = read('mobile/src-tauri/Cargo.toml'), desktopCargo = read('desktop/src-tauri/Cargo.toml'), syncCargo = read('shared/sync/Cargo.toml');
 check('both apps are built from the one sync engine in shared/sync', /comet-sync\s*=\s*\{\s*path\s*=\s*"\.\.\/\.\.\/shared\/sync"/.test(mobileCargo) && /comet-sync\s*=\s*\{\s*path\s*=\s*"\.\.\/\.\.\/shared\/sync"/.test(desktopCargo));

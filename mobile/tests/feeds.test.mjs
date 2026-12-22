@@ -130,11 +130,11 @@ console.log('\nthe calendar and the feeds of a workspace');
 console.log('\nthe parts of the app, and the way back');
 {
   const tools = atTab('tools');
-  check('each part begins at its own first page', tabOf(tools) === 'tools' && tabOf(START) === 'notes' && tabOf(pushList(atTab('feeds'), { kind: 'articles', feed: '' })) === 'feeds');
+  check('each part begins at its own first page', tabOf(tools) === 'tools' && tabOf(START) === 'home' && tabOf(atTab('notes')) === 'notes' && tabOf(pushList(atTab('notes'), { kind: 'brain', workspace: 'W' })) === 'notes' && tabOf(pushList(atTab('feeds'), { kind: 'articles', feed: '' })) === 'feeds');
   check('back from the first page of another part leads home; from home it stays', JSON.stringify(back(tools, false)) === JSON.stringify(START) && back(START, false) === START);
   const open = openDetail(tools, { kind: 'tool', tool: 'calculator' }).nav;
   check('back closes what is open first', JSON.stringify(back(open, false)) === JSON.stringify(tools));
-  check('the steps of history: none at home, one more in another part', historySteps(START) === 0 && historySteps(tools) === 1 && historySteps(open) === 2 && historySteps(pushList(START, { kind: 'folder', workspace: 'W', folder: '' })) === 1);
+  check('the steps of history: none at home, one more in another part', historySteps(START) === 0 && historySteps(tools) === 1 && historySteps(open) === 2 && historySteps(pushList(atTab('notes'), { kind: 'folder', workspace: 'W', folder: '' })) === 2);
 }
 
 globalThis.__cometFailures = (globalThis.__cometFailures ?? 0) + failures;

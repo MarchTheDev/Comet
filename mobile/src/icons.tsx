@@ -30,6 +30,22 @@ export const Icon = {
 
 /** The drawings of the app's parts and of what the newer pages need. */
 export const More = {
+  workspaces: () => svg(<><path d="M3.5 8a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v7.3a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" /><path d="M3.5 11.5h17" /></>),
+  tree: () => svg(<><rect x="4" y="3.5" width="7" height="5" rx="1.4" /><rect x="13" y="10" width="7" height="5" rx="1.4" /><rect x="13" y="16.5" width="7" height="4" rx="1.4" /><path d="M7.5 8.5v10h5.5M7.5 12.5h5.5" /></>),
+  brain: () => svg(<><circle cx="12" cy="12" r="2.6" /><circle cx="5" cy="6" r="1.8" /><circle cx="19" cy="6.5" r="1.8" /><circle cx="6" cy="18.5" r="1.8" /><circle cx="18.5" cy="18" r="1.8" /><path d="M10 10.2L6.3 7.3M14.2 10.4l3.4-2.8M10.2 14l-3 3.2M14 14l3.2 2.8" /></>),
+  list: () => svg(<path d="M8.5 7h11M8.5 12h11M8.5 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01" />),
+  bold: () => svg(<path d="M7.5 5h5.2a3.4 3.4 0 0 1 0 6.8H7.5zM7.5 11.8h6a3.6 3.6 0 0 1 0 7.2h-6z" strokeWidth="2.2" />),
+  italic: () => svg(<path d="M10.5 5h7M6.5 19h7M14 5l-4 14" />),
+  heading: () => svg(<path d="M6 5v14M18 5v14M6 12h12" />),
+  bullets: () => svg(<><path d="M9.5 7h10M9.5 12h10M9.5 17h10" /><circle cx="5" cy="7" r="1.2" fill="currentColor" /><circle cx="5" cy="12" r="1.2" fill="currentColor" /><circle cx="5" cy="17" r="1.2" fill="currentColor" /></>),
+  size: () => svg(<><path d="M3.5 18.5l4.5-12 4.5 12M5.2 14.5h5.6" /><path d="M14 18.5l3-8 3 8M15.2 15.8h3.6" /></>),
+  colour: () => svg(<><path d="M12 3.5c3.2 3.6 5.5 6.6 5.5 9.4a5.5 5.5 0 0 1-11 0c0-2.800 2.300-5.800 5.500-9.400z" /></>),
+  marker: () => svg(<><path d="M14.500 4.500l5 5-8.500 8.500H6v-5z" /><path d="M4 20.5h16" /></>),
+  undo: () => svg(<><path d="M8.500 5.500L4 10l4.500 4.500" /><path d="M4 10h10a5.500 5.500 0 0 1 0 11h-3" /></>),
+  redo: () => svg(<><path d="M15.500 5.500L20 10l-4.500 4.500" /><path d="M20 10H10a5.500 5.500 0 0 0 0 11h3" /></>),
+  strike: () => svg(<><path d="M4 12h16" /><path d="M16.500 7.500c-.700-1.500-2.300-2.500-4.500-2.500-2.500 0-4.300 1.300-4.300 3.200 0 1.500 1 2.400 2.800 3M7.500 16c.600 1.800 2.300 3 4.700 3 2.600 0 4.500-1.300 4.500-3.400 0-.600-.150-1.150-.450-1.600" /></>),
+  centre: () => svg(<><circle cx="12" cy="12" r="3" /><path d="M12 3.500v3M12 17.500v3M3.500 12h3M17.500 12h3" /></>),
+  eye: () => svg(<><path d="M2.500 12s3.500-6.500 9.500-6.500 9.500 6.500 9.500 6.500-3.500 6.500-9.500 6.500S2.500 12 2.500 12z" /><circle cx="12" cy="12" r="2.800" /></>),
   home: () => svg(<><path d="M4 11l8-6.5 8 6.5" /><path d="M6 10v9.5h12V10" /><path d="M10 19.5v-5h4v5" /></>),
   feeds: () => svg(<><path d="M5 5a14 14 0 0 1 14 14" /><path d="M5 11.5a7.5 7.5 0 0 1 7.5 7.5" /><circle cx="6" cy="18" r="1.4" fill="currentColor" /></>),
   calendar: () => svg(<><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>),

@@ -14,7 +14,7 @@ import { build } from 'esbuild';
 // Written inside the project, so that `import 'jsdom'` in the bundle finds the copy installed here.
 const dir = path.join('.test-build');
 mkdirSync(dir, { recursive: true });
-const checks = ['tests/logic.test.mjs', 'tests/feeds.test.mjs', 'tests/separation.test.mjs', 'tests/app.test.mjs']; if (process.env.ONLY) checks.splice(0, checks.length, process.env.ONLY);
+const checks = ['tests/logic.test.mjs', 'tests/feeds.test.mjs', 'tests/boards.test.mjs', 'tests/separation.test.mjs', 'tests/app.test.mjs']; if (process.env.ONLY) checks.splice(0, checks.length, process.env.ONLY);
 const version = readFileSync('VERSION', 'utf8').trim();
 try {
   for (const file of checks) {
@@ -28,8 +28,20 @@ try {
       // Left to Node, so the bundle finds the copies installed here.
       external: ['jsdom', 'react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', '@tauri-apps/api', '@tauri-apps/api/*'],
       jsx: 'automatic',
+      // tsconfig.json tells the type checker where the shared code's packages are; here the plugin below finds them, the way the app's build does.
+      tsconfigRaw: { compilerOptions: { jsx: 'react-jsx', useDefineForClassFields: true } },
       loader: { '.css': 'empty' },
       plugins: [{
+        // The code shared with the desktop app (../shared/ts) has no node_modules above it: its packages are found from here.
+        name: 'shared-packages',
+        setup(b) {
+          const shared = path.resolve('../shared') + path.sep;
+          b.onResolve({ filter: /^[^./]/ }, (args) => {
+            if (!args.importer.startsWith(shared) || path.isAbsolute(args.path) || args.pluginData === 'shared') return null;
+            return b.resolve(args.path, { resolveDir: path.resolve('src'), kind: args.kind, pluginData: 'shared' });
+          });
+        },
+      }, {
         // what vite.config.ts provides when the app is built
         name: 'comet-mobile-version',
         setup(b) {

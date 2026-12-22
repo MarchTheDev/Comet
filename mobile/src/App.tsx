@@ -12,10 +12,14 @@ import { FilePage } from "./FilePage";
 import { CalendarPage } from "./CalendarPage";
 import { ArticlePage, ArticlesPage, FeedsPage } from "./FeedsPages";
 import { More as Art } from "./icons";
-import { FolderPage, MorePage, SearchPage, WorkspacesPage } from "./ListPages";
-import { historySteps, START, afterRename, atTab, back, depth, goneWith, openDetail, pushList, tabOf, type DetailRoute, type ListRoute, type Nav, type Tab } from "./nav";
+import { BrainPage, TreePage } from "./ExplorePages";
+import { HomePage } from "./HomePage";
+import { FolderPage, SearchPage, WorkspacesPage } from "./ListPages";
+import { TAB_ROOTS, historySteps, afterRename, atTab, back, depth, goneWith, openDetail, pushList, tabOf, without, type DetailRoute, type ListRoute, type Nav, type Tab } from "./nav";
+import { applySettings, readSettings, saveSettings, type Settings } from "./settings";
 import { afterRemoval, afterRename as marksAfterRename, readOrganization, saveOrganization } from "./organization";
 import { SettingsPage } from "./SettingsPage";
+import { SwipeBack } from "./SwipeBack";
 import { SyncPage } from "./SyncPage";
 import { ToolPage, ToolsPage } from "./ToolsPages";
 import { Empty, useWide } from "./ui";
@@ -32,8 +36,11 @@ export interface AppState {
   marksVersion: number;
   /** The part of the app the person is in. */
   tab: Tab;
-  /** Go to a part's first page. */
+  /** Go to a part, as it was left; from the part itself, to its first page. */
   switchTab(tab: Tab): void;
+  /** How the app looks and behaves, as chosen in the settings. */
+  settings: Settings;
+  changeSettings(change: Partial<Settings>): void;
   /** The workspace whose feeds, calendar and subscriptions are shown: the one last opened, or chosen on those pages. "" when there is none. */
   workspace: string;
   /** The names of the workspaces on this device; null until they are known. */
@@ -78,17 +85,23 @@ export function firstDeviceName(agent: string, touchPoints: number, shortSide: n
 const NAMED = "comet-mobile:device-named";
 const CHOSEN = "comet-mobile:workspace";
 const TABS: Array<{ id: Tab; label: string; icon: () => ReactNode }> = [
-  { id: "notes", label: "Home", icon: Art.home },
+  { id: "home", label: "Home", icon: Art.home },
+  { id: "notes", label: "Workspaces", icon: Art.workspaces },
   { id: "feeds", label: "Feeds", icon: Art.feeds },
   { id: "calendar", label: "Calendar", icon: Art.calendar },
   { id: "tools", label: "Tools", icon: Art.tools },
-  { id: "more", label: "More", icon: Art.menu },
 ];
 
 export function App({ device }: { device: Device }) {
   const wide = useWide();
-  const [nav, setNav] = useState<Nav>(START);
+  const [settings, setSettings] = useState<Settings>(readSettings);
+  const changeSettings = useCallback((change: Partial<Settings>) => setSettings((current) => { const next = { ...current, ...change }; saveSettings(next); applySettings(next); return next; }), []);
+  // The app opens in the part chosen in the settings; from there, back leads home.
+  const [nav, setNav] = useState<Nav>(() => atTab(settings.start));
+  useEffect(() => { if (historySteps(navRef.current) > 0 && !window.history.state) window.history.pushState({ comet: "start" }, ""); }, []);
   const navRef = useRef(nav); navRef.current = nav;
+  /** Each part as it was left, to be found again. */
+  const left = useRef<Partial<Record<Tab, Nav>>>({});
   const wideRef = useRef(wide); wideRef.current = wide;
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [filesVersion, setFilesVersion] = useState(0);
@@ -121,8 +134,8 @@ export function App({ device }: { device: Device }) {
   /** Leave every place that no longer exists, and take as many steps back in the history as places were left. */
   const leave = useCallback((gone: (route: ListRoute | DetailRoute) => boolean) => {
     const current = navRef.current;
-    const first = current.lists.findIndex(gone);
-    const next: Nav = { lists: first < 0 ? current.lists : current.lists.slice(0, first), detail: current.detail && gone(current.detail) ? null : current.detail };
+    const next = without(current, gone);
+    for (const [tab, kept] of Object.entries(left.current)) left.current[tab as Tab] = without(kept, gone);
     const steps = depth(current) - depth(next);
     if (!steps) return;
     // however many steps are taken at once, the window tells of them once
@@ -131,16 +144,25 @@ export function App({ device }: { device: Device }) {
     window.history.go(-steps);
   }, []);
 
-  /** Go to the first page of a part of the app. The steps taken so far are given back to the window's history. */
-  const switchTab = useCallback((tab: Tab) => {
-    const have = historySteps(navRef.current);
-    const next = atTab(tab);
-    const want = historySteps(next);
+  /**
+   * Go to a part of the app, as it was left. Tapping the part one is in leads to its first page.
+   * The window's history is given as many steps as lead to the place shown.
+   */
+  /** Be at a place, wherever one was: the window's history is given as many steps as lead there. */
+  const jump = useCallback((next: Nav) => {
+    const current = navRef.current, from = tabOf(current);
+    const have = historySteps(current), want = historySteps(next);
+    // A part that is left is remembered as it was.
+    if (from !== tabOf(next)) left.current[from] = current;
     navRef.current = next;
     setNav(next);
     if (have > want) { expected.current += 1; window.history.go(want - have); }
-    else if (have < want) window.history.pushState(null, "");
+    else for (let step = have; step < want; step += 1) window.history.pushState(null, "");
   }, []);
+  const switchTab = useCallback((tab: Tab) => {
+    const from = tabOf(navRef.current);
+    jump(from === tab ? atTab(tab) : left.current[tab] ?? atTab(tab));
+  }, [jump]);
 
   // --- the device ----------------------------------------------------------------------------------------------------
   const refreshStatus = useCallback(() => { void device.syncStatus().then((next) => { if (next) setStatus(next); }, () => undefined); }, [device]);
@@ -199,13 +221,13 @@ export function App({ device }: { device: Device }) {
 
   const app = useMemo<AppState>(() => ({
     device, data, wide, nav, status, filesVersion, marksVersion, lastSync, woken, go, open, goBack, refreshStatus,
-    tab, switchTab, workspace: current, workspaces: names, chooseWorkspace,
+    tab, switchTab, settings, changeSettings, workspace: current, workspaces: names, chooseWorkspace,
     dataChanged: (name, kind) => { data.touched(name, kind); setMarksVersion((version) => version + 1); },
     closeDetail: () => leave((route) => route === navRef.current.detail),
-    // On a phone the closed page is one step back and the list one step forward: the window's history already has the right number of steps, and is left alone.
+    // A list is shown in the part it belongs to, on top of that part's first page. On a phone what was open is closed, since it lies over the lists.
     show: (route) => {
-      if (wideRef.current || !navRef.current.detail) { window.history.pushState(null, ""); setNav((current) => pushList(current, route)); }
-      else setNav((current) => ({ lists: [...current.lists, route], detail: null }));
+      const first = TAB_ROOTS[tabOf({ lists: [route], detail: null })];
+      jump({ lists: first.kind === route.kind ? [first] : [first, route], detail: wideRef.current ? navRef.current.detail : null });
     },
     filesChanged: () => setFilesVersion((version) => version + 1),
     marksChanged: (name) => { data.touched(name); setMarksVersion((version) => version + 1); },
@@ -213,6 +235,7 @@ export function App({ device }: { device: Device }) {
       const records = readOrganization(name);
       if (records) { const next = marksAfterRename(records, from, to); if (JSON.stringify(next) !== JSON.stringify(records) && saveOrganization(name, next)) data.touched(name); }
       setNav((current) => afterRename(current, name, from, to));
+      for (const [tab, kept] of Object.entries(left.current)) left.current[tab as Tab] = afterRename(kept, name, from, to);
       setFilesVersion((version) => version + 1); setMarksVersion((version) => version + 1);
       device.poke(name);
     },
@@ -227,24 +250,27 @@ export function App({ device }: { device: Device }) {
     },
     say: setMessage,
     beforeSync: (save) => { savers.current.add(save); return () => { savers.current.delete(save); }; },
-  }), [device, data, wide, nav, status, filesVersion, marksVersion, lastSync, woken, go, open, goBack, refreshStatus, leave, tab, switchTab, current, names, chooseWorkspace]);
+  }), [device, data, wide, nav, status, filesVersion, marksVersion, lastSync, woken, go, open, goBack, refreshStatus, leave, tab, switchTab, settings, changeSettings, current, names, chooseWorkspace]);
 
   const list = (route: ListRoute, index: number): ReactNode => {
     const shown = index === nav.lists.length - 1;
-    const key = route.kind === "folder" ? `folder:${route.workspace}:${route.folder}` : route.kind === "search" ? `search:${route.workspace}` : route.kind === "articles" ? `articles:${current}:${route.feed}` : route.kind === "workspaces" ? route.kind : `${route.kind}:${current}`;
+    const key = route.kind === "folder" ? `folder:${route.workspace}:${route.folder}` : route.kind === "search" || route.kind === "tree" || route.kind === "brain" ? `${route.kind}:${route.workspace}` : route.kind === "articles" ? `articles:${current}:${route.feed}` : route.kind === "workspaces" || route.kind === "home" ? route.kind : `${route.kind}:${current}`;
     return (
       <div key={`${index}:${key}`} className="page" hidden={!shown}>
-        {route.kind === "workspaces" ? <WorkspacesPage /> : route.kind === "folder" ? <FolderPage workspace={route.workspace} folder={route.folder} /> : route.kind === "search" ? <SearchPage workspace={route.workspace} />
-          : route.kind === "feeds" ? <FeedsPage /> : route.kind === "articles" ? <ArticlesPage feed={route.feed} /> : route.kind === "calendar" ? <CalendarPage /> : route.kind === "tools" ? <ToolsPage /> : <MorePage />}
+        {route.kind === "home" ? <HomePage /> : route.kind === "workspaces" ? <WorkspacesPage /> : route.kind === "folder" ? <FolderPage workspace={route.workspace} folder={route.folder} /> : route.kind === "search" ? <SearchPage workspace={route.workspace} />
+          : route.kind === "tree" ? <TreePage workspace={route.workspace} /> : route.kind === "brain" ? <BrainPage workspace={route.workspace} shown={shown} />
+          : route.kind === "feeds" ? <FeedsPage /> : route.kind === "articles" ? <ArticlesPage feed={route.feed} /> : route.kind === "calendar" ? <CalendarPage /> : <ToolsPage />}
       </div>
     );
   };
   const detail = nav.detail;
-  // The calendar is one page with nothing to open beside it: on a tablet it takes the whole width.
-  const solo = wide && tab === "calendar";
+  // The calendar is one page with nothing to open beside it, and so is Home until something is opened from it: on a tablet they take the whole width.
+  const solo = wide && (tab === "calendar" || (tab === "home" && !detail));
+  // A map of a workspace wants room: on a tablet the lists' side is made wider for it.
+  const roomy = wide && nav.lists[nav.lists.length - 1]?.kind === "brain";
   return (
     <Context.Provider value={app}>
-      <div className={`app${wide ? " is-wide" : ""}${detail ? " has-detail" : ""}${solo ? " is-solo" : ""}`}>
+      <div className={`app${wide ? " is-wide" : ""}${detail ? " has-detail" : ""}${solo ? " is-solo" : ""}${roomy ? " is-roomy" : ""}`}>
         {/* The parts of the app: along the bottom of a phone, down the side of a tablet. A phone hides them while something is open, so a note has the whole window. */}
         <nav className="tabs" aria-label="Parts of Comet" hidden={!wide && !!detail}>
           {TABS.map((item) => (
@@ -256,15 +282,16 @@ export function App({ device }: { device: Device }) {
         <div className="panes">
           {/* A phone shows one of the two at a time; the other is not there for a screen reader either. */}
           <div className="pane pane-lists" hidden={!wide && !!detail}>{nav.lists.map(list)}</div>
-          <div className="pane pane-detail" hidden={solo || (!wide && !detail)}>
+          <div className="pane pane-detail" hidden={(solo && !detail) || (!wide && !detail)}>
             {detail?.kind === "file" ? <FilePage key={`${detail.workspace}:${detail.path}`} workspace={detail.workspace} path={detail.path} />
               : detail?.kind === "sync" ? <SyncPage />
               : detail?.kind === "settings" ? <SettingsPage />
               : detail?.kind === "article" ? <ArticlePage key={`${current}:${detail.id}`} id={detail.id} />
               : detail?.kind === "tool" ? <ToolPage key={`${current}:${detail.tool}`} tool={detail.tool} />
-              : <Empty title="Nothing open" text={tab === "feeds" ? "Choose an article on the left to read it here." : tab === "tools" ? "Choose a tool on the left." : tab === "more" ? "Choose something on the left." : "Choose a note on the left to read or write it here."} />}
+              : <Empty title="Nothing open" text={tab === "feeds" ? "Choose an article on the left to read it here." : tab === "tools" ? "Choose a tool on the left." : tab === "home" ? "Choose something on the left." : "Choose a note on the left to read or write it here."} />}
           </div>
         </div>
+        {settings.swipeBack && depth(nav) > 0 ? <SwipeBack onBack={goBack} /> : null}
         {message ? <div className="toast" role="status">{message}</div> : null}
       </div>
     </Context.Provider>

@@ -3,7 +3,7 @@
  * and places of files, where the person is in the app, favorites and pins,
  * what a note is read as, and the stand-in device the browser preview uses.
  */
-import { afterRename as navAfterRename, back, depth, goneWith, openDetail, pushList, START, topList } from '../src/nav.ts';
+import { afterRename as navAfterRename, atTab, back, depth, goneWith, historySteps, openDetail, pushList, START, topList } from '../src/nav.ts';
 import { extensionOf, fileKind, freeName, isWithin, joinPath, kindLabel, nameOf, nameProblem, parentOf, shownTitle, sizeText, titleOf, whenText } from '../src/paths.ts';
 import { afterRemoval, afterRename, markedIn, marksOf, organizationKind, readOrganization, saveOrganization, tagsIn, withMarks } from '../src/organization.ts';
 import { inDeviceWords, placeOf } from '../src/device.ts';
@@ -43,8 +43,10 @@ check('what the sync says about "this computer" is said about this device', inDe
 
 console.log('\nwhere the person is');
 {
-  let nav = START;
-  check('the app starts at the workspaces, with nowhere to go back to', depth(nav) === 0 && topList(nav).kind === 'workspaces' && back(nav, false) === nav);
+  check('the app starts at home, with nowhere to go back to', depth(START) === 0 && topList(START).kind === 'home' && back(START, false) === START);
+  // The workspaces are a part of their own; what follows goes on inside it.
+  let nav = atTab('notes');
+  check('the workspaces are one step from home', topList(nav).kind === 'workspaces' && historySteps(nav) === 1 && JSON.stringify(back(nav, false)) === JSON.stringify(START));
   nav = pushList(nav, { kind: 'folder', workspace: 'Notes', folder: '' });
   nav = pushList(nav, { kind: 'folder', workspace: 'Notes', folder: 'Trips' });
   const first = openDetail(nav, { kind: 'file', workspace: 'Notes', path: 'Trips/Rome.md' });
@@ -122,7 +124,7 @@ console.log('\nthe stand-in device (browser preview)');
   check('a name that could not be synced is refused', await device.createNote('Notes', 'a:b.md', '').then(() => false, () => true) && await device.createFolder('Notes', 'CON').then(() => false, () => true));
   check('renaming a folder moves what is in it', await device.rename('Notes', 'Trips', 'Journeys') === 'Journeys' && await device.read('Notes', 'Journeys/Rome.md') !== null && await device.read('Notes', 'Trips/Rome.md') === null);
   check('renaming onto a name that is taken is refused', await device.rename('Notes', 'New.md', 'Ideas.md').then(() => false, () => true));
-  check('search finds names and text, and needs every word', same((await device.search('Notes', 'rome')).map((hit) => hit.path), ['Journeys/Rome.md']) && (await device.search('Notes', 'pantheon friday')).length === 1 && (await device.search('Notes', 'pantheon zebra')).length === 0 && (await device.search('Notes', '  ')).length === 0);
+  check('search finds names and text, and needs every word', same((await device.search('Notes', 'rome')).map((hit) => hit.path).sort(), ['Journeys/Packing.md', 'Journeys/Rome.md', 'Welcome.md']) && (await device.search('Notes', 'pantheon friday')).length === 1 && (await device.search('Notes', 'pantheon zebra')).length === 0 && (await device.search('Notes', '  ')).length === 0);
   await device.remove('Notes', 'Journeys');
   check('removing a folder removes what is in it', await device.read('Notes', 'Journeys/Rome.md') === null && !(await device.list('Notes', '')).some((item) => item.name === 'Journeys'));
   const again = standInDevice(store, () => now);

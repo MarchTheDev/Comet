@@ -10,16 +10,44 @@ import { isWithin, joinPath, nameOf, nameProblem, parentOf } from "./paths";
 
 interface Item { dir: boolean; text: string; modified: number }
 type Tree = Record<string, Item>;
-const KEY = "comet-mobile:stand-in:v1";
+// The samples changed with version 0.3 (a whiteboard and a to-do board that can be opened), so they are kept anew.
+const KEY = "comet-mobile:stand-in:v3";
 const DAY = 86_400_000;
 
+/** A whiteboard and a to-do board as the desktop app writes them. */
+const card = (id: string, type: "text" | "todo" | "shape", x: number, y: number, width: number, height: number, color: string, text: string, more: Record<string, unknown> = {}) => ({ id, type, x, y, text, done: false, color, image: "", width, height, shape: "rectangle", ...more });
+const KITCHEN = `${JSON.stringify({
+  format: "comet-whiteboard", version: 5,
+  items: [
+    card("plan", "text", 60, 60, 260, 170, "#78b5cf", "**Kitchen**, by the end of May\n\nKeep the window wall free.", { title: "Plan" }),
+    card("buy", "todo", 400, 40, 240, 200, "#8bc49f", "Measure the wall", { title: "To buy", todos: [{ id: "buy-2", text: "Order the worktop", done: true }, { id: "buy-3", text: "Two bar stools", done: false }] }),
+    card("oven", "shape", 120, 320, 150, 90, "#efa768", "Oven", { shape: "rectangle", filled: false }),
+    card("table", "shape", 420, 310, 170, 120, "#9c9fe1", "Table", { shape: "ellipse", filled: true }),
+  ],
+  connections: [{ from: "plan", to: "buy", color: "#9c9fe1" }, { from: "plan", to: "oven", color: "#9c9fe1" }],
+  strokes: [{ id: "line", color: "#e78383", width: 4, points: [{ x: 300, y: 365 }, { x: 340, y: 350 }, { x: 380, y: 372 }, { x: 410, y: 366 }] }],
+}, null, 2)}\n`;
+const BEFORE = `${JSON.stringify({
+  format: "comet-todo", version: 3,
+  tasks: [
+    { id: "t1", text: "Book the train", done: true, notes: "", x: 100, y: 110, categoryId: "c1", subtasks: [] },
+    { id: "t2", text: "Find a hotel near Campo de' Fiori", done: false, notes: "Two nights, quiet side.", x: 100, y: 360, categoryId: "c1", subtasks: [{ id: "s1", text: "Ask Anna", done: true }, { id: "s2", text: "Compare three", done: false }] },
+    { id: "t3", text: "Water the plants", done: false, notes: "", x: 460, y: 110, categoryId: "c2", subtasks: [] },
+    { id: "t4", text: "Charge the camera", done: false, notes: "", x: 460, y: 360, categoryId: null, subtasks: [] },
+  ],
+  categories: [{ id: "c1", title: "Rome", color: "#78b5cf" }, { id: "c2", title: "Home", color: "#8bc49f" }],
+  connections: [{ from: "t1", to: "t2", color: "#9c9fe1" }],
+  legacyListConnections: [],
+}, null, 2)}\n`;
+
 const SAMPLE: Array<[string, string]> = [
-  ["Notes/Welcome.md", "# Welcome to Comet Mobile\n\nThis is a preview with sample notes. On a phone or tablet your own workspaces are here instead.\n\n- [x] Open a note\n- [ ] Tick this box\n- [ ] Pair with Comet on a computer in **Sync**\n\n> Notes are ordinary Markdown files. Nothing leaves your own network.\n"],
+  ["Notes/Welcome.md", "# Welcome to Comet Mobile\n\nThis is a preview with sample notes. On a phone or tablet your own workspaces are here instead. The trip is planned in [Rome](Trips/Rome.md), and [Ideas](Ideas.md) holds the rest.\n\n- [x] Open a note\n- [ ] Tick this box\n- [ ] Pair with Comet on a computer in **Sync**\n\n> Notes are ordinary Markdown files. Nothing leaves your own network.\n"],
   ["Notes/Ideas.md", "## Ideas\n\n1. A reading list for the summer\n2. Photos from the *Matterhorn* walk\n3. Learn `rust`\n\n---\n\nSee https://example.org for more.\n"],
   ["Notes/Trips/Rome.md", "# Rome\n\n**Friday** arrive at 14:05, hotel near Campo de' Fiori.\n\n- Pantheon\n- Trastevere in the evening\n- ~~Vatican on Monday~~ closed\n\n```\nTrain 9520  Milano C.le 10:10 -> Roma T.ni 13:20\n```\n"],
-  ["Notes/Trips/Packing.md", "- [x] Passport\n- [x] Charger\n- [ ] Sunscreen\n- [ ] Book\n"],
+  ["Notes/Trips/Packing.md", "For [Rome](Rome.md).\n\n- [x] Passport\n- [x] Charger\n- [ ] Sunscreen\n- [ ] Book\n"],
   ["Notes/Shopping.txt", "milk\nbread\ncoffee\n"],
-  ["Notes/Kitchen plan.comet-whiteboard", "{}"],
+  ["Notes/Kitchen plan.comet-whiteboard", KITCHEN],
+  ["Notes/Before the trip.comet-todo", BEFORE],
   ["Notes/.comet/organization.json", JSON.stringify({ format: "comet-workspace-data", kind: "organization", version: 1, records: {
     "tag:travel": { at: 1, value: { name: "Travel", color: "#3b82f6" } },
     "tag:home": { at: 1, value: { name: "Home", color: "#22c55e" } },
@@ -65,6 +93,8 @@ export function standInDevice(store: Pick<Storage, "getItem" | "setItem"> | unde
   const walk = (workspace: string, folder: string): Entry[] => childrenOf(workspace, folder).flatMap((item) => (item.dir ? [item, ...walk(workspace, item.path)] : [item]));
   const fail = (message: string) => Promise.reject(new Error(message));
 
+  // The preview pretends a sync once replaced three files here.
+  const aside = { bytes: 188_416, files: 3, days: 30, megabytes: 500, folder: "" };
   const status: SyncStatus = { enabled: false, running: false, discovery: false, id: "a".repeat(32), name: "This device", address: "192.168.1.31", port: 47820, peers: [], found: [], shares: [], pairing: null, replaced: "" };
   const listeners = new Set<(event: DeviceEvent) => void>();
   const tell = (event: DeviceEvent) => { for (const listener of [...listeners]) listener(event); };
@@ -147,6 +177,9 @@ export function standInDevice(store: Pick<Storage, "getItem" | "setItem"> | unde
       told();
       return folder;
     },
+    replaced: async () => ({ ...aside }),
+    keepReplaced: async (days, megabytes) => { aside.days = days; aside.megabytes = megabytes; return { ...aside }; },
+    clearReplaced: async () => { aside.files = 0; aside.bytes = 0; return { ...aside }; },
     syncNow: async () => { for (const share of status.shares) if (status.peers.length) share.synced = clock(); told(); return status.shares.length; },
     poke: () => undefined,
     flushed: () => undefined,

@@ -5,12 +5,12 @@
  * it things and shows what it says.
  */
 import { useEffect, useRef, useState } from "react";
-import { codeComplete, countdown, shareLine, shownAddress, sinceText, tidyCode, type RemoteWorkspace, type SyncPeer, type SyncShare } from "../../shared/ts/lanSync";
+import { codeComplete, countdown, REPLACED_DAYS, REPLACED_MEGABYTES, roomLimit, roomTaken, shareLine, shownAddress, sinceText, tidyCode, type RemoteWorkspace, type ReplacedFiles, type SyncPeer, type SyncShare } from "../../shared/ts/lanSync";
 import { useApp } from "./App";
 import { inDeviceWords, placeOf, type Entry } from "./device";
 import { Icon } from "./icons";
 import { freeName, nameProblem } from "./paths";
-import { Header, NameSheet, Sheet, Switch } from "./ui";
+import { Header, NameSheet, SelectField, Sheet, Switch } from "./ui";
 
 const said = (error: unknown) => (error instanceof Error ? error.message : "That didn't work.");
 
@@ -31,6 +31,10 @@ export function SyncPage() {
   const [browsing, setBrowsing] = useState<{ peer: SyncPeer; list: RemoteWorkspace[] | null; problem: string; good: string } | null>(null);
   const [naming, setNaming] = useState<RemoteWorkspace | null>(null);
   const alive = useRef(true);
+  // What a sync replaced here and put aside. It is asked for when the page opens and after each sync.
+  const [aside, setAside] = useState<ReplacedFiles | null>(null);
+  const [clearing, setClearing] = useState(false);
+  useEffect(() => { let here = true; device.replaced().then((found) => { if (here && found) setAside(found); }, () => undefined); return () => { here = false; }; }, [device, app.lastSync.count]);
 
   // Who is nearby, and how long a code is still good, change without anything being told.
   useEffect(() => {
@@ -193,11 +197,38 @@ export function SyncPage() {
               <div className="actions">
                 <button type="button" className="button" disabled={!!busy || !status.shares.length || !status.peers.length} onClick={() => void run("now", async () => { await device.syncNow(); })}>{Icon.sync()} {busy === "now" ? "Syncing…" : "Sync now"}</button>
               </div>
-              <p className="hint">A workspace you turn on here appears on a paired computer under "Get a workspace". When the same file was changed on two devices, both versions stay in the workspace, one with "conflict" in its name. A file a sync replaces or removes on this device is put aside for 30 days in Comet's own storage; this version of Comet Mobile can't show those yet.</p>
+              <p className="hint">A workspace you turn on here appears on a paired computer under "Get a workspace". When the same file was changed on two devices, both versions stay in the workspace, one with "conflict" in its name.</p>
+            </div>
+          </>
+        ) : null}
+
+        {aside ? (
+          <>
+            <h2 className="section">Replaced files</h2>
+            <div className="card">
+              <p className="hint">When a sync replaces or removes a file on this device, the file it had is put aside instead of being destroyed. It stays for {aside.days === 1 ? "1 day" : `${aside.days} days`}, and no more than {roomLimit(aside.megabytes)} is ever kept: the oldest go first. They are in Comet's own storage; this version of Comet Mobile counts them but can't show them yet.</p>
+              <p role="status"><strong>{aside.files === 0 ? "Nothing is put aside right now." : `Put aside right now: ${aside.files === 1 ? "1 file" : `${aside.files} files`}, ${roomTaken(aside.bytes)}.`}</strong></p>
+              <div className="pair">
+                <SelectField label="Keep them for" value={String(aside.days)} onChange={(value) => void run("aside", async () => { const next = await device.keepReplaced(Number(value), aside.megabytes); if (alive.current && next) setAside(next); })} options={[...new Set([...REPLACED_DAYS, aside.days])].sort((a, b) => a - b).map((days) => ({ id: String(days), label: days === 1 ? "1 day" : `${days} days` }))} />
+                <SelectField label="Keep at most" value={String(aside.megabytes)} onChange={(value) => void run("aside", async () => { const next = await device.keepReplaced(aside.days, Number(value)); if (alive.current && next) setAside(next); })} options={[...new Set([...REPLACED_MEGABYTES, aside.megabytes])].sort((a, b) => a - b).map((megabytes) => ({ id: String(megabytes), label: roomLimit(megabytes) }))} />
+              </div>
+              {aside.files ? <div className="actions"><button type="button" className="button is-danger" disabled={!!busy} onClick={() => setClearing(true)}>Remove them now</button></div> : null}
             </div>
           </>
         ) : null}
       </div>
+
+      {clearing && aside ? (
+        <Sheet title="Remove the replaced files?" onClose={() => setClearing(false)}>
+          <div className="form">
+            <p className="sheet-text">{aside.files === 1 ? "The 1 file" : `The ${aside.files} files`} a sync put aside ({roomTaken(aside.bytes)}) will be removed for good. The files in your workspaces are not touched.</p>
+            <div className="form-actions">
+              <button type="button" className="button" onClick={() => setClearing(false)}>Keep them</button>
+              <button type="button" className="button is-danger" onClick={() => { setClearing(false); void run("aside", async () => { const next = await device.clearReplaced(); if (alive.current && next) setAside(next); }); }}>Remove them for good</button>
+            </div>
+          </div>
+        </Sheet>
+      ) : null}
 
       {forgetting ? (
         <Sheet title={`Forget ${forgetting.name}?`} onClose={() => setForgetting(null)}>

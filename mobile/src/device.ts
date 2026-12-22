@@ -7,7 +7,7 @@
  * no device behind the window, a stand-in with a few sample notes takes its
  * place (standIn.ts), so the app can be looked at and tested without a phone.
  */
-import { parseRemoteWorkspaces, parseSyncStatus, timeZoneMinutes, type RemoteWorkspace, type SyncStatus } from "../../shared/ts/lanSync";
+import { parseRemoteWorkspaces, parseReplaced, parseSyncStatus, timeZoneMinutes, type RemoteWorkspace, type ReplacedFiles, type SyncStatus } from "../../shared/ts/lanSync";
 
 export interface Entry {
   name: string;
@@ -69,6 +69,10 @@ export interface Device {
    */
   join(share: string, name: string, into?: string): Promise<string>;
   syncNow(): Promise<number>;
+  /** The files a sync replaced or removed here and put aside: how many, how much room, and how long they are kept. Null when it can't be told. */
+  replaced(): Promise<ReplacedFiles | null>;
+  keepReplaced(days: number, megabytes: number): Promise<ReplacedFiles | null>;
+  clearReplaced(): Promise<ReplacedFiles | null>;
   /** Something in this workspace was saved: sync it soon. */
   poke(workspace: string): void;
   flushed(id: number): void;
@@ -140,6 +144,9 @@ async function tauriDevice(): Promise<Device> {
     remote: async (peer) => parseRemoteWorkspaces(await ask<unknown>("lan_sync_remote", { peer })),
     join: async (share, name, into) => placeOf(home, await ask<string>("lan_sync_join", { share, name, folder: into ? full(into) : home, merge: !!into }))?.workspace ?? into ?? name,
     syncNow: () => ask<number>("lan_sync_now"),
+    replaced: async () => parseReplaced(await ask<unknown>("lan_sync_replaced")),
+    keepReplaced: async (days, megabytes) => parseReplaced(await ask<unknown>("lan_sync_set_replaced", { days, megabytes })),
+    clearReplaced: async () => parseReplaced(await ask<unknown>("lan_sync_clear_replaced")),
     fetchText: (url) => ask("mobile_fetch_text", { url }),
     fetchImage: (url, referer) => ask("mobile_fetch_image", { url, referer: referer ?? null }),
     poke: (workspace) => { void invoke("lan_sync_poke", { path: full(workspace) }).catch(() => undefined); },

@@ -123,8 +123,13 @@ Comet for a phone or tablet is a separate app in this repository, in
 `mobile/`. It has five parts, always one tap away (along the bottom of a
 phone, down the side of a tablet):
 
-- **Home**: the workspaces; notes to read and write, tasks to tick, folders,
-  favorites and pins, search.
+- **Home**: where the app opens. The four other parts, the notes last worked
+  on, sync and settings.
+- **Workspaces**: folders, favorites and pins, search; notes written with the
+  same editor as on a computer (bold, sizes, colours, highlight, headings,
+  lists, tasks); to-do boards with their categories, notes and steps;
+  whiteboards to look over, move about and add to; and a whole workspace as a
+  tree or as a map of its notes and the links between them.
 - **Feeds**: follow a site by its address and read its articles; mark them
   read, save them. An article is shown as plain text and pictures, never as
   the page the site wrote.
@@ -132,14 +137,25 @@ phone, down the side of a tablet):
   subscriptions.
 - **Tools**: a calculator, dates, percentages and tax, a unit converter, and
   subscriptions.
-- **More**: sync and settings.
+
+Each part is found again as it was left. Back is the system's own, or a swipe
+from the left edge. The settings hold the fifteen themes of the desktop app,
+the size of a note's text, and what Comet opens on.
 
 It syncs with Comet on your computers over your own network, with the same
 pairing codes. The events of the calendar, the feeds followed and the
 subscriptions are files of the workspace, so they are the same on every device
 it syncs with; which articles were read or saved is kept on each device.
-To-do boards and whiteboards are opened on a computer: their files are kept on
-the device and synced untouched.
+
+Not on the phone yet: drawing with the pen, adding pictures, links or files to
+a whiteboard, and making or changing the lines between cards and between
+tasks. What a board made on a computer has of these is shown, and kept when
+the board is changed on the phone.
+
+A feed or a subscription shows the icon of its site. To get it, the name of
+the site, and nothing else, is sent to an icon service (DuckDuckGo, then
+Google); the settings turn that off. The logos of well-known services are part
+of the app.
 
 - Android: `Comet-Mobile-<version>-android.apk`.
 - iPhone and iPad: `Comet-Mobile-<version>-ios-unsigned.ipa`. It is not
@@ -202,11 +218,19 @@ mobile/                    Comet Mobile (Android, iPhone, iPad)
   VERSION                  its version; names the files of a mobile release
   src/
     App.tsx                the shell: where the person is, back, phone and tablet layout
+    HomePage.tsx           the first page: the parts, the notes last worked on
     ListPages.tsx          workspaces, folders, search
-    FilePage.tsx           reading and writing a note, pictures
-    NoteView.tsx           a note drawn for reading
+    FilePage.tsx           one file: a note, a board, a picture
+    NoteEditor.tsx         a note, read and written with the desktop's editor
+    TodoPage.tsx           a to-do board
+    WhiteboardPage.tsx     a whiteboard
+    ExplorePages.tsx       a workspace as a tree, and as a map
+    FeedsPages.tsx         feeds and their articles
+    CalendarPage.tsx       the calendar
+    ToolsPages.tsx         calculator, dates, percentages, units
+    SubscriptionsPage.tsx  subscriptions
     SyncPage.tsx           pairing and choosing what syncs
-    SettingsPage.tsx       appearance, where the files are, version
+    SettingsPage.tsx       themes, text size, where the files are, version
     device.ts              the door to the phone's files and the sync engine
     standIn.ts             sample notes for looking at the app in a browser
   src-tauri/
@@ -224,6 +248,14 @@ shared/                    what both apps are built from
   ts/workspaceData.ts      keeping a device's own store and the workspace's files in step
   ts/organization.ts       how tags, pins and favorites are written down
   ts/lanSync.ts            what a window knows about the sync
+  ts/noteExtensions.ts     the editor of a note: what both apps understand in one
+  ts/richText.ts           sizes, colours and highlight of a note's text
+  ts/todo.ts               the file of a to-do board
+  ts/whiteboard.ts         the file of a whiteboard
+  ts/siteIcons.ts          the icon of a service or a site
+  ts/calendar.ts           the workspace's calendar file
+  ts/subscriptions.ts      the workspace's subscriptions file
+  ts/toolsMath.ts          the calculator and the converters
 
 assets/icon/               the icon source and its exported PNG
 .github/workflows/

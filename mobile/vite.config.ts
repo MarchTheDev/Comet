@@ -27,8 +27,22 @@ const versionModule = {
 // page from here, so the server has to be reachable at the address Tauri names.
 const host = process.env.TAURI_DEV_HOST;
 
+/**
+ * The code both apps use lives beside this folder, in ../shared/ts, where there
+ * is no node_modules above it. A package it asks for is looked for from here.
+ */
+const sharedCode = path.resolve(here, "../shared") + path.sep;
+const sharedPackages = {
+  name: "comet-shared-packages",
+  enforce: "pre" as const,
+  async resolveId(this: import("rollup").PluginContext, id: string, importer: string | undefined, options: { isEntry: boolean }) {
+    if (!importer || !importer.startsWith(sharedCode) || /^[./\0]/.test(id) || path.isAbsolute(id)) return null;
+    return this.resolve(id, path.join(here, "src/main.tsx"), { ...options, skipSelf: true });
+  },
+};
+
 export default defineConfig({
-  plugins: [react(), versionModule],
+  plugins: [sharedPackages, react(), versionModule],
   clearScreen: false,
   build: {
     target: ["es2020", "safari15", "chrome100"],

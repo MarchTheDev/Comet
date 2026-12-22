@@ -2,10 +2,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { loadDevice } from "./device";
-import { followSystemTheme } from "./SettingsPage";
+import { followSystem } from "./settings";
 import "./styles.css";
 
-followSystemTheme();
+followSystem();
 
 // On an iPhone the keyboard lies over the bottom of the page instead of making the page smaller. The app is kept to
 // the part that can be seen, so the line being typed and the bar under a note stay above the keyboard.

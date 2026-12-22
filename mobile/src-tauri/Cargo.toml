@@ -1,6 +1,6 @@
 [package]
 name = "comet-mobile"
-version = "0.2.0"
+version = "0.3.0"
 description = "Comet Mobile - your Comet workspaces on a phone or tablet"
 authors = ["Marco"]
 edition = "2024"

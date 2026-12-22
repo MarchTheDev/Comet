@@ -11,10 +11,11 @@ import {
   type Subscription, type SubscriptionCycle, type SubscriptionsRead,
 } from "../../shared/ts/subscriptions";
 import { useApp } from "./App";
+import { SiteIcon } from "./SiteIcon";
 import type { Device } from "./device";
 import { Icon } from "./icons";
 import { NoWorkspace, WorkspaceChoice } from "./ListPages";
-import { ConfirmSheet, Empty, Fab, Header, SelectField, Sheet, TextField, Tile } from "./ui";
+import { ConfirmSheet, Empty, Fab, Header, SelectField, Sheet, TextField } from "./ui";
 
 const FILE = `${SUBSCRIPTIONS_FOLDER}/${SUBSCRIPTIONS_FILE}`;
 /** The list of a workspace. A file that is not there is an empty list; one Comet did not write is reported, never written over. */
@@ -86,7 +87,7 @@ export function SubscriptionsTool() {
                   return (
                     <li key={item.id} className="row">
                       <button type="button" className="row-main" onClick={() => setSheet({ kind: "edit", item, fresh: false })}>
-                        <span className="row-icon"><Tile hue={tileHue(item.name)}>{item.name.trim().slice(0, 1).toUpperCase()}</Tile></span>
+                        <span className="row-icon"><SiteIcon name={item.name} website={item.website} online={app.settings.iconsOnline} hue={tileHue(item.name)} /></span>
                         <span className="row-text">
                           <span className="row-title">{item.name}</span>
                           <span className="row-meta">{[formatMoney(item.amount, item.currency), cycle?.id === "once" ? "one payment" : cycle ? `every ${cycle.each}` : "", item.payment ? paymentOption(item.payment).label : ""].filter(Boolean).join(" · ")}</span>
@@ -116,14 +117,14 @@ export function SubscriptionsTool() {
 
 function SubscriptionSheet({ item, fresh, save, onClose, onDelete }: { item: Subscription; fresh: boolean; save: (item: Subscription) => Promise<void>; onClose: () => void; onDelete: () => void }) {
   const [name, setName] = useState(item.name), [amount, setAmount] = useState(fresh ? "" : String(item.amount)), [currency, setCurrency] = useState(item.currency);
-  const [cycle, setCycle] = useState<SubscriptionCycle>(item.cycle), [date, setDate] = useState(item.date), [payment, setPayment] = useState(item.payment), [notes, setNotes] = useState(item.notes);
+  const [cycle, setCycle] = useState<SubscriptionCycle>(item.cycle), [date, setDate] = useState(item.date), [payment, setPayment] = useState(item.payment), [notes, setNotes] = useState(item.notes), [website, setWebsite] = useState(item.website);
   const [problem, setProblem] = useState(""), [busy, setBusy] = useState(false);
   const go = async () => {
     const sum = parseAmount(amount);
     if (!name.trim()) { setProblem("Give it a name."); return; }
     if (sum === null) { setProblem("Enter the amount as a number, like 9.99."); return; }
     if (!parseCalendarDate(date)) { setProblem("Choose the day it is paid on."); return; }
-    const next: Subscription = { ...item, name: name.trim().slice(0, 120), amount: sum, currency, cycle, date, payment, notes: notes.slice(0, 2000) };
+    const next: Subscription = { ...item, name: name.trim().slice(0, 120), amount: sum, website: website.trim().slice(0, 300), currency, cycle, date, payment, notes: notes.slice(0, 2000) };
     if (!validSubscription(next)) { setProblem("That can't be kept as it is. Check the name, the amount and the day."); return; }
     setBusy(true);
     try { await save(next); onClose(); } catch (failure) { setProblem(failure instanceof Error ? failure.message : "That didn't work."); setBusy(false); }
@@ -135,6 +136,7 @@ function SubscriptionSheet({ item, fresh, save, onClose, onDelete }: { item: Sub
         <div className="pair"><TextField label="Amount" value={amount} onChange={(value) => { setAmount(value); setProblem(""); }} inputMode="decimal" placeholder="0.00" /><SelectField label="Currency" value={currency} onChange={setCurrency} options={CURRENCY_OPTIONS} /></div>
         <div className="pair"><SelectField label="How often" value={cycle} onChange={(value) => setCycle(value as SubscriptionCycle)} options={CYCLE_OPTIONS} /><TextField label="A day it is paid on" type="date" value={date} onChange={(value) => { setDate(value); setProblem(""); }} /></div>
         <SelectField label="Paid with" value={payment} onChange={setPayment} options={PAYMENT_OPTIONS} />
+        <TextField label="Website (optional, only for its icon)" value={website} onChange={setWebsite} inputMode="url" placeholder="example.com" />
         <TextField label="Notes" value={notes} onChange={setNotes} multiline />
         {problem ? <p className="problem" role="alert">{problem}</p> : null}
         <div className="form-actions">

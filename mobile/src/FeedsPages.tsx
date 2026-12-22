@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { normalizeFeedUrl } from "../../shared/ts/feedAddress";
 import { useApp, type AppState } from "./App";
+import { SiteIcon } from "./SiteIcon";
 import { NOTHING_KEPT, articleBlocks, fetchFeed, marked, readKept, saveKept, withFetched, withoutOthers, type Block, type Kept, type Run } from "./feedReader";
 import { Icon, More as Art } from "./icons";
 import { NoWorkspace, WorkspaceChoice } from "./ListPages";
@@ -123,7 +124,7 @@ export function FeedsPage() {
             <ul className="rows">
               {feeds.map((feed) => {
                 const problem = mine.problems.get(mark(workspace, feed.url));
-                return <FeedRow key={feed.url} icon={<Tile hue={hueOf(feed.name || feed.url)}>{(feed.name || hostOf(feed.url)).trim().slice(0, 1).toUpperCase()}</Tile>} title={feed.name || hostOf(feed.url)} meta={problem ?? hostOf(feed.url)} failed={!!problem} count={unread(feed.url)} selected={app.wide && shownList === feed.url} onOpen={() => openList(feed.url)} onMore={() => setSheet({ kind: "more", feed })} />;
+                return <FeedRow key={feed.url} icon={<SiteIcon name={feed.name || hostOf(feed.url)} website={feed.siteUrl || feed.url} online={app.settings.iconsOnline} hue={hueOf(feed.name || feed.url)} />} title={feed.name || hostOf(feed.url)} meta={problem ?? hostOf(feed.url)} failed={!!problem} count={unread(feed.url)} selected={app.wide && shownList === feed.url} onOpen={() => openList(feed.url)} onMore={() => setSheet({ kind: "more", feed })} />;
               })}
             </ul>
           </>

@@ -400,43 +400,75 @@ jobs:
             echo "::notice title=Comet Mobile::$tag is published already, so it is left as it is. Raise mobile/VERSION to make a new release."
           fi
 
-      # Old files are cleared first, so a draft never holds one file from
-      # yesterday's build beside one from today's.
-      - name: Clear the files of an older draft
-        if: steps.published.outputs.state == 'true'
+      # A draft: nothing is published until it has been looked at.
+      #
+      # Done with GitHub's own command and the number of the release found
+      # above, not by looking the draft up by its tag (a draft has no tag yet).
+      # The action that did this before once failed on a draft an earlier build
+      # had made, after that draft's files had been cleared, and left it empty.
+      # What GitHub answers when a step here fails is put on the run's page,
+      # where it can be read without the log.
+      - name: Make the draft, or take the one there is
+        id: draft
+        if: steps.published.outputs.state != 'false'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          STATE: ${{ steps.published.outputs.state }}
           RELEASE_ID: ${{ steps.published.outputs.release_id }}
         run: |
+          tag="mobile-v${VERSION}"
+          # "Latest release" is where the desktop app's download link leads: a
+          # mobile release never takes that place.
+          fields=(-f "tag_name=$tag" -f "target_commitish=$GITHUB_SHA" -f "name=Comet Mobile ${VERSION}" -F draft=true -F prerelease=false -f make_latest=false -F "body=@notes.md")
+          if [ "$STATE" = "true" ]; then
+            if ! answer=$(gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" "${fields[@]}" --jq .id 2>&1); then
+              echo "::error title=The draft could not be brought up to date::$(echo "$answer" | tr '\n' ' ' | cut -c1-600)"
+              exit 1
+            fi
+          else
+            if ! answer=$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases" "${fields[@]}" --jq .id 2>&1); then
+              echo "::error title=The draft could not be made::$(echo "$answer" | tr '\n' ' ' | cut -c1-600)"
+              exit 1
+            fi
+            RELEASE_ID="$answer"
+          fi
+          echo "release_id=$RELEASE_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Put the files in the draft
+        if: steps.published.outputs.state != 'false'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.draft.outputs.release_id }}
+        run: |
+          shopt -s nullglob
+          files=(out/Comet-Mobile-*)
+          if [ "${#files[@]}" -lt 2 ]; then
+            echo "::error title=Nothing to release::no app was built"
+            exit 1
+          fi
+          # Old files are cleared first, so a draft never holds one file from
+          # yesterday's build beside one from today's. Only now, when the draft
+          # is known to be there and there is something to put in their place.
           asset_ids=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate --jq '.[].id')
           while read -r asset_id; do
             [ -z "$asset_id" ] && continue
             gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" >/dev/null
           done <<< "$asset_ids"
-
-      # A draft: nothing is published until it has been looked at.
-      - uses: softprops/action-gh-release@v2
-        if: steps.published.outputs.state != 'false'
-        with:
-          tag_name: mobile-v${{ needs.version.outputs.version }}
-          name: Comet Mobile ${{ needs.version.outputs.version }}
-          target_commitish: ${{ github.sha }}
-          draft: true
-          prerelease: false
-          # "Latest release" is where the desktop app's download link leads.
-          make_latest: false
-          overwrite_files: true
-          body_path: notes.md
-          files: out/Comet-Mobile-*
-          fail_on_unmatched_files: true
-
-      - name: Put the notes on the draft
-        if: steps.published.outputs.state != 'false'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh release edit "mobile-v${VERSION}" --notes-file notes.md
+          for file in "${files[@]}"; do
+            name="$(basename "$file")"
+            if ! answer=$(curl --silent --show-error --fail-with-body --retry 3 \
+                -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+                -H "Content-Type: application/octet-stream" --data-binary "@$file" \
+                "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=$name" 2>&1); then
+              echo "::error title=$name could not be put in the draft::$(echo "$answer" | tr '\n' ' ' | cut -c1-600)"
+              exit 1
+            fi
+          done
+          held="$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate --jq '.[].name' | sort | paste -sd' ' -)"
+          echo "::notice title=Comet Mobile, files in the draft::$held"
+          for file in "${files[@]}"; do
+            case " $held " in *" $(basename "$file") "*) ;; *) echo "::error title=The draft::$(basename "$file") is not in it"; exit 1 ;; esac
+          done
           echo "::notice title=Comet Mobile::The draft mobile-v${VERSION} is ready. When you publish it, untick \"Set as the latest release\": the read-me's download link leads to the latest release, and that should stay the desktop app's."

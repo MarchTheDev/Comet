@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { normalizeFeedUrl } from "../../../shared/ts/feedAddress";
 import { normalizePath } from "./vault";
 
 export const RSS_ICON_PRESETS = [
@@ -189,28 +190,7 @@ export function rssId(prefix = "rss"): string {
   );
 }
 
-export function normalizeFeedUrl(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed.length > 2048) return null;
-  const withScheme = /^feed:https?:\/\//i.test(trimmed)
-    ? trimmed.replace(/^feed:/i, "")
-    : /^feed:\/\//i.test(trimmed)
-      ? `https://${trimmed.slice("feed://".length)}`
-      : /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)
-        ? trimmed
-        : trimmed.includes(".") && !/\s/.test(trimmed)
-          ? `https://${trimmed}`
-          : "";
-  if (!withScheme) return null;
-  try {
-    const parsed = new URL(withScheme);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-    if (parsed.username || parsed.password || !parsed.hostname.includes(".")) return null;
-    return parsed.toString();
-  } catch {
-    return null;
-  }
-}
+export { normalizeFeedUrl };
 
 export function safeExternalHttpUrl(raw: string, baseUrl?: string): string {
   const trimmed = raw.trim();

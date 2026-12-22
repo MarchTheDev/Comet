@@ -166,6 +166,9 @@ impl Driver<'_, '_> {
         let Some(entry) = tree::entry_of(&target, &theirs.hash) else { return Ok(None); };
         self.cache.insert(to.to_string(), (entry.size, entry.mtime, entry.hash.clone()));
         self.outcome.changed.push(to.to_string());
+        // The other computer is told that its file has arrived here, so it remembers that too if
+        // the sync breaks off before the end. An older Comet does not know this and says so.
+        if from == to { let _ = self.channel.ask(&json!({ "op": "have", "path": to, "hash": theirs.hash }), &[])?; }
         Ok(Some(entry))
     }
 
@@ -223,9 +226,43 @@ impl Driver<'_, '_> {
 }
 
 /// Run one sync over a channel that is already open and sealed.
+/// What a sync has settled so far: what both computers hold alike now, and
+/// which paths that was decided for.
+#[derive(Default)]
+struct Settled {
+    next: Base,
+    touched: Vec<String>,
+}
+
+/// What is remembered of a sync that broke off: what was agreed before it,
+/// with every file that did cross as it is now on both computers.
+fn remembered(base: &Base, settled: &Settled) -> Base {
+    let mut partial = base.clone();
+    for path in &settled.touched {
+        match settled.next.get(path) {
+            Some(hash) => { partial.insert(path.clone(), hash.clone()); }
+            None => { partial.remove(path); }
+        }
+    }
+    partial
+}
+
 pub fn drive(channel: &mut Channel, job: &Job) -> Result<Outcome, String> {
-    let mut cache: Cache = load(job.cache);
     let base: Base = load(job.memory);
+    let mut settled = Settled::default();
+    let result = drive_on(channel, job, &base, &mut settled);
+    if result.is_err() {
+        // A sync that breaks off half way (a phone put aside, a network that drops) has still
+        // carried some files across. Forgetting that would make the next change to one of them
+        // look like a change on both computers, and a conflict copy would be made of it.
+        let partial = remembered(&base, &settled);
+        if partial != base { let _ = store(job.memory, &partial); }
+    }
+    result
+}
+
+fn drive_on(channel: &mut Channel, job: &Job, base: &Base, settled: &mut Settled) -> Result<Outcome, String> {
+    let mut cache: Cache = load(job.cache);
     let local = tree::scan(job.root, &mut cache)?;
 
     let (reply, data) = channel.ask(&json!({ "op": "begin", "share": job.share }), &[])?;
@@ -251,8 +288,10 @@ pub fn drive(channel: &mut Channel, job: &Job) -> Result<Outcome, String> {
         return Err("This workspace's folder is empty on the other computer, so nothing was removed here. If it was emptied on purpose, turn its sync off and on again there.".into());
     }
 
-    let planned = plan::plan(&local, &remote, &base);
-    let mut next: Base = planned.agreed.clone();
+    let planned = plan::plan(&local, &remote, base);
+    settled.next = planned.agreed.clone();
+    settled.touched = planned.agreed.keys().cloned().collect();
+    let Settled { next, touched } = settled;
     let mut driver = Driver { channel, job, cache, outcome: Outcome::default() };
     for (path, why) in &planned.left { driver.note(path, why); }
     for path in local.unnamed.iter().chain(remote.unnamed.iter()) {
@@ -264,6 +303,8 @@ pub fn drive(channel: &mut Channel, job: &Job) -> Result<Outcome, String> {
     let mut made: Vec<String> = Vec::new();
 
     for (path, step) in &planned.steps {
+        // a test breaks a sync off at a file with this ending, as a dropped connection would
+        if cfg!(test) && path.ends_with(".cut-the-sync") { return Err("the sync was cut off for a test".into()); }
         let mine = local.entries.get(path).filter(|entry| !entry.dir);
         let theirs = remote.entries.get(path).filter(|entry| !entry.dir);
         match (step, mine, theirs) {
@@ -271,19 +312,19 @@ pub fn drive(channel: &mut Channel, job: &Job) -> Result<Outcome, String> {
                 if driver.pull(path, theirs, path, mine)?.is_some() {
                     next.insert(path.clone(), theirs.hash.clone());
                     driver.outcome.pulled += 1;
-                } else { carry(&mut next, path); }
+                } else { carry(&mut *next, path); }
             }
             (Step::Push, Some(mine), _) => {
                 if driver.push(path, mine, path)? {
                     next.insert(path.clone(), mine.hash.clone());
                     driver.outcome.pushed += 1;
-                } else { carry(&mut next, path); }
+                } else { carry(&mut *next, path); }
             }
             (Step::DropLocal, Some(mine), _) => {
-                if driver.drop_local(path, mine) { driver.outcome.removed += 1; } else { carry(&mut next, path); }
+                if driver.drop_local(path, mine) { driver.outcome.removed += 1; } else { carry(&mut *next, path); }
             }
             (Step::DropRemote, _, _) => {
-                if driver.drop_remote(path)? { driver.outcome.removed += 1; } else { carry(&mut next, path); }
+                if driver.drop_remote(path)? { driver.outcome.removed += 1; } else { carry(&mut *next, path); }
             }
             (Step::Clash { keep_local }, Some(mine), Some(theirs)) if tree::merged_by_app(path) => {
                 // Comet puts the two versions of these files together itself, record by record, from what
@@ -291,11 +332,11 @@ pub fn drive(channel: &mut Channel, job: &Job) -> Result<Outcome, String> {
                 // one is told its file changed and writes back whatever the later one lacks. No second
                 // copy is made: nobody would ever see it or clear it away.
                 if *keep_local {
-                    if driver.push(path, mine, path)? { next.insert(path.clone(), mine.hash.clone()); driver.outcome.pushed += 1; } else { carry(&mut next, path); }
+                    if driver.push(path, mine, path)? { next.insert(path.clone(), mine.hash.clone()); driver.outcome.pushed += 1; } else { carry(&mut *next, path); }
                 } else if driver.pull(path, theirs, path, Some(mine))?.is_some() {
                     next.insert(path.clone(), theirs.hash.clone());
                     driver.outcome.pulled += 1;
-                } else { carry(&mut next, path); }
+                } else { carry(&mut *next, path); }
             }
             (Step::Clash { keep_local }, Some(mine), Some(theirs)) => {
                 let owner = if *keep_local { job.theirs } else { job.mine };
@@ -306,9 +347,9 @@ pub fn drive(channel: &mut Channel, job: &Job) -> Result<Outcome, String> {
                 driver.outcome.clashes += 1;
                 if *keep_local {
                     // their version arrives under the other name, then ours takes the place of theirs
-                    let Some(arrived) = driver.pull(path, theirs, &copy, None)? else { carry(&mut next, path); continue; };
-                    if driver.push(path, mine, path)? { next.insert(path.clone(), mine.hash.clone()); } else { carry(&mut next, path); }
-                    if driver.push(&copy, &arrived, &copy)? { next.insert(copy, arrived.hash); }
+                    let Some(arrived) = driver.pull(path, theirs, &copy, None)? else { carry(&mut *next, path); continue; };
+                    if driver.push(path, mine, path)? { next.insert(path.clone(), mine.hash.clone()); } else { carry(&mut *next, path); }
+                    if driver.push(&copy, &arrived, &copy)? { touched.push(copy.clone()); next.insert(copy, arrived.hash); }
                 } else {
                     // ours steps aside under the other name, then theirs arrives
                     let moved = tree::resolve(job.root, path).and_then(|from| {
@@ -319,18 +360,21 @@ pub fn drive(channel: &mut Channel, job: &Job) -> Result<Outcome, String> {
                     });
                     let aside = match moved {
                         Ok(aside) => aside,
-                        Err(why) => { driver.note(path, &why); carry(&mut next, path); continue; }
+                        Err(why) => { driver.note(path, &why); carry(&mut *next, path); continue; }
                     };
                     driver.cache.remove(path);
                     driver.cache.insert(copy.clone(), (aside.size, aside.mtime, aside.hash.clone()));
                     driver.outcome.changed.push(path.clone());
                     driver.outcome.changed.push(copy.clone());
-                    if driver.pull(path, theirs, path, None)?.is_some() { next.insert(path.clone(), theirs.hash.clone()); } else { carry(&mut next, path); }
-                    if driver.push(&copy, &aside, &copy)? { next.insert(copy, aside.hash); }
+                    if driver.pull(path, theirs, path, None)?.is_some() { next.insert(path.clone(), theirs.hash.clone()); } else { carry(&mut *next, path); }
+                    if driver.push(&copy, &aside, &copy)? { touched.push(copy.clone()); next.insert(copy, aside.hash); }
                 }
             }
-            _ => carry(&mut next, path),
+            _ => carry(&mut *next, path),
         }
+        // This file is settled: what `next` says of it is what both computers hold from here on,
+        // and is remembered even if the sync breaks off at a later file.
+        touched.push(path.clone());
     }
 
     // Folders last: by now their files have come, gone, or stayed.
@@ -368,13 +412,13 @@ pub fn drive(channel: &mut Channel, job: &Job) -> Result<Outcome, String> {
                 if removed { false } else { make_here(&mut driver) }
             }
         };
-        if agreed { next.insert(path.clone(), "dir".into()); } else if matches!(kind, Folder::MakeLocal | Folder::MakeRemote) { carry(&mut next, path); }
+        if agreed { next.insert(path.clone(), "dir".into()); } else if matches!(kind, Folder::MakeLocal | Folder::MakeRemote) { carry(&mut *next, path); }
     }
 
-    let body = serde_json::to_vec(&next).map_err(|error| error.to_string())?;
+    let body = serde_json::to_vec(&*next).map_err(|error| error.to_string())?;
     let (reply, _) = driver.channel.ask(&json!({ "op": "commit" }), &body)?;
     if reply["ok"] != true { return Err("The other computer couldn't finish the sync.".into()); }
-    store(job.memory, &next)?;
+    store(job.memory, &*next)?;
     let _ = store(job.cache, &driver.cache);
     Ok(driver.outcome)
 }

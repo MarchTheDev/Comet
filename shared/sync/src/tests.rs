@@ -522,6 +522,44 @@ fn fetched(a: &Computer, b: &Computer, files: &[(&str, &str)]) -> (Folder, Folde
 }
 
 #[test]
+fn a_sync_that_breaks_off_half_way_makes_no_conflict_of_the_next_change() {
+    // A phone that is put aside in the middle of a sync, or a network that drops: the files that
+    // crossed before that are on both computers, and a later change to one of them is one change.
+    let (desk, phone) = (Computer::new("Desk"), Computer::new("Phone"));
+    pair(&desk, &phone);
+    let (here, _place, there) = shared(&desk, &phone, &[("a.md", "one")]);
+    let there = Path::new(&there);
+    quiet(&desk, &phone);
+
+    // The desk sends a change; the sync breaks off after the note has crossed.
+    here.write("a.md", "the second text");
+    here.write("z.cut-the-sync", "the sync stops here");
+    desk.engine.sync_now();
+    quiet(&desk, &phone);
+    assert_eq!(listing(there), vec!["a.md=the second text"], "the note crossed before the sync broke off");
+    here.remove("z.cut-the-sync");
+    // The note is changed again on the desk, and this time the phone comes for it.
+    here.write("a.md", "a third text of it");
+    assert_eq!(phone.engine.sync_now(), 1);
+    quiet(&desk, &phone);
+    assert_eq!(listing(there), vec!["a.md=a third text of it"], "one change, no conflict copy");
+    assert_eq!(here.all(), vec!["a.md=a third text of it"]);
+
+    // The other way round: the phone fetches a change and the sync breaks off; then the note is changed on the phone.
+    here.write("a.md", "the fourth");
+    here.write("z.cut-the-sync", "the sync stops here");
+    phone.engine.sync_now();
+    quiet(&desk, &phone);
+    assert_eq!(listing(there), vec!["a.md=the fourth"]);
+    here.remove("z.cut-the-sync");
+    std::fs::write(there.join("a.md"), "fifth, written on the phone").unwrap();
+    assert_eq!(desk.engine.sync_now(), 1);
+    quiet(&desk, &phone);
+    assert_eq!(here.all(), vec!["a.md=fifth, written on the phone"], "one change, no conflict copy");
+    assert_eq!(listing(there), vec!["a.md=fifth, written on the phone"]);
+}
+
+#[test]
 fn a_change_is_fetched_by_the_device_that_waits_for_word_of_it() {
     // The desk never starts a sync in this test, as when the phone can't be
     // connected to: whatever reaches the phone, the phone came for.

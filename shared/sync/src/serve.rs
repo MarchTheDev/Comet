@@ -34,6 +34,9 @@ struct Open {
     cache: Cache,
     kept: PathBuf,
     changed: Vec<String>,
+    /// What crossed in this sync so far: a file both computers now hold alike
+    /// (its hash), or one that is gone on both (`None`).
+    crossed: Vec<(String, Option<String>)>,
     _held: Held,
 }
 
@@ -157,6 +160,15 @@ impl Inner {
                     Some(open) => { let reply = delete(open, head["path"].as_str().unwrap_or("")); answer(channel, reply) }
                     None => channel.refuse("no workspace"),
                 },
+                // the other computer has fetched this file: both hold it alike now
+                "have" => match open.as_mut() {
+                    Some(open) => {
+                        let (path, hash) = (head["path"].as_str().unwrap_or(""), head["hash"].as_str().unwrap_or(""));
+                        if open.listed.get(path).is_some_and(|entry| !entry.dir && entry.hash == hash) { open.crossed.push((path.to_string(), Some(hash.to_string()))); }
+                        channel.send(&json!({ "ok": true }), &[])
+                    }
+                    None => channel.refuse("no workspace"),
+                },
                 "mkdir" => match open.as_mut() {
                     Some(open) => {
                         let path = head["path"].as_str().unwrap_or("");
@@ -225,13 +237,28 @@ impl Inner {
         let list = serde_json::to_vec(&scan).map_err(|error| ("error", error.to_string()))?;
         tree::prune(&self.kept_root(), KEEP_DAYS);
         let kept = self.kept_for(&share, &self.stamp());
-        Ok((Open { share, root, listed: scan.entries, cache, kept, changed: Vec::new(), _held: held }, list))
+        Ok((Open { share, root, listed: scan.entries, cache, kept, changed: Vec::new(), crossed: Vec::new(), _held: held }, list))
     }
 
     /// The sync of a workspace is over, finished or not.
     fn close(&self, open: Option<Open>, committed: bool, by: &str) {
         let Some(open) = open else { return; };
         let _ = session::store(&self.cache_file(&open.share.id), &open.cache);
+        if !committed && !open.crossed.is_empty() {
+            // The sync broke off before the other computer said what the two now agree on. The files
+            // that did cross are remembered all the same: otherwise the next change to one of them
+            // would look like a change on both computers, and a conflict copy would be made of it.
+            let file = self.memory_file(&open.share.id, by);
+            let mut base: Base = session::load(&file);
+            for (path, hash) in &open.crossed {
+                if !tree::valid_rel(path) { continue; }
+                match hash {
+                    Some(hash) => { base.insert(path.clone(), hash.clone()); }
+                    None => { base.remove(path); }
+                }
+            }
+            let _ = session::store(&file, &base);
+        }
         if committed {
             self.progress(&open.share.id, "idle", "", None, true);
             // It came and synced, both ways: nothing is kept back for it any more, and this
@@ -306,6 +333,7 @@ fn put(channel: &mut Channel, open: &mut Open, head: &Value) -> Result<(), Strin
         open.cache.insert(path.to_string(), (entry.size, entry.mtime, entry.hash.clone()));
         open.listed.insert(path.to_string(), entry);
         open.changed.push(path.to_string());
+        open.crossed.push((path.to_string(), Some(hash.to_string())));
         Ok(())
     })();
     answer(channel, saved)
@@ -315,11 +343,12 @@ fn delete(open: &mut Open, path: &str) -> Result<(), String> {
     let target = tree::resolve(&open.root, path)?;
     let before = open.listed.get(path).filter(|entry| !entry.dir);
     // already gone is as good as removed
-    if before.is_none() && tree::unchanged(&target, None) { return Ok(()); }
+    if before.is_none() && tree::unchanged(&target, None) { open.crossed.push((path.to_string(), None)); return Ok(()); }
     if before.is_none() || !tree::unchanged(&target, before) { return Err("it changed on the other computer during the sync; it was not removed".into()); }
     tree::keep(&open.kept, path, &target)?;
     open.listed.remove(path);
     open.cache.remove(path);
     open.changed.push(path.to_string());
+    open.crossed.push((path.to_string(), None));
     Ok(())
 }

@@ -6,6 +6,7 @@
 
 mod files;
 mod sync;
+mod web;
 
 use tauri::{Emitter, Manager};
 
@@ -68,7 +69,9 @@ pub fn run() {
             sync::lan_sync_now,
             sync::lan_sync_poke,
             sync::lan_sync_flushed,
-            sync::lan_sync_wake
+            sync::lan_sync_wake,
+            web::mobile_fetch_text,
+            web::mobile_fetch_image
         ])
         .run(tauri::generate_context!())
         .expect("error while running Comet Mobile");

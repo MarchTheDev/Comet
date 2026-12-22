@@ -67,7 +67,8 @@ pub fn run() {
             sync::lan_sync_join,
             sync::lan_sync_now,
             sync::lan_sync_poke,
-            sync::lan_sync_flushed
+            sync::lan_sync_flushed,
+            sync::lan_sync_wake
         ])
         .run(tauri::generate_context!())
         .expect("error while running Comet Mobile");

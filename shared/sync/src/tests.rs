@@ -14,11 +14,16 @@ struct Computer {
 }
 
 impl Computer {
-    fn new(name: &str) -> Computer {
+    /// A computer that syncs only when the test tells it to.
+    fn new(name: &str) -> Computer { Computer::with(name, false) }
+    /// A computer as it runs in the app: it syncs by itself, and waits at the
+    /// computers it is paired with for word of their changes.
+    fn waiting(name: &str) -> Computer { Computer::with(name, true) }
+    fn with(name: &str, by_itself: bool) -> Computer {
         let settings = Folder::new(name);
         let heard: Heard = Arc::new(Mutex::new(Vec::new()));
         let log = heard.clone();
-        let options = Options { port: 0, discovery: false, schedule: false, rounds: 100, flush_wait: Duration::ZERO, period: Duration::from_secs(3600) };
+        let options = Options { port: 0, discovery: false, schedule: by_itself, rounds: 100, flush_wait: Duration::ZERO, period: Duration::from_secs(3600), watch: by_itself };
         let engine = Engine::new(settings.0.clone(), options, Box::new(move |event: &str, payload: Value| log.lock().unwrap().push((event.to_string(), payload))));
         engine.set_name(name).unwrap();
         engine.set_enabled(true).unwrap();
@@ -402,7 +407,7 @@ fn sync_turned_off_answers_nobody_and_a_workspace_no_longer_shared_stays_as_it_i
 #[test]
 fn settings_survive_a_restart_and_keys_are_for_this_person_only() {
     let settings = Folder::new("settings");
-    let options = Options { port: 0, discovery: false, schedule: false, rounds: 100, flush_wait: Duration::ZERO, period: Duration::from_secs(3600) };
+    let options = Options { port: 0, discovery: false, schedule: false, rounds: 100, flush_wait: Duration::ZERO, period: Duration::from_secs(3600), watch: false };
     let first = Engine::new(settings.0.clone(), options.clone(), Box::new(|_: &str, _: Value| {}));
     assert_eq!(first.status()["enabled"], false);
     assert_eq!(first.status()["running"], false);
@@ -465,7 +470,7 @@ fn a_workspace_whose_folder_the_system_moved_is_found_again_by_its_name() {
     before.write("Recipes/b.md", "two");
     let stays = Folder::new("phone-stays");
     stays.write("Work/c.md", "three");
-    let options = Options { port: 0, discovery: false, schedule: false, rounds: 100, flush_wait: Duration::ZERO, period: Duration::from_secs(3600) };
+    let options = Options { port: 0, discovery: false, schedule: false, rounds: 100, flush_wait: Duration::ZERO, period: Duration::from_secs(3600), watch: false };
     let place = |folder: &Path, name: &str| folder.join(name).to_string_lossy().to_string();
     {
         let first = Engine::new(settings.0.clone(), options.clone(), Box::new(|_: &str, _: Value| {}));
@@ -502,4 +507,98 @@ fn a_workspace_whose_folder_the_system_moved_is_found_again_by_its_name() {
     let empty = Folder::new("phone-empty");
     assert_eq!(rehome(&empty.0, &after.0), 0);
     assert!(!empty.has("sync.json"));
+}
+
+/// A workspace on `a`, and the copy `b` fetches of it by itself.
+fn fetched(a: &Computer, b: &Computer, files: &[(&str, &str)]) -> (Folder, Folder, String) {
+    let here = Folder::new("workspace");
+    for (path, text) in files { here.write(path, text); }
+    a.engine.share(&here.0.to_string_lossy(), true).unwrap();
+    let offered = b.engine.remote_shares(&a.id()).unwrap();
+    let place = Folder::new("place");
+    let there = b.engine.join(offered[0]["id"].as_str().unwrap(), offered[0]["name"].as_str().unwrap(), &place.0.to_string_lossy(), false).unwrap();
+    wait("the workspace to arrive", || listing(Path::new(&there)) == here.all());
+    (here, place, there)
+}
+
+#[test]
+fn a_change_is_fetched_by_the_device_that_waits_for_word_of_it() {
+    // The desk never starts a sync in this test, as when the phone can't be
+    // connected to: whatever reaches the phone, the phone came for.
+    let (desk, phone) = (Computer::new("Desk"), Computer::waiting("Phone"));
+    pair(&desk, &phone);
+    let (here, _place, there) = fetched(&desk, &phone, &[("a.md", "one")]);
+    let there = Path::new(&there);
+    wait("the desk to see the phone waiting", || desk.engine.status()["peers"][0]["online"] == true);
+    assert_eq!(phone.engine.status()["peers"][0]["online"], true, "a computer that answers is on the network");
+
+    here.write("a.md", "one, changed on the desk");
+    here.write("new.md", "made on the desk");
+    desk.engine.poke(&here.0.to_string_lossy());
+    wait("the change to be fetched", || listing(there) == vec!["a.md=one, changed on the desk", "new.md=made on the desk"]);
+    wait("the phone's window to be told", || phone.told_changed().iter().any(|path| path.ends_with("new.md")));
+
+    // and again: each change is told, not only the first
+    settled(&desk);
+    here.write("a.md", "one, changed twice");
+    desk.engine.poke(&here.0.to_string_lossy());
+    wait("the second change to be fetched", || listing(there).contains(&"a.md=one, changed twice".to_string()));
+
+    // what is changed on the phone still goes at once, sent by the phone
+    std::fs::write(there.join("b.md"), "made on the phone").unwrap();
+    phone.engine.poke(&there.to_string_lossy());
+    wait("the phone's change to arrive", || here.all().contains(&"b.md=made on the phone".to_string()));
+    settled(&desk);
+    wait("both to hold the same", || listing(there) == here.all());
+    assert!(!here.all().iter().any(|line| line.contains("conflict")), "{:?}", here.all());
+}
+
+#[test]
+fn two_computers_that_both_wait_for_word_sync_each_way_and_keep_nothing_twice() {
+    let (a, b) = (Computer::waiting("Desk"), Computer::waiting("Laptop"));
+    pair(&a, &b);
+    let (here, _place, there) = fetched(&a, &b, &[("a.md", "one")]);
+    let there = Path::new(&there);
+
+    here.write("a.md", "two, from the desk");
+    a.engine.poke(&here.0.to_string_lossy());
+    wait("the desk's change to arrive", || listing(there) == vec!["a.md=two, from the desk"]);
+    quiet(&a, &b);
+
+    std::fs::write(there.join("a.md"), "three, from the laptop").unwrap();
+    b.engine.poke(&there.to_string_lossy());
+    wait("the laptop's change to arrive", || here.all() == vec!["a.md=three, from the laptop"]);
+    quiet(&a, &b);
+    assert_eq!(listing(there), here.all());
+}
+
+#[test]
+fn waking_opens_the_connections_again_and_forgets_nothing() {
+    let (a, b) = (Computer::new("Desk"), Computer::new("Phone"));
+    pair(&a, &b);
+    let (here, _place, there) = shared(&a, &b, &[("a.md", "one")]);
+    let there = Path::new(&there);
+    quiet(&a, &b);
+    let code = b.engine.pair_start().unwrap();
+    b.engine.wake();
+    let status = b.engine.status();
+    assert_eq!(status["running"], true);
+    assert_eq!(status["peers"].as_array().unwrap().len(), 1);
+    assert_eq!(status["shares"].as_array().unwrap().len(), 1);
+    assert_eq!(status["pairing"]["code"].as_str().unwrap().replace('-', ""), code, "a code being shown stays good");
+
+    // it still syncs, and the desk finds it where it listens now
+    here.write("a.md", "two");
+    assert_eq!(b.engine.sync_now(), 1);
+    assert_eq!(listing(there), vec!["a.md=two"]);
+    quiet(&a, &b);
+    here.write("a.md", "three");
+    assert_eq!(a.engine.sync_now(), 1);
+    assert_eq!(listing(there), vec!["a.md=three"]);
+
+    // sync that is turned off stays off
+    quiet(&a, &b);
+    b.engine.set_enabled(false).unwrap();
+    b.engine.wake();
+    assert_eq!(b.engine.status()["running"], false);
 }

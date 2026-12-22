@@ -110,14 +110,14 @@ impl Inner {
                     let name = clean_name(hello["name"].as_str().unwrap_or(""));
                     if self.met(their_id, &name, address, true) { self.tell(); }
                 }
-                self.converse(&mut channel, &peer, first);
+                self.converse(&mut channel, &peer, first, their_address.as_deref());
             }
             _ => refuse(&mut stream, "version"),
         }
     }
 
     /// Answer the other computer's requests until it hangs up.
-    fn converse(self: &Arc<Self>, channel: &mut Channel, peer: &Peer, first: (Value, Vec<u8>)) {
+    fn converse(self: &Arc<Self>, channel: &mut Channel, peer: &Peer, first: (Value, Vec<u8>), address: Option<&str>) {
         let mut open: Option<Open> = None;
         let mut next = Some(first);
         let mut committed = false;
@@ -131,8 +131,13 @@ impl Inner {
                     let shares: Vec<Value> = self.lock().config.shares.iter().map(|share| json!({ "id": share.id, "name": share.name })).collect();
                     channel.send(&json!({ "ok": true, "shares": shares }), &[])
                 }
+                "watch" => match self.wait_for_change(peer, head["since"].as_str().unwrap_or(""), address) {
+                    Some(token) => channel.send(&json!({ "ok": true, "token": token }), &[]),
+                    // sync was turned off here, or the pairing removed: hang up
+                    None => Err("stopped".to_string()),
+                },
                 "begin" => {
-                    self.close(open.take(), committed);
+                    self.close(open.take(), committed, &peer.id);
                     committed = false;
                     match self.begin(head["share"].as_str().unwrap_or("")) {
                         Ok((opened, list)) => { open = Some(opened); channel.send(&json!({ "ok": true }), &list) }
@@ -188,7 +193,7 @@ impl Inner {
             if done.is_err() { break; }
         }
         let synced = committed;
-        self.close(open.take(), committed);
+        self.close(open.take(), committed, &peer.id);
         if synced {
             let config = {
                 let mut state = self.lock();
@@ -224,11 +229,41 @@ impl Inner {
     }
 
     /// The sync of a workspace is over, finished or not.
-    fn close(&self, open: Option<Open>, committed: bool) {
+    fn close(&self, open: Option<Open>, committed: bool, by: &str) {
         let Some(open) = open else { return; };
         let _ = session::store(&self.cache_file(&open.share.id), &open.cache);
-        if committed { self.progress(&open.share.id, "idle", "", None, true); }
-        self.changed(&open.share, &open.changed);
+        if committed {
+            self.progress(&open.share.id, "idle", "", None, true);
+            // It came and synced, both ways: nothing is kept back for it any more, and this
+            // computer's own turn to sync with it starts counting again.
+            let mut state = self.lock();
+            let key = (open.share.id.clone(), by.to_string());
+            state.deferred.remove(&key);
+            state.tried.insert(key, Instant::now());
+        }
+        self.changed(&open.share, &open.changed, by);
+    }
+
+    /// The other computer waits here until a workspace changes, so that it can
+    /// come and fetch the change itself. This is how a change reaches a device
+    /// that can't be connected to. `None`: this computer no longer answers it.
+    fn wait_for_change(&self, peer: &Peer, since: &str, address: Option<&str>) -> Option<String> {
+        if let Some(address) = address {
+            if self.reached(&peer.id, &peer.name, address) { self.tell(); }
+        }
+        let generation = self.lock().generation;
+        let until = Instant::now() + super::WATCH_WAIT;
+        loop {
+            let (token, paused) = {
+                let mut state = self.lock();
+                if state.services.is_none() || state.generation != generation || !state.config.peers.iter().any(|known| known.id == peer.id) { return None; }
+                state.watching.insert(peer.id.clone(), Instant::now());
+                (self.token_for(&state, &peer.id), state.stir_at.is_none_or(|at| at.elapsed() >= super::SETTLE))
+            };
+            // the first time it only asks where things stand; later, a change is told once the typing has paused
+            if since.is_empty() || (token != since && paused) || Instant::now() >= until { return Some(token); }
+            std::thread::sleep(Duration::from_millis(150));
+        }
     }
 }
 

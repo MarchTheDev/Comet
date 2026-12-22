@@ -67,3 +67,11 @@ pub fn lan_sync_poke(engine: tauri::State<'_, Engine>, path: String) { engine.po
 
 #[tauri::command]
 pub fn lan_sync_flushed(engine: tauri::State<'_, Engine>, id: u64) { engine.flushed(id) }
+
+/// The app is in front again: open the connections anew and sync now. A phone
+/// stops an app that is not in front, and may close what it had open.
+#[tauri::command]
+pub async fn lan_sync_wake(engine: tauri::State<'_, Engine>) -> Result<(), String> {
+    let engine = engine.inner().clone();
+    blocking(move || { engine.wake(); Ok(()) }).await
+}

@@ -131,6 +131,7 @@ export function standInDevice(store: Pick<Storage, "getItem" | "setItem"> | unde
     syncNow: async () => { for (const share of status.shares) if (status.peers.length) share.synced = clock(); told(); return status.shares.length; },
     poke: () => undefined,
     flushed: () => undefined,
+    wake: () => undefined,
     listen: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
   };
 }

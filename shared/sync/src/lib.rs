@@ -45,6 +45,12 @@ const CONNECT: Duration = Duration::from_secs(4);
 /// How long one side waits for the other's next message.
 const PATIENCE: Duration = Duration::from_secs(120);
 const KEEP_DAYS: u64 = 30;
+/// How long a computer that waits for word of a change is kept waiting before it is told "nothing yet".
+const WATCH_WAIT: Duration = Duration::from_secs(10);
+/// A change is told once the typing has paused this long, as a sync started here would wait.
+const SETTLE: Duration = Duration::from_millis(1200);
+/// How long a computer that waits for word is given to come and fetch a change, before it is taken to it.
+const GRACE: Duration = Duration::from_secs(3);
 /// Letters and digits that are hard to mistake for one another.
 const CODE_LETTERS: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const CODE_LENGTH: usize = 12;
@@ -123,6 +129,20 @@ struct State {
     /// Workspaces to sync soon, and from when.
     poked: HashMap<String, Instant>,
     services: Option<Services>,
+    /// Goes up each time the connections are opened, so that what belonged to the ones before can tell.
+    generation: u64,
+    /// Goes up whenever something changes in a workspace here; see `Inner::stirred`.
+    stir: u64,
+    /// Of those changes, the ones each paired computer brought itself.
+    stir_by: HashMap<String, u64>,
+    stir_at: Option<Instant>,
+    /// The paired computers that are waiting to be told of a change here, and when each last asked.
+    watching: HashMap<String, Instant>,
+    /// Workspaces whose request to sync soon is this computer's own to carry out,
+    /// whoever is waiting: a first sync, or one that is tried again.
+    urgent: HashSet<String>,
+    /// Changes kept back a moment for a computer that waits for word of them, and until when.
+    deferred: HashMap<(String, String), Instant>,
     flush: u64,
     /// Minutes east of UTC, for the names of conflict copies.
     zone: i32,
@@ -139,18 +159,33 @@ pub struct Options {
     /// How long to wait for the window to save what is being typed.
     pub flush_wait: Duration,
     pub period: Duration,
+    /// Wait at each paired computer for word of a change there, and fetch it
+    /// when it comes. A change then reaches this device even when nothing can
+    /// connect to it, which is how it often is for a phone.
+    pub watch: bool,
 }
 
 impl Default for Options {
     fn default() -> Options {
-        Options { port: PORT, discovery: true, schedule: true, rounds: 200_000, flush_wait: Duration::from_millis(1500), period: Duration::from_secs(30) }
+        Options { port: PORT, discovery: true, schedule: true, rounds: 200_000, flush_wait: Duration::from_millis(1500), period: Duration::from_secs(30), watch: true }
     }
 }
 
 type Emit = Box<dyn Fn(&str, Value) + Send + Sync>;
 
+/// How a wait at another computer ended.
+enum Watched {
+    /// It answered, and told of changes for as long as the connection lasted.
+    Heard,
+    /// It answered, but its Comet is an older one that can't tell of changes.
+    Deaf,
+    Unreachable,
+}
+
 pub(crate) struct Inner {
     dir: PathBuf,
+    /// Made anew each time the app starts: a count from before means nothing now.
+    epoch: String,
     options: Options,
     emit: Emit,
     state: Mutex<State>,
@@ -372,14 +407,28 @@ impl Inner {
 
         let (inner, flag) = (self.clone(), stop.clone());
         threads.push(std::thread::spawn(move || {
+            let mut listener = Some(listener);
+            let mut failures = 0u32;
             while !flag.load(Ordering::Relaxed) {
-                match listener.accept() {
+                let Some(open) = listener.as_ref() else {
+                    // The system closed it. A phone does that to an app that is not in front; open it again.
+                    match TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)) {
+                        Ok(fresh) => { let _ = fresh.set_nonblocking(true); listener = Some(fresh); }
+                        Err(_) => std::thread::sleep(Duration::from_millis(500)),
+                    }
+                    continue;
+                };
+                match open.accept() {
                     Ok((stream, from)) => {
+                        failures = 0;
                         let inner = inner.clone();
                         std::thread::spawn(move || inner.answer(stream, from));
                     }
-                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(120)),
-                    Err(_) => std::thread::sleep(Duration::from_millis(500)),
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => { failures = 0; std::thread::sleep(Duration::from_millis(120)); }
+                    Err(_) => {
+                        failures += 1;
+                        if failures >= 3 { failures = 0; listener = None; } else { std::thread::sleep(Duration::from_millis(500)); }
+                    }
                 }
             }
         }));
@@ -400,6 +449,29 @@ impl Inner {
                 }
             });
         }
+        if self.options.watch {
+            let (inner, flag) = (self.clone(), stop.clone());
+            // One thread per paired computer waits there. They are not joined either: each ends by itself.
+            std::thread::spawn(move || {
+                let mut waiting: HashMap<String, Arc<AtomicBool>> = HashMap::new();
+                while !flag.load(Ordering::Relaxed) {
+                    let peers: Vec<String> = inner.lock().config.peers.iter().map(|peer| peer.id.clone()).collect();
+                    waiting.retain(|_, alive| alive.load(Ordering::Relaxed));
+                    for id in peers {
+                        if waiting.contains_key(&id) { continue; }
+                        let alive = Arc::new(AtomicBool::new(true));
+                        waiting.insert(id.clone(), alive.clone());
+                        let (inner, flag) = (inner.clone(), flag.clone());
+                        std::thread::spawn(move || {
+                            inner.watch(&id, &flag);
+                            alive.store(false, Ordering::Relaxed);
+                        });
+                    }
+                    std::thread::sleep(Duration::from_millis(1000));
+                }
+            });
+        }
+        state.generation += 1;
         state.services = Some(Services { stop, port, discovery, threads });
     }
 
@@ -407,6 +479,8 @@ impl Inner {
         let services = {
             let mut state = self.lock();
             state.seen.clear();
+            state.watching.clear();
+            state.deferred.clear();
             state.pairing = None;
             state.services.take()
         };
@@ -417,19 +491,35 @@ impl Inner {
     }
 
     fn discover(self: Arc<Self>, socket: UdpSocket, stop: Arc<AtomicBool>, port: u16) {
-        let _ = socket.set_broadcast(true);
-        let _ = socket.set_read_timeout(Some(Duration::from_millis(800)));
+        let ready = |socket: &UdpSocket| {
+            let _ = socket.set_broadcast(true);
+            let _ = socket.set_read_timeout(Some(Duration::from_millis(800)));
+        };
+        ready(&socket);
+        let mut socket = Some(socket);
+        let mut failures = 0u32;
         let mut announced: Option<Instant> = None;
         let mut buffer = [0u8; 1024];
         while !stop.load(Ordering::Relaxed) {
+            let Some(open) = socket.as_ref() else {
+                // closed by the system, as the listener can be: open it again
+                match UdpSocket::bind((Ipv4Addr::UNSPECIFIED, DISCOVERY_PORT)) {
+                    Ok(fresh) => { ready(&fresh); socket = Some(fresh); }
+                    Err(_) => std::thread::sleep(Duration::from_millis(800)),
+                }
+                continue;
+            };
             if announced.is_none_or(|at| at.elapsed() >= ANNOUNCE) {
-                self.announce(&socket, port);
+                self.announce(open, port);
                 announced = Some(Instant::now());
             }
-            match socket.recv_from(&mut buffer) {
-                Ok((length, from)) => self.heard(&buffer[..length], from),
-                Err(error) if matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
-                Err(_) => std::thread::sleep(Duration::from_millis(300)),
+            match open.recv_from(&mut buffer) {
+                Ok((length, from)) => { failures = 0; self.heard(&buffer[..length], from); }
+                Err(error) if matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => { failures = 0; }
+                Err(_) => {
+                    failures += 1;
+                    if failures >= 3 { failures = 0; socket = None; } else { std::thread::sleep(Duration::from_millis(300)); }
+                }
             }
         }
     }
@@ -522,8 +612,10 @@ impl Inner {
     }
 
     /// Tell the window which files a sync changed here.
-    fn changed(&self, share: &Share, paths: &[String]) {
+    fn changed(&self, share: &Share, paths: &[String], by: &str) {
         if paths.is_empty() { return; }
+        // any other computer that waits for word hears of it; the one that brought it does not
+        self.stirred(Some(by));
         let root = Path::new(&share.path);
         let full: Vec<String> = paths.iter().map(|rel| {
             let mut path = root.to_path_buf();
@@ -567,13 +659,20 @@ impl Inner {
                     let wait = if fresh.is_some() { self.options.period } else { self.options.period * 4 };
                     let Some(address) = fresh.or_else(|| Some(peer.address.clone()).filter(|address| !address.is_empty())) else { continue; };
                     let key = (share.id.clone(), peer.id.clone());
-                    let due = all || poked || state.tried.get(&key).is_none_or(|at| at.elapsed() >= wait);
+                    let mut due = all || state.tried.get(&key).is_none_or(|at| at.elapsed() >= wait) || state.deferred.get(&key).is_some_and(|until| *until <= now);
+                    if poked && !due {
+                        // A computer that waits for word of changes is told of this one and comes for it
+                        // itself; it may be one that can't be connected to. Only if it has not come after
+                        // a moment is the change taken to it.
+                        if !state.urgent.contains(&share.id) && Inner::watching(&state, &peer.id) { state.deferred.entry(key.clone()).or_insert(now + GRACE); } else { due = true; }
+                    }
                     if !due { continue; }
+                    state.deferred.remove(&key);
                     state.tried.insert(key, now);
                     jobs.push((share.clone(), peer, address));
                 }
             }
-            for share in poked_done { state.poked.remove(&share); }
+            for share in poked_done { state.poked.remove(&share); state.urgent.remove(&share); }
             jobs
         };
         let count = jobs.len();
@@ -581,8 +680,99 @@ impl Inner {
         count
     }
 
+    /// Sync this workspace again in a moment; this computer does it itself.
     fn poke(&self, share: &str, after: Duration) {
-        self.lock().poked.insert(share.to_string(), Instant::now() + after);
+        let mut state = self.lock();
+        state.poked.insert(share.to_string(), Instant::now() + after);
+        state.urgent.insert(share.to_string());
+    }
+
+    // ---- telling the computers that wait for word ----------------------------
+    //
+    // A phone can connect to a computer, but a computer often can't connect to a
+    // phone: the phone's system closes what an app listens on whenever the app
+    // is not in front. So a device also waits at each computer it is paired
+    // with ("watch"), on a connection it opened itself, and is told there when
+    // a workspace changes. It then syncs as it would have anyway.
+
+    /// Something changed in a workspace here. `by`: the paired computer whose
+    /// own sync brought the change, which need not be told of it.
+    fn stirred(&self, by: Option<&str>) {
+        let mut state = self.lock();
+        state.stir += 1;
+        state.stir_at = Some(Instant::now());
+        if let Some(by) = by { *state.stir_by.entry(by.to_string()).or_insert(0) += 1; }
+    }
+
+    /// What a waiting computer is told. It is different from the last time
+    /// whenever there is something for that computer to fetch.
+    fn token_for(&self, state: &State, peer: &str) -> String {
+        format!("{}-{}", self.epoch, state.stir.saturating_sub(state.stir_by.get(peer).copied().unwrap_or(0)))
+    }
+
+    /// Is this paired computer waiting here for word of a change?
+    fn watching(state: &State, peer: &str) -> bool {
+        state.watching.get(peer).is_some_and(|at| at.elapsed() < WATCH_WAIT + Duration::from_secs(3))
+    }
+
+    /// A paired computer has just answered, so it is on the network, at this
+    /// address. True when it was not known to be.
+    fn reached(&self, id: &str, name: &str, address: &str) -> bool {
+        let mut state = self.lock();
+        let news = !state.seen.get(id).is_some_and(|seen| seen.at.elapsed() < ONLINE);
+        state.seen.insert(id.to_string(), Seen { name: name.to_string(), address: address.to_string(), at: Instant::now() });
+        news
+    }
+
+    /// Sync every workspace with this computer at the next round.
+    fn due(&self, peer: &str) {
+        self.lock().tried.retain(|(_, with), _| with != peer);
+    }
+
+    /// Wait at one paired computer for word of changes, for as long as it stays paired.
+    fn watch(self: &Arc<Self>, id: &str, stop: &AtomicBool) {
+        let mut token = String::new();
+        let mut pause = Duration::from_secs(2);
+        while !stop.load(Ordering::Relaxed) {
+            let target = {
+                let state = self.lock();
+                let Some(peer) = state.config.peers.iter().find(|peer| peer.id == id).cloned() else { return; };
+                let fresh = state.seen.get(id).filter(|seen| seen.at.elapsed() < ONLINE).map(|seen| seen.address.clone());
+                fresh.or_else(|| Some(peer.address.clone()).filter(|address| !address.is_empty())).map(|address| (peer, address))
+            };
+            let outcome = match target {
+                Some((peer, address)) => self.watch_at(&peer, &address, &mut token, stop),
+                None => Watched::Unreachable,
+            };
+            pause = match outcome {
+                Watched::Heard => Duration::from_secs(2),
+                // An older Comet can't tell of its changes: look for them every so often instead.
+                Watched::Deaf => { self.due(id); Duration::from_secs(10) }
+                Watched::Unreachable => (pause * 2).min(Duration::from_secs(20)),
+            };
+            let until = Instant::now() + pause;
+            while Instant::now() < until && !stop.load(Ordering::Relaxed) { std::thread::sleep(Duration::from_millis(200)); }
+        }
+    }
+
+    fn watch_at(self: &Arc<Self>, peer: &Peer, address: &str, token: &mut String, stop: &AtomicBool) -> Watched {
+        let Ok(mut channel) = self.connect(peer, address) else { return Watched::Unreachable; };
+        // an answer comes at least every WATCH_WAIT; silence for longer means the connection is gone
+        channel.patience(WATCH_WAIT + Duration::from_secs(8));
+        let mut heard = false;
+        while !stop.load(Ordering::Relaxed) {
+            let Ok((reply, _)) = channel.ask(&json!({ "op": "watch", "since": token.as_str() }), &[]) else { break; };
+            if reply["ok"] != true { return if heard { Watched::Heard } else { Watched::Deaf }; }
+            heard = true;
+            let news = self.reached(&peer.id, &peer.name, address);
+            let now = reply["token"].as_str().unwrap_or("").to_string();
+            let changed = !token.is_empty() && now != *token;
+            *token = now;
+            // it has just appeared, or something changed there: sync with it now
+            if news || changed { self.due(&peer.id); }
+            if news { self.tell(); }
+        }
+        if heard { Watched::Heard } else { Watched::Unreachable }
     }
 
     fn run(self: &Arc<Self>, share: &Share, peer: &Peer, address: &str) {
@@ -590,6 +780,8 @@ impl Inner {
         self.tell();
         let result = self.sync(share, peer, address);
         drop(held);
+        // it answered: it is on the network, whether or not it announces itself
+        if result.is_ok() { self.reached(&peer.id, &peer.name, address); }
         match result {
             Ok(outcome) if outcome.busy => {
                 // both started at once: the two wait different times, so one goes first
@@ -608,11 +800,15 @@ impl Inner {
                 };
                 self.save(&config);
                 self.progress(&share.id, "idle", "", Some(outcome.notes.clone()), true);
-                self.changed(share, &outcome.changed);
+                self.changed(share, &outcome.changed, &peer.id);
             }
             Err(message) if message == "offline" => {
-                let was_error = self.lock().progress.get(&share.id).is_some_and(|progress| progress.state == "error");
-                if !was_error { self.progress(&share.id, "idle", &format!("Waiting for {}.", peer.name), None, false); }
+                let (was_error, comes_itself) = {
+                    let state = self.lock();
+                    (state.progress.get(&share.id).is_some_and(|progress| progress.state == "error"), Inner::watching(&state, &peer.id))
+                };
+                // a device that can't be connected to but waits here for word is not being waited for
+                if !was_error && !comes_itself { self.progress(&share.id, "idle", &format!("Waiting for {}.", peer.name), None, false); }
             }
             Err(message) => self.progress(&share.id, "error", &message, None, false),
         }
@@ -754,6 +950,7 @@ impl Inner {
             }
             state.config.shares.push(Share { id: id.to_string(), name: name.to_string(), path: path.to_string() });
             state.poked.insert(id.to_string(), Instant::now());
+            state.urgent.insert(id.to_string());
             state.config.clone()
         };
         self.save(&config);
@@ -844,7 +1041,8 @@ impl Engine {
         config.peers.retain(|peer| valid_id(&peer.id) && crypto::unhex32(&peer.key).is_some());
         config.shares.retain(|share| valid_id(&share.id));
         let enabled = config.enabled && valid_id(&config.id);
-        let inner = Arc::new(Inner { dir, options, emit, state: Mutex::new(State { config: config.clone(), ..State::default() }), flushed: Mutex::new(0), flush_signal: Condvar::new() });
+        let epoch = crypto::random::<8>().map(|bytes| crypto::hex(&bytes)).unwrap_or_else(|_| now_ms().to_string());
+        let inner = Arc::new(Inner { dir, epoch, options, emit, state: Mutex::new(State { config: config.clone(), ..State::default() }), flushed: Mutex::new(0), flush_signal: Condvar::new() });
         if fresh && valid_id(&config.id) && (enabled || !config.peers.is_empty()) { inner.save(&config); }
         if enabled { inner.start(); }
         Engine(inner)
@@ -896,7 +1094,30 @@ impl Engine {
 
     /// A file of this workspace was saved: sync it soon.
     pub fn poke(&self, path: &str) {
-        if let Some(share) = self.0.share_of(path) { self.0.poke(&share.id, Duration::from_millis(1200)); }
+        if let Some(share) = self.0.share_of(path) {
+            self.0.lock().poked.insert(share.id.clone(), Instant::now() + SETTLE);
+            self.0.stirred(None);
+        }
+    }
+
+    /// The app is in front of the person again. A phone stops an app that is
+    /// not in front and may close its connections meanwhile, so they are
+    /// opened anew, and everything is synced now instead of when its turn comes.
+    pub fn wake(&self) {
+        let pairing = {
+            let mut state = self.0.lock();
+            if !state.config.enabled { return; }
+            // a code being shown stays good
+            state.pairing.take()
+        };
+        self.0.stop();
+        self.0.start();
+        {
+            let mut state = self.0.lock();
+            state.pairing = pairing;
+            state.tried.clear();
+        }
+        self.0.tell();
     }
 
     /// Sync everything that can be reached, now. Returns when it is done.

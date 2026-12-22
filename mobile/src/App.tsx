@@ -135,10 +135,14 @@ export function App({ device }: { device: Device }) {
 
   // Leaving the app is the last moment to write what is waiting.
   useEffect(() => {
-    const onHide = () => { if (document.visibilityState === "hidden") void Promise.allSettled([...savers.current].map((save) => save())).then(() => data.flush()).catch(() => undefined); };
+    const onHide = () => {
+      if (document.visibilityState === "hidden") void Promise.allSettled([...savers.current].map((save) => save())).then(() => data.flush()).catch(() => undefined);
+      // Back in front: a phone may have closed the sync's connections meanwhile, and files may have changed.
+      else { device.wake(); setFilesVersion((version) => version + 1); }
+    };
     document.addEventListener("visibilitychange", onHide);
     return () => document.removeEventListener("visibilitychange", onHide);
-  }, [data]);
+  }, [data, device]);
 
   // The marks of a workspace are read from its file when it is opened.
   const workspace = [...nav.lists].reverse().find((route): route is Extract<ListRoute, { workspace: string }> => "workspace" in route)?.workspace ?? "";

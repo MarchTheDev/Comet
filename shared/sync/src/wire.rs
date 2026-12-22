@@ -66,6 +66,11 @@ impl Channel {
         Channel { stream, out: Seal::new(session, b"server"), inn: Seal::new(session, b"client") }
     }
 
+    /// How long to wait for the other side's next message from now on.
+    pub fn patience(&self, wait: std::time::Duration) {
+        let _ = self.stream.set_read_timeout(Some(wait));
+    }
+
     pub fn send(&mut self, head: &Value, data: &[u8]) -> Result<(), String> {
         let head = serde_json::to_vec(head).map_err(|error| error.to_string())?;
         if head.len() + data.len() + 4 > MAX_FRAME { return Err("That is too much to send at once.".into()); }

@@ -67,6 +67,8 @@ export interface Device {
   /** Something in this workspace was saved: sync it soon. */
   poke(workspace: string): void;
   flushed(id: number): void;
+  /** The app is in front again: the sync opens its connections anew and syncs now. */
+  wake(): void;
   listen(listener: (event: DeviceEvent) => void): () => void;
 }
 
@@ -135,6 +137,7 @@ async function tauriDevice(): Promise<Device> {
     syncNow: () => ask<number>("lan_sync_now"),
     poke: (workspace) => { void invoke("lan_sync_poke", { path: full(workspace) }).catch(() => undefined); },
     flushed: (id) => { void invoke("lan_sync_flushed", { id }).catch(() => undefined); },
+    wake: () => { void invoke("lan_sync_wake").catch(() => undefined); },
     listen: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
   };
 }

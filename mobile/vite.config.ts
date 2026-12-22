@@ -31,12 +31,15 @@ const host = process.env.TAURI_DEV_HOST;
  * The code both apps use lives beside this folder, in ../shared/ts, where there
  * is no node_modules above it. A package it asks for is looked for from here.
  */
-const sharedCode = path.resolve(here, "../shared") + path.sep;
+const sharedCode = path.resolve(here, "../shared");
+// Asked through path.relative and not by comparing the two as text: on Windows the build names a file
+// with forward slashes ("D:/a/Comet/shared/ts/x.ts") while this folder is written with backward ones.
+const inShared = (file: string) => { const from = path.relative(sharedCode, file.split("?")[0]); return from !== "" && !from.startsWith("..") && !path.isAbsolute(from); };
 const sharedPackages = {
   name: "comet-shared-packages",
   enforce: "pre" as const,
   async resolveId(this: import("rollup").PluginContext, id: string, importer: string | undefined, options: { isEntry: boolean }) {
-    if (!importer || !importer.startsWith(sharedCode) || /^[./\0]/.test(id) || path.isAbsolute(id)) return null;
+    if (!importer || !inShared(importer) || /^[./\0]/.test(id) || path.isAbsolute(id)) return null;
     return this.resolve(id, path.join(here, "src/main.tsx"), { ...options, skipSelf: true });
   },
 };

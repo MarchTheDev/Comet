@@ -35,9 +35,11 @@ try {
         // The code shared with the desktop app (../shared/ts) has no node_modules above it: its packages are found from here.
         name: 'shared-packages',
         setup(b) {
-          const shared = path.resolve('../shared') + path.sep;
+          const shared = path.resolve('../shared');
+            // path.relative, because the two may be written with different slashes on Windows
+            const inShared = (file) => { const from = path.relative(shared, file); return from !== '' && !from.startsWith('..') && !path.isAbsolute(from); };
           b.onResolve({ filter: /^[^./]/ }, (args) => {
-            if (!args.importer.startsWith(shared) || path.isAbsolute(args.path) || args.pluginData === 'shared') return null;
+            if (!inShared(args.importer) || path.isAbsolute(args.path) || args.pluginData === 'shared') return null;
             return b.resolve(args.path, { resolveDir: path.resolve('src'), kind: args.kind, pluginData: 'shared' });
           });
         },

@@ -5,6 +5,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { cleanNoteMarkdown } from "../../shared/ts/markdown";
 import { cometLinkExtension, noteBlockExtensions } from "./utils/noteExtensions";
 import { richTextExtensions } from "./utils/richText";
+import { SystemPaths } from "./utils/linkEmbeds";
 
 /**
  * A note as it reads, not as it is written: headings, lists and the rest, for
@@ -20,7 +21,7 @@ export function NoteReadOnly({ markdown, className = "" }: { markdown: string; c
       editable: false,
       content: cleanNoteMarkdown(markdown),
       contentType: "markdown",
-      extensions: [StarterKit.configure({ paragraph: false, codeBlock: false, bulletList: false, orderedList: false, link: false }), cometLinkExtension, ...noteBlockExtensions, ...richTextExtensions, Markdown],
+      extensions: [StarterKit.configure({ paragraph: false, codeBlock: false, bulletList: false, orderedList: false, link: false }), cometLinkExtension, ...noteBlockExtensions, ...richTextExtensions, SystemPaths, Markdown],
       editorProps: { attributes: { class: "comet-editor-prose note-read-only-prose" } },
     });
     return () => editor.destroy();
@@ -52,7 +53,7 @@ export function NoteQuickEdit({ markdown, editable, label, onChange, onBlur, cla
       editable: first.current.editable,
       content: cleanNoteMarkdown(first.current.markdown),
       contentType: "markdown",
-      extensions: [StarterKit.configure({ paragraph: false, codeBlock: false, bulletList: false, orderedList: false, link: false }), cometLinkExtension, ...noteBlockExtensions, ...richTextExtensions, Markdown],
+      extensions: [StarterKit.configure({ paragraph: false, codeBlock: false, bulletList: false, orderedList: false, link: false }), cometLinkExtension, ...noteBlockExtensions, ...richTextExtensions, SystemPaths, Markdown],
       editorProps: { attributes: { class: "comet-editor-prose note-read-only-prose", role: "textbox", "aria-multiline": "true", "aria-label": label, "data-placeholder": "Start writing…" } },
       onUpdate: ({ editor: current }) => {
         // The editor tidies its own copy as soon as it is clicked into (a

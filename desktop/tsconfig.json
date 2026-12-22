@@ -16,7 +16,9 @@
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+    /* The editor's code in ../shared/ts is used by both apps; each finds the editor's packages in its own node_modules. */
+    "paths": { "@tiptap/*": ["./node_modules/@tiptap/*"], "simple-icons": ["./node_modules/simple-icons"] }
   },
   "include": ["src", "tests", "../shared/ts"],
   "references": [{ "path": "./tsconfig.node.json" }]

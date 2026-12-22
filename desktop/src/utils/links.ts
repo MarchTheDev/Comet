@@ -1,13 +1,7 @@
 import { youtubeIds } from "./fileTypes";
 
-/** Accept only ordinary web URLs; never allow script, file, or credentials. */
-export function safeWebUrl(value: string): string | null {
-  try {
-    const url = new URL(value.trim());
-    if ((url.protocol !== "https:" && url.protocol !== "http:") || !url.hostname || url.username || url.password) return null;
-    return url.href;
-  } catch { return null; }
-}
+import { safeWebUrl } from "../../../shared/ts/webAddress";
+export { safeWebUrl };
 export function parseShortcut(value: string): string | null {
   // Standard Windows Internet Shortcut format; ignore any other fields.
   const match = /^URL\s*=\s*(.+)$/im.exec(value);

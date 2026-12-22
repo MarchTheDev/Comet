@@ -66,8 +66,21 @@ try {
       // Left to Node, so the bundle finds the copies installed here.
       external: ['jsdom', 'react', 'react-dom', 'react-dom/server', 'lucide-react', 'music-metadata', 'fake-indexeddb'],
       jsx: 'automatic',
+      // tsconfig.json tells the type checker where the shared code's packages are; here the plugin below finds them, the way the app's build does.
+      tsconfigRaw: { compilerOptions: { jsx: 'react-jsx', useDefineForClassFields: true } },
       loader: { '.txt': 'text' },
       plugins: [
+        {
+          // The code shared with Comet Mobile (../shared/ts) has no node_modules above it: its packages are found from here.
+          name: 'shared-packages',
+          setup(b) {
+            const shared = path.resolve('../shared') + path.sep;
+            b.onResolve({ filter: /^[^./]/ }, (args) => {
+              if (!args.importer.startsWith(shared) || path.isAbsolute(args.path) || args.pluginData === 'shared') return null;
+              return b.resolve(args.path, { resolveDir: path.resolve('src'), kind: args.kind, pluginData: 'shared' });
+            });
+          },
+        },
         {
           name: 'vite-worker-stub',
           setup(b) {

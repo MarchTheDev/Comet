@@ -64,8 +64,21 @@ const pdfResources = {
     }
   },
 };
+/**
+ * The code both apps use lives beside this folder, in ../shared/ts, where there
+ * is no node_modules above it. A package it asks for is looked for from here.
+ */
+const sharedCode = path.resolve(__dirname, "../shared") + path.sep;
+const sharedPackages = {
+  name: "comet-shared-packages",
+  enforce: "pre" as const,
+  async resolveId(this: import("rollup").PluginContext, id: string, importer: string | undefined, options: { isEntry: boolean }) {
+    if (!importer || !importer.startsWith(sharedCode) || /^[./\0]/.test(id) || path.isAbsolute(id)) return null;
+    return this.resolve(id, path.join(__dirname, "src/main.tsx"), { ...options, skipSelf: true });
+  },
+};
 export default defineConfig({
-  plugins: [react(), tailwindcss(), viteSingleFile(), versionModule, pdfResources],
+  plugins: [sharedPackages, react(), tailwindcss(), viteSingleFile(), versionModule, pdfResources],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src"),

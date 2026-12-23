@@ -817,3 +817,8 @@ small { font-size: 13px; color: var(--text-secondary); }
 .comet-block-menu-item.is-danger { color: #e5484d; }
 .comet-trigger-rail { display: none; }
 .comet-block-handle-btn { opacity: .85; }
+
+/* The reading view keeps the same left gutter as the editor (which the
+   block handle needs), so flipping between reading and writing does not
+   shift the text sideways. */
+.note-reading { padding-left: 48px; }

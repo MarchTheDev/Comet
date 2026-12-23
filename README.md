@@ -29,8 +29,15 @@ views, plus tags, pins and favorites.
 **Boards:** To-do boards and whiteboards that open beside your notes and save
 straight into the folder.
 
-**Read:** Images, a keyboard-driven audio and video player, PDFs, and EPUB
-books in a built-in reader.
+**Read:** Images, a keyboard-driven audio and video player, PDFs,
+spreadsheets (`.xlsx`, `.xlsm` and `.ods`, with formulas shown beside their
+values), and EPUB books in a built-in reader.
+
+**Write:** Notes carry tables, to-do lists and equations, and two menus that
+appear as you type: `/` for blocks (headings, lists, quotes, tables, code,
+dividers) and `@` for linking other notes, tags and dates. Any file can be
+sent to a canvas as a card — “Open a copy in Canvas” — so a note can be read
+as a page and seen as part of a board.
 
 **Calendar:** A calendar for each workspace with events, notes and `.ics`
 export, kept on this device.

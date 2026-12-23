@@ -15,6 +15,7 @@ import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
 import { cleanNoteMarkdown } from "../../shared/ts/markdown";
 import { cometLinkExtension, noteBlockExtensions } from "../../shared/ts/noteExtensions";
+import { CometTriggerMenus, type MentionItem } from "../../shared/ts/triggerMenus";
 import { richTextExtensions } from "../../shared/ts/richText";
 import { More as Art, Icon } from "./icons";
 import { pictureInWorkspace } from "./NoteView";
@@ -37,6 +38,8 @@ export interface NoteEditorProps {
   /** A link was tapped: an address on the web, or the place of a file of the workspace. */
   onLink(address: string): void;
   loadPicture(path: string): Promise<Uint8Array>;
+  /** Notes of the workspace `@` may link to; the dates every Comet offers are added by the menu itself. */
+  mentions?: MentionItem[];
 }
 
 /** The text of a note as its file holds it. */
@@ -86,15 +89,16 @@ function extensions(props: { current: NoteEditorProps }, held: { current: Editor
         return true;
       },
     }) : extension)),
+    CometTriggerMenus.configure({ getMentions: () => props.current.mentions ?? [] }),
     ...richTextExtensions,
     picture,
     Markdown,
   ];
 }
 
-interface Shape { bold: boolean; italic: boolean; strike: boolean; heading: number; bullets: boolean; tasks: boolean; highlight: boolean; size: string; colour: string; undo: boolean; redo: boolean }
+interface Shape { bold: boolean; italic: boolean; strike: boolean; heading: number; bullets: boolean; tasks: boolean; highlight: boolean; size: string; colour: string; undo: boolean; redo: boolean; code: boolean }
 const shapeOf = (editor: Editor): Shape => ({
-  bold: editor.isActive("bold"), italic: editor.isActive("italic"), strike: editor.isActive("strike"),
+  bold: editor.isActive("bold"), italic: editor.isActive("italic"), strike: editor.isActive("strike"), code: editor.isActive("code"),
   heading: [1, 2, 3].find((level) => editor.isActive("heading", { level })) ?? 0,
   bullets: editor.isActive("bulletList"), tasks: editor.isActive("taskList"), highlight: editor.isActive("highlight"),
   size: String(editor.getAttributes("textStyle").fontSize ?? ""), colour: String(editor.getAttributes("textStyle").color ?? ""),
@@ -171,6 +175,9 @@ export function NoteEditor(props: NoteEditorProps) {
           {button("List", Art.bullets(), shape.bullets, (editor) => editor.chain().focus().toggleBulletList().run())}
           {button("To-do list", Art.todo(), shape.tasks, (editor) => editor.chain().focus().toggleTaskList().run())}
           {button("Strike through", Art.strike(), shape.strike, (editor) => editor.chain().focus().toggleStrike().run())}
+          {button("Code", Art.code(), shape.code, (editor) => editor.chain().focus().toggleCode().run())}
+          {button("Insert table", Art.table(), false, (editor) => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())}
+          {button("Insert divider", Art.divider(), false, (editor) => editor.chain().focus().setHorizontalRule().run())}
           {button("Undo", Art.undo(), false, (editor) => editor.chain().focus().undo().run(), !shape.undo)}
           {button("Redo", Art.redo(), false, (editor) => editor.chain().focus().redo().run(), !shape.redo)}
         </div>

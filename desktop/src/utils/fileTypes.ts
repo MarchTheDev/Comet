@@ -1,6 +1,8 @@
 import { fileName } from "./vault";
 
-export type FileKind = "markdown" | "text" | "image" | "audio" | "video" | "pdf" | "ebook" | "link" | "todo" | "whiteboard" | "archive" | "other";
+export type FileKind = "markdown" | "text" | "image" | "audio" | "video" | "pdf" | "ebook" | "spreadsheet" | "link" | "todo" | "whiteboard" | "archive" | "other";
+/** Workbook files Comet reads in its own viewer, the way it reads a PDF. `.xls` is listed so it is named as a spreadsheet and explained, not treated as text. */
+const SPREADSHEET_EXTENSIONS = new Set(["xlsx", "xlsm", "ods", "xls"]);
 const TEXT_EXTENSIONS = new Set(["txt", "text", "log", "csv", "tsv", "json", "jsonl", "xml", "yaml", "yml", "toml", "ini", "cfg", "conf", "html", "htm", "css", "js", "jsx", "ts", "tsx", "py", "rs", "sh", "sql", "tex", "rst"]);
 const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "avif"]);
 const AUDIO_EXTENSIONS = new Set(["mp3", "wav", "ogg", "opus", "m4a", "aac", "flac", "weba"]);
@@ -43,6 +45,7 @@ export function fileKindLabel(path: string): string {
   if (kind === "audio") return "Audio";
   if (kind === "video") return "Video";
   if (kind === "pdf") return "PDF document";
+  if (kind === "spreadsheet") return extensionOf(path) === "ods" ? "Spreadsheet (ODS)" : extensionOf(path) === "xls" ? "Excel spreadsheet (old .xls)" : "Excel spreadsheet";
   if (kind === "ebook") return "EPUB book";
   if (kind === "link") return "Web link";
   if (kind === "todo") return "To-do board";

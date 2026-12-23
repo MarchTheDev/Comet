@@ -70,7 +70,9 @@ export function SettingsPage() {
         <h2 className="section">Icons and moving about</h2>
         <div className="card">
           <div className="setting"><div><strong>Icons of websites</strong><small>Feeds and subscriptions show the icon of their site. To get it, the name of the site (nothing else) is sent to an icon service. Off, they show a letter; the logos of well-known brands are part of the app and need no connection.</small></div><Switch label="Icons of websites" on={settings.iconsOnline} onChange={(iconsOnline) => set({ iconsOnline })} /></div>
-          <div className="setting"><div><strong>Swipe from the left edge to go back</strong><small>{apple ? "As in other apps on an iPhone or iPad." : "Android's own back gesture and button work either way."}</small></div><Switch label="Swipe from the left edge to go back" on={settings.swipeBack} onChange={(swipeBack) => set({ swipeBack })} /></div>
+          <div className="setting"><div><strong>Swipe from the left edge to go back</strong><small>{apple ? "As in other apps on an iPhone or iPad. The page follows your finger, like theirs." : "Android's own back gesture and button work either way; this adds the iPhone's edge swipe too."}</small></div><Switch label="Swipe from the left edge to go back" on={settings.swipeBack} onChange={(swipeBack) => set({ swipeBack })} /></div>
+          <div className="setting"><div><strong>Show a back button</strong><small>Off on a phone, so going back is the system's own gesture or button, as in other apps. On a tablet the button is always there. Turn this on to bring the arrow back on a phone too.</small></div><Switch label="Show a back button" on={settings.showBackButton} onChange={(showBackButton) => set({ showBackButton })} /></div>
+          <div className="setting"><div><strong>Animations</strong><small>Pages slide and fade as you move about, and sheets rise from the bottom. Off leaves every movement out, whatever the system setting says.</small></div><Switch label="Animations" on={settings.animations} onChange={(animations) => set({ animations })} /></div>
         </div>
 
         <h2 className="section">Where your files are</h2>

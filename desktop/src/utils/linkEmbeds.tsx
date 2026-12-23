@@ -7,7 +7,7 @@ import { ExternalLink, Globe, X } from "lucide-react";
 import { useEffect, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { safeWebUrl, videoLink } from "./links";
-import { fileUrlToPath, findSystemPaths, systemPath } from "./systemPaths";
+import { fileUrlToPath, findSystemPaths, pathToFileUrl, systemPath } from "./systemPaths";
 import { faviconUrl } from "./siteIcons";
 import { desktopAvailable } from "./vaultBridge";
 
@@ -612,7 +612,12 @@ function systemPathDecorations(doc: ProseMirrorNode): DecorationSet {
     // a link that leads somewhere else keeps leading there
     if (node.marks.some((mark) => mark.type.name === "link")) return undefined;
     for (const found of findSystemPaths(node.text)) {
-      decorations.push(Decoration.inline(pos + found.start, pos + found.end, { class: "system-path", "data-system-path": found.path, title: "Show in the file manager" }));
+      // A real anchor, exactly like a web link's: it reads as a hyperlink to
+      // assistive technology and to the browser, carries the `file:` address
+      // a Markdown link would carry, and gets the same click and right-click
+      // handling as every other link in the note. The saved text is
+      // untouched — the path stays written as it was typed.
+      decorations.push(Decoration.inline(pos + found.start, pos + found.end, { tag: "a", href: pathToFileUrl(found.path), class: "system-path", "data-system-path": found.path, title: "Show in the file manager" }));
     }
     return undefined;
   });

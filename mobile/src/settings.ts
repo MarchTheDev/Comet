@@ -38,8 +38,17 @@ export interface Settings {
   iconsOnline: boolean;
   /** Swiping from the left edge goes back. */
   swipeBack: boolean;
+  /**
+   * A back button is drawn on a phone. Off by default there: the system's own
+   * back (button or gesture on Android, edge swipe on iPhone/iPad) goes back,
+   * the way it does in every other app. A tablet keeps the button either way,
+   * for a mouse or a keyboard.
+   */
+  showBackButton: boolean;
+  /** Pages, sheets and lists move when they appear. Off leaves the reduced-motion behaviour for everyone. */
+  animations: boolean;
 }
-export const DEFAULTS: Settings = { theme: "system", mountain: true, noteSize: 17, writeFirst: false, start: "home", iconsOnline: true, swipeBack: true };
+export const DEFAULTS: Settings = { theme: "system", mountain: true, noteSize: 17, writeFirst: false, start: "home", iconsOnline: true, swipeBack: true, showBackButton: false, animations: true };
 
 const KEY = "comet-mobile:settings";
 /** Where version 0.2 kept the one thing it let be chosen. */
@@ -65,6 +74,8 @@ export function readSettings(store: Store | undefined = storage()): Settings {
     start: oneOf(["home", "notes", "feeds", "calendar", "tools"] as const, kept.start, DEFAULTS.start),
     iconsOnline: flag(kept.iconsOnline, DEFAULTS.iconsOnline),
     swipeBack: flag(kept.swipeBack, DEFAULTS.swipeBack),
+    showBackButton: flag(kept.showBackButton, DEFAULTS.showBackButton),
+    animations: flag(kept.animations, DEFAULTS.animations),
   };
 }
 /** Says whether it could be kept; if not, the choice lasts until the app is closed. */
@@ -85,6 +96,7 @@ export function applySettings(settings: Settings): void {
   const root = document.documentElement;
   root.dataset.theme = isDark(settings.theme, systemDark()) ? "dark" : "light";
   root.dataset.palette = settings.theme === "system" || settings.theme === "light" || settings.theme === "dark" ? "" : settings.theme;
+  root.dataset.animations = settings.animations ? "on" : "off";
   root.style.setProperty("--note-size", `${settings.noteSize}px`);
 }
 /** Follow the system's light and dark while the person has not chosen one. */

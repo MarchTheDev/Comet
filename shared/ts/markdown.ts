@@ -37,7 +37,8 @@ export type Block =
   | { kind: "ol"; items: ListItem[] }
   | { kind: "quote"; inlines: Inline[] }
   | { kind: "code"; text: string; language: string }
-  | { kind: "rule" };
+  | { kind: "rule" }
+  | { kind: "table"; header: Inline[][]; rows: Inline[][][]; align: Array<"left" | "center" | "right" | null> };
 
 const HEADING = /^(#{1,4})\s+(.*)$/;
 const BULLET = /^[-*+]\s+(.*)$/;
@@ -45,6 +46,38 @@ const NUMBERED = /^(\d+)[.)]\s+(.*)$/;
 const CHECK = /^\[([ xX])\]\s+(.*)$/;
 const RULE = /^(---+|\*\*\*+|___+)$/;
 const QUOTE = /^(>{1,3})\s?(.*)$/;
+const TABLE_SEPARATOR_CELL = /^:?-{1,}:?$/;
+
+/** The cells of one table line: outer pipes dropped, `\|` kept as a literal pipe inside its cell. */
+function splitTableCells(line: string): string[] {
+  let text = line.trim();
+  if (text.startsWith("|")) text = text.slice(1);
+  if (text.endsWith("|") && !text.endsWith("\\|")) text = text.slice(0, -1);
+  const cells: string[] = [];
+  let current = "";
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] === "\\" && text[i + 1] === "|") { current += "|"; i += 1; continue; }
+    if (text[i] === "|") { cells.push(current.trim()); current = ""; continue; }
+    current += text[i];
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+function tableAlign(cell: string): "left" | "center" | "right" | null {
+  if (!TABLE_SEPARATOR_CELL.test(cell)) return null;
+  const left = cell.startsWith(":");
+  const right = cell.endsWith(":");
+  return left && right ? "center" : right ? "right" : left ? "left" : null;
+}
+
+/** Is the second line the `| --- | --- |` divider that makes the first a table header? Returns its alignments when it is. */
+function tableDivider(line: string | undefined, width: number): Array<"left" | "center" | "right" | null> | null {
+  if (line === undefined || !line.includes("-")) return null;
+  const cells = splitTableCells(line);
+  if (cells.length !== width || cells.some((cell) => !TABLE_SEPARATOR_CELL.test(cell))) return null;
+  return cells.map(tableAlign);
+}
 
 /** Markdown markers that are common in Discord messages, ordered longest first. */
 const TOKEN =
@@ -70,7 +103,8 @@ export function parseBlocks(text: string): Block[] {
     else out.push({ kind: "quote", inlines: parseInline(line) });
   };
 
-  for (const raw of lines) {
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
+    const raw = lines[lineIndex];
     const trimmed = raw.trim();
 
     if (fenced) {
@@ -117,6 +151,30 @@ export function parseBlocks(text: string): Block[] {
       quoteAll = false;
       out.push({ kind: "rule" });
       continue;
+    }
+
+    // A table: a line carrying pipes, then a divider row of dashes. The
+    // first line is the header, the divider gives each column its alignment,
+    // and every following pipe line is a row (padded or trimmed to width).
+    if (trimmed.includes("|")) {
+      const headerCells = splitTableCells(trimmed);
+      const align = tableDivider(lines[lineIndex + 1], headerCells.length);
+      if (align) {
+        flush();
+        quoteAll = false;
+        const width = headerCells.length;
+        const rows: Inline[][][] = [];
+        let next = lineIndex + 2;
+        while (next < lines.length && lines[next].trim().includes("|") && lines[next].trim() !== "") {
+          const cells = splitTableCells(lines[next].trim());
+          while (cells.length < width) cells.push("");
+          rows.push(cells.slice(0, width).map((cell) => parseInline(cell)));
+          next += 1;
+        }
+        out.push({ kind: "table", header: headerCells.map((cell) => parseInline(cell)), rows, align });
+        lineIndex = next - 1;
+        continue;
+      }
     }
 
     const quote = QUOTE.exec(trimmed);
@@ -222,7 +280,7 @@ export function parseInline(text: string): Inline[] {
       out.push({ kind: "code", text: code[1] });
       continue;
     }
-    const link = /^\[([^\]]+)\]\(((?:https?:\/\/|steam:\/\/)[^)\s]+)\)$/i.exec(piece);
+    const link = /^\[([^\]]+)\]\(((?:https?:\/\/|steam:\/\/|file:\/\/)[^)\s]+)\)$/i.exec(piece);
     if (link) {
       out.push({ kind: "link", text: link[1], href: link[2] });
       continue;

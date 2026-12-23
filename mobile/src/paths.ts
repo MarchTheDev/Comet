@@ -13,10 +13,24 @@ export const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 export const extensionOf = (path: string) => { const name = nameOf(path), dot = name.lastIndexOf("."); return dot > 0 ? name.slice(dot + 1).toLowerCase() : ""; };
 /** The name without its ending, which is how a note is titled. */
 export const titleOf = (path: string) => { const name = nameOf(path), dot = name.lastIndexOf("."); return dot > 0 ? name.slice(0, dot) : name; };
+/**
+ * The address of one workspace file from inside another ("../Trips/Rome.md"
+ * from a sibling folder, "Next.md" beside it), for a Markdown link in a note.
+ */
+export function noteRelativeHref(fromPath: string, toPath: string): string {
+  const fromFolder = parentOf(fromPath).split("/").filter(Boolean);
+  const target = toPath.split("/").filter(Boolean);
+  let common = 0;
+  while (common < fromFolder.length && common < target.length && fromFolder[common].toLowerCase() === target[common].toLowerCase()) common += 1;
+  const parts = [...Array.from({ length: fromFolder.length - common }, () => ".."), ...target.slice(common)];
+  return parts.map((part) => encodeURIComponent(part)).join("/");
+}
+
 /** Is `path` this folder or something in it? */
 export const isWithin = (path: string, folder: string) => folder === "" || path === folder || path.startsWith(`${folder}/`);
 
-export type FileKind = "note" | "text" | "image" | "todo" | "whiteboard" | "other";
+export type FileKind = "note" | "text" | "image" | "todo" | "whiteboard" | "spreadsheet" | "other";
+const SPREADSHEETS = new Set(["xlsx", "xlsm", "ods", "xls"]);
 const TEXT = new Set(["txt", "text", "log", "csv", "tsv", "json", "xml", "yaml", "yml", "toml", "ini", "html", "htm", "css", "js", "ts", "py", "rs", "sh", "sql", "tex"]);
 const IMAGES = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "avif", "svg"]);
 const TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", bmp: "image/bmp", avif: "image/avif", svg: "image/svg+xml" };
@@ -28,6 +42,7 @@ export function fileKind(path: string): FileKind {
   if (IMAGES.has(extension)) return "image";
   if (extension === "comet-todo") return "todo";
   if (extension === "comet-whiteboard") return "whiteboard";
+  if (SPREADSHEETS.has(extension)) return "spreadsheet";
   return "other";
 }
 /** The name a file is shown under. Comet's own kinds are told apart by their icon and the line below the name, so their ending is left out; every other file keeps it. */
@@ -41,6 +56,7 @@ export function kindLabel(path: string): string {
   if (kind === "image") return "Image";
   if (kind === "todo") return "To-do board";
   if (kind === "whiteboard") return "Whiteboard";
+  if (kind === "spreadsheet") return "Spreadsheet";
   if (extension === "pdf") return "PDF document";
   return extension ? `${extension.toUpperCase()} file` : "File";
 }

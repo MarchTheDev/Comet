@@ -2,6 +2,7 @@ import { Extension, InputRule, wrappingInputRule, type Editor, type ExtendedRegE
 import CodeBlock from "@tiptap/extension-code-block";
 import Link from "@tiptap/extension-link";
 import { BulletList, OrderedList, TaskItem, TaskList } from "@tiptap/extension-list";
+import { TableKit } from "@tiptap/extension-table";
 import Paragraph from "@tiptap/extension-paragraph";
 import { MarkdownManager } from "@tiptap/markdown";
 import { Fragment, type Mark, type Node as ProseMirrorNode, type NodeType } from "@tiptap/pm/model";
@@ -720,6 +721,8 @@ export interface LinkMarkTarget {
   to: number;
   href: string;
   text: string;
+  /** The range is a typed system path (`C:\…`, `~/…`) dressed as an anchor, not a link mark yet. Turning it into a hyperlink gives it one. */
+  systemPath?: boolean;
 }
 
 /** Locate the full contiguous `{ from, to, href, text }` span of a link mark at `pos`. */
@@ -1088,6 +1091,11 @@ const CometListSetup = Extension.create({
   },
 });
 
+/** Tables, written to the file as ordinary GitHub-flavoured Markdown (`| a | b |`), so a table made here reads everywhere Markdown tables do. */
+export const noteTableExtensions = [
+  TableKit.configure({ table: { resizable: false, HTMLAttributes: { class: "comet-table" } } }),
+];
+
 export const noteBlockExtensions = [
   CometTypingGuards,
   CometListSetup,
@@ -1097,5 +1105,6 @@ export const noteBlockExtensions = [
   CometOrderedList,
   TaskList,
   CometTaskItem,
+  ...noteTableExtensions,
   CometLinkEditGuard,
 ];

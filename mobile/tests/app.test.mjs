@@ -45,7 +45,13 @@ async function start({ wide = false } = {}) {
   const shown = (element) => { for (let node = element; node && node !== document.body; node = node.parentElement) if (node.hidden) return false; return true; };
   const all = (selector) => [...document.querySelectorAll(selector)].filter(shown);
   const find = (label, selector = 'button') => all(selector).find((element) => element.getAttribute('aria-label') === label || element.textContent.trim() === label) ?? all(selector).find((element) => element.textContent.trim().startsWith(label));
-  const tap = async (label, selector) => { const element = find(label, selector); if (!element) throw new Error(`nothing to tap called "${label}"`); await act(async () => { element.click(); }); await settle(); };
+  const tap = async (label, selector) => {
+    const element = find(label, selector);
+    // A phone draws no back button by default: going back is the system's own, so "tap Back" goes back that way.
+    if (!element && label === 'Back') { await systemBack(); return; }
+    if (!element) throw new Error(`nothing to tap called "${label}"`);
+    await act(async () => { element.click(); }); await settle();
+  };
   const type = async (element, value) => {
     const proto = element instanceof window.HTMLTextAreaElement ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
     // React takes the pretend window for an old browser, which tells of typing in this way.
@@ -89,6 +95,7 @@ console.log('\na phone: reading, ticking and writing a note');
   check('a note opens for reading, drawn from its Markdown', app.title().join() === 'Welcome' && page().querySelector('h1')?.textContent === 'Welcome to Comet Mobile' && page().querySelectorAll('blockquote').length === 1 && page().querySelector('strong')?.textContent === 'Sync');
   check('nothing of the Markdown\'s own signs is left on the page', !page().textContent.includes('**') && !page().textContent.includes('- ['));
   check('while reading, nothing can be typed and no row of buttons is shown', page().getAttribute('contenteditable') === 'false' && app.all('.formats').length === 0);
+  check('a phone draws no back button: the system\'s own back goes back', !app.find('Back'));
   const before = await device.read('Notes', 'Welcome.md');
   const boxes = () => [...page().querySelectorAll('input[type=checkbox]')];
   check('tasks are boxes: one done, two not', boxes().map((box) => box.checked).join() === 'true,false,false');
@@ -100,7 +107,7 @@ console.log('\na phone: reading, ticking and writing a note');
   check('and nothing else in the file is', (await device.read('Notes', 'Welcome.md')).replace('- [x] Tick this box', '- [ ] Tick this box').trim() === before.trim());
 
   await app.tap('Edit');
-  check('the pencil opens the note for writing, with a row of buttons for the shape of the text', page().getAttribute('contenteditable') === 'true' && app.all('.formats .format').map((button) => button.getAttribute('aria-label')).join() === 'Bold,Italic,Text size,Text colour,Highlight,Heading,List,To-do list,Strike through,Undo,Redo');
+  check('the pencil opens the note for writing, with a row of buttons for the shape of the text', page().getAttribute('contenteditable') === 'true' && app.all('.formats .format').map((button) => button.getAttribute('aria-label')).join() === 'Bold,Italic,Text size,Text colour,Highlight,Heading,List,To-do list,Strike through,Code,Insert table,Insert divider,Undo,Redo');
   await app.write((note) => note.commands.insertContentAt(note.state.doc.content.size, { type: 'paragraph', content: [{ type: 'text', text: 'A line typed on the phone.' }] }));
   check('what is typed is not lost while it waits to be saved', app.text().includes('Saving…'));
   await app.send({ kind: 'flush', id: 7 });
@@ -157,6 +164,11 @@ console.log('\na phone: reading, ticking and writing a note');
   check('then leaves the workspace', app.title().join() === 'Workspaces');
   await app.systemBack();
   check('and from the workspaces leads home', app.title().join() === 'Comet' && app.all('.tab.is-on')[0]?.textContent === 'Home');
+  await app.tap('Settings', '.row-main');
+  await app.tap('Show a back button', '[role=switch]');
+  check('a back button can be brought back on a phone', Boolean(app.find('Back')));
+  await app.tap('Show a back button', '[role=switch]');
+  check('and taken away again, leaving the back to the system', !app.find('Back'));
   await app.close();
 }
 
@@ -325,6 +337,11 @@ console.log('\na tablet: the lists beside the open note');
   check('and can be taken away', app.all('.cover.has-mountain').length === 0 && app.all('.cover').length === 1 && kept().mountain === false);
   await app.tap('Swipe from the left edge to go back', '[role=switch]');
   check('swiping back can be turned off', kept().swipeBack === false && app.all('.swipe-edge').length === 0);
+  check('animations are on, and remembered as such', kept().animations === true && document.documentElement.dataset.animations === 'on');
+  await app.tap('Show a back button', '[role=switch]');
+  check('whether a phone shows a back button is kept, though a tablet always does', kept().showBackButton === true);
+  await app.tap('Show a back button', '[role=switch]');
+  check('and the choice kept either way', kept().showBackButton === false);
   await app.close();
 }
 

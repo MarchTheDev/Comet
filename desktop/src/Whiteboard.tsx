@@ -73,6 +73,7 @@ import {
   noteBlockExtensions,
   splitHardBreaksBeforeListToggle,
 } from "./utils/noteExtensions";
+import { CometTriggerMenus } from "../../shared/ts/triggerMenus";
 import { richTextExtensions } from "./utils/richText";
 import type { SaveState } from "./utils/saveQueue";
 import { TODO_MAX_COORD, todoId } from "./utils/todo";
@@ -342,6 +343,8 @@ function WhiteboardRichText({
         }),
         cometLinkExtension,
         ...noteBlockExtensions,
+        // The same `/` blocks (and `@` dates) as a note, inside a canvas text box.
+        CometTriggerMenus,
         ...richTextExtensions,
         VideoEmbeds.configure({ getScope: () => scopeRef.current }),
         LinkEmbeds.configure({

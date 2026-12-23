@@ -1,4 +1,4 @@
-import { File, FileArchive, BookOpen, Music2, FileImage, FileText, Clapperboard, FileType2, Link2, ListChecks, Square, Folder, FolderOpen, type LucideIcon } from "lucide-react";
+import { File, FileArchive, BookOpen, FileSpreadsheet, Music2, FileImage, FileText, Clapperboard, FileType2, Link2, ListChecks, Square, Folder, FolderOpen, type LucideIcon } from "lucide-react";
 import { fileKind } from "./utils/fileTypes";
 import type { Entry } from "./utils/vault";
 

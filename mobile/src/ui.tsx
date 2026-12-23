@@ -1,12 +1,22 @@
 /** The few building blocks every page of the app is made of. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./icons";
+import { readSettings } from "./settings";
 
-/** The top of a page. `large`: the first page of a part of the app, whose name is written big. */
+/**
+ * The top of a page. `large`: the first page of a part of the app, whose name is written big.
+ *
+ * Going back is the system's own business on a phone — Android's back button
+ * or gesture, an iPhone's edge swipe (see SwipeBack) — so no back button is
+ * drawn there unless the person turned one on in the settings. On a wide
+ * screen (a tablet, or a window with a mouse) the button stays.
+ */
 export function Header({ title, subtitle, onBack, children, large }: { title: string; subtitle?: string; onBack?: () => void; children?: ReactNode; large?: boolean }) {
+  const wide = useWide();
+  const showBack = Boolean(onBack) && (wide || readSettings().showBackButton);
   return (
     <header className={large ? "bar is-large" : "bar"}>
-      {onBack ? <button type="button" className="bar-button" onClick={onBack} aria-label="Back">{Icon.back()}</button> : <span className="bar-gap" />}
+      {showBack ? <button type="button" className="bar-button" onClick={onBack} aria-label="Back">{Icon.back()}</button> : <span className="bar-gap" aria-hidden="true" />}
       <div className="bar-title">
         <h1>{title}</h1>
         {subtitle ? <p>{subtitle}</p> : null}

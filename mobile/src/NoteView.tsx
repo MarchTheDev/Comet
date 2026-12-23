@@ -113,6 +113,12 @@ export function NoteView(props: NoteViewProps) {
       case "ol": return <ol key={index}>{entry.items.map(item)}</ol>;
       case "quote": return <blockquote key={index}>{inlines(entry.inlines, props)}</blockquote>;
       case "code": return <pre key={index}><code>{entry.text}</code></pre>;
+      case "table": return (
+        <div key={index} className="note-table-wrap"><table className="note-table">
+          <thead><tr>{entry.header.map((cell, c) => <th key={c} style={entry.align[c] ? { textAlign: entry.align[c]! } : undefined}>{inlines(cell, props)}</th>)}</tr></thead>
+          <tbody>{entry.rows.map((row, r) => <tr key={r}>{row.map((cell, c) => <td key={c} style={entry.align[c] ? { textAlign: entry.align[c]! } : undefined}>{inlines(cell, props)}</td>)}</tr>)}</tbody>
+        </table></div>
+      );
       case "rule": return <hr key={index} />;
     }
   };

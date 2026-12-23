@@ -7,7 +7,9 @@ import { DeleteSheet, RenameSheet, useMarks } from "./ListPages";
 import { NoteEditor } from "./NoteEditor";
 import { pictureInWorkspace } from "./NoteView";
 import { marksOf } from "./organization";
-import { fileKind, imageType, kindLabel, nameOf, parentOf, shownTitle, sizeText } from "./paths";
+import { fileKind, imageType, kindLabel, nameOf, noteRelativeHref, parentOf, shownTitle, sizeText, titleOf } from "./paths";
+import { SpreadsheetPage } from "./SpreadsheetPage";
+import type { MentionItem } from "../../shared/ts/triggerMenus";
 import { TodoPage } from "./TodoPage";
 import { ChoiceSheet, Empty, Header, IconButton, Sheet } from "./ui";
 import { useFile } from "./useFile";
@@ -40,6 +42,8 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
 
   // --- a picture, or a file that is only named ------------------------------------------------------------------------
   const [picture, setPicture] = useState("");
+  const [workbook, setWorkbook] = useState<Uint8Array | null>(null);
+  const [mentions, setMentions] = useState<MentionItem[]>([]);
   const [size, setSize] = useState<number | null>(null);
   const [otherProblem, setOtherProblem] = useState("");
   useEffect(() => {
@@ -50,10 +54,34 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
       made = URL.createObjectURL(new Blob([bytes as BlobPart], { type: imageType(path) }));
       setPicture(made); setSize(bytes.length);
     }, (error: unknown) => { if (alive) setOtherProblem(error instanceof Error ? error.message : "This picture can't be shown."); });
+    else if (kind === "spreadsheet") device.bytes(workspace, path).then((bytes) => {
+      if (!alive) return;
+      setWorkbook(bytes); setSize(bytes.length);
+    }, (error: unknown) => { if (alive) setOtherProblem(error instanceof Error ? error.message : "This spreadsheet can't be shown."); });
     else device.list(workspace, parentOf(path)).then((found) => { if (!alive) return; const entry = found.find((item) => item.path === path); if (entry) setSize(entry.size); else setOtherProblem("missing"); }, () => { if (alive) setOtherProblem("missing"); });
     return () => { alive = false; if (made) URL.revokeObjectURL(made); };
   }, [device, workspace, path, kind, writable, board]);
   const problem = fileProblem || otherProblem;
+
+  // The notes `@` may link to from this one. Loaded once per note; a note
+  // made in the meantime joins the list next time this page is opened.
+  useEffect(() => {
+    if (kind !== "note") { setMentions([]); return; }
+    let alive = true;
+    device.all(workspace).then((entries) => {
+      if (!alive) return;
+      setMentions(entries
+        .filter((entry) => !entry.dir && entry.path !== path && fileKind(entry.path) === "note")
+        .slice(0, 500)
+        .map((entry) => ({
+          id: `doc:${entry.path}`,
+          label: titleOf(entry.path),
+          hint: parentOf(entry.path) || workspace,
+          href: noteRelativeHref(path, entry.path),
+        })));
+    }, () => undefined);
+    return () => { alive = false; };
+  }, [device, workspace, path, kind]);
 
   const loadPicture = useCallback((place: string) => device.bytes(workspace, place), [device, workspace]);
   const copy = (address: string) => { void (navigator.clipboard?.writeText(address) ?? Promise.reject(new Error("no clipboard"))).then(() => app.say("Address copied."), () => app.say("Couldn't copy it. Press and hold the address to copy it yourself.")); };
@@ -83,7 +111,7 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
             <>
               <div className="scroll note-scroll">
                 {kind === "note"
-                  ? <NoteEditor text={text} revision={file.revision} path={path} writing={writing} label={`Text of ${title}`} onChange={file.change} onLink={follow} loadPicture={loadPicture} />
+                  ? <NoteEditor text={text} revision={file.revision} path={path} writing={writing} label={`Text of ${title}`} onChange={file.change} onLink={follow} loadPicture={loadPicture} mentions={mentions} />
                   : writing
                     // Nothing is written into an empty file for the person: no words stand where theirs will.
                     ? <textarea className="note-editor" value={text} onChange={(event) => file.change(event.target.value)} onBlur={() => void file.save()} autoCapitalize="sentences" spellCheck aria-label={`Text of ${title}`} />
@@ -96,6 +124,8 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
         : kind === "whiteboard" ? (text === null ? <div className="scroll" /> : <WhiteboardPage text={text} revision={file.revision} onChange={file.change} state={state} failed={file.saving === "failed"} workspace={workspace} path={path} onLink={(address) => setSheet({ kind: "link", address })} />)
         : kind === "image" ? (
           <div className="scroll picture-scroll">{picture ? <img className="picture" src={picture} alt={title} /> : null}</div>
+        ) : kind === "spreadsheet" ? (
+          workbook ? <SpreadsheetPage path={path} bytes={workbook} /> : <div className="scroll"><p className="notice">Opening spreadsheet…</p></div>
         ) : (
           <div className="scroll">
             <Empty title={nameOf(path)} text={`${kindLabel(path)}${size === null ? "" : `, ${sizeText(size)}`}`}>

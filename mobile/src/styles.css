@@ -626,3 +626,81 @@ small { font-size: 13px; color: var(--text-secondary); }
 /* A tablet gives a board or a map more room: the lists step aside for it. */
 .app.is-wide.is-roomy:not(.has-detail) .pane-lists { flex: 1 1 auto; border-right: 0; }
 .app.is-wide.is-roomy:not(.has-detail) .pane-detail { display: none; }
+
+/* --- movement: pages arrive from the side they were opened from, sheets
+   rise, lists settle in a breath behind the first row, and the page being
+   swiped back follows the finger. All of it hangs off the one setting
+   (`data-animations`, set in settings.ts) and the system's reduced-motion
+   wish above still wins over every duration here. --- */
+.pane-detail { transition: transform .2s ease-out; }
+.app.is-swiping .pane-detail { transition: none; transform: translateX(var(--swipe-pull, 0px)); }
+:root[data-animations="on"] .app[data-navdir="forward"] .pane-detail > * { animation: comet-page-forward .26s cubic-bezier(.32,.72,.24,1) both; }
+:root[data-animations="on"] .app[data-navdir="back"] .pane-detail > * { animation: comet-page-back .22s ease-out both; }
+:root[data-animations="on"] .app[data-navdir="tab"] .pane-detail > *,
+:root[data-animations="on"] .app[data-navdir="tab"] .pane-lists .page { animation: comet-page-tab .2s ease-out both; }
+:root[data-animations="on"] .app[data-navdir="forward"] .pane-lists .page { animation: comet-page-forward .26s cubic-bezier(.32,.72,.24,1) both; }
+:root[data-animations="on"] .app[data-navdir="back"] .pane-lists .page { animation: comet-page-back .22s ease-out both; }
+@keyframes comet-page-forward { from { opacity: 0; transform: translateX(26px); } }
+@keyframes comet-page-back { from { opacity: 0; transform: translateX(-18px); } }
+@keyframes comet-page-tab { from { opacity: 0; transform: scale(.985); } }
+:root[data-animations="on"] .sheet-back { animation: comet-fade-in .18s ease-out both; }
+:root[data-animations="on"] .sheet { animation: comet-sheet-up .28s cubic-bezier(.32,.72,.24,1) both; }
+@keyframes comet-fade-in { from { opacity: 0; } }
+@keyframes comet-sheet-up { from { transform: translateY(26px); opacity: .4; } }
+:root[data-animations="on"] .app.is-wide .sheet { animation-name: comet-sheet-pop; }
+@keyframes comet-sheet-pop { from { transform: scale(.96) translateY(8px); opacity: 0; } }
+:root[data-animations="on"] .toast { animation: comet-toast-in .22s ease-out both; }
+@keyframes comet-toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+:root[data-animations="on"] .tab.is-on .tab-icon { animation: comet-tab-pop .22s ease-out; }
+@keyframes comet-tab-pop { from { transform: scale(.82); } }
+.tab:active .tab-icon { transform: scale(.92); }
+:root[data-animations="on"] .rows .row { animation: comet-row-in .3s ease-out both; }
+:root[data-animations="on"] .rows .row:nth-child(2) { animation-delay: .03s; }
+:root[data-animations="on"] .rows .row:nth-child(3) { animation-delay: .06s; }
+:root[data-animations="on"] .rows .row:nth-child(4) { animation-delay: .09s; }
+:root[data-animations="on"] .rows .row:nth-child(5) { animation-delay: .12s; }
+:root[data-animations="on"] .rows .row:nth-child(6) { animation-delay: .15s; }
+:root[data-animations="on"] .rows .row:nth-child(7) { animation-delay: .18s; }
+:root[data-animations="on"] .rows .row:nth-child(n+8) { animation-delay: .21s; }
+@keyframes comet-row-in { from { opacity: 0; transform: translateY(6px); } }
+.swipe-hint { transition: background-color .12s ease, color .12s ease; }
+@media (prefers-reduced-motion: reduce) { .pane-detail { transition: none; } }
+
+/* The `/` and `@` menus in a note (the shared trigger extension). */
+.comet-trigger-menu { position: fixed; z-index: 60; width: 288px; max-width: calc(100vw - 16px); max-height: 330px; overflow-y: auto; padding: 6px; border: 1px solid var(--border); border-radius: 16px; background: var(--panel); box-shadow: var(--float); }
+.comet-trigger-heading { padding: 5px 8px 4px; color: var(--text-secondary); font-size: 11px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; }
+.comet-trigger-item { display: flex; align-items: baseline; gap: 8px; width: 100%; min-height: 44px; padding: 8px; border-radius: 10px; text-align: left; }
+.comet-trigger-item.is-active { background: var(--accent-soft); }
+.comet-trigger-label { flex: 0 1 auto; overflow: hidden; font-size: 15px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.comet-trigger-hint { flex: 1 1 auto; min-width: 0; margin-left: auto; overflow: hidden; color: var(--text-secondary); font-size: 12px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Tables in a note, in the editor and in the reading view. */
+.note-rich table.comet-table { width: 100%; margin: .7em 0; border-collapse: collapse; font-size: .92em; }
+.note-rich table.comet-table th, .note-rich table.comet-table td { padding: 6px 9px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
+.note-rich table.comet-table th { background: var(--panel-soft); font-weight: 750; }
+.note-rich .tableWrapper { overflow-x: auto; }
+.note-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 14px; }
+.note-table { width: 100%; border-collapse: collapse; font-size: .92em; }
+.note-table th, .note-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.note-table th { background: var(--panel-soft); font-weight: 750; }
+.note-table tr:last-child td { border-bottom: 0; }
+
+/* A workbook on the phone. */
+.sheet-book { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding-bottom: calc(var(--foot) + 12px); }
+.sheet-inspector { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--border); background: var(--panel); font-size: 14px; }
+.sheet-ref { flex: 0 0 auto; min-width: 50px; color: var(--accent-ink); font-weight: 750; font-variant-numeric: tabular-nums; }
+.sheet-cell-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-cell-text code { color: var(--accent-ink); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .9em; }
+.sheet-tabs { display: flex; gap: 6px; padding: 10px 14px 0; overflow-x: auto; scrollbar-width: none; }
+.sheet-tabs::-webkit-scrollbar { display: none; }
+.sheet-tabs .chip { flex: 0 0 auto; }
+.sheet-grid-wrap { flex: 1 1 auto; min-height: 0; margin: 10px 14px 0; overflow: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); -webkit-overflow-scrolling: touch; }
+.sheet-grid { border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.sheet-grid th, .sheet-grid td { max-width: 210px; padding: 7px 10px; overflow: hidden; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-grid thead th { position: sticky; top: 0; z-index: 2; background: var(--panel-soft); color: var(--text-secondary); text-align: center; }
+.sheet-grid th.sheet-rowhead, .sheet-grid th.sheet-corner { position: sticky; left: 0; z-index: 1; width: 42px; min-width: 42px; background: var(--panel-soft); color: var(--text-secondary); text-align: right; font-variant-numeric: tabular-nums; }
+.sheet-grid th.sheet-corner { z-index: 3; }
+.sheet-grid td.is-number, .sheet-grid td.is-percent { text-align: right; font-variant-numeric: tabular-nums; }
+.sheet-grid td.is-selected { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.sheet-blank { padding: 24px; color: var(--text-secondary); text-align: center; }
+.sheet-note { padding: 8px 16px 0; color: var(--text-secondary); font-size: 12px; }

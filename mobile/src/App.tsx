@@ -100,6 +100,17 @@ export function App({ device }: { device: Device }) {
   const [nav, setNav] = useState<Nav>(() => atTab(settings.start));
   useEffect(() => { if (historySteps(navRef.current) > 0 && !window.history.state) window.history.pushState({ comet: "start" }, ""); }, []);
   const navRef = useRef(nav); navRef.current = nav;
+  // Which way the last move went, so a page can arrive from the side it was
+  // opened from and leave the way it came: forward, back, or a change of part.
+  const [navDir, setNavDir] = useState<"forward" | "back" | "tab" | "none">("none");
+  const navForDir = useRef(nav);
+  useEffect(() => {
+    const previous = navForDir.current;
+    navForDir.current = nav;
+    if (previous === nav) return;
+    const before = depth(previous), after = depth(nav);
+    setNavDir(after > before ? "forward" : after < before ? "back" : tabOf(previous) !== tabOf(nav) ? "tab" : "forward");
+  }, [nav]);
   /** Each part as it was left, to be found again. */
   const left = useRef<Partial<Record<Tab, Nav>>>({});
   const wideRef = useRef(wide); wideRef.current = wide;
@@ -270,7 +281,7 @@ export function App({ device }: { device: Device }) {
   const roomy = wide && nav.lists[nav.lists.length - 1]?.kind === "brain";
   return (
     <Context.Provider value={app}>
-      <div className={`app${wide ? " is-wide" : ""}${detail ? " has-detail" : ""}${solo ? " is-solo" : ""}${roomy ? " is-roomy" : ""}`}>
+      <div className={`app${wide ? " is-wide" : ""}${detail ? " has-detail" : ""}${solo ? " is-solo" : ""}${roomy ? " is-roomy" : ""}`} data-navdir={navDir}>
         {/* The parts of the app: along the bottom of a phone, down the side of a tablet. A phone hides them while something is open, so a note has the whole window. */}
         <nav className="tabs" aria-label="Parts of Comet" hidden={!wide && !!detail}>
           {TABS.map((item) => (

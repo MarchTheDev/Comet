@@ -815,3 +815,5 @@ small { font-size: 13px; color: var(--text-secondary); }
 .comet-block-menu-item { display: block; width: 100%; min-height: 40px; padding: 8px; border-radius: 10px; color: var(--text); font-size: 15px; text-align: left; }
 .comet-block-menu-item:active { background: var(--accent-soft); }
 .comet-block-menu-item.is-danger { color: #e5484d; }
+.comet-trigger-rail { display: none; }
+.comet-block-handle-btn { opacity: .85; }

@@ -147,7 +147,7 @@ console.log('\nthe mark of a service or a site');
   check('a well-known name has a logo the app carries, whatever the settings', markOf('Netflix', '', false).brand?.title === 'Netflix' && markOf('Spotify Premium', '', true).brand?.title === 'Spotify' && markOf('Netflix', '', false).pictures.length === 0);
   check('a site known by where it lives has one too', markOf('My code', 'https://github.com/someone', false).brand?.title === 'GitHub');
   const site = markOf('Gym', 'https://www.palestra-milano.it/soci?id=77', true);
-  check('another site\'s icon is asked for by its host name alone', site.brand === null && site.pictures.length >= 1 && site.pictures.every((url) => url.startsWith('https://') && url.includes('palestra-milano.it') && !url.includes('soci') && !url.includes('77') && !url.includes('Gym')));
+  check('another site\'s icon is asked for by its host name alone', site.brand === null && site.pictures.length >= 1 && site.pictures.every((url) => url.startsWith('https://') && /palestra-milano/.test(url) && !url.includes('soci') && !url.includes('77') && !url.includes('Gym')));
   check('and not at all when the settings say no', markOf('Gym', 'https://www.palestra-milano.it', false).pictures.length === 0);
   check('a name with no site, an address in the house, or no address has only its letter', markOf('Rent', '', true).pictures.length === 0 && markOf('Router', 'http://192.168.1.1', true).pictures.length === 0 && markOf('Box', 'http://nas.local', true).pictures.length === 0 && markOf('Rent', '', true).brand === null);
 }

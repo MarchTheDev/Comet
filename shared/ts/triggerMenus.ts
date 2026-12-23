@@ -60,6 +60,8 @@ interface ActiveTrigger {
 interface TriggerState {
   active: ActiveTrigger | null;
   dismissedFrom: number | null;
+  /** The rail category the slash menu is showing ("All" until one is picked). */
+  filter: string;
 }
 
 const pluginKey = new PluginKey<TriggerState>("cometTriggerMenus");
@@ -70,6 +72,8 @@ const SLASH_ITEMS: MenuItem[] = [
   { id: "heading2", label: "Heading 2", hint: "Medium heading", glyph: "H2", group: "Text", keys: "##", keywords: "h2 subtitle" },
   { id: "heading3", label: "Heading 3", hint: "Small heading", glyph: "H3", group: "Text", keys: "###", keywords: "h3" },
   { id: "heading4", label: "Heading 4", hint: "Smallest heading", glyph: "H4", group: "Text", keys: "####", keywords: "h4" },
+  { id: "heading5", label: "Heading 5", hint: "Smaller heading", glyph: "H5", group: "Text", keys: "#####", keywords: "h5" },
+  { id: "heading6", label: "Heading 6", hint: "Smallest of all", glyph: "H6", group: "Text", keys: "######", keywords: "h6" },
   { id: "bullets", label: "Bulleted list", hint: "A list of points", glyph: "•", group: "Lists", keys: "-", keywords: "bullet ul dots points" },
   { id: "numbered", label: "Numbered list", hint: "A list in order", glyph: "1.", group: "Lists", keys: "1.", keywords: "numbered ordered ol numbers" },
   { id: "task", label: "To-do list", hint: "Tickable tasks", glyph: "☑", group: "Lists", keys: "[]", keywords: "task todo checkbox checklist check" },
@@ -80,9 +84,12 @@ const SLASH_ITEMS: MenuItem[] = [
   { id: "table", label: "Table", hint: "Rows and columns", glyph: "▦", group: "Blocks", keywords: "table grid rows columns spreadsheet" },
   { id: "divider", label: "Divider", hint: "A horizontal rule", glyph: "―", group: "Blocks", keys: "---", keywords: "divider rule hr separator line" },
   { id: "toc", label: "Table of contents", hint: "The note's headings, as lines", glyph: "☰", group: "Blocks", keywords: "toc contents headings index outline" },
-  { id: "link", label: "Link", hint: "A link to anywhere — then choose its address", glyph: "↗", group: "Blocks", keywords: "link url hyperlink address anchor" },
-  { id: "image", label: "Image", hint: "A picture from a web address", glyph: "▣", group: "Blocks", keywords: "image picture photo img" },
-  { id: "embed", label: "Embed video", hint: "A video page, shown where it stands", glyph: "▷", group: "Blocks", keywords: "embed video youtube watch" },
+  { id: "link", label: "Link", hint: "A link to anywhere — then choose its address", glyph: "↗", group: "Media", keywords: "link url hyperlink address anchor" },
+  { id: "image", label: "Image", hint: "A picture from a web address", glyph: "▣", group: "Media", keywords: "image picture photo img" },
+  { id: "embed", label: "Embed video", hint: "A video page, shown where it stands", glyph: "▷", group: "Media", keywords: "embed video youtube watch" },
+  { id: "bookmark", label: "Bookmark", hint: "A web address kept as its own line", glyph: "⚑", group: "Media", keywords: "bookmark web link card save" },
+  { id: "notelink", label: "Link to a note", hint: "Then pick the note, as with @", glyph: "▤", group: "Media", keywords: "note page link mention internal wikilink" },
+  { id: "date", label: "Today's date", hint: "The day, written out", glyph: "◷", group: "Media", keywords: "date today day calendar" },
 ];
 
 /**
@@ -97,7 +104,9 @@ const BLOCK_PREVIEW: Record<string, { demo: string; cls: string; about: string }
   heading1: { demo: "Heading 1", cls: "demo-h1", about: "The largest heading, for the note's title. Shortcut: #" },
   heading2: { demo: "Heading 2", cls: "demo-h2", about: "A section heading. Shortcut: ##" },
   heading3: { demo: "Heading 3", cls: "demo-h3", about: "A smaller heading. Shortcut: ###" },
-  heading4: { demo: "Heading 4", cls: "demo-h4", about: "The smallest heading. Shortcut: ####" },
+  heading4: { demo: "Heading 4", cls: "demo-h4", about: "A small heading. Shortcut: ####" },
+  heading5: { demo: "Heading 5", cls: "demo-h5", about: "A smaller heading. Shortcut: #####" },
+  heading6: { demo: "Heading 6", cls: "demo-h6", about: "The smallest heading. Shortcut: ######" },
   bullets: { demo: "\u2022 First point\n\u2022 Second point", cls: "demo-list", about: "A list of points. Shortcut: -" },
   numbered: { demo: "1. First step\n2. Second step", cls: "demo-list", about: "A list in order. Shortcut: 1." },
   task: { demo: "\u2610 Write it down\n\u2611 Done once", cls: "demo-list", about: "Tickable tasks. Shortcut: []" },
@@ -111,6 +120,9 @@ const BLOCK_PREVIEW: Record<string, { demo: string; cls: string; about: string }
   link: { demo: "link text", cls: "demo-link", about: "Inserts linked words; then set the address (a web address, a note, or a typed path like C:\\Users\\me)." },
   image: { demo: "\u25a3 Image", cls: "demo-image", about: "A picture from a web address (https://…). An existing file is best linked, not copied." },
   embed: { demo: "\u25b7 Video", cls: "demo-embed", about: "Inserts a video page address; videos open in it on click." },
+  bookmark: { demo: "example.com", cls: "demo-link", about: "A web address on its own line, kept as a link." },
+  notelink: { demo: "\u25a4 A note in this workspace", cls: "demo-text", about: "Hands over to the @ menu: pick the note to link." },
+  date: { demo: "24 December 2026", cls: "demo-text", about: "Today, written out the way your locale writes it." },
 };
 
 /** A day written out the way the reader's own locale writes it. */
@@ -150,8 +162,7 @@ function mentionsFor(query: string, supplied: MentionItem[]): MenuItem[] {
 function slashFor(query: string, hasTable: boolean): MenuItem[] {
   const needle = query.trim().toLowerCase();
   return SLASH_ITEMS.filter((item) => item.id !== "table" || hasTable)
-    .filter((item) => !needle || `${item.label} ${item.hint ?? ""} ${item.keywords ?? ""}`.toLowerCase().includes(needle))
-    .slice(0, 9);
+    .filter((item) => !needle || `${item.label} ${item.hint ?? ""} ${item.keywords ?? ""}`.toLowerCase().includes(needle));
 }
 
 const TRIGGER = /(^|[\s([{])([/@])([^\n]*)$/u;
@@ -243,7 +254,9 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
     case "heading1":
     case "heading2":
     case "heading3":
-    case "heading4": {
+    case "heading4":
+    case "heading5":
+    case "heading6": {
       const heading = schema.nodes.heading;
       if (!heading) return done(active.from);
       tr.setBlockType(blockStart, blockEnd, heading, { level: Number(item.id.slice(-1)) });
@@ -338,6 +351,29 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
       tr.replaceWith(active.from, active.to, schema.text(url));
       return done(active.from + url.length);
     }
+    case "bookmark": {
+      if (!paragraphType) return done(active.from);
+      const url = "https://example.com";
+      const linkMark = schema.marks.link;
+      const linked = linkMark ? schema.text(url, [linkMark.create({ href: url })]) : schema.text(url);
+      tr.insert(afterBlock, Fragment.fromArray([paragraphType.create(null, linked)]));
+      tr.setSelection(TextSelection.create(tr.doc, afterBlock + 1, afterBlock + 1 + url.length));
+      tr.setMeta(pluginKey, { dismissedFrom: null });
+      view.dispatch(tr);
+      view.focus();
+      return true;
+    }
+    case "notelink": {
+      // Hand over to the @ menu at the same spot: the slash goes, an @
+      // arrives, and the trigger recomputes as a mention menu.
+      tr.insertText("@", active.from);
+      return done(active.from + 1);
+    }
+    case "date": {
+      const text = formatMentionDate(new Date());
+      tr.replaceWith(active.from, active.to, schema.text(text));
+      return done(active.from + text.length);
+    }
     case "toc": {
       if (!paragraphType) return done(active.from);
       const titles: string[] = [];
@@ -419,6 +455,29 @@ class TriggerPopup {
     cols.className = "comet-trigger-cols";
     const listSide = this.ownerDocument().createElement("div");
     listSide.className = "comet-trigger-list";
+    if (active.kind === "slash") {
+      const rail = this.ownerDocument().createElement("div");
+      rail.className = "comet-trigger-rail";
+      rail.setAttribute("role", "tablist");
+      rail.setAttribute("aria-label", "Block categories");
+      const currentFilter = triggerState(this.view.state)?.filter ?? "All";
+      const groups = ["All", ...Array.from(new Set(SLASH_ITEMS.map((item) => item.group ?? ""))).filter(Boolean)];
+      for (const group of groups) {
+        const tab = this.ownerDocument().createElement("button");
+        tab.type = "button";
+        tab.className = group === currentFilter ? "comet-trigger-rail-item is-active" : "comet-trigger-rail-item";
+        tab.dataset.filter = group;
+        tab.setAttribute("role", "tab");
+        tab.setAttribute("aria-selected", String(group === currentFilter));
+        tab.textContent = group;
+        tab.addEventListener("mousedown", (event) => {
+          event.preventDefault();
+          if (group !== currentFilter) this.view.dispatch(this.view.state.tr.setMeta(pluginKey, { filter: group }));
+        });
+        rail.appendChild(tab);
+      }
+      cols.appendChild(rail);
+    }
     cols.appendChild(listSide);
     dom.appendChild(cols);
     const heading = this.ownerDocument().createElement("div");
@@ -559,26 +618,40 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
       new Plugin<TriggerState>({
         key: pluginKey,
         state: {
-          init: () => ({ active: null, dismissedFrom: null }),
+          init: (): TriggerState => ({ active: null, dismissedFrom: null, filter: "All" }),
           apply(tr: Transaction, prev: TriggerState, _oldState: EditorState, newState: EditorState) {
-            const meta = tr.getMeta(pluginKey) as { index?: number; dismissedFrom?: number | null } | undefined;
+            const meta = tr.getMeta(pluginKey) as { index?: number; dismissedFrom?: number | null; filter?: string } | undefined;
+            const filter = typeof meta?.filter === "string" ? meta.filter : prev.filter;
+            // The rail's choice narrows the slash list (falling back to the
+            // whole list if a typed query leaves the category empty), and
+            // the shown list is capped so the menu stays a menu.
+            const withFilter = (candidate: ActiveTrigger | null): ActiveTrigger | null => {
+              if (!candidate) return null;
+              if (candidate.kind !== "slash") return candidate;
+              let items = filter === "All" ? candidate.items : candidate.items.filter((item) => (item.group ?? "") === filter);
+              if (!items.length) items = candidate.items;
+              items = items.slice(0, 24);
+              if (!items.length) return null;
+              const index = typeof meta?.filter === "string" ? 0 : Math.min(candidate.index, items.length - 1);
+              return { ...candidate, items, index: Math.max(0, index) };
+            };
             if (meta && typeof meta === "object" && "dismissedFrom" in meta) {
-              if (meta.dismissedFrom === null) return { active: findTrigger(newState, getMentions), dismissedFrom: null };
-              return { active: null, dismissedFrom: meta.dismissedFrom ?? null };
+              if (meta.dismissedFrom === null) return { active: withFilter(findTrigger(newState, getMentions)), dismissedFrom: null, filter };
+              return { active: null, dismissedFrom: meta.dismissedFrom ?? null, filter };
             }
-            const active = findTrigger(newState, getMentions);
+            const active = withFilter(findTrigger(newState, getMentions));
             if (prev.dismissedFrom !== null) {
-              if (!active) return { active: null, dismissedFrom: null };
-              if (active.from === prev.dismissedFrom) return { active: null, dismissedFrom: prev.dismissedFrom };
-              return { active, dismissedFrom: null };
+              if (!active) return { active: null, dismissedFrom: null, filter: "All" };
+              if (active.from === prev.dismissedFrom) return { active: null, dismissedFrom: prev.dismissedFrom, filter };
+              return { active, dismissedFrom: null, filter };
             }
             if (meta && typeof meta.index === "number" && prev.active && active && prev.active.from === active.from) {
-              return { active: { ...active, index: Math.max(0, Math.min(meta.index, active.items.length - 1)) }, dismissedFrom: null };
+              return { active: { ...active, index: Math.max(0, Math.min(meta.index, active.items.length - 1)) }, dismissedFrom: null, filter };
             }
-            if (active && prev.active && prev.active.from === active.from && prev.active.kind === active.kind) {
-              return { active: { ...active, index: Math.min(prev.active.index, active.items.length - 1) }, dismissedFrom: null };
+            if (active && prev.active && prev.active.from === active.from && prev.active.kind === active.kind && prev.filter === filter) {
+              return { active: { ...active, index: Math.min(prev.active.index, active.items.length - 1) }, dismissedFrom: null, filter };
             }
-            return { active, dismissedFrom: null };
+            return { active, dismissedFrom: null, filter: active ? filter : "All" };
           },
         },
         props: {

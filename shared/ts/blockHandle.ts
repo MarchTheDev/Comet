@@ -221,10 +221,16 @@ function menuFor(block: TopBlock): MenuEntry[] {
 class BlockHandleView {
   private widget: HTMLDivElement | null = null;
   private menu: HTMLDivElement | null = null;
+  private hostEl: HTMLElement | null = null;
   private hoverPos: number | null = null;
+  private pressing = false;
   private frame = 0;
   private onMove = (event: MouseEvent) => {
     if (!this.view.editable) return;
+    // Moving onto the controls themselves must not re-aim them: the pointer
+    // has left the text, and the block nearest those coordinates is not
+    // necessarily this one — that was the handle jumping away mid-reach.
+    if (this.widget && event.target instanceof Element && this.widget.contains(event.target)) { this.queuePlace(); return; }
     try {
       const pos = this.view.posAtCoords({ left: event.clientX, top: event.clientY });
       this.hoverPos = pos ? Math.max(0, Math.min(pos.pos, this.view.state.doc.content.size)) : null;
@@ -233,6 +239,13 @@ class BlockHandleView {
     }
     this.queuePlace();
   };
+  private onDown = (event: MouseEvent) => {
+    if (event.button === 0) { this.pressing = true; this.place(); }
+  };
+  private onUp = () => {
+    if (this.pressing) { this.pressing = false; this.place(); }
+  };
+  private onResize = () => this.queuePlace();
   private onLeave = () => {
     this.hoverPos = null;
     this.queuePlace();
@@ -264,6 +277,7 @@ class BlockHandleView {
 
     const widget = doc.createElement("div");
     widget.className = "comet-block-handle";
+    widget.style.visibility = "hidden";
     widget.setAttribute("aria-hidden", "false");
     const plus = doc.createElement("button");
     plus.type = "button";
@@ -289,8 +303,12 @@ class BlockHandleView {
     this.widget = widget;
 
     this.syncGutter();
-    view.dom.addEventListener("mousemove", this.onMove);
-    view.dom.addEventListener("mouseleave", this.onLeave);
+    this.hostEl = host;
+    host.addEventListener("mousemove", this.onMove);
+    host.addEventListener("mouseleave", this.onLeave);
+    host.addEventListener("mousedown", this.onDown);
+    doc.addEventListener("mouseup", this.onUp, true);
+    doc.defaultView?.addEventListener("resize", this.onResize);
     doc.addEventListener("mousedown", this.onDocMouseDown, true);
     doc.addEventListener("keydown", this.onKeyDown, true);
     doc.addEventListener("scroll", this.onScrollOrResize, true);
@@ -320,15 +338,10 @@ class BlockHandleView {
   private place(): void {
     const widget = this.widget;
     if (!widget) return;
-    if (!this.view.editable) {
-      widget.style.display = "none";
-      return;
-    }
+    const hide = () => { widget.style.display = "none"; widget.style.visibility = "hidden"; };
+    if (!this.view.editable || this.pressing) { hide(); return; }
     const block = this.currentBlock();
-    if (!block) {
-      widget.style.display = "none";
-      return;
-    }
+    if (!block) { hide(); return; }
     let coords: { left: number; top: number } | null = null;
     try {
       coords = this.view.coordsAtPos(block.from);
@@ -336,14 +349,12 @@ class BlockHandleView {
       coords = null;
     }
     const host = widget.parentElement;
-    if (!coords || !host) {
-      widget.style.display = "none";
-      return;
-    }
+    if (!coords || !host) { hide(); return; }
     const rect = host.getBoundingClientRect();
     const x = coords.left - rect.left + host.scrollLeft;
     const y = coords.top - rect.top + host.scrollTop;
     widget.style.display = "flex";
+    widget.style.visibility = "visible";
     widget.style.transform = `translate(${Math.max(2, x - 48)}px, ${Math.max(0, y - 1)}px)`;
   }
 
@@ -405,8 +416,11 @@ class BlockHandleView {
     const win = doc.defaultView;
     if (this.frame && win) win.cancelAnimationFrame(this.frame);
     this.frame = 0;
-    this.view.dom.removeEventListener("mousemove", this.onMove);
-    this.view.dom.removeEventListener("mouseleave", this.onLeave);
+    this.hostEl?.removeEventListener("mousemove", this.onMove);
+    this.hostEl?.removeEventListener("mouseleave", this.onLeave);
+    this.hostEl?.removeEventListener("mousedown", this.onDown);
+    doc.removeEventListener("mouseup", this.onUp, true);
+    win?.removeEventListener("resize", this.onResize);
     doc.removeEventListener("mousedown", this.onDocMouseDown, true);
     doc.removeEventListener("keydown", this.onKeyDown, true);
     doc.removeEventListener("scroll", this.onScrollOrResize, true);

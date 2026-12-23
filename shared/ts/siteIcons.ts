@@ -260,7 +260,27 @@ export function siteForName(name: string, website = ""): string {
 
 export type SiteIconSource =
   | { kind: "local"; icon: SimpleIcon }
-  | { kind: "brandfetch" | "duckduckgo" | "google"; url: string; referrerPolicy: "origin" | "no-referrer" };
+  | { kind: "brandfetch" | "dashboard" | "duckduckgo" | "google"; url: string; referrerPolicy: "origin" | "no-referrer" };
+
+/**
+ * The Dashboard Icons slug for a host: the service's own name as the
+ * registrable label of its domain (torbox.app → "torbox", youtube.com →
+ * "youtube"). Dashboard Icons (homarr-labs) carries a drawn brand mark for
+ * thousands of services — including ones with no bundled logo and no useful
+ * favicon, TorBox among them — as an SVG where one exists and a PNG where
+ * that is all there is. A slug that is not carried simply fails to load and
+ * the next source takes over, like any other provider here.
+ */
+export function dashboardSlug(host: string): string | null {
+  const labels = host.split(".");
+  if (labels.length < 2) return null;
+  let label = labels[labels.length - 2];
+  // youtube.co.uk & friends: the service name sits one label further left.
+  if (labels[labels.length - 1].length === 2 && ["co", "com", "org", "net", "ac", "gov", "edu"].includes(label) && labels.length >= 3) {
+    label = labels[labels.length - 3];
+  }
+  return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label) ? label : null;
+}
 
 // This identifier is public, project-owned configuration, not a user secret.
 // In tests or source builds import.meta.env may be absent.
@@ -277,6 +297,11 @@ export function siteIconSources(website: string, clientId = configuredClientId):
   }
   const local = brands.find(([domains]) => domains.some((domain) => host === domain || host.endsWith(`.${domain}`)))?.[1];
   if (local) sources.push({ kind: "local", icon: local });
+  const slug = dashboardSlug(host);
+  if (slug) {
+    sources.push({ kind: "dashboard", url: `https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/${slug}.svg`, referrerPolicy: "no-referrer" });
+    sources.push({ kind: "dashboard", url: `https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/${slug}.png`, referrerPolicy: "no-referrer" });
+  }
   sources.push({ kind: "duckduckgo", url: `https://icons.duckduckgo.com/ip3/${encodeURIComponent(host)}.ico`, referrerPolicy: "no-referrer" });
   const google = faviconUrl(website);
   if (google) sources.push({ kind: "google", url: google, referrerPolicy: "no-referrer" });

@@ -723,6 +723,8 @@ export interface LinkMarkTarget {
   text: string;
   /** The range is a typed system path (`C:\…`, `~/…`) dressed as an anchor, not a link mark yet. Turning it into a hyperlink gives it one. */
   systemPath?: boolean;
+  /** The range is a typed place inside the workspace (`folder/note.md`): a hyperlink in waiting whose address is the relative Markdown address of that file. */
+  workspacePath?: boolean;
 }
 
 /** Locate the full contiguous `{ from, to, href, text }` span of a link mark at `pos`. */

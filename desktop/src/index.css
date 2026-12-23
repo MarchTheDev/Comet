@@ -4279,3 +4279,38 @@ button.whiteboard-file-head { touch-action: none; }
   .comet-trigger-menu, .selection-bubble, .workspace-scroll.drop-target::before { animation: none; }
   .tree-row.drop-into, .workspace-entry.drop-target, .tree-scroll.drop-target, .workspace-scroll.drop-target, .workspace-panel.drop-target { transition: none; }
 }
+
+/* Formatting follows the selection (no standing top bar any more); typed
+   paths read as ordinary links; and the sidebar's drop marks stay inside
+   the rows they belong to. */
+.system-path { text-decoration-style: solid; text-decoration-thickness: 1px; }
+.system-path:hover { background: var(--accent-soft); border-radius: 3px; }
+.selection-bubble { max-width: min(724px, calc(100vw - 16px)); overflow-x: auto; scrollbar-width: none; }
+.selection-bubble::-webkit-scrollbar { display: none; }
+.selection-bubble .format-button, .selection-bubble .color-menu-trigger { flex: 0 0 auto; }
+.selection-bubble .color-menu-trigger { width: 32px; height: 32px; }
+.selection-bubble .toolbar-select .app-select-trigger { min-width: 106px; height: 32px; padding: 0 8px; font-size: calc(12.5px * var(--interface-text-scale, 1)); }
+.selection-bubble .size-select .app-select-trigger { min-width: 68px; }
+
+/* The folder being dropped into is its row, ringed — never an outline
+   around the whole branch, which ran past the sidebar's edge and fought
+   the rows sliding aside during a drag. The insertion line starts at the
+   row's own indent and ends inside the border, and the list never scrolls
+   sideways, so nothing can paint outside the sidebar. */
+.tree-branch.drop-group::after { content: none !important; }
+.tree-row.drop-parent { background: color-mix(in srgb, var(--accent-soft) 55%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 65%, transparent); }
+.tree-row.drop-before::before, .tree-row.drop-after::after { left: calc(10px + var(--row-indent, 0px)) !important; right: 10px !important; }
+.tree-scroll { overflow-x: hidden; }
+
+/* The `/` and `@` menus, AFFiNE-style: grouped blocks with a tile sign for
+   each, the Markdown shortcut at the right, and the keys that drive it. */
+.comet-trigger-menu { width: 320px; padding: 8px; border-radius: 14px; max-height: 380px; }
+.comet-trigger-group { padding: 9px 8px 3px; color: var(--text-muted); font-size: calc(10px * var(--interface-text-scale, 1)); font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
+.comet-trigger-heading + .comet-trigger-group { padding-top: 4px; }
+.comet-trigger-item { align-items: center; gap: 10px; padding: 6px 8px; border-radius: 9px; }
+.comet-trigger-icon { flex: 0 0 30px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: var(--panel-soft); color: var(--accent-ink); font-size: calc(12.5px * var(--interface-text-scale, 1)); font-weight: 750; line-height: 1; }
+.comet-trigger-item.is-active .comet-trigger-icon { background: var(--panel-raised, var(--panel)); }
+.comet-trigger-hint { flex: 0 1 auto; margin-left: 0; text-align: left; }
+.comet-trigger-keys { flex: 0 0 auto; margin-left: auto; padding: 1px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel-soft); color: var(--text-muted); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: calc(10.5px * var(--interface-text-scale, 1)); }
+.comet-trigger-item.is-active .comet-trigger-keys { background: var(--panel-raised, var(--panel)); }
+.comet-trigger-foot { padding: 7px 8px 2px; margin-top: 6px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: calc(10.5px * var(--interface-text-scale, 1)); }

@@ -76,6 +76,32 @@ export function systemPathHref(value: string): string | null {
 
 export interface FoundPath { start: number; end: number; path: string }
 
+export interface WorkspacePathCandidate { start: number; end: number; place: string }
+
+/**
+ * Path-shaped words inside a workspace: `folder/note.md`, `../trips/rome.md`,
+ * `folder\sub\file.txt`. A candidate is only a candidate — the host decides
+ * whether it names a real file or folder of the workspace (relative to the
+ * workspace root, or to the note it stands in), so ordinary prose with a
+ * slash in it (`and/or`, `yes/no`) never becomes a link unless the workspace
+ * truly holds such a place. At least one separator is required: a lone
+ * `note.md` is a word in a sentence, not yet a place.
+ */
+const WORKSPACE_PATH = /(^|[^\p{L}\p{N}._~%/:\\-])((?:\.\.\/|\.\.\\)*(?:[\p{L}\p{N}._-]+(?:[/\\][\p{L}\p{N}._-]+)+))(?=$|[^\p{L}\p{N}%/\\-])/gu;
+
+export function findWorkspacePathCandidates(text: string): WorkspacePathCandidate[] {
+  const found: WorkspacePathCandidate[] = [];
+  WORKSPACE_PATH.lastIndex = 0;
+  for (let match = WORKSPACE_PATH.exec(text); match; match = WORKSPACE_PATH.exec(text)) {
+    const start = match.index + match[1].length;
+    const shown = trimEnd(match[2]);
+    if (shown.length < 3 || !shown.includes("/") && !shown.includes("\\")) continue;
+    found.push({ start, end: start + shown.length, place: shown.replace(/\\/g, "/") });
+    WORKSPACE_PATH.lastIndex = Math.max(start + Math.max(shown.length, 1), match.index + 1);
+  }
+  return found;
+}
+
 /** Every path in a piece of text, in order. */
 export function findSystemPaths(text: string): FoundPath[] {
   const found: FoundPath[] = [];

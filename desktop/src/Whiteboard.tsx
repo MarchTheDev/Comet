@@ -83,7 +83,7 @@ import { beginListReorder, movedInList } from "./utils/arrange";
 import { WhiteboardFileBody, WhiteboardFilePicker, findWorkspaceFile } from "./WhiteboardFileCard";
 import { WhiteboardQuickView } from "./WhiteboardQuickView";
 import { fileKind } from "./utils/fileTypes";
-import { relativePath, type Entry } from "./utils/vault";
+import { parentPath, relativePath, type Entry } from "./utils/vault";
 import { boardRoom, isWorkspaceFilePath, serializeWhiteboard } from "./utils/whiteboard";
 
 const NO_ENTRIES: readonly Entry[] = [];
@@ -303,6 +303,9 @@ function WhiteboardRichText({
   autoFocus,
   onAutoFocused,
   onChange,
+  vault = "",
+  entries = NO_ENTRIES,
+  onOpenFile,
 }: {
   boardPath: string;
   itemId: string;
@@ -310,10 +313,16 @@ function WhiteboardRichText({
   autoFocus: boolean;
   onAutoFocused: () => void;
   onChange: (next: string) => void;
+  /** The board's workspace: typed places inside it (`folder/note.md`) become links to its files. */
+  vault?: string;
+  entries?: readonly Entry[];
+  onOpenFile?: (path: string) => void;
 }) {
   const scope = `wb:${boardPath || "memory"}:${itemId}`;
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
+  const workspaceRef = useRef({ vault, entries, onOpenFile, boardPath });
+  workspaceRef.current = { vault, entries, onOpenFile, boardPath };
   const sentRef = useRef<{ values: string[]; at: number }>({ values: [], at: -Infinity });
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -351,7 +360,36 @@ function WhiteboardRichText({
           getScope: () => scopeRef.current,
           onOpenUrl: openExternalWebUrl,
         }),
-        SystemPaths,
+        SystemPaths.configure({
+          getWorkspace: () => {
+            const { vault: wsVault, entries: wsEntries, onOpenFile: openFile, boardPath: board } = workspaceRef.current;
+            if (!wsVault || !openFile) return null;
+            const inside = (value: string): string | null => {
+              const parts: string[] = [];
+              for (const part of value.split("/")) {
+                if (!part || part === ".") continue;
+                if (part === "..") { if (!parts.length) return null; parts.pop(); continue; }
+                parts.push(part);
+              }
+              return parts.length ? parts.join("/") : null;
+            };
+            const files = new Map<string, string>();
+            for (const entry of wsEntries) {
+              const rel = relativePath(entry.path, wsVault);
+              if (rel && rel !== ".") files.set(rel, entry.path);
+            }
+            const boardDir = board ? relativePath(parentPath(board), wsVault) : "";
+            return {
+              resolve: (place) => {
+                const fromRoot = inside(place);
+                if (fromRoot && files.has(fromRoot)) return files.get(fromRoot) ?? null;
+                const joined = inside(`${boardDir === "." ? "" : boardDir}/${place}`);
+                return joined && files.has(joined) ? files.get(joined) ?? null : null;
+              },
+              open: openFile,
+            };
+          },
+        }),
         Markdown,
       ],
       editorProps: {
@@ -2624,6 +2662,9 @@ export function Whiteboard({
                         autoFocus={pendingCardFocusId === item.id}
                         onAutoFocused={() => setPendingCardFocusId(null)}
                         onChange={(nextText) => update(item.id, { text: nextText }, `text:${item.id}`)}
+                        vault={vault}
+                        entries={entries}
+                        onOpenFile={onOpenFile}
                       />
                     </div>
                   ) : (

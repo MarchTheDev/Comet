@@ -6,7 +6,7 @@ import { JSDOM } from 'jsdom';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { calculatorInput, evaluateCalculation } from '../src/utils/toolsMath.ts';
-import { fileUrlToPath, findSystemPaths, pathToFileUrl, systemPath, systemPathHref } from '../src/utils/systemPaths.ts';
+import { fileUrlToPath, findSystemPaths, findWorkspacePathCandidates, pathToFileUrl, systemPath, systemPathHref } from '../src/utils/systemPaths.ts';
 import { formatInlineLink, insertInlineLink, normalizeLinkInput, parseInlineLinks, safeLinkTarget } from '../src/utils/inlineLinks.ts';
 import { parseReplaced, roomLimit, roomTaken } from '../../shared/ts/lanSync.ts';
 
@@ -45,7 +45,8 @@ console.log('\npaths to folders and files of this computer');
   const lib = read('src-tauri/src/lib.rs'), embeds = read('src/utils/linkEmbeds.tsx'), app = read('src/App.tsx'), board = read('src/Whiteboard.tsx');
   check('the desktop app shows a path, and never runs what is there', lib.includes('async fn show_system_path(') && /show_system_path,\s/.test(lib) && lib.includes('reveal_item_in_dir(shown)') && lib.includes("Folders on other computers aren't opened from a note.") && embeds.includes('invoke("show_system_path"'));
   check('the names a path may start from are the same in the window and in the app', (() => { const names = (source) => [...(/PATH_VARIABLES[^=]*=\s*\[([^\]]+)\]/.exec(source)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((match) => match[1]); return names(lib).length === 13 && same(names(lib), names(read('src/utils/systemPaths.ts'))); })());
-  check('notes and whiteboard text both mark the paths typed into them', /SystemPaths,\s+localImage/.test(app) && /SystemPaths,\s+Markdown/.test(board) && app.includes('addEventListener("comet:notice"'));
+check('typed workspace places are found as candidates; lone words, addresses and whole paths are not', (() => { const places = (text) => findWorkspacePathCandidates(text).map((c) => c.place); return places('see folder/note.md and ../trips/rome.md.').join('|') === 'folder/note.md|../trips/rome.md' && places('a lone note.md here').length === 0 && places('visit https://example.com/x.md now').length === 0 && places('the folder is C:\\Users\\marco\\f.md').length === 0; })());
+  check('notes and whiteboard text both mark the paths typed into them', app.includes('SystemPaths.configure({ getWorkspace: () => pathWorkspaceRef.current })') && board.includes('SystemPaths.configure({') && app.includes('addEventListener("comet:notice"'));
 }
 
 // ---------------------------------------------------------------------------

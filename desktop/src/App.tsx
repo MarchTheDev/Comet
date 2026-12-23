@@ -16,8 +16,8 @@ import {
   ChevronDown, ChevronRight, Code, Code2, Copy, Eraser, Eye, FilePlus2, FileText,
   FolderOpen, FolderPlus, GitBranch, GripVertical, Network, Image as ImageIcon, Italic, Link2, List,
   ListChecks, LoaderCircle, Maximize2, Minimize2,
-  MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Quote, Redo2, Rss,
-  Search, SeparatorHorizontal, Settings2, Sigma, Sparkles, Square, Star, Pin, Table2, Tag, Upload, WalletCards, Wrench, Underline, Strikethrough, Highlighter, Paintbrush, ListOrdered, Trash2, Undo2, X, type LucideIcon,
+  MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Quote, Rss,
+  Search, Settings2, Sparkles, Square, Star, Pin, Tag, Upload, WalletCards, Wrench, Underline, Strikethrough, Highlighter, Paintbrush, ListOrdered, Trash2, Undo2, X, type LucideIcon,
 } from "lucide-react";
 import type { EditorProps } from "@tiptap/pm/view";
 import Image from "@tiptap/extension-image";
@@ -56,7 +56,7 @@ import { UploadProgress, type UploadInfo } from "./UploadProgress";
 import { ensureSampleStorageCapacity, streamDroppedFile } from "./utils/droppedUpload";
 import { MediaView } from "./MediaView";
 import { VideoEmbeds } from "./utils/videoEmbeds";
-import { isEmbedDismissed, LinkEmbeds, openExternalWebUrl, setEmbedDismissed, showSystemPath, SystemPaths } from "./utils/linkEmbeds";
+import { isEmbedDismissed, LinkEmbeds, openExternalWebUrl, setEmbedDismissed, showSystemPath, SystemPaths, type SystemPathWorkspace } from "./utils/linkEmbeds";
 import { fileUrlToPath, pathToFileUrl, systemPathHref } from "./utils/systemPaths";
 import { SearchDialog } from "./SearchDialog";
 import { TagDialog } from "./TagDialog";
@@ -72,7 +72,7 @@ import {
 } from "./utils/noteExtensions";
 import { richTextExtensions } from "./utils/richText";
 import { CometTriggerMenus } from "../../shared/ts/triggerMenus";
-import { workspaceMentionItems } from "./utils/triggerItems";
+import { noteRelativeHref, workspaceMentionItems } from "./utils/triggerItems";
 import { isStandaloneTextInput, UndoHistory, undoRedoKey } from "./utils/undoHistory";
 import { itemMeta, orderItems as sortWorkspaceItems, readWorkspaceMeta, saveWorkspaceMeta, updateItem, renameMeta, removeMeta, reorderChildren, reorderChildrenGroup, type WorkspaceMeta } from "./utils/workspaceMeta";
 import { identityFor, readWorkspaceIdentities, saveWorkspaceIdentities } from "./utils/workspaceIdentity";
@@ -282,7 +282,6 @@ function App() {
     target: LinkMarkTarget;
     labelDraft: string;
   } | null>(null);
-  const [toolbarStuck, setToolbarStuck] = useState(false);
   useLayoutEffect(() => {
     const menu = contextMenuRef.current; if (!menu || !contextMenu) return;
     const scale = Number(document.documentElement.style.zoom) || 1;
@@ -367,6 +366,55 @@ function App() {
   const loadRequest = useRef(0);
   const queueSaveRef = useRef<(path: string, value: string) => void>(() => {});
   const selectNoteRef = useRef<(path: string) => void>(() => {});
+  const showFolderRef = useRef<(path: string) => void>(() => {});
+  /**
+   * Typed places inside the workspace (`folder/note.md`, `../trips/rome.md`)
+   * become hyperlinks in the note: resolved first against the workspace
+   * root, then against the folder of the note they stand in, and only ever
+   * to a file or folder that is really there. Opened the way the host opens
+   * things — a note in the editor, a folder as a folder.
+   */
+  const workspaceFileMapRef = useRef<{ vault: string; entries: Entry[]; map: Map<string, string> } | null>(null);
+  const pathWorkspaceRef = useRef<SystemPathWorkspace | null>({
+    resolve: (place) => {
+      const vault = vaultRef.current;
+      if (!vault) return null;
+      const list = entriesRef.current;
+      const cached = workspaceFileMapRef.current;
+      let map = cached && cached.vault === vault && cached.entries === list ? cached.map : null;
+      if (!map) {
+        map = new Map<string, string>();
+        for (const entry of list) {
+          const rel = relativePath(entry.path, vault);
+          if (rel && rel !== ".") map.set(rel, entry.path);
+        }
+        workspaceFileMapRef.current = { vault, entries: list, map };
+      }
+      const inside = (value: string): string | null => {
+        const parts: string[] = [];
+        for (const part of value.split("/")) {
+          if (!part || part === ".") continue;
+          if (part === "..") { if (!parts.length) return null; parts.pop(); continue; }
+          parts.push(part);
+        }
+        return parts.length ? parts.join("/") : null;
+      };
+      const fromRoot = inside(place);
+      if (fromRoot && map.has(fromRoot)) return map.get(fromRoot) ?? null;
+      const current = selectedRef.current;
+      if (current) {
+        const dirRel = relativePath(parentPath(current), vault);
+        const joined = inside(`${dirRel === "." ? "" : dirRel}/${place}`);
+        if (joined && map.has(joined)) return map.get(joined) ?? null;
+      }
+      return null;
+    },
+    open: (absolute) => {
+      const entry = entriesRef.current.find((item) => normalizePath(item.path) === normalizePath(absolute));
+      if (entry?.kind === "folder") { showFolderRef.current(absolute); return; }
+      selectNoteRef.current(absolute);
+    },
+  });
 
   const orderItems = useCallback(<T extends Entry>(items: T[], parent: string) => sortWorkspaceItems(items, metadata, parent), [metadata]);
   const tree = useMemo(() => {
@@ -596,7 +644,7 @@ function App() {
       getScope: () => selectedRef.current || "__note__",
       onOpenUrl: (href) => openExternalWebUrl(href),
     }),
-    SystemPaths,
+    SystemPaths.configure({ getWorkspace: () => pathWorkspaceRef.current }),
     localImage,
     Markdown,
   ], [localImage]);
@@ -615,6 +663,10 @@ function App() {
     if (event.button !== 0) return;
     const targetEl = event.target instanceof Element ? event.target : null;
     if (!targetEl || targetEl.closest(".comet-link-embed, .inline-video")) return;
+    // A typed workspace place is opened by its own plugin handler (in Comet,
+    // the way the host opens files there); opening it here too would record
+    // the same arrival twice.
+    if (targetEl.closest("[data-workspace-path]")) return;
     const link = targetEl.closest("a");
     if (!link) return;
     event.preventDefault();
@@ -669,6 +721,26 @@ function App() {
           linkTarget = findLinkMarkRange(ed.state.doc, pos + 1);
         }
       });
+    }
+    if (!linkTarget) {
+      // A typed place inside the workspace: dressed as an anchor, no link
+      // mark yet. Its address is the relative Markdown address of the file,
+      // so "Turn into hyperlink…" saves a link that travels with the folder.
+      const workspacePlace = anchor.getAttribute("data-workspace-path");
+      const typed = anchor.textContent ?? "";
+      const wCoords = workspacePlace && typed ? ed.view.posAtCoords({ left: event.clientX, top: event.clientY }) : null;
+      if (workspacePlace && typed && wCoords) {
+        const $pos = ed.state.doc.resolve(wCoords.pos);
+        if ($pos.parent.isTextblock) {
+          const blockText = $pos.parent.textBetween(0, $pos.parent.content.size, undefined, "");
+          const at = $pos.parentOffset;
+          const start = Math.max(0, Math.min(at, blockText.length - typed.length));
+          const foundAt = blockText.slice(start, start + typed.length) === typed ? start : blockText.indexOf(typed);
+          if (foundAt >= 0) {
+            linkTarget = { from: $pos.start() + foundAt, to: $pos.start() + foundAt + typed.length, href: noteRelativeHref(selectedRef.current, workspacePlace), text: typed, systemPath: true, workspacePath: true };
+          }
+        }
+      }
     }
     if (!linkTarget) {
       // A typed system path: it is dressed as an anchor with a `file:` address
@@ -1228,6 +1300,7 @@ function App() {
       return false;
     }
   }, [expandParents, flushAll, recordNavigation]);
+  showFolderRef.current = (path) => { void showFolder(path); };
 
   const showSettings = useCallback(async (record = true): Promise<boolean> => {
     if (workspaceView === "settings") return true;
@@ -2779,7 +2852,7 @@ function App() {
             </div>
           </header>
 
-          <div ref={workspaceScrollRef} className={`workspace-scroll without-cover${workspaceView === "rss" ? " rss-viewport" : ""}${dropIndicator?.surface === "workspace" && dropIndicator.path === workspaceDestination && dropIndicator.position === "into" ? " drop-target" : ""}`} data-drop-folder={workspaceDestination} onScroll={(event) => { const stuck = event.currentTarget.scrollTop > 64; setToolbarStuck((prev) => (prev === stuck ? prev : stuck)); if (linkContextMenu) setLinkContextMenu(null); setBubble(null); }} onClick={(event) => { const target = event.target as Element; if (!target.closest("button, a, input, select, textarea, [contenteditable=true], .workspace-entry, .brain-node, .todo-card, .todo-link-hit, .note-card, .media-card")) clearSelection(); }} onDragOver={(event) => { event.preventDefault(); showDropIndicator({ path: workspaceDestination, position: "into", surface: "workspace" }); }} onDrop={(event) => dropToFolder(event, workspaceDestination)} onContextMenu={(event) => { if (event.target === event.currentTarget) openNewMenu(event, workspaceDestination); }}>
+          <div ref={workspaceScrollRef} className={`workspace-scroll without-cover${workspaceView === "rss" ? " rss-viewport" : ""}${dropIndicator?.surface === "workspace" && dropIndicator.path === workspaceDestination && dropIndicator.position === "into" ? " drop-target" : ""}`} data-drop-folder={workspaceDestination} onScroll={() => { if (linkContextMenu) setLinkContextMenu(null); setBubble(null); }} onClick={(event) => { const target = event.target as Element; if (!target.closest("button, a, input, select, textarea, [contenteditable=true], .workspace-entry, .brain-node, .todo-card, .todo-link-hit, .note-card, .media-card")) clearSelection(); }} onDragOver={(event) => { event.preventDefault(); showDropIndicator({ path: workspaceDestination, position: "into", surface: "workspace" }); }} onDrop={(event) => dropToFolder(event, workspaceDestination)} onContextMenu={(event) => { if (event.target === event.currentTarget) openNewMenu(event, workspaceDestination); }}>
             {workspaceView === "tree" ? <TreeExplore key={vaultPath} vault={vaultPath} name={vaultName} tree={tree} onOpen={openEntry} onContext={entryContext} selectedPaths={selection} onActivate={activateSelection} onClearSelection={clearSelection} dropIndicator={dropIndicator?.surface === "map" ? dropIndicator : null} dropGroup={dropIndicator?.surface === "map" ? dropGroup : ""} onDragStart={dragStart} onDragOverNode={(event, item) => dragOverTree(event, item, "map")} onDropNode={(event, item) => dropOnTree(event, item, "map")} onDragOverRoot={(event) => { event.preventDefault(); event.stopPropagation(); const root = (event.target as Element).closest<HTMLElement>("[data-map-path]"); if (root?.dataset.mapPath === vaultPath && (!dragSourceRef.current || normalizePath(parentPath(dragSourceRef.current)) !== normalizePath(vaultPath))) showDropIndicator({ path: vaultPath, position: "into", surface: "map", source: dragSourceRef.current }); else showDropIndicator(null); }} onDropRoot={(event) => { const root = (event.target as Element).closest<HTMLElement>("[data-map-path]"); if (root?.dataset.mapPath === vaultPath) dropToFolder(event, vaultPath); else { event.preventDefault(); event.stopPropagation(); showDropIndicator(null); } }} /> : workspaceView === "brain" ? <BrainExplore key={vaultPath} vault={vaultPath} name={vaultName} entries={entries} onOpen={openEntry} onContext={entryContext} selectedPaths={selection} onActivate={activateSelection} onClearSelection={clearSelection} /> : workspaceView === "calendar" ? <CalendarView key={vaultPath} vault={vaultPath} name={vaultName} showSubscriptions={settings.subscriptionsOnCalendar} /> : workspaceView === "subscriptions" ? <SubscriptionsView key={vaultPath} vault={vaultPath} iconsOnline={settings.subscriptionIconsOnline} onCalendar={settings.subscriptionsOnCalendar} /> : workspaceView === "rss" ? <RssView key={vaultPath} vault={vaultPath} name={vaultName} /> : workspaceView === "tools" ? <ToolsView active={activeTool} onToolChange={(tool) => { setActiveTool(tool); recordNavigation("tools", "", tool); }} /> : workspaceView === "settings" ? <SettingsPage settings={settings} persisted={settingsPersisted} isSample={isSample} workspace={vaultPath} workspaceName={vaultName} onOpenWorkspace={(path) => { void activateVault(path, false); }} modifier={modifier} desktop={desktopAvailable} trayAvailable={trayAvailable} section={settingsSection} onSection={setSettingsSection} version={APP_VERSION} update={availableUpdate} updateStatus={updateStatus} updateInstallStep={updateInstallStep} updateChecking={updateChecking} updatePreferences={updatePreferences} onUpdatePreferencesChange={(next) => { changeUpdatePreferences(next); if (next.includePrereleases !== updatePreferences.includePrereleases) void runUpdateCheck(false, next); }} onCheckUpdate={() => void runUpdateCheck()} onInstallUpdate={() => void installUpdate()} onUpdatePage={openUpdatePage} onChange={updateSettings} onBack={() => history.index > 0 ? void navigateHistory(-1) : void showOverview("all")} onOpenVault={() => void openVault()} /> : workspaceView === "whiteboard" && selectedPath && parseWhiteboard(content) ? <div className="todo-workspace"><div className="media-top-actions"><button className="icon-button" type="button" aria-label={`More options for ${selectedName}`} onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={19} /></button></div><Whiteboard key={selectedPath} path={selectedPath} vault={vaultPath} entries={entries} onOpenFile={(file) => void selectNote(file)} board={parseWhiteboard(content)!} name={selectedName.replace(/\.comet-whiteboard$/i, "")} saveState={saveState} onChange={updateWhiteboard} onRename={() => openRename({ name: selectedName, path: selectedPath, kind: "file", children: [] })} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} /></div> : workspaceView === "todo" && selectedPath && parseTodo(content) ? <div className="todo-workspace"><div className="media-top-actions"><button className={`icon-button ${itemMeta(metadata, selectedPath).pinned ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).pinned ? "Unpin board" : "Pin board"} onClick={() => toggleProperty(selectedPath, "pinned")}><Pin size={17} /></button><button className={`icon-button ${itemMeta(metadata, selectedPath).favorite ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).favorite ? "Remove board from favorites" : "Add board to favorites"} onClick={() => toggleProperty(selectedPath, "favorite")}><Star size={17} /></button><button className="icon-button" type="button" aria-label="Edit board tags" onClick={() => openTags(selectedPath)}><Tag size={17} /></button><button className="icon-button" type="button" aria-label={`More options for ${selectedName}`} onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={19} /></button></div><TodoBoard key={selectedPath} board={parseTodo(content)!} arrowheads={settings.todoArrowheads} name={selectedName.replace(/\.comet-todo$/i, "")} onRename={() => openRename({ name: selectedName, path: selectedPath, kind: "file", children: [] })} saveState={saveState} onChange={updateTodo} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} /></div> : workspaceView === "note" && selectedPath ? <section className="note-card" aria-label={`File: ${selectedName}`}>
               <div className="document-header">
                 <div className="document-heading">
@@ -2798,34 +2871,6 @@ function App() {
                   <button className="icon-button document-more" type="button" aria-label={`More options for ${selectedName}`} title="Note options" onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={19} /></button>
                 </div>
               </div>
-              {viewMode === "write" && isMarkdown(selectedPath) && <div className={`format-toolbar${toolbarStuck ? " is-stuck" : ""}`} aria-label="Formatting toolbar">
-                  <label className="toolbar-select" title="Paragraph style"><span className="sr-only">Paragraph style</span><AppSelect label="Paragraph style" value={formatting?.headingLevel ?? 0} onChange={(value) => { const level = Number(value); if (!level) editor?.chain().focus().setParagraph().run(); else editor?.chain().focus().setHeading({ level: level as 1 | 2 | 3 | 4 }).run(); }}><option value="0">Text</option><option value="1">Heading 1</option><option value="2">Heading 2</option><option value="3">Heading 3</option><option value="4">Heading 4</option></AppSelect></label>
-                  <label className="toolbar-select size-select" title="Text size"><span className="sr-only">Text size</span><AppSelect label="Text size" value={formatting?.fontSize ?? ""} onChange={(value) => value ? editor?.chain().focus().setFontSize(value).run() : editor?.chain().focus().unsetFontSize().run()}><option value="">Size</option>{[12, 14, 16, 18, 20, 24, 32, 40, 48].map((size) => <option key={size} value={`${size}px`}>{size}px</option>)}</AppSelect></label>
-                  <span className="format-divider" />
-                  <ToolButton label="Bold" icon={Bold} active={formatting?.bold} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleBold().run()} />
-                  <ToolButton label="Italic" icon={Italic} active={formatting?.italic} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleItalic().run()} />
-                  <ToolButton label="Underline" icon={Underline} active={formatting?.underline} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleUnderline().run()} />
-                  <ToolButton label="Strikethrough" icon={Strikethrough} active={formatting?.strike} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleStrike().run()} />
-                  <ToolButton label="Highlight" icon={Highlighter} active={formatting?.highlight} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleHighlight().run()} />
-                  <ColorMenu label="Text color" color={/^#[0-9a-f]{6}$/i.test(formatting?.textColor || "") ? formatting!.textColor : "#e6a17f"} preserveSelection trigger={<span className="toolbar-color-letter" style={{ "--current-color": formatting?.textColor || "#e6a17f" } as CSSProperties}>A</span>} onChange={(color) => editor?.chain().setColor(color).run()} onReset={() => editor?.chain().unsetColor().run()} />
-                  <ToolButton label="Add link" icon={Link2} active={formatting?.link} disabled={!editor || loading} onClick={openLink} />
-                  <ToolButton label={copiedFormat ? `Copy format is on (${describeCopied(copiedFormat.marks, copiedFormat.block)}): click a word or select text to give it the same look (Esc to cancel)` : "Copy format: click in text that looks the way you want, click this brush, then click a word or select text to give it the same look"} icon={Paintbrush} active={!!copiedFormat} disabled={!editor || loading} onClick={() => { if (!editor) return; if (copiedFormat) { setCopiedFormat(null); return; } const { from, to, empty } = editor.state.selection; setCopiedFormat({ marks: copyFormat(editor), block: copyBlockFormat(editor), from: empty ? -1 : from, to: empty ? -1 : to }); editor.commands.focus(); }} />
-                  <span className="format-divider" />
-                  <ToolButton label="Bullet list" icon={List} active={formatting?.bulletList} disabled={!editor || loading} onClick={() => { if (!editor) return; splitHardBreaksBeforeListToggle(editor, "bulletList"); editor.chain().focus().toggleBulletList().run(); }} />
-                  <ToolButton label="Numbered list" icon={ListOrdered} active={formatting?.orderedList} disabled={!editor || loading} onClick={() => { if (!editor) return; splitHardBreaksBeforeListToggle(editor, "orderedList"); editor.chain().focus().toggleOrderedList().run(); }} />
-                  <ToolButton label="Task list" icon={ListChecks} active={formatting?.taskList} disabled={!editor || loading} onClick={() => { if (!editor) return; splitHardBreaksBeforeListToggle(editor, "taskList"); editor.chain().focus().toggleTaskList().run(); }} />
-                  <ToolButton label="Quote" icon={Quote} active={formatting?.quote} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleBlockquote().run()} />
-                  <ToolButton label="Inline code" icon={Code2} active={formatting?.code} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleCode().run()} />
-                  <ToolButton label="Code block" icon={Code} active={formatting?.codeBlock} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleCodeBlock().run()} />
-                  <ToolButton label="Insert divider" icon={SeparatorHorizontal} disabled={!editor || loading} onClick={() => editor?.chain().focus().setHorizontalRule().run()} />
-                  <ToolButton label="Insert table" icon={Table2} disabled={!editor || loading} onClick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} />
-                  <ToolButton label="Insert equation block" icon={Sigma} active={formatting?.codeBlock} disabled={!editor || loading} onClick={() => { if (!editor) return; if (formatting?.codeBlock) editor.chain().focus().toggleCodeBlock().run(); else editor.chain().focus().setCodeBlock({ language: "math" }).run(); }} />
-                  <ToolButton label="Clear formatting" icon={Eraser} disabled={!editor || loading} onClick={() => editor?.chain().focus().clearNodes().unsetAllMarks().run()} />
-                  <span className="format-keys-hint" aria-hidden="true">/ blocks · @ notes, tags &amp; dates</span>
-                  <span className="format-divider" />
-                  <ToolButton label="Undo" icon={Undo2} disabled={!formatting?.undo || loading} onClick={() => editor?.chain().focus().undo().run()} />
-                  <ToolButton label="Redo" icon={Redo2} disabled={!formatting?.redo || loading} onClick={() => editor?.chain().focus().redo().run()} />
-              </div>}
               <div className="document-body">
                 {loading ? <div className="document-loading"><LoaderCircle size={18} className="spin" /> Opening your note…</div> : viewMode === "source" ? <textarea ref={sourceRef} readOnly={quitPending} className="source-editor" aria-label={isMarkdown(selectedPath) ? "Markdown source" : "Text editor"} spellCheck={settings.spellcheck} value={isMarkdown(selectedPath) ? toLineView(content) : content} placeholder={isMarkdown(selectedPath) ? "Start writing in Markdown…" : "Start writing…"} onChange={(event) => {
                   // The view leaves out the empty line Markdown needs between two blocks; the file keeps it.
@@ -2923,18 +2968,31 @@ function App() {
       {bubble && viewMode === "write" && !linkOpen && !hyperlinkDialog && !linkContextMenu && (
         <div className="selection-bubble" role="toolbar" aria-label="Formatting for the selected text"
           style={{
-            left: Math.max(150, Math.min(bubble.x, (window.innerWidth / (Number(document.documentElement.style.zoom) || 1)) - 150)),
+            left: (() => { const scale = Number(document.documentElement.style.zoom) || 1; const vw = window.innerWidth / scale; const half = Math.min(720, vw - 16) / 2 + 8; return Math.max(half, Math.min(bubble.x, vw - half)); })(),
             top: bubble.y,
             transform: bubble.below ? "translate(-50%, 22px)" : "translate(-50%, calc(-100% - 10px))",
           }}
           onMouseDown={(event) => event.preventDefault()}>
+          <label className="toolbar-select" title="Paragraph style"><span className="sr-only">Paragraph style</span><AppSelect label="Paragraph style" value={formatting?.headingLevel ?? 0} onChange={(value) => { const level = Number(value); if (!level) editor?.chain().focus().setParagraph().run(); else editor?.chain().focus().setHeading({ level: level as 1 | 2 | 3 | 4 }).run(); }}><option value="0">Text</option><option value="1">Heading 1</option><option value="2">Heading 2</option><option value="3">Heading 3</option><option value="4">Heading 4</option></AppSelect></label>
+          <label className="toolbar-select size-select" title="Text size"><span className="sr-only">Text size</span><AppSelect label="Text size" value={formatting?.fontSize ?? ""} onChange={(value) => value ? editor?.chain().focus().setFontSize(value).run() : editor?.chain().focus().unsetFontSize().run()}><option value="">Size</option>{[12, 14, 16, 18, 20, 24, 32, 40, 48].map((size) => <option key={size} value={`${size}px`}>{size}px</option>)}</AppSelect></label>
+          <span className="format-divider" />
           <ToolButton label="Bold" icon={Bold} active={formatting?.bold} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleBold().run()} />
           <ToolButton label="Italic" icon={Italic} active={formatting?.italic} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleItalic().run()} />
           <ToolButton label="Underline" icon={Underline} active={formatting?.underline} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleUnderline().run()} />
           <ToolButton label="Strikethrough" icon={Strikethrough} active={formatting?.strike} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleStrike().run()} />
           <ToolButton label="Highlight" icon={Highlighter} active={formatting?.highlight} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleHighlight().run()} />
-          <ToolButton label="Inline code" icon={Code2} active={formatting?.code} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleCode().run()} />
+          <ColorMenu label="Text color" color={/^#[0-9a-f]{6}$/i.test(formatting?.textColor || "") ? formatting!.textColor : "#e6a17f"} preserveSelection trigger={<span className="toolbar-color-letter" style={{ "--current-color": formatting?.textColor || "#e6a17f" } as CSSProperties}>A</span>} onChange={(color) => editor?.chain().setColor(color).run()} onReset={() => editor?.chain().unsetColor().run()} />
           <ToolButton label={formatting?.link ? "Edit link" : "Add link"} icon={Link2} active={formatting?.link} disabled={!editor || loading} onClick={openLink} />
+          <ToolButton label={copiedFormat ? `Copy format is on (${describeCopied(copiedFormat.marks, copiedFormat.block)}): click a word or select text to give it the same look (Esc to cancel)` : "Copy format: click in text that looks the way you want, click this brush, then click a word or select text to give it the same look"} icon={Paintbrush} active={!!copiedFormat} disabled={!editor || loading} onClick={() => { if (!editor) return; if (copiedFormat) { setCopiedFormat(null); return; } const { from, to, empty } = editor.state.selection; setCopiedFormat({ marks: copyFormat(editor), block: copyBlockFormat(editor), from: empty ? -1 : from, to: empty ? -1 : to }); editor.commands.focus(); }} />
+          <span className="format-divider" />
+          <ToolButton label="Bullet list" icon={List} active={formatting?.bulletList} disabled={!editor || loading} onClick={() => { if (!editor) return; splitHardBreaksBeforeListToggle(editor, "bulletList"); editor.chain().focus().toggleBulletList().run(); }} />
+          <ToolButton label="Numbered list" icon={ListOrdered} active={formatting?.orderedList} disabled={!editor || loading} onClick={() => { if (!editor) return; splitHardBreaksBeforeListToggle(editor, "orderedList"); editor.chain().focus().toggleOrderedList().run(); }} />
+          <ToolButton label="Task list" icon={ListChecks} active={formatting?.taskList} disabled={!editor || loading} onClick={() => { if (!editor) return; splitHardBreaksBeforeListToggle(editor, "taskList"); editor.chain().focus().toggleTaskList().run(); }} />
+          <ToolButton label="Quote" icon={Quote} active={formatting?.quote} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleBlockquote().run()} />
+          <ToolButton label="Inline code" icon={Code2} active={formatting?.code} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleCode().run()} />
+          <ToolButton label="Code block" icon={Code} active={formatting?.codeBlock} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleCodeBlock().run()} />
+          <span className="format-divider" />
+          <ToolButton label="Clear formatting" icon={Eraser} disabled={!editor || loading} onClick={() => editor?.chain().focus().clearNodes().unsetAllMarks().run()} />
         </div>
       )}
 
@@ -2963,7 +3021,34 @@ function App() {
             <Eye size={16} /> Show embed
           </button>
           )}
-          {linkContextMenu.target.systemPath && (
+          {linkContextMenu.target.workspacePath && (
+            <>
+              <button
+                role="menuitem"
+                type="button"
+                onClick={() => {
+                  const { target } = linkContextMenu;
+                  setLinkContextMenu(null);
+                  const place = resolveVaultAsset(vaultRef.current, selectedRef.current, target.href);
+                  if (place) pathWorkspaceRef.current?.open(place);
+                }}
+              >
+                <BookOpen size={16} /> Open in Comet
+              </button>
+              <button
+                role="menuitem"
+                type="button"
+                onClick={() => {
+                  const { target } = linkContextMenu;
+                  setLinkContextMenu(null);
+                  void navigator.clipboard?.writeText(target.text).catch(() => undefined);
+                }}
+              >
+                <Copy size={16} /> Copy the path
+              </button>
+            </>
+          )}
+          {linkContextMenu.target.systemPath && !linkContextMenu.target.workspacePath && (
             <>
               <button
                 role="menuitem"
@@ -3284,7 +3369,7 @@ const TreeNodeView = memo(function TreeBranch({ node, depth, selectedPath, expan
   const selected = node.path === selectedPath;
   const meta = itemMeta(metadata, node.path);
   return <div className={`tree-branch${folder && dropGroup === node.path ? " drop-group" : ""}`}>
-    <div className={`tree-row${selected ? " selected" : ""}${selectedPaths.has(node.path) ? " multi-selected" : ""}${dropIndicator?.surface === "sidebar" && dropIndicator.path === node.path && dropIndicator.position !== "into" ? ` drop-${dropIndicator.position}` : ""}`} data-tree-path={node.path} data-drop-position={dropIndicator?.surface === "sidebar" && dropIndicator.path === node.path ? dropIndicator.position : undefined} style={{ paddingLeft: `${8 + depth * 14}px` }} draggable data-drop-folder={folder ? node.path : undefined} onDragStart={(event) => { event.stopPropagation(); onDragStart(event, node); }} onDragOver={(event) => onDragOver(event, node)} onDrop={(event) => onDrop(event, node)} onContextMenu={(event) => onContext(event, node)}>
+    <div className={`tree-row${selected ? " selected" : ""}${selectedPaths.has(node.path) ? " multi-selected" : ""}${dropIndicator?.surface === "sidebar" && dropIndicator.path === node.path && dropIndicator.position !== "into" ? ` drop-${dropIndicator.position}` : ""}${dropIndicator?.surface === "sidebar" && dropIndicator.path === node.path && dropIndicator.position === "into" ? " drop-into" : ""}${folder && dropGroup === node.path && dropIndicator?.position !== "into" ? " drop-parent" : ""}`} data-tree-path={node.path} data-drop-position={dropIndicator?.surface === "sidebar" && dropIndicator.path === node.path ? dropIndicator.position : undefined} style={{ paddingLeft: `${8 + depth * 14}px`, "--row-indent": `${depth * 14}px` } as CSSProperties} draggable data-drop-folder={folder ? node.path : undefined} onDragStart={(event) => { event.stopPropagation(); onDragStart(event, node); }} onDragOver={(event) => onDragOver(event, node)} onDrop={(event) => onDrop(event, node)} onContextMenu={(event) => onContext(event, node)}>
       {folder ? <button type="button" className="tree-disclosure" aria-label={`${openFolder ? "Collapse" : "Expand"} ${node.name}`} aria-expanded={openFolder} onClick={() => onToggle(node.path)}>{openFolder ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button> : <span className="tree-disclosure" aria-hidden="true" />}
       <button type="button" className="tree-item" onClick={(event) => onActivate(event, node)} aria-pressed={selectedPaths.has(node.path)} aria-current={selected ? "page" : undefined} title={folder ? node.name : displayEntryName(node.name)}>
         <span className={`tree-icon ${folder ? "folder" : fileKind(node.path)}`}><FileIcon entry={node} size={16} expanded={openFolder} /></span>

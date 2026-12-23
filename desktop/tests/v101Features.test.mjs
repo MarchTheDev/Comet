@@ -94,10 +94,11 @@ check(
     css.includes('.comet-editor-prose li > ul, .comet-editor-prose li > ol'),
 );
 check(
-  'note formatting toolbar is a rounded floating sticky dock and note-card does not clip sticky children',
+  'note formatting lives in the bubble that follows the selection, with no standing bar',
   css.includes('.note-card { overflow: visible; }') &&
-    /\.note-card\s*>\s*\.format-toolbar\s*\{[^}]*position:\s*sticky;[^}]*top:\s*\d+(?:px)?;[^}]*border-radius:\s*\d+px;/.test(css) &&
-    css.includes('.note-card > .format-toolbar.is-stuck'),
+    !appSource.includes('aria-label="Formatting toolbar"') &&
+    appSource.includes('className="selection-bubble"') &&
+    /\.selection-bubble\s*\{[^}]*position:\s*fixed;/.test(css),
 );
 check(
   'links in notes always show pointer cursor on hover and open in write mode as well as read mode',

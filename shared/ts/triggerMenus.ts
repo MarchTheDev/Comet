@@ -40,6 +40,12 @@ export interface TriggerMenuOptions {
 
 interface MenuItem extends MentionItem {
   keywords?: string;
+  /** A one-sign drawing of the thing, shown in a tile at the item's left. */
+  glyph?: string;
+  /** The heading this item sits under in the `/` menu: Text, Lists, Blocks. */
+  group?: string;
+  /** The Markdown shortcut that does the same thing, shown at the right. */
+  keys?: string;
 }
 
 interface ActiveTrigger {
@@ -59,19 +65,21 @@ interface TriggerState {
 const pluginKey = new PluginKey<TriggerState>("cometTriggerMenus");
 
 const SLASH_ITEMS: MenuItem[] = [
-  { id: "text", label: "Text", hint: "Plain paragraph", keywords: "paragraph plain p" },
-  { id: "heading1", label: "Heading 1", hint: "Large heading", keywords: "h1 title big" },
-  { id: "heading2", label: "Heading 2", hint: "Medium heading", keywords: "h2 subtitle" },
-  { id: "heading3", label: "Heading 3", hint: "Small heading", keywords: "h3" },
-  { id: "bullets", label: "Bulleted list", hint: "A list of points", keywords: "bullet ul dots points" },
-  { id: "numbered", label: "Numbered list", hint: "A list in order", keywords: "numbered ordered ol numbers" },
-  { id: "task", label: "To-do list", hint: "Tickable tasks", keywords: "task todo checkbox checklist check" },
-  { id: "quote", label: "Quote", hint: "A block quote", keywords: "quote blockquote cite" },
-  { id: "callout", label: "Callout", hint: "A note set apart", keywords: "callout note alert info" },
-  { id: "code", label: "Code block", hint: "Lines of code", keywords: "code pre snippet" },
-  { id: "table", label: "Table", hint: "Rows and columns", keywords: "table grid rows columns spreadsheet" },
-  { id: "equation", label: "Equation", hint: "A maths block, kept as a math code block", keywords: "equation math latex formula" },
-  { id: "divider", label: "Divider", hint: "A horizontal rule", keywords: "divider rule hr separator line" },
+  { id: "text", label: "Text", hint: "Plain paragraph", glyph: "¶", group: "Text", keywords: "paragraph plain p" },
+  { id: "heading1", label: "Heading 1", hint: "Large heading", glyph: "H1", group: "Text", keys: "#", keywords: "h1 title big" },
+  { id: "heading2", label: "Heading 2", hint: "Medium heading", glyph: "H2", group: "Text", keys: "##", keywords: "h2 subtitle" },
+  { id: "heading3", label: "Heading 3", hint: "Small heading", glyph: "H3", group: "Text", keys: "###", keywords: "h3" },
+  { id: "heading4", label: "Heading 4", hint: "Smallest heading", glyph: "H4", group: "Text", keys: "####", keywords: "h4" },
+  { id: "bullets", label: "Bulleted list", hint: "A list of points", glyph: "•", group: "Lists", keys: "-", keywords: "bullet ul dots points" },
+  { id: "numbered", label: "Numbered list", hint: "A list in order", glyph: "1.", group: "Lists", keys: "1.", keywords: "numbered ordered ol numbers" },
+  { id: "task", label: "To-do list", hint: "Tickable tasks", glyph: "☑", group: "Lists", keys: "[]", keywords: "task todo checkbox checklist check" },
+  { id: "quote", label: "Quote", hint: "A block quote", glyph: "❝", group: "Blocks", keys: ">", keywords: "quote blockquote cite" },
+  { id: "callout", label: "Callout", hint: "A note set apart", glyph: "!", group: "Blocks", keywords: "callout note alert info" },
+  { id: "code", label: "Code block", hint: "Lines of code", glyph: "</>", group: "Blocks", keys: "```", keywords: "code pre snippet" },
+  { id: "equation", label: "Equation", hint: "A maths block, kept as a math code block", glyph: "∑", group: "Blocks", keywords: "equation math latex formula" },
+  { id: "table", label: "Table", hint: "Rows and columns", glyph: "▦", group: "Blocks", keywords: "table grid rows columns spreadsheet" },
+  { id: "divider", label: "Divider", hint: "A horizontal rule", glyph: "―", group: "Blocks", keys: "---", keywords: "divider rule hr separator line" },
+  { id: "toc", label: "Table of contents", hint: "The note's headings, as lines", glyph: "☰", group: "Blocks", keywords: "toc contents headings index outline" },
 ];
 
 /** A day written out the way the reader's own locale writes it. */
@@ -203,7 +211,8 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
       return done(active.from);
     case "heading1":
     case "heading2":
-    case "heading3": {
+    case "heading3":
+    case "heading4": {
       const heading = schema.nodes.heading;
       if (!heading) return done(active.from);
       tr.setBlockType(blockStart, blockEnd, heading, { level: Number(item.id.slice(-1)) });
@@ -275,12 +284,32 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
       tr.insert(afterBlock, Fragment.fromArray([tableNode, paragraphType.create()]));
       return done(afterBlock + 3);
     }
+    case "toc": {
+      if (!paragraphType) return done(active.from);
+      const titles: string[] = [];
+      state.doc.descendants((node) => {
+        if (node.type.name === "heading") {
+          const title = node.textContent.trim();
+          if (title) titles.push(title);
+        }
+      });
+      const lines = titles.length ? titles : ["No headings in this note yet"];
+      tr.replaceWith(blockStart, blockEnd + 1, Fragment.fromArray(lines.map((title) => paragraphType.create(null, schema.text(title)))));
+      return done(blockStart + 1);
+    }
     default:
       return done(active.from);
   }
 }
 
 // --- the floating list ------------------------------------------------------------
+
+/** The tile sign for an `@` item: a clock for a date, `#` for a tag, a page for everything else. */
+function mentionGlyph(item: MenuItem): string {
+  if (item.id.startsWith("date:")) return "◷";
+  if (item.label.startsWith("#")) return "#";
+  return "▤";
+}
 
 class TriggerPopup {
   private dom: HTMLDivElement | null = null;
@@ -335,13 +364,32 @@ class TriggerPopup {
     heading.className = "comet-trigger-heading";
     heading.textContent = active.kind === "slash" ? "Insert a block" : "Notes, tags and dates";
     dom.appendChild(heading);
+    let lastGroup = "";
     active.items.forEach((item, index) => {
+      const group = item.group ?? "";
+      if (active.kind === "slash" && group && group !== lastGroup) {
+        const groupHeading = this.ownerDocument().createElement("div");
+        groupHeading.className = "comet-trigger-group";
+        groupHeading.textContent = group;
+        dom.appendChild(groupHeading);
+        lastGroup = group;
+      }
       const button = this.ownerDocument().createElement("button");
       button.type = "button";
       button.className = index === active.index ? "comet-trigger-item is-active" : "comet-trigger-item";
       button.dataset.index = String(index);
       button.setAttribute("role", "option");
       button.setAttribute("aria-selected", String(index === active.index));
+      button.addEventListener("mouseenter", () => {
+        const current = triggerState(this.view.state)?.active;
+        if (current && current.from === active.from && current.index !== index) {
+          this.view.dispatch(this.view.state.tr.setMeta(pluginKey, { index }));
+        }
+      });
+      const icon = this.ownerDocument().createElement("span");
+      icon.className = "comet-trigger-icon";
+      icon.textContent = item.glyph ?? mentionGlyph(item);
+      button.appendChild(icon);
       const label = this.ownerDocument().createElement("span");
       label.className = "comet-trigger-label";
       label.textContent = item.label;
@@ -352,8 +400,18 @@ class TriggerPopup {
         hint.textContent = item.hint;
         button.appendChild(hint);
       }
+      if (item.keys) {
+        const keys = this.ownerDocument().createElement("span");
+        keys.className = "comet-trigger-keys";
+        keys.textContent = item.keys;
+        button.appendChild(keys);
+      }
       dom.appendChild(button);
     });
+    const foot = this.ownerDocument().createElement("div");
+    foot.className = "comet-trigger-foot";
+    foot.textContent = active.kind === "slash" ? "↑↓ Navigate · ↵ Select · Esc Dismiss" : "↑↓ Navigate · ↵ Insert · Esc Dismiss";
+    dom.appendChild(foot);
     dom.querySelector(".comet-trigger-item.is-active")?.scrollIntoView({ block: "nearest" });
   }
 
@@ -368,7 +426,7 @@ class TriggerPopup {
     }
     if (!coords) return;
     const scale = Number(this.ownerDocument().documentElement.style.zoom) || 1;
-    const width = 288;
+    const width = 320;
     const height = dom.offsetHeight || 260;
     // The window this editor lives in, asked of the document rather than named,
     // so the shared code never reaches for a page of its own.

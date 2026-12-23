@@ -7,7 +7,7 @@ import { ExternalLink, Globe, X } from "lucide-react";
 import { useEffect, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { safeWebUrl, videoLink } from "./links";
-import { fileUrlToPath, findSystemPaths, pathToFileUrl, systemPath } from "./systemPaths";
+import { fileUrlToPath, findSystemPaths, findWorkspacePathCandidates, pathToFileUrl, systemPath } from "./systemPaths";
 import { faviconUrl } from "./siteIcons";
 import { desktopAvailable } from "./vaultBridge";
 
@@ -604,14 +604,35 @@ export const LinkEmbeds = Extension.create<LinkEmbedsOptions>({
 
 const systemPathsKey = new PluginKey<DecorationSet>("cometSystemPaths");
 
-function systemPathDecorations(doc: ProseMirrorNode): DecorationSet {
+/**
+ * What a host with a workspace can add: typed places inside the workspace
+ * (`folder/note.md`, `../trips/rome.md`) that name a real file or folder
+ * there become hyperlinks too, opening in Comet itself rather than in the
+ * file manager. Without a host context (a preview card, say) only whole
+ * paths of the computer are linked, as before.
+ */
+export interface SystemPathWorkspace {
+  /** The absolute place `place`, exactly as typed, names in the workspace — or null when there is none. */
+  resolve: (place: string) => string | null;
+  /** Open a workspace file or folder the way the host opens one. */
+  open: (absolute: string) => void;
+}
+
+export interface SystemPathsOptions {
+  getWorkspace?: () => SystemPathWorkspace | null;
+}
+
+function systemPathDecorations(doc: ProseMirrorNode, getWorkspace?: () => SystemPathWorkspace | null): DecorationSet {
   const decorations: Decoration[] = [];
+  const workspace = getWorkspace?.() ?? null;
   doc.descendants((node, pos) => {
     if (node.type.spec.code) return false;
     if (!node.isText || !node.text) return undefined;
     // a link that leads somewhere else keeps leading there
     if (node.marks.some((mark) => mark.type.name === "link")) return undefined;
+    const systemRanges: Array<{ start: number; end: number }> = [];
     for (const found of findSystemPaths(node.text)) {
+      systemRanges.push(found);
       // A real anchor, exactly like a web link's: it reads as a hyperlink to
       // assistive technology and to the browser, carries the `file:` address
       // a Markdown link would carry, and gets the same click and right-click
@@ -619,33 +640,57 @@ function systemPathDecorations(doc: ProseMirrorNode): DecorationSet {
       // untouched — the path stays written as it was typed.
       decorations.push(Decoration.inline(pos + found.start, pos + found.end, { tag: "a", href: pathToFileUrl(found.path), class: "system-path", "data-system-path": found.path, title: "Show in the file manager" }));
     }
+    if (workspace) {
+      for (const candidate of findWorkspacePathCandidates(node.text)) {
+        if (systemRanges.some((range) => candidate.start < range.end && range.start < candidate.end)) continue;
+        const absolute = workspace.resolve(candidate.place);
+        if (!absolute) continue;
+        const href = pathToFileUrl(absolute);
+        decorations.push(Decoration.inline(pos + candidate.start, pos + candidate.end, { tag: "a", href, class: "system-path workspace-path", "data-workspace-path": absolute, title: "Open in Comet" }));
+      }
+    }
     return undefined;
   });
   return DecorationSet.create(doc, decorations);
 }
 
 /**
- * A path to a folder or a file of this computer, typed into a note (`C:\\Users\\…`, `~/Documents`), can be
- * clicked: the file manager opens there. The text itself is not changed, so nothing new is saved.
+ * A path typed into a note can be clicked: a whole path of this computer
+ * (`C:\\Users\\…`, `~/Documents`) opens in the file manager, and — when the
+ * host offers its workspace — a place inside the workspace (`folder/note.md`)
+ * opens in Comet itself. The text itself is not changed, so nothing new is
+ * saved either way.
  */
-export const SystemPaths = Extension.create({
+export const SystemPaths = Extension.create<SystemPathsOptions>({
   name: "cometSystemPaths",
+  addOptions() {
+    return { getWorkspace: undefined };
+  },
   addProseMirrorPlugins() {
+    const getWorkspace = this.options.getWorkspace;
     return [
       new Plugin<DecorationSet>({
         key: systemPathsKey,
         state: {
-          init: (_, state) => systemPathDecorations(state.doc),
-          apply: (transaction, old) => (transaction.docChanged ? systemPathDecorations(transaction.doc) : old),
+          init: (_, state) => systemPathDecorations(state.doc, getWorkspace),
+          apply: (transaction, old) => (transaction.docChanged ? systemPathDecorations(transaction.doc, getWorkspace) : old),
         },
         props: {
           decorations: (state) => systemPathsKey.getState(state),
           handleClick: (_view, _pos, event) => {
-            const target = event.target instanceof Element ? event.target.closest("[data-system-path]") : null;
+            const target = event.target instanceof Element ? event.target : null;
             if (!target || event.button !== 0) return false;
             const selection = window.getSelection?.();
             if (selection && !selection.isCollapsed) return false;
-            showSystemPath(target.getAttribute("data-system-path") ?? "");
+            const workspacePath = target.closest("[data-workspace-path]")?.getAttribute("data-workspace-path") ?? "";
+            const workspace = getWorkspace?.() ?? null;
+            if (workspacePath && workspace) {
+              workspace.open(workspacePath);
+              return true;
+            }
+            const systemTarget = target.closest("[data-system-path]");
+            if (!systemTarget) return false;
+            showSystemPath(systemTarget.getAttribute("data-system-path") ?? "");
             return true;
           },
         },

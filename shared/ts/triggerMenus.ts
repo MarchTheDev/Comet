@@ -60,8 +60,6 @@ interface ActiveTrigger {
 interface TriggerState {
   active: ActiveTrigger | null;
   dismissedFrom: number | null;
-  /** The rail category the slash menu is showing ("All" until one is picked). */
-  filter: string;
 }
 
 const pluginKey = new PluginKey<TriggerState>("cometTriggerMenus");
@@ -91,39 +89,6 @@ const SLASH_ITEMS: MenuItem[] = [
   { id: "notelink", label: "Link to a note", hint: "Then pick the note, as with @", glyph: "▤", group: "Media", keywords: "note page link mention internal wikilink" },
   { id: "date", label: "Today's date", hint: "The day, written out", glyph: "◷", group: "Media", keywords: "date today day calendar" },
 ];
-
-/**
- * What each block looks like, drawn small at the menu's right the way
- * AFFiNE draws it: a little of the real thing (a heading at its own size, a
- * grey rule for a divider, a three-step list) over one line explaining it.
- * Only the `/` menu has a preview; `@` items are notes and dates, which
- * already say what they are.
- */
-const BLOCK_PREVIEW: Record<string, { demo: string; cls: string; about: string }> = {
-  text: { demo: "Plain text, as written", cls: "demo-text", about: "A plain paragraph. The shortcut is just Enter on an empty line." },
-  heading1: { demo: "Heading 1", cls: "demo-h1", about: "The largest heading, for the note's title. Shortcut: #" },
-  heading2: { demo: "Heading 2", cls: "demo-h2", about: "A section heading. Shortcut: ##" },
-  heading3: { demo: "Heading 3", cls: "demo-h3", about: "A smaller heading. Shortcut: ###" },
-  heading4: { demo: "Heading 4", cls: "demo-h4", about: "A small heading. Shortcut: ####" },
-  heading5: { demo: "Heading 5", cls: "demo-h5", about: "A smaller heading. Shortcut: #####" },
-  heading6: { demo: "Heading 6", cls: "demo-h6", about: "The smallest heading. Shortcut: ######" },
-  bullets: { demo: "\u2022 First point\n\u2022 Second point", cls: "demo-list", about: "A list of points. Shortcut: -" },
-  numbered: { demo: "1. First step\n2. Second step", cls: "demo-list", about: "A list in order. Shortcut: 1." },
-  task: { demo: "\u2610 Write it down\n\u2611 Done once", cls: "demo-list", about: "Tickable tasks. Shortcut: []" },
-  quote: { demo: "Words worth keeping", cls: "demo-quote", about: "A block quote, set apart with a line. Shortcut: >" },
-  callout: { demo: "Note — worth remembering", cls: "demo-callout", about: "A note set apart, with its own label." },
-  code: { demo: "const answer = 42;", cls: "demo-code", about: "Lines of code, kept apart and unwrapped. Shortcut: ```" },
-  equation: { demo: "E = mc\u00b2", cls: "demo-math", about: "A maths block, kept as a math code block." },
-  table: { demo: "", cls: "demo-table", about: "Rows and columns, written as a Markdown table." },
-  divider: { demo: "", cls: "demo-rule", about: "A horizontal rule between parts. Shortcut: ---" },
-  toc: { demo: "Heading 1\nHeading 2", cls: "demo-list", about: "This note's headings, gathered as lines to jump from." },
-  link: { demo: "link text", cls: "demo-link", about: "Inserts linked words; then set the address (a web address, a note, or a typed path like C:\\Users\\me)." },
-  image: { demo: "\u25a3 Image", cls: "demo-image", about: "A picture from a web address (https://…). An existing file is best linked, not copied." },
-  embed: { demo: "\u25b7 Video", cls: "demo-embed", about: "Inserts a video page address; videos open in it on click." },
-  bookmark: { demo: "example.com", cls: "demo-link", about: "A web address on its own line, kept as a link." },
-  notelink: { demo: "\u25a4 A note in this workspace", cls: "demo-text", about: "Hands over to the @ menu: pick the note to link." },
-  date: { demo: "24 December 2026", cls: "demo-text", about: "Today, written out the way your locale writes it." },
-};
 
 /** A day written out the way the reader's own locale writes it. */
 export function formatMentionDate(date: Date): string {
@@ -434,7 +399,6 @@ class TriggerPopup {
       this.dom = dom;
       this.signature = "";
     }
-    this.dom?.classList.toggle("has-preview", active.kind === "slash");
     const signature = `${active.kind}:${active.from}:${active.query}:${active.index}:${active.items.map((i) => i.id).join(",")}`;
     if (signature !== this.signature) {
       this.signature = signature;
@@ -451,49 +415,11 @@ class TriggerPopup {
     const dom = this.dom;
     if (!dom) return;
     dom.replaceChildren();
-    const cols = this.ownerDocument().createElement("div");
-    cols.className = "comet-trigger-cols";
-    const listSide = this.ownerDocument().createElement("div");
-    listSide.className = "comet-trigger-list";
-    if (active.kind === "slash") {
-      const rail = this.ownerDocument().createElement("div");
-      rail.className = "comet-trigger-rail";
-      rail.setAttribute("role", "tablist");
-      rail.setAttribute("aria-label", "Block categories");
-      const currentFilter = triggerState(this.view.state)?.filter ?? "All";
-      const groups = ["All", ...Array.from(new Set(SLASH_ITEMS.map((item) => item.group ?? ""))).filter(Boolean)];
-      for (const group of groups) {
-        const tab = this.ownerDocument().createElement("button");
-        tab.type = "button";
-        tab.className = group === currentFilter ? "comet-trigger-rail-item is-active" : "comet-trigger-rail-item";
-        tab.dataset.filter = group;
-        tab.setAttribute("role", "tab");
-        tab.setAttribute("aria-selected", String(group === currentFilter));
-        tab.textContent = group;
-        tab.addEventListener("mousedown", (event) => {
-          event.preventDefault();
-          if (group !== currentFilter) this.view.dispatch(this.view.state.tr.setMeta(pluginKey, { filter: group }));
-        });
-        rail.appendChild(tab);
-      }
-      cols.appendChild(rail);
-    }
-    cols.appendChild(listSide);
-    dom.appendChild(cols);
-    const heading = this.ownerDocument().createElement("div");
-    heading.className = "comet-trigger-heading";
-    heading.textContent = active.kind === "slash" ? "Insert a block" : "Notes, tags and dates";
-    listSide.appendChild(heading);
-    let lastGroup = "";
+    // One clean list, after the way AFFiNE draws it: a small sign at the
+    // left, the name, and the shortcut or a hint of what it does at the
+    // right. Typing filters; the arrows move; Enter (or Tab, or a click)
+    // chooses. Nothing else competes with the words being written.
     active.items.forEach((item, index) => {
-      const group = item.group ?? "";
-      if (active.kind === "slash" && group && group !== lastGroup) {
-        const groupHeading = this.ownerDocument().createElement("div");
-        groupHeading.className = "comet-trigger-group";
-        groupHeading.textContent = group;
-        listSide.appendChild(groupHeading);
-        lastGroup = group;
-      }
       const button = this.ownerDocument().createElement("button");
       button.type = "button";
       button.className = index === active.index ? "comet-trigger-item is-active" : "comet-trigger-item";
@@ -514,58 +440,15 @@ class TriggerPopup {
       label.className = "comet-trigger-label";
       label.textContent = item.label;
       button.appendChild(label);
-      if (item.hint) {
-        const hint = this.ownerDocument().createElement("span");
-        hint.className = "comet-trigger-hint";
-        hint.textContent = item.hint;
-        button.appendChild(hint);
+      const side = item.keys ?? item.hint;
+      if (side) {
+        const note = this.ownerDocument().createElement("span");
+        note.className = item.keys ? "comet-trigger-hint is-keys" : "comet-trigger-hint";
+        note.textContent = side;
+        button.appendChild(note);
       }
-      if (item.keys) {
-        const keys = this.ownerDocument().createElement("span");
-        keys.className = "comet-trigger-keys";
-        keys.textContent = item.keys;
-        button.appendChild(keys);
-      }
-      listSide.appendChild(button);
+      dom.appendChild(button);
     });
-    if (active.kind === "slash") {
-      const selected = active.items[active.index];
-      const kind = selected ? BLOCK_PREVIEW[selected.id] : undefined;
-      if (kind) {
-        const preview = this.ownerDocument().createElement("div");
-        preview.className = "comet-trigger-preview";
-        const demo = this.ownerDocument().createElement("div");
-        demo.className = `comet-trigger-demo ${kind.cls}`;
-        if (selected.id === "table") {
-          const mini = this.ownerDocument().createElement("table");
-          const headRow = this.ownerDocument().createElement("tr");
-          for (const word of ["Name", "Value"]) {
-            const th = this.ownerDocument().createElement("th");
-            th.textContent = word;
-            headRow.appendChild(th);
-          }
-          const bodyRow = this.ownerDocument().createElement("tr");
-          for (const word of ["Alice", "42"]) {
-            const td = this.ownerDocument().createElement("td");
-            td.textContent = word;
-            bodyRow.appendChild(td);
-          }
-          mini.append(headRow, bodyRow);
-          demo.appendChild(mini);
-        } else {
-          demo.textContent = kind.demo;
-        }
-        const about = this.ownerDocument().createElement("div");
-        about.className = "comet-trigger-about";
-        about.textContent = kind.about;
-        preview.append(demo, about);
-        cols.appendChild(preview);
-      }
-    }
-    const foot = this.ownerDocument().createElement("div");
-    foot.className = "comet-trigger-foot";
-    foot.textContent = active.kind === "slash" ? "↑↓ Navigate · ↵ Select · Esc Dismiss" : "↑↓ Navigate · ↵ Insert · Esc Dismiss";
-    dom.appendChild(foot);
     dom.querySelector(".comet-trigger-item.is-active")?.scrollIntoView({ block: "nearest" });
   }
 
@@ -618,40 +501,26 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
       new Plugin<TriggerState>({
         key: pluginKey,
         state: {
-          init: (): TriggerState => ({ active: null, dismissedFrom: null, filter: "All" }),
+          init: (): TriggerState => ({ active: null, dismissedFrom: null }),
           apply(tr: Transaction, prev: TriggerState, _oldState: EditorState, newState: EditorState) {
-            const meta = tr.getMeta(pluginKey) as { index?: number; dismissedFrom?: number | null; filter?: string } | undefined;
-            const filter = typeof meta?.filter === "string" ? meta.filter : prev.filter;
-            // The rail's choice narrows the slash list (falling back to the
-            // whole list if a typed query leaves the category empty), and
-            // the shown list is capped so the menu stays a menu.
-            const withFilter = (candidate: ActiveTrigger | null): ActiveTrigger | null => {
-              if (!candidate) return null;
-              if (candidate.kind !== "slash") return candidate;
-              let items = filter === "All" ? candidate.items : candidate.items.filter((item) => (item.group ?? "") === filter);
-              if (!items.length) items = candidate.items;
-              items = items.slice(0, 24);
-              if (!items.length) return null;
-              const index = typeof meta?.filter === "string" ? 0 : Math.min(candidate.index, items.length - 1);
-              return { ...candidate, items, index: Math.max(0, index) };
-            };
+            const meta = tr.getMeta(pluginKey) as { index?: number; dismissedFrom?: number | null } | undefined;
             if (meta && typeof meta === "object" && "dismissedFrom" in meta) {
-              if (meta.dismissedFrom === null) return { active: withFilter(findTrigger(newState, getMentions)), dismissedFrom: null, filter };
-              return { active: null, dismissedFrom: meta.dismissedFrom ?? null, filter };
+              if (meta.dismissedFrom === null) return { active: findTrigger(newState, getMentions), dismissedFrom: null };
+              return { active: null, dismissedFrom: meta.dismissedFrom ?? null };
             }
-            const active = withFilter(findTrigger(newState, getMentions));
+            const active = findTrigger(newState, getMentions);
             if (prev.dismissedFrom !== null) {
-              if (!active) return { active: null, dismissedFrom: null, filter: "All" };
-              if (active.from === prev.dismissedFrom) return { active: null, dismissedFrom: prev.dismissedFrom, filter };
-              return { active, dismissedFrom: null, filter };
+              if (!active) return { active: null, dismissedFrom: null };
+              if (active.from === prev.dismissedFrom) return { active: null, dismissedFrom: prev.dismissedFrom };
+              return { active, dismissedFrom: null };
             }
             if (meta && typeof meta.index === "number" && prev.active && active && prev.active.from === active.from) {
-              return { active: { ...active, index: Math.max(0, Math.min(meta.index, active.items.length - 1)) }, dismissedFrom: null, filter };
+              return { active: { ...active, index: Math.max(0, Math.min(meta.index, active.items.length - 1)) }, dismissedFrom: null };
             }
-            if (active && prev.active && prev.active.from === active.from && prev.active.kind === active.kind && prev.filter === filter) {
-              return { active: { ...active, index: Math.min(prev.active.index, active.items.length - 1) }, dismissedFrom: null, filter };
+            if (active && prev.active && prev.active.from === active.from && prev.active.kind === active.kind) {
+              return { active: { ...active, index: Math.min(prev.active.index, active.items.length - 1) }, dismissedFrom: null };
             }
-            return { active, dismissedFrom: null, filter: active ? filter : "All" };
+            return { active, dismissedFrom: null };
           },
         },
         props: {

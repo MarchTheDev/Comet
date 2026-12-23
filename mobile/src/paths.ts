@@ -41,7 +41,7 @@ export function fileKind(path: string): FileKind {
   if (TEXT.has(extension)) return "text";
   if (IMAGES.has(extension)) return "image";
   if (extension === "comet-todo") return "todo";
-  if (extension === "comet-whiteboard") return "whiteboard";
+  if (extension === "canva" || extension === "comet-whiteboard") return "whiteboard";
   if (SPREADSHEETS.has(extension)) return "spreadsheet";
   return "other";
 }
@@ -55,7 +55,7 @@ export function kindLabel(path: string): string {
   if (kind === "text") return "Text file";
   if (kind === "image") return "Image";
   if (kind === "todo") return "To-do board";
-  if (kind === "whiteboard") return "Whiteboard";
+  if (kind === "whiteboard") return "Canvas";
   if (kind === "spreadsheet") return "Spreadsheet";
   if (extension === "pdf") return "PDF document";
   return extension ? `${extension.toUpperCase()} file` : "File";

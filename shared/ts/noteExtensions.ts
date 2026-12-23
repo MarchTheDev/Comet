@@ -4,6 +4,7 @@ import Link from "@tiptap/extension-link";
 import { BulletList, OrderedList, TaskItem, TaskList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
 import Paragraph from "@tiptap/extension-paragraph";
+import Heading from "@tiptap/extension-heading";
 import { MarkdownManager } from "@tiptap/markdown";
 import { Fragment, type Mark, type Node as ProseMirrorNode, type NodeType } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
@@ -697,7 +698,64 @@ export const cometLinkExtension = Link.extend({
   HTMLAttributes: { rel: "noopener noreferrer nofollow", target: null },
 });
 
+/** Text alignment of a block, written in the file as the one piece of HTML
+ * every Markdown reader understands (`<p style="text-align:center">`); the
+ * default (left) is written as plain Markdown, so aligned blocks are the
+ * only ones carrying the tag. */
+type TextAlignAttr = "left" | "center" | "right" | "justify";
+
+function textAlignValue(value: unknown): TextAlignAttr | null {
+  return value === "left" || value === "center" || value === "right" || value === "justify" ? value : null;
+}
+
+const textAlignAttribute = {
+  default: null as TextAlignAttr | null,
+  parseHTML: (element: HTMLElement): TextAlignAttr | null => {
+    const match = /text-align\s*:\s*(left|center|right|justify)/i.exec(element.getAttribute("style") ?? "");
+    return match ? (match[1].toLowerCase() as TextAlignAttr) : null;
+  },
+  renderHTML: (attributes: Record<string, unknown>) => {
+    const align = textAlignValue(attributes.textAlign);
+    return align && align !== "left" ? { style: `text-align: ${align}` } : {};
+  },
+};
+
 const CometParagraph = Paragraph.extend({
+  // Below the typing guards (1000) and the trigger menus (950): TipTap
+  // gathers plugins from the reversed extension list, so at the paragraph's
+  // inherited 1000 its Enter keymap ran before both — swallowing the echo
+  // suppression and the slash menu's Enter. At 900 the guards see the press
+  // first, the menus choose on theirs, and only then does this Enter write
+  // its line break.
+  priority: 900,
+  addAttributes() {
+    return { textAlign: textAlignAttribute };
+  },
+  // Enter writes the next line of the same block — a hard line break, the way
+  // writing on paper does — instead of starting a new block. Lists keep
+  // their own Enter (the next dot), headings theirs (text below), and code
+  // blocks their new lines; making a new block is what the block handle's
+  // `+` and the `/` menu are for.
+  addKeyboardShortcuts() {
+    return {
+      Enter: ({ editor }) => {
+        const { selection } = editor.state;
+        const $from = selection.$from;
+        if ($from.parent.type.name !== "paragraph") return false;
+        // A fence typed on this line still becomes a code block on Enter
+        // (CometCodeBlock's own Enter, which this one must not pre-empt).
+        const lineText = $from.parent.textBetween(0, $from.parentOffset, "\n", "\n");
+        const currentLine = lineText.slice(lineText.lastIndexOf("\n") + 1);
+        if (CODE_FENCE_ENTER.test(currentLine)) return false;
+        for (let depth = $from.depth; depth >= 1; depth -= 1) {
+          const ancestor = $from.node(depth).type.name;
+          if (ancestor === "listItem" || ancestor === "taskItem") return false;
+        }
+        editor.chain().deleteSelection().insertContent({ type: "hardBreak" }).run();
+        return true;
+      },
+    };
+  },
   parseMarkdown: (token, helpers) => {
     const tokens = token.tokens ?? [];
     if (
@@ -713,8 +771,31 @@ const CometParagraph = Paragraph.extend({
     if (!node) return "";
     const content = Array.isArray(node.content) ? node.content : [];
     if (content.length === 0) return "";
+    // A paragraph holding only line breaks is an empty line: the blank line
+    // between blocks already says that in the file.
+    if (content.every((child) => child.type === "hardBreak")) return "";
     const rendered = h.renderChildren(content);
-    return NBSP_ONLY_PARAGRAPH.test(rendered) ? "" : rendered;
+    if (NBSP_ONLY_PARAGRAPH.test(rendered)) return "";
+    const align = textAlignValue(node.attrs?.textAlign);
+    return align && align !== "left" ? `<p style="text-align:${align}">${rendered}</p>` : rendered;
+  },
+});
+
+const CometHeading = Heading.extend({
+  addAttributes() {
+    return {
+      level: { default: 1, rendered: false },
+      textAlign: textAlignAttribute,
+    };
+  },
+  renderMarkdown: (node, h) => {
+    if (!node) return "";
+    const level = typeof node.attrs?.level === "number" && node.attrs.level >= 1 && node.attrs.level <= 6 ? node.attrs.level : 1;
+    const content = Array.isArray(node.content) ? node.content : [];
+    if (!content.length) return "";
+    const rendered = h.renderChildren(content);
+    const align = textAlignValue(node.attrs?.textAlign);
+    return align && align !== "left" ? `<h${level} style="text-align:${align}">${rendered}</h${level}>` : `${"#".repeat(level)} ${rendered}`;
   },
 });
 
@@ -1098,7 +1179,7 @@ const CometListSetup = Extension.create({
 /**
  * Ghost text in empty blocks, the way AFFiNE (and Notion) show it: an empty
  * heading says "Heading 1" in grey at its own size, an empty paragraph says
- * "Type / for blocks", an empty to-do says "To-do". It is only ever drawn —
+ * "Start writing…", an empty to-do says "To-do". It is only ever drawn —
  * a widget decoration, never part of the document — and it is hidden
  * whenever the editor is not editable, so a note being read shows no ghosts.
  */
@@ -1110,22 +1191,35 @@ function ghostTextFor(node: ProseMirrorNode, parent: ProseMirrorNode | null): st
   const parentName = parent?.type.name;
   if (parentName === "taskItem") return "To-do";
   if (parentName === "listItem" || parentName === "blockquote" || parentName === "tableCell" || parentName === "tableHeader") return null;
-  return "Type / for blocks";
+  return "Start writing…";
+}
+
+/** A block holding only hard line breaks (Enter pressed on an empty line)
+ * still reads as empty, so its ghost text stays. */
+function onlyLineBreaks(node: ProseMirrorNode): boolean {
+  let only = true;
+  node.forEach((child) => {
+    if (child.type.name !== "hardBreak") only = false;
+  });
+  return only;
 }
 
 function ghostDecorations(doc: ProseMirrorNode): DecorationSet {
   const decorations: Decoration[] = [];
   doc.descendants((node, pos, parent) => {
-    if (!node.isTextblock || node.content.size > 0 || node.type.spec.code) return undefined;
+    if (!node.isTextblock || !onlyLineBreaks(node) || node.type.spec.code) return undefined;
     const text = ghostTextFor(node, parent ?? null);
     if (!text) return undefined;
+    // side 1 puts the ghost after the caret's place, so the caret rests at
+    // the start of the empty line with the words after it — side -1 drew the
+    // words first and left the caret blinking at their end.
     decorations.push(Decoration.widget(pos + 1, (view) => {
       const span = view.dom.ownerDocument.createElement("span");
       span.className = "comet-ghost";
       span.textContent = text;
       span.setAttribute("aria-hidden", "true");
       return span;
-    }, { side: -1, ignoreSelection: true }));
+    }, { side: 1, ignoreSelection: true }));
     return undefined;
   });
   return DecorationSet.create(doc, decorations);
@@ -1166,6 +1260,7 @@ export const noteBlockExtensions = [
   CometTypingGuards,
   CometListSetup,
   CometParagraph,
+  CometHeading,
   CometCodeBlock,
   CometBulletList,
   CometOrderedList,

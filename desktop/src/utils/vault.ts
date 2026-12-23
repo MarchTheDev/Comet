@@ -51,20 +51,22 @@ export function noteTitle(name: string): string {
 
 /** Special Comet document & web shortcut extensions remain on disk, but are not useful labels. */
 export function displayEntryName(name: string): string {
-  return name.replace(/\.(?:comet-todo|comet-whiteboard|url)$/i, "");
+  return name.replace(/\.(?:comet-todo|comet-whiteboard|canva|url)$/i, "");
 }
 
 /**
- * Keep special document/shortcut extensions (`.url`, `.comet-todo`, `.comet-whiteboard`)
+ * Keep special document/shortcut extensions (`.url`, `.comet-todo`, `.canva`)
  * intact when renaming titles so editing a saved video/board title never breaks its format,
  * and keep an existing file's extension when no new extension was typed.
  */
 export function preserveRenamedExtension(originalName: string, nextInput: string): string {
   const trimmed = nextInput.trim();
   if (!trimmed) return trimmed;
-  const specialMatch = /\.(?:comet-todo|comet-whiteboard|url)$/i.exec(originalName);
+  const specialMatch = /\.(?:comet-todo|comet-whiteboard|canva|url)$/i.exec(originalName);
   if (specialMatch) {
-    const suffix = specialMatch[0];
+    // A canvas keeps its `.canva` ending — including one still carrying the
+    // old `.comet-whiteboard` name, which a rename finishes converting.
+    const suffix = specialMatch[0].toLowerCase() === ".comet-whiteboard" ? ".canva" : specialMatch[0];
     if (trimmed.toLowerCase().endsWith(suffix.toLowerCase())) return trimmed;
     return `${trimmed}${suffix}`;
   }

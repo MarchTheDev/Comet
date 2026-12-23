@@ -63,4 +63,12 @@ check('incomplete markers remain ordinary text', parseInline('**unclosed').every
 check('word count ignores Markdown syntax and link targets', countWords('# Hello world\n- [x] Do the thing\n[link](https://example.com)\n```ts\nconst answer = 42\n```') === 9);
 check('word count handles Unicode and empty notes', countWords('') === 0 && countWords('Caffè e montagna') === 3);
 
+
+{
+  const aligned = parseBlocks('<p style="text-align:center">middle</p>\n\n<h2 style="text-align:right">Head</h2>\n\nplain').filter((block) => block.kind !== 'blank');
+  check('aligned paragraphs and headings are read with their alignment', aligned[0].kind === 'p' && aligned[0].align === 'center' && aligned[0].inlines.some((piece) => piece.text === 'middle'));
+  check('aligned headings keep their level and alignment', aligned[1].kind === 'h' && aligned[1].align === 'right' && aligned[1].level === 2 && aligned[1].inlines.some((piece) => piece.text === 'Head'));
+  check('plain paragraphs carry no alignment', aligned[2].kind === 'p' && aligned[2].align === undefined);
+}
+
 globalThis.__cometFailures = (globalThis.__cometFailures ?? 0) + failures;

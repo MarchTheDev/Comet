@@ -1,4 +1,4 @@
-import { AppSelect } from "./AppSelect";
+import { ColorMenu, HIGHLIGHT_PALETTE, PALETTE } from "./ColorMenu";
 import { arranging, cancelLift, clearArrangement, dropZone, liftForDrag, nearestRestingRow, restRect, restingRow, settleArrangement, showArrangement, hideDragGhost } from "./utils/arrange";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type MouseEvent } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
@@ -16,7 +16,7 @@ import {
   FolderOpen, FolderPlus, GitBranch, GripVertical, Network, Image as ImageIcon, Italic, Link2,
   ListChecks, LoaderCircle, Maximize2, Minimize2,
   MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Rss,
-  Search, Settings2, Sparkles, Square, Star, Pin, Tag, Upload, WalletCards, Wrench, Underline, Strikethrough, Highlighter, Trash2, Undo2, Redo2, X, type LucideIcon,
+  Search, Settings2, Sparkles, Square, Star, Pin, Tag, Upload, WalletCards, Wrench, Underline, Strikethrough, Highlighter, Trash2, Undo2, Redo2, X, AlignLeft, AlignCenter, AlignRight, AlignJustify, type LucideIcon,
 } from "lucide-react";
 import type { EditorProps } from "@tiptap/pm/view";
 import Image from "@tiptap/extension-image";
@@ -621,6 +621,7 @@ function App() {
   const extensions = useMemo(() => [
     StarterKit.configure({
       paragraph: false,
+      heading: false,
       codeBlock: false,
       bulletList: false,
       orderedList: false,
@@ -804,6 +805,8 @@ function App() {
       underline: current?.isActive("underline") ?? false,
       strike: current?.isActive("strike") ?? false,
       highlight: current?.isActive("highlight") ?? false,
+      highlightColor: String(current?.getAttributes("highlight").color || ""),
+      textAlign: String(current?.getAttributes("paragraph").textAlign || current?.getAttributes("heading").textAlign || "left"),
       orderedList: current?.isActive("orderedList") ?? false,
       fontSize: String(current?.getAttributes("textStyle").fontSize || ""),
       textColor: String(current?.getAttributes("textStyle").color || "#e6a17f"),
@@ -874,6 +877,17 @@ function App() {
     };
   }, [editor]);
   useEffect(() => { setBubble(null); }, [selectedPath, viewMode]);
+  // The bubble is centred on the selection by measuring it: guessing its
+  // width (as the bar once did, at 600px) pushed it visibly off the words
+  // whenever the selection sat left of centre.
+  const bubbleRef = useRef<HTMLDivElement>(null);
+  const [bubbleHalf, setBubbleHalf] = useState(200);
+  useLayoutEffect(() => {
+    const el = bubbleRef.current;
+    if (!el || !bubble) return;
+    const scale = Number(document.documentElement.style.zoom) || 1;
+    setBubbleHalf(Math.ceil(el.getBoundingClientRect().width / scale / 2));
+  }, [bubble]);
 
   const flushPending = useCallback(() => saveQueue.current!.flush(), []);
   const flushAll = useCallback(() => saveQueue.current!.flushAll(), []);
@@ -909,6 +923,18 @@ function App() {
     try {
       await flushAll();
       if (request !== loadRequest.current) return false;
+      if (/\.comet-whiteboard$/i.test(path) && !isSamplePath(vaultRef.current)) {
+        // A canvas from before the `.canva` name: opening it finishes the
+        // conversion by renaming the file. If that name is already taken,
+        // the board simply opens under its old name, as a canvas still.
+        const migrated = `${path.slice(0, -".comet-whiteboard".length)}.canva`;
+        try {
+          await renameEntry(vaultRef.current, path, migrated);
+          path = migrated;
+          const vaultHere = vaultRef.current;
+          void listVault(vaultHere).then((next) => { if (vaultRef.current === vaultHere) setEntries(next); }).catch(() => undefined);
+        } catch { /* the old name stays; the canvas opens either way */ }
+      }
       loadingRef.current = true;
       setLoading(true);
       const text = isTextFile(path);
@@ -1195,7 +1221,7 @@ function App() {
   const submitCreate = async (event: FormEvent) => {
     event.preventDefault();
     if (!createDialog || dialogBusy) return;
-    const extension = createDialog.kind === "todo" ? ".comet-todo" : createDialog.kind === "whiteboard" ? ".comet-whiteboard" : "";
+    const extension = createDialog.kind === "todo" ? ".comet-todo" : createDialog.kind === "whiteboard" ? ".canva" : "";
     const proposed = extension && entryName.trim() && !entryName.trim().toLowerCase().endsWith(extension) ? `${entryName.trim()}${extension}` : entryName;
     const { name, error } = validEntryName(proposed, createDialog.kind === "todo" || createDialog.kind === "whiteboard" ? "file" : createDialog.kind);
     if (error) {
@@ -1938,7 +1964,7 @@ function App() {
 
   /**
    * A note (or any file) onto a canvas, the AFFiNE way of seeing one document
-   * as a page and as a board: a new `.comet-whiteboard` beside the file,
+   * as a page and as a board: a new `.canva` beside the file,
    * holding the file as a preview card under its title, already connected.
    * The file itself is untouched, and the board format does not change.
    */
@@ -1965,10 +1991,10 @@ function App() {
       const taken = new Set(entriesRef.current.map((entry) => normalizePath(entry.path).toLowerCase()));
       const folder = parentPath(node.path) || vault;
       const stem = `${noteTitle(displayEntryName(node.name))} canvas`;
-      let name = `${stem}.comet-whiteboard`;
+      let name = `${stem}.canva`;
       let path = joinPath(folder, name);
       for (let n = 2; taken.has(normalizePath(path).toLowerCase()); n += 1) {
-        name = `${stem} ${n}.comet-whiteboard`;
+        name = `${stem} ${n}.canva`;
         path = joinPath(folder, name);
       }
       await createNote(vault, path, serializeWhiteboard(board));
@@ -2828,7 +2854,7 @@ function App() {
           </header>
 
           <div ref={workspaceScrollRef} className={`workspace-scroll without-cover${workspaceView === "rss" ? " rss-viewport" : ""}${dropIndicator?.surface === "workspace" && dropIndicator.path === workspaceDestination && dropIndicator.position === "into" ? " drop-target" : ""}`} data-drop-folder={workspaceDestination} onScroll={() => { if (linkContextMenu) setLinkContextMenu(null); setBubble(null); }} onClick={(event) => { const target = event.target as Element; if (!target.closest("button, a, input, select, textarea, [contenteditable=true], .workspace-entry, .brain-node, .todo-card, .todo-link-hit, .note-card, .media-card")) clearSelection(); }} onDragOver={(event) => { event.preventDefault(); showDropIndicator({ path: workspaceDestination, position: "into", surface: "workspace" }); }} onDrop={(event) => dropToFolder(event, workspaceDestination)} onContextMenu={(event) => { if (event.target === event.currentTarget) openNewMenu(event, workspaceDestination); }}>
-            {workspaceView === "tree" ? <TreeExplore key={vaultPath} vault={vaultPath} name={vaultName} tree={tree} onOpen={openEntry} onContext={entryContext} selectedPaths={selection} onActivate={activateSelection} onClearSelection={clearSelection} dropIndicator={dropIndicator?.surface === "map" ? dropIndicator : null} dropGroup={dropIndicator?.surface === "map" ? dropGroup : ""} onDragStart={dragStart} onDragOverNode={(event, item) => dragOverTree(event, item, "map")} onDropNode={(event, item) => dropOnTree(event, item, "map")} onDragOverRoot={(event) => { event.preventDefault(); event.stopPropagation(); const root = (event.target as Element).closest<HTMLElement>("[data-map-path]"); if (root?.dataset.mapPath === vaultPath && (!dragSourceRef.current || normalizePath(parentPath(dragSourceRef.current)) !== normalizePath(vaultPath))) showDropIndicator({ path: vaultPath, position: "into", surface: "map", source: dragSourceRef.current }); else showDropIndicator(null); }} onDropRoot={(event) => { const root = (event.target as Element).closest<HTMLElement>("[data-map-path]"); if (root?.dataset.mapPath === vaultPath) dropToFolder(event, vaultPath); else { event.preventDefault(); event.stopPropagation(); showDropIndicator(null); } }} /> : workspaceView === "brain" ? <BrainExplore key={vaultPath} vault={vaultPath} name={vaultName} entries={entries} onOpen={openEntry} onContext={entryContext} selectedPaths={selection} onActivate={activateSelection} onClearSelection={clearSelection} /> : workspaceView === "calendar" ? <CalendarView key={vaultPath} vault={vaultPath} name={vaultName} showSubscriptions={settings.subscriptionsOnCalendar} /> : workspaceView === "subscriptions" ? <SubscriptionsView key={vaultPath} vault={vaultPath} iconsOnline={settings.subscriptionIconsOnline} onCalendar={settings.subscriptionsOnCalendar} /> : workspaceView === "rss" ? <RssView key={vaultPath} vault={vaultPath} name={vaultName} /> : workspaceView === "tools" ? <ToolsView active={activeTool} onToolChange={(tool) => { setActiveTool(tool); recordNavigation("tools", "", tool); }} /> : workspaceView === "settings" ? <SettingsPage settings={settings} persisted={settingsPersisted} isSample={isSample} workspace={vaultPath} workspaceName={vaultName} onOpenWorkspace={(path) => { void activateVault(path, false); }} modifier={modifier} desktop={desktopAvailable} trayAvailable={trayAvailable} section={settingsSection} onSection={setSettingsSection} version={APP_VERSION} update={availableUpdate} updateStatus={updateStatus} updateInstallStep={updateInstallStep} updateChecking={updateChecking} updatePreferences={updatePreferences} onUpdatePreferencesChange={(next) => { changeUpdatePreferences(next); if (next.includePrereleases !== updatePreferences.includePrereleases) void runUpdateCheck(false, next); }} onCheckUpdate={() => void runUpdateCheck()} onInstallUpdate={() => void installUpdate()} onUpdatePage={openUpdatePage} onChange={updateSettings} onBack={() => history.index > 0 ? void navigateHistory(-1) : void showOverview("all")} onOpenVault={() => void openVault()} /> : workspaceView === "whiteboard" && selectedPath && parseWhiteboard(content) ? <div className="todo-workspace"><div className="media-top-actions"><button className="icon-button" type="button" aria-label={`More options for ${selectedName}`} onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={19} /></button></div><Whiteboard key={selectedPath} path={selectedPath} vault={vaultPath} entries={entries} onOpenFile={(file) => void selectNote(file)} board={parseWhiteboard(content)!} name={selectedName.replace(/\.comet-whiteboard$/i, "")} saveState={saveState} onChange={updateWhiteboard} onRename={() => openRename({ name: selectedName, path: selectedPath, kind: "file", children: [] })} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} /></div> : workspaceView === "todo" && selectedPath && parseTodo(content) ? <div className="todo-workspace"><div className="media-top-actions"><button className={`icon-button ${itemMeta(metadata, selectedPath).pinned ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).pinned ? "Unpin board" : "Pin board"} onClick={() => toggleProperty(selectedPath, "pinned")}><Pin size={17} /></button><button className={`icon-button ${itemMeta(metadata, selectedPath).favorite ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).favorite ? "Remove board from favorites" : "Add board to favorites"} onClick={() => toggleProperty(selectedPath, "favorite")}><Star size={17} /></button><button className="icon-button" type="button" aria-label="Edit board tags" onClick={() => openTags(selectedPath)}><Tag size={17} /></button><button className="icon-button" type="button" aria-label={`More options for ${selectedName}`} onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={19} /></button></div><TodoBoard key={selectedPath} board={parseTodo(content)!} arrowheads={settings.todoArrowheads} name={selectedName.replace(/\.comet-todo$/i, "")} onRename={() => openRename({ name: selectedName, path: selectedPath, kind: "file", children: [] })} saveState={saveState} onChange={updateTodo} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} /></div> : workspaceView === "note" && selectedPath ? <section className="note-card" aria-label={`File: ${selectedName}`}>
+            {workspaceView === "tree" ? <TreeExplore key={vaultPath} vault={vaultPath} name={vaultName} tree={tree} onOpen={openEntry} onContext={entryContext} selectedPaths={selection} onActivate={activateSelection} onClearSelection={clearSelection} dropIndicator={dropIndicator?.surface === "map" ? dropIndicator : null} dropGroup={dropIndicator?.surface === "map" ? dropGroup : ""} onDragStart={dragStart} onDragOverNode={(event, item) => dragOverTree(event, item, "map")} onDropNode={(event, item) => dropOnTree(event, item, "map")} onDragOverRoot={(event) => { event.preventDefault(); event.stopPropagation(); const root = (event.target as Element).closest<HTMLElement>("[data-map-path]"); if (root?.dataset.mapPath === vaultPath && (!dragSourceRef.current || normalizePath(parentPath(dragSourceRef.current)) !== normalizePath(vaultPath))) showDropIndicator({ path: vaultPath, position: "into", surface: "map", source: dragSourceRef.current }); else showDropIndicator(null); }} onDropRoot={(event) => { const root = (event.target as Element).closest<HTMLElement>("[data-map-path]"); if (root?.dataset.mapPath === vaultPath) dropToFolder(event, vaultPath); else { event.preventDefault(); event.stopPropagation(); showDropIndicator(null); } }} /> : workspaceView === "brain" ? <BrainExplore key={vaultPath} vault={vaultPath} name={vaultName} entries={entries} onOpen={openEntry} onContext={entryContext} selectedPaths={selection} onActivate={activateSelection} onClearSelection={clearSelection} /> : workspaceView === "calendar" ? <CalendarView key={vaultPath} vault={vaultPath} name={vaultName} showSubscriptions={settings.subscriptionsOnCalendar} /> : workspaceView === "subscriptions" ? <SubscriptionsView key={vaultPath} vault={vaultPath} iconsOnline={settings.subscriptionIconsOnline} onCalendar={settings.subscriptionsOnCalendar} /> : workspaceView === "rss" ? <RssView key={vaultPath} vault={vaultPath} name={vaultName} /> : workspaceView === "tools" ? <ToolsView active={activeTool} onToolChange={(tool) => { setActiveTool(tool); recordNavigation("tools", "", tool); }} /> : workspaceView === "settings" ? <SettingsPage settings={settings} persisted={settingsPersisted} isSample={isSample} workspace={vaultPath} workspaceName={vaultName} onOpenWorkspace={(path) => { void activateVault(path, false); }} modifier={modifier} desktop={desktopAvailable} trayAvailable={trayAvailable} section={settingsSection} onSection={setSettingsSection} version={APP_VERSION} update={availableUpdate} updateStatus={updateStatus} updateInstallStep={updateInstallStep} updateChecking={updateChecking} updatePreferences={updatePreferences} onUpdatePreferencesChange={(next) => { changeUpdatePreferences(next); if (next.includePrereleases !== updatePreferences.includePrereleases) void runUpdateCheck(false, next); }} onCheckUpdate={() => void runUpdateCheck()} onInstallUpdate={() => void installUpdate()} onUpdatePage={openUpdatePage} onChange={updateSettings} onBack={() => history.index > 0 ? void navigateHistory(-1) : void showOverview("all")} onOpenVault={() => void openVault()} /> : workspaceView === "whiteboard" && selectedPath && parseWhiteboard(content) ? <div className="todo-workspace"><div className="media-top-actions"><button className="icon-button" type="button" aria-label={`More options for ${selectedName}`} onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={19} /></button></div><Whiteboard key={selectedPath} path={selectedPath} vault={vaultPath} entries={entries} onOpenFile={(file) => void selectNote(file)} board={parseWhiteboard(content)!} name={selectedName.replace(/\.(?:comet-whiteboard|canva)$/i, "")} saveState={saveState} onChange={updateWhiteboard} onRename={() => openRename({ name: selectedName, path: selectedPath, kind: "file", children: [] })} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} /></div> : workspaceView === "todo" && selectedPath && parseTodo(content) ? <div className="todo-workspace"><div className="media-top-actions"><button className={`icon-button ${itemMeta(metadata, selectedPath).pinned ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).pinned ? "Unpin board" : "Pin board"} onClick={() => toggleProperty(selectedPath, "pinned")}><Pin size={17} /></button><button className={`icon-button ${itemMeta(metadata, selectedPath).favorite ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).favorite ? "Remove board from favorites" : "Add board to favorites"} onClick={() => toggleProperty(selectedPath, "favorite")}><Star size={17} /></button><button className="icon-button" type="button" aria-label="Edit board tags" onClick={() => openTags(selectedPath)}><Tag size={17} /></button><button className="icon-button" type="button" aria-label={`More options for ${selectedName}`} onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={19} /></button></div><TodoBoard key={selectedPath} board={parseTodo(content)!} arrowheads={settings.todoArrowheads} name={selectedName.replace(/\.comet-todo$/i, "")} onRename={() => openRename({ name: selectedName, path: selectedPath, kind: "file", children: [] })} saveState={saveState} onChange={updateTodo} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} /></div> : workspaceView === "note" && selectedPath ? <section className="note-card" aria-label={`File: ${selectedName}`}>
               <div className="document-header note-topbar">
                 <div className="note-topbar-left">
                   <button className="note-topbar-title rename-title" type="button" aria-label={`Rename ${selectedName}`} title="Click to rename" onClick={() => openRename({ name: selectedName, path: selectedPath, kind: "file", children: [] })}><FileText size={15} /><span>{isMarkdown(selectedPath) ? noteTitle(selectedName) : selectedName}</span></button>
@@ -2921,7 +2947,7 @@ function App() {
         <button role="menuitem" type="button" onClick={() => openCreate("note", contextMenu.folder)}><FilePlus2 size={16} /> New file</button>
         <button role="menuitem" type="button" onClick={() => openCreate("folder", contextMenu.folder)}><FolderPlus size={16} /> New folder</button>
         <button role="menuitem" type="button" onClick={() => openCreate("todo", contextMenu.folder)}><ListChecks size={16} /> New to-do board</button>
-        <button role="menuitem" type="button" onClick={() => openCreate("whiteboard", contextMenu.folder)}><Square size={16} /> New whiteboard</button>
+        <button role="menuitem" type="button" onClick={() => openCreate("whiteboard", contextMenu.folder)}><Square size={16} /> New canvas</button>
         <button role="menuitem" type="button" onClick={() => void upload(contextMenu.folder)}><Upload size={16} /> Upload files</button>
         </>}
         {contextMenu.node && <>
@@ -2937,23 +2963,27 @@ function App() {
       </div>}
 
       {bubble && viewMode === "write" && !linkOpen && !hyperlinkDialog && !linkContextMenu && (
-        <div className="selection-bubble" role="toolbar" aria-label="Formatting for the selected text"
+        <div ref={bubbleRef} className="selection-bubble" role="toolbar" aria-label="Formatting for the selected text"
           style={{
-            left: (() => { const scale = Number(document.documentElement.style.zoom) || 1; const vw = window.innerWidth / scale; const half = Math.min(600, vw - 16) / 2 + 8; return Math.max(half, Math.min(bubble.x, vw - half)); })(),
+            left: (() => { const scale = Number(document.documentElement.style.zoom) || 1; const vw = window.innerWidth / scale; return Math.max(bubbleHalf + 8, Math.min(bubble.x, vw - bubbleHalf - 8)); })(),
             top: bubble.y,
             transform: bubble.below ? "translate(-50%, 22px)" : "translate(-50%, calc(-100% - 10px))",
           }}
           onMouseDown={(event) => event.preventDefault()}>
-          <label className="toolbar-select" title="Paragraph style"><span className="sr-only">Paragraph style</span><AppSelect label="Paragraph style" value={formatting?.headingLevel ?? 0} onChange={(value) => { const level = Number(value); if (!level) editor?.chain().focus().setParagraph().run(); else editor?.chain().focus().setHeading({ level: level as 1 | 2 | 3 | 4 }).run(); }}><option value="0">Text</option><option value="1">Heading 1</option><option value="2">Heading 2</option><option value="3">Heading 3</option><option value="4">Heading 4</option></AppSelect></label>
-          <span className="format-divider" />
           <ToolButton label="Bold" icon={Bold} active={formatting?.bold} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleBold().run()} />
           <ToolButton label="Italic" icon={Italic} active={formatting?.italic} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleItalic().run()} />
           <ToolButton label="Underline" icon={Underline} active={formatting?.underline} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleUnderline().run()} />
           <ToolButton label="Strikethrough" icon={Strikethrough} active={formatting?.strike} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleStrike().run()} />
-          <ToolButton label="Highlight" icon={Highlighter} active={formatting?.highlight} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleHighlight().run()} />
+          <span className="format-divider" />
+          <ColorMenu label="Text color" color={formatting?.textColor ?? "#263f4f"} palette={PALETTE} preserveSelection onReset={() => editor?.chain().focus().unsetColor().run()} onChange={(color) => editor?.chain().focus().setColor(color).run()} trigger={<span className="bubble-colour-mark"><span className="bubble-colour-letter" style={{ borderBottomColor: formatting?.textColor ?? "#263f4f" }}>A</span></span>} />
+          <ColorMenu label="Highlight color" color={formatting?.highlightColor || "#f2df8d"} palette={HIGHLIGHT_PALETTE} preserveSelection onReset={() => editor?.chain().focus().unsetHighlight().run()} onChange={(color) => editor?.chain().focus().setHighlight({ color }).run()} trigger={<span className="bubble-colour-mark"><Highlighter size={15} /><span className="bubble-colour-bar" style={{ background: formatting?.highlightColor || "#f2df8d" }} /></span>} />
+          <span className="format-divider" />
+          {([["Align left", AlignLeft, "left"], ["Align center", AlignCenter, "center"], ["Align right", AlignRight, "right"], ["Justify", AlignJustify, "justify"]] as const).map(([label, Icon, value]) => (
+            <ToolButton key={value} label={label} icon={Icon} active={(formatting?.textAlign ?? "left") === value} disabled={!editor || loading} onClick={() => editor?.chain().focus().setTextAlign(value).run()} />
+          ))}
+          <span className="format-divider" />
           <ToolButton label={formatting?.link ? "Edit link" : "Add link"} icon={Link2} active={formatting?.link} disabled={!editor || loading} onClick={openLink} />
           <ToolButton label="Inline code" icon={Code2} active={formatting?.code} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleCode().run()} />
-          <span className="format-divider" />
           <ToolButton label="Clear formatting" icon={Eraser} disabled={!editor || loading} onClick={() => editor?.chain().focus().clearNodes().unsetAllMarks().run()} />
         </div>
       )}
@@ -3197,11 +3227,11 @@ function App() {
       {createDialog && <div className="modal-backdrop" onMouseDown={() => !dialogBusy && setCreateDialog(null)}>
         <form className="modal" role="dialog" aria-modal="true" aria-labelledby="create-title" onSubmit={(event) => void submitCreate(event)} onMouseDown={(event) => event.stopPropagation()}>
           <div className="modal-icon"><FilePlus2 size={20} /></div><button className="modal-close icon-button" type="button" onClick={() => setCreateDialog(null)} aria-label="Close dialog" disabled={dialogBusy}><X size={18} /></button>
-          <h2 id="create-title">New {createDialog.kind === "note" ? "file" : createDialog.kind === "todo" ? "to-do board" : createDialog.kind === "whiteboard" ? "whiteboard" : "folder"}</h2>
-          <p>Give your {createDialog.kind === "note" ? "file" : createDialog.kind === "todo" ? "to-do board" : createDialog.kind === "whiteboard" ? "whiteboard" : "folder"} a name. It will be saved in <strong>{createDialog.folder === vaultPath ? vaultName : relativePath(createDialog.folder, vaultPath)}</strong>.</p>
+          <h2 id="create-title">New {createDialog.kind === "note" ? "file" : createDialog.kind === "todo" ? "to-do board" : createDialog.kind === "whiteboard" ? "canvas" : "folder"}</h2>
+          <p>Give your {createDialog.kind === "note" ? "file" : createDialog.kind === "todo" ? "to-do board" : createDialog.kind === "whiteboard" ? "canvas" : "folder"} a name. It will be saved in <strong>{createDialog.folder === vaultPath ? vaultName : relativePath(createDialog.folder, vaultPath)}</strong>.</p>
           <label className="modal-label" htmlFor="entry-name">{createDialog.kind === "note" ? "File name" : createDialog.kind === "todo" || createDialog.kind === "whiteboard" ? "Board name" : "Folder name"}</label>
           <input id="entry-name" autoFocus value={entryName} onChange={(event) => { setEntryName(event.target.value); setDialogError(""); }} placeholder={createDialog.kind === "note" ? "e.g. ideas.md or list.txt" : createDialog.kind === "todo" || createDialog.kind === "whiteboard" ? "e.g. My ideas" : "Give your folder a name"} autoComplete="off" />
-          {createDialog.kind === "note" && <span className="input-hint">Use any extension. Names without one are saved as .md.</span>}{createDialog.kind === "todo" && <span className="input-hint">Saved as a dedicated .comet-todo file.</span>}{createDialog.kind === "whiteboard" && <span className="input-hint">Saved as a dedicated .comet-whiteboard file.</span>}
+          {createDialog.kind === "note" && <span className="input-hint">Use any extension. Names without one are saved as .md.</span>}{createDialog.kind === "todo" && <span className="input-hint">Saved as a dedicated .comet-todo file.</span>}{createDialog.kind === "whiteboard" && <span className="input-hint">Saved as a dedicated .canva file.</span>}
           {dialogError && <div className="dialog-error" role="alert"><AlertCircle size={15} /> {dialogError}</div>}
           <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setCreateDialog(null)} disabled={dialogBusy}>Cancel</button><button type="submit" className="primary-button" disabled={dialogBusy}>{dialogBusy ? "Creating…" : `Create ${createDialog.kind === "note" ? "file" : createDialog.kind === "todo" || createDialog.kind === "whiteboard" ? "board" : "folder"}`}</button></div>
         </form>
@@ -3212,7 +3242,7 @@ function App() {
           <div className="modal-icon"><Pencil size={20} /></div><button className="modal-close icon-button" type="button" onClick={() => setRenameNode(null)} aria-label="Close dialog" disabled={dialogBusy}><X size={18} /></button>
           <h2 id="rename-title">Rename {renameNode.kind === "folder" ? "folder" : "file"}</h2><p>Choose a new name for <strong>{renameNode.name}</strong>. Links in other notes won't be updated automatically.</p>
           <label className="modal-label" htmlFor="rename-name">Name</label><input id="rename-name" autoFocus value={entryName} onChange={(event) => { setEntryName(event.target.value); setDialogError(""); }} autoComplete="off" />
-          {renameNode.kind === "file" && <span className="input-hint">{/\.(?:url|comet-todo|comet-whiteboard)$/i.test(renameNode.name) ? "The shortcut or board format is kept automatically." : "Your file extension is kept automatically unless you include a new one."}</span>}
+          {renameNode.kind === "file" && <span className="input-hint">{/\.(?:url|comet-todo|comet-whiteboard|canva)$/i.test(renameNode.name) ? "The shortcut or board format is kept automatically." : "Your file extension is kept automatically unless you include a new one."}</span>}
           {dialogError && <div className="dialog-error" role="alert"><AlertCircle size={15} /> {dialogError}</div>}
           <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setRenameNode(null)} disabled={dialogBusy}>Cancel</button><button type="submit" className="primary-button" disabled={dialogBusy}>{dialogBusy ? "Renaming…" : "Rename"}</button></div>
         </form>

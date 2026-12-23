@@ -183,7 +183,7 @@ export function WhiteboardFilePicker({ vault, entries, exclude, onPick, onCancel
   return (
     <div className="modal-backdrop" onMouseDown={onCancel}>
       <div className="modal whiteboard-file-picker" role="dialog" aria-modal="true" aria-labelledby="file-picker-title" onMouseDown={(event) => event.stopPropagation()} onKeyDown={onKeyDown}>
-        <h2 id="file-picker-title">Add a file to this whiteboard</h2>
+        <h2 id="file-picker-title">Add a file to this canvas</h2>
         <p>The card links to the file; the file itself stays where it is.</p>
         <label className="whiteboard-file-search"><Search size={15} aria-hidden="true" /><input ref={field} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a file…" aria-label="Find a file" /></label>
         <div className="whiteboard-file-list" ref={list} role="listbox" aria-label="Files in this workspace">

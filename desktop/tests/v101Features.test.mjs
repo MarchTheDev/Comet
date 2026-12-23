@@ -1017,6 +1017,7 @@ function typeTextWithInputRules(editor, text) {
     'displayEntryName hides .url and preserveRenamedExtension keeps .url / .md / board extensions when renaming titles',
     displayEntryName('YouTube - dQw4w9WgXcQ.url') === 'YouTube - dQw4w9WgXcQ' &&
       preserveRenamedExtension('YouTube - dQw4w9WgXcQ.url', 'Episode 1.2 Highlights') === 'Episode 1.2 Highlights.url' &&
+      preserveRenamedExtension('Old board.comet-whiteboard', 'New name') === 'New name.canva' && preserveRenamedExtension('Board.canva', 'Renamed') === 'Renamed.canva' &&
       fileKind(preserveRenamedExtension('YouTube - dQw4w9WgXcQ.url', 'Episode 1.2 Highlights')) === 'link' &&
       preserveRenamedExtension('Welcome.md', 'Project Roadmap') === 'Project Roadmap.md' &&
       preserveRenamedExtension('Tasks.comet-todo', 'Sprint 2.0') === 'Sprint 2.0.comet-todo',

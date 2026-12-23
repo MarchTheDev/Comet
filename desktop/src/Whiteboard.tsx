@@ -28,6 +28,10 @@ import {
   Minus,
   PaintBucket,
   PanelTop,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  AlignJustify,
   Pencil,
   Plus,
   Quote,
@@ -60,6 +64,7 @@ import {
   LinkEmbeds,
   normalizeEmbedUrl,
   openExternalWebUrl,
+  showSystemPath,
   SystemPaths,
 } from "./utils/linkEmbeds";
 import { trackConnectorDots } from "./utils/connectorDot";
@@ -83,7 +88,8 @@ import { beginListReorder, movedInList } from "./utils/arrange";
 import { WhiteboardFileBody, WhiteboardFilePicker, findWorkspaceFile } from "./WhiteboardFileCard";
 import { WhiteboardQuickView } from "./WhiteboardQuickView";
 import { fileKind } from "./utils/fileTypes";
-import { parentPath, relativePath, type Entry } from "./utils/vault";
+import { isMarkdown, parentPath, relativePath, resolveVaultAsset, type Entry } from "./utils/vault";
+import { systemPath } from "./utils/systemPaths";
 import { boardRoom, isWorkspaceFilePath, serializeWhiteboard } from "./utils/whiteboard";
 
 const NO_ENTRIES: readonly Entry[] = [];
@@ -296,6 +302,37 @@ function ShapeOutline({ shape }: { shape: WhiteboardShape }) {
   );
 }
 
+/** The workspace a canvas text box (or to-do) can resolve typed places
+ * against: `folder/note.md` as written, from the canvas's folder or the
+ * workspace root, to the file it names there. */
+function boardWorkspace(vault: string, entries: readonly Entry[], board: string, openFile: ((path: string) => void) | undefined) {
+  if (!vault || !openFile) return null;
+  const inside = (value: string): string | null => {
+    const parts: string[] = [];
+    for (const part of value.split("/")) {
+      if (!part || part === ".") continue;
+      if (part === "..") { if (!parts.length) return null; parts.pop(); continue; }
+      parts.push(part);
+    }
+    return parts.length ? parts.join("/") : null;
+  };
+  const files = new Map<string, string>();
+  for (const entry of entries) {
+    const rel = relativePath(entry.path, vault);
+    if (rel && rel !== ".") files.set(rel, entry.path);
+  }
+  const boardDir = board ? relativePath(parentPath(board), vault) : "";
+  return {
+    resolve: (place: string) => {
+      const fromRoot = inside(place);
+      if (fromRoot && files.has(fromRoot)) return files.get(fromRoot) ?? null;
+      const joined = inside(`${boardDir === "." ? "" : boardDir}/${place}`);
+      return joined && files.has(joined) ? files.get(joined) ?? null : null;
+    },
+    open: openFile,
+  };
+}
+
 function WhiteboardRichText({
   boardPath,
   itemId,
@@ -345,6 +382,7 @@ function WhiteboardRichText({
       extensions: [
         StarterKit.configure({
           paragraph: false,
+          heading: false,
           codeBlock: false,
           bulletList: false,
           orderedList: false,
@@ -361,34 +399,7 @@ function WhiteboardRichText({
           onOpenUrl: openExternalWebUrl,
         }),
         SystemPaths.configure({
-          getWorkspace: () => {
-            const { vault: wsVault, entries: wsEntries, onOpenFile: openFile, boardPath: board } = workspaceRef.current;
-            if (!wsVault || !openFile) return null;
-            const inside = (value: string): string | null => {
-              const parts: string[] = [];
-              for (const part of value.split("/")) {
-                if (!part || part === ".") continue;
-                if (part === "..") { if (!parts.length) return null; parts.pop(); continue; }
-                parts.push(part);
-              }
-              return parts.length ? parts.join("/") : null;
-            };
-            const files = new Map<string, string>();
-            for (const entry of wsEntries) {
-              const rel = relativePath(entry.path, wsVault);
-              if (rel && rel !== ".") files.set(rel, entry.path);
-            }
-            const boardDir = board ? relativePath(parentPath(board), wsVault) : "";
-            return {
-              resolve: (place) => {
-                const fromRoot = inside(place);
-                if (fromRoot && files.has(fromRoot)) return files.get(fromRoot) ?? null;
-                const joined = inside(`${boardDir === "." ? "" : boardDir}/${place}`);
-                return joined && files.has(joined) ? files.get(joined) ?? null : null;
-              },
-              open: openFile,
-            };
-          },
+          getWorkspace: () => { const { vault: wsVault, entries: wsEntries, onOpenFile: openFile, boardPath: board } = workspaceRef.current; return boardWorkspace(wsVault, wsEntries, board, openFile); },
         }),
         Markdown,
       ],
@@ -481,6 +492,32 @@ function WhiteboardRichText({
     <div
       className="whiteboard-rich-wrap"
       onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        if (event.button !== 0 || event.nativeEvent.defaultPrevented) return;
+        const target = event.target instanceof Element ? event.target : null;
+        if (!target || target.closest(".comet-link-embed, .inline-video")) return;
+        const selection = window.getSelection?.();
+        if (selection && !selection.isCollapsed) return;
+        // A safety net under the editor's own path-link handling (which may
+        // never get its click on a canvas): a path dressed as a link, and a
+        // plain link mark to a workspace note or a place on this computer,
+        // open the way they do in a note. When the editor's handler already
+        // acted, the click arrives marked prevented and this stays out.
+        const workspacePath = target.closest("[data-workspace-path]")?.getAttribute("data-workspace-path") ?? "";
+        const { vault: wsVault, entries: wsEntries, onOpenFile: openFile, boardPath: board } = workspaceRef.current;
+        const workspace = boardWorkspace(wsVault, wsEntries, board, openFile);
+        if (workspacePath && workspace) { event.preventDefault(); workspace.open(workspacePath); return; }
+        const systemTarget = target.closest("[data-system-path]");
+        if (systemTarget) { event.preventDefault(); showSystemPath(systemTarget.getAttribute("data-system-path") ?? ""); return; }
+        const link = target.closest("a");
+        if (!link) return;
+        const href = link.getAttribute("href") || "";
+        const notePath = resolveVaultAsset(wsVault, board, href);
+        if (notePath && isMarkdown(notePath) && workspace) { event.preventDefault(); workspace.open(notePath); return; }
+        const typedPath = systemPath(href);
+        if (typedPath) { event.preventDefault(); showSystemPath(typedPath); return; }
+        if (/^(?:https?|mailto):/i.test(href)) { event.preventDefault(); openExternalWebUrl(href); }
+      }}
     >
       <div className="whiteboard-text-toolbar" role="toolbar" aria-label="Text box formatting">
         <button
@@ -620,6 +657,24 @@ function WhiteboardRichText({
         >
           <Code2 size={13} />
         </button>
+        <span className="whiteboard-toolbar-sep" />
+        {([["Align left", AlignLeft, "left"], ["Align center", AlignCenter, "center"], ["Align right", AlignRight, "right"], ["Justify", AlignJustify, "justify"]] as const).map(([label, Icon, value]) => {
+          const align = String(ed?.getAttributes("paragraph").textAlign || ed?.getAttributes("heading").textAlign || "left");
+          return (
+            <button
+              key={value}
+              type="button"
+              className={align === value ? "active" : ""}
+              title={label}
+              aria-label={label}
+              aria-pressed={align === value}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => runCmd((i) => i.chain().focus().setTextAlign(value).run())}
+            >
+              <Icon size={13} />
+            </button>
+          );
+        })}
       </div>
       <div
         ref={hostRef}
@@ -2000,7 +2055,7 @@ export function Whiteboard({
             className="board-clear-button is-icon"
             disabled={!board.items.length && !board.connections.length && !board.strokes.length}
             onClick={() => setClearOpen(true)}
-            title="Clear whiteboard contents"
+            title="Clear canvas contents"
           >
             <Trash2 size={15} /> <span className="tool-label">Clear board</span>
           </button>
@@ -2008,7 +2063,7 @@ export function Whiteboard({
           <button
             type="button"
             className="is-icon"
-            aria-label="Zoom whiteboard out"
+            aria-label="Zoom canvas out"
             title="Zoom out (-)"
             onClick={() => setZoom((z) => Math.max(0.4, z - 0.1))}
           >
@@ -2026,7 +2081,7 @@ export function Whiteboard({
           <button
             type="button"
             className="is-icon"
-            aria-label="Zoom whiteboard in"
+            aria-label="Zoom canvas in"
             title="Zoom in (+)"
             onClick={() => setZoom((z) => Math.min(2, z + 0.1))}
           >
@@ -2073,7 +2128,7 @@ export function Whiteboard({
       )}
       {clearOpen && (
         <ClearBoardDialog
-          kind="whiteboard"
+          kind="canvas"
           onCancel={() => setClearOpen(false)}
           onConfirm={() => {
             if (!commit({ ...latest.current, items: [], connections: [], strokes: [] }, "", true)) {
@@ -2275,7 +2330,7 @@ export function Whiteboard({
                       className="todo-link-hit"
                       role="button"
                       tabIndex={0}
-                      aria-label="Select whiteboard connection"
+                      aria-label="Select canvas connection"
                       onClick={() => setSelected(key)}
                       onKeyDown={(event) => {
                         if (event.key === "Enter" || event.key === " ") {
@@ -2323,7 +2378,7 @@ export function Whiteboard({
                   <button
                     type="button"
                     className="todo-link-remove"
-                    aria-label="Remove whiteboard connection"
+                    aria-label="Remove canvas connection"
                     onClick={() => {
                       commit({
                         ...latest.current,
@@ -2525,7 +2580,7 @@ export function Whiteboard({
                   </div>
 
                   {item.type === "image" ? (
-                    <img src={item.image} alt={item.text || "Whiteboard image"} />
+                    <img src={item.image} alt={item.text || "Canvas image"} />
                   ) : item.type === "todo" ? (
                     <div className="whiteboard-item-content whiteboard-todo-body">
                       <div className="whiteboard-todo-list">
@@ -2534,10 +2589,11 @@ export function Whiteboard({
                           <input
                             type="checkbox"
                             checked={item.done}
-                            aria-label="Complete whiteboard to-do"
+                            aria-label="Complete canvas to-do"
                             onChange={(event) => update(item.id, { done: event.target.checked })}
                           />
                           <WhiteboardTodoText
+                            workspace={boardWorkspace(vault, entries, path, onOpenFile)}
                             value={item.text}
                             done={item.done}
                             entryId=""
@@ -2575,6 +2631,7 @@ export function Whiteboard({
                               }
                             />
                             <WhiteboardTodoText
+                              workspace={boardWorkspace(vault, entries, path, onOpenFile)}
                               value={entry.text}
                               done={entry.done}
                               entryId={entry.id}
@@ -2722,7 +2779,7 @@ export function Whiteboard({
             {!board.items.length && !board.strokes.length && (
               <div className="todo-canvas-empty">
                 <Square size={26} />
-                <strong>A blank whiteboard</strong>
+                <strong>A blank canvas</strong>
                 <span>Add an item or choose the pen to draw.</span>
               </div>
             )}

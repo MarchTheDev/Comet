@@ -201,11 +201,11 @@ export function FolderPage({ workspace, folder }: { workspace: string; folder: s
       {sheet?.kind === "add" ? <ChoiceSheet title="New" onClose={() => setSheet(null)} choices={[
         { label: "Note", icon: Icon.note(), run: () => setSheet({ kind: "note" }) },
         { label: "To-do board", icon: Art.todo(), run: () => setSheet({ kind: "todo" }) },
-        { label: "Whiteboard", icon: Icon.board(), run: () => setSheet({ kind: "whiteboard" }) },
+        { label: "Canvas", icon: Icon.board(), run: () => setSheet({ kind: "whiteboard" }) },
         { label: "Folder", icon: Icon.folder(), run: () => setSheet({ kind: "folder" }) },
       ]} /> : null}
       {sheet?.kind === "todo" || sheet?.kind === "whiteboard" ? (() => {
-        const board = sheet.kind === "todo" ? { ending: ".comet-todo", title: "New to-do board", stem: "To-do", text: serializeTodo(newTodoDocument()) } : { ending: ".comet-whiteboard", title: "New whiteboard", stem: "Whiteboard", text: serializeWhiteboard(newWhiteboard()) };
+        const board = sheet.kind === "todo" ? { ending: ".comet-todo", title: "New to-do board", stem: "To-do", text: serializeTodo(newTodoDocument()) } : { ending: ".canva", title: "New canvas", stem: "Canvas", text: serializeWhiteboard(newWhiteboard()) };
         return (
           <NameSheet title={board.title} label="Name" action="Create" initial={titleOf(freeName(names, board.stem, board.ending))} onClose={() => setSheet(null)}
             check={(name) => nameProblem(`${name}${board.ending}`) || (names.some((taken) => taken.toLowerCase() === `${name}${board.ending}`.toLowerCase()) ? "There is already one with that name here." : "")}

@@ -75,7 +75,7 @@ function extensions(props: { current: NoteEditorProps }, held: { current: Editor
     },
   }).configure({ allowBase64: true });
   return [
-    StarterKit.configure({ paragraph: false, codeBlock: false, bulletList: false, orderedList: false, link: false }),
+    StarterKit.configure({ paragraph: false, heading: false, codeBlock: false, bulletList: false, orderedList: false, link: false }),
     cometLinkExtension,
     // While reading, a box can still be ticked: the note is changed as if it had been ticked while writing.
     ...noteBlockExtensions.map((extension) => (extension.name === "taskItem" ? extension.configure({

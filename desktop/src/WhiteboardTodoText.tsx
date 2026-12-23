@@ -15,7 +15,8 @@ import {
   splitStruckText,
   toggleStruck,
 } from "./utils/inlineLinks";
-import { openExternalWebUrl } from "./utils/linkEmbeds";
+import { openExternalWebUrl, showSystemPath } from "./utils/linkEmbeds";
+import { findWorkspacePathCandidates, pathToFileUrl, systemPath } from "./utils/systemPaths";
 import { safeWebUrl } from "./utils/links";
 
 type CaretDocument = Document & {
@@ -57,6 +58,38 @@ function textOffsetAt(shown: HTMLElement, x: number, y: number, fallback: number
   return start + (isText ? Math.min(offset, length) : offset > 0 ? length : 0);
 }
 
+export interface TodoWorkspace {
+  resolve: (place: string) => string | null;
+  open: (absolute: string) => void;
+}
+
+interface DressedPiece {
+  text: string;
+  start: number;
+  workspacePath?: string;
+}
+
+/** A plain run of to-do text with any typed workspace places (`folder/note.md`
+ * naming a real file) lifted out as links, as they are in a note. */
+function dressWorkspacePlaces(text: string, start: number, workspace: TodoWorkspace | null): DressedPiece[] {
+  if (!workspace) return [{ text, start }];
+  const found = findWorkspacePathCandidates(text).flatMap((candidate) => {
+    const absolute = workspace.resolve(candidate.place);
+    return absolute ? [{ start: candidate.start, end: candidate.end, absolute }] : [];
+  });
+  if (!found.length) return [{ text, start }];
+  const pieces: DressedPiece[] = [];
+  let cursor = 0;
+  for (const hit of found) {
+    if (hit.start < cursor) continue;
+    if (hit.start > cursor) pieces.push({ text: text.slice(cursor, hit.start), start: start + cursor });
+    pieces.push({ text: text.slice(hit.start, hit.end), start: start + hit.start, workspacePath: hit.absolute });
+    cursor = hit.end;
+  }
+  if (cursor < text.length) pieces.push({ text: text.slice(cursor), start: start + cursor });
+  return pieces;
+}
+
 /**
  * The text of one whiteboard to-do.
  *
@@ -77,6 +110,7 @@ export function WhiteboardTodoText({
   maxLength,
   onChange,
   onKeyDown,
+  workspace,
 }: {
   value: string;
   done: boolean;
@@ -87,6 +121,8 @@ export function WhiteboardTodoText({
   maxLength: number;
   onChange: (text: string) => void;
   onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
+  /** The canvas's workspace, so typed places in the shown text are links. */
+  workspace?: TodoWorkspace | null;
 }) {
   const [editing, setEditing] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -139,6 +175,12 @@ export function WhiteboardTodoText({
   const open = (event: MouseEvent<HTMLAnchorElement>, href: string) => {
     event.preventDefault();
     event.stopPropagation();
+    const workspacePath = event.currentTarget.getAttribute("data-workspace-path") ?? "";
+    if (workspacePath && workspace) { workspace.open(workspacePath); return; }
+    // A path of this computer, dressed or linked: show it in the file
+    // manager, as in a note. A web address opens outside, as before.
+    const typed = systemPath(href);
+    if (typed) { showSystemPath(typed); return; }
     openExternalWebUrl(href);
   };
 
@@ -170,37 +212,63 @@ export function WhiteboardTodoText({
           ? // Sized by the saved text while editing. The zero-width space keeps an empty line open.
             `${value}\u200b`
           : value
-            ? parseInlineLinks(value).map((segment) =>
-                segment.kind === "link" ? (
-                  <a
-                    key={segment.start}
-                    href={segment.href}
-                    rel="noreferrer noopener"
-                    title={`Open ${segment.href}`}
-                    draggable={false}
-                    data-text-start={segment.labelStart}
-                    onClick={(event) => open(event, segment.href)}
-                    onAuxClick={(event) => {
-                      if (event.button === 1) open(event, segment.href);
-                    }}
-                  >
-                    {segment.text}
-                  </a>
-                ) : (
-                  // "~~words~~" is struck through here as it is in a text box.
-                  splitStruckText(segment.text, segment.start).map((piece) =>
-                    piece.struck ? (
-                      <s key={piece.start} data-text-start={piece.start}>
-                        {piece.text}
-                      </s>
-                    ) : (
-                      <span key={piece.start} data-text-start={piece.start}>
-                        {piece.text}
-                      </span>
-                    ),
-                  )
-                ),
-              )
+            ? parseInlineLinks(value).map((segment) => {
+                if (segment.kind === "link") {
+                  const typed = systemPath(segment.href);
+                  return (
+                    <a
+                      key={segment.start}
+                      href={segment.href}
+                      rel="noreferrer noopener"
+                      title={typed ? "Show in the file manager" : `Open ${segment.href}`}
+                      draggable={false}
+                      className={typed ? "system-path" : undefined}
+                      data-system-path={typed ?? undefined}
+                      data-text-start={segment.labelStart}
+                      onClick={(event) => open(event, segment.href)}
+                      onAuxClick={(event) => {
+                        if (event.button === 1) open(event, segment.href);
+                      }}
+                    >
+                      {segment.text}
+                    </a>
+                  );
+                }
+                // Typed workspace places are links too, as in a note; the
+                // rest keeps its strike-through dressing.
+                return dressWorkspacePlaces(segment.text, segment.start, workspace ?? null).flatMap((piece) =>
+                  piece.workspacePath
+                    ? [
+                        <a
+                          key={piece.start}
+                          href={pathToFileUrl(piece.workspacePath)}
+                          rel="noreferrer noopener"
+                          title="Open in Comet"
+                          draggable={false}
+                          className="system-path workspace-path"
+                          data-workspace-path={piece.workspacePath}
+                          data-text-start={piece.start}
+                          onClick={(event) => open(event, pathToFileUrl(piece.workspacePath ?? ""))}
+                          onAuxClick={(event) => {
+                            if (event.button === 1) open(event, pathToFileUrl(piece.workspacePath ?? ""));
+                          }}
+                        >
+                          {piece.text}
+                        </a>,
+                      ]
+                    : splitStruckText(piece.text, piece.start).map((chunk) =>
+                        chunk.struck ? (
+                          <s key={chunk.start} data-text-start={chunk.start}>
+                            {chunk.text}
+                          </s>
+                        ) : (
+                          <span key={chunk.start} data-text-start={chunk.start}>
+                            {chunk.text}
+                          </span>
+                        ),
+                      ),
+                );
+              })
             : placeholder}
       </div>
       <textarea

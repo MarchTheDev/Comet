@@ -31,8 +31,8 @@ export interface ListItem {
 
 export type Block =
   | { kind: "blank" }
-  | { kind: "p"; inlines: Inline[] }
-  | { kind: "h"; level: 1 | 2 | 3 | 4; inlines: Inline[] }
+  | { kind: "p"; inlines: Inline[]; align?: "left" | "center" | "right" | "justify" }
+  | { kind: "h"; level: 1 | 2 | 3 | 4 | 5 | 6; inlines: Inline[]; align?: "left" | "center" | "right" | "justify" }
   | { kind: "ul"; items: ListItem[] }
   | { kind: "ol"; items: ListItem[] }
   | { kind: "quote"; inlines: Inline[] }
@@ -136,6 +136,34 @@ export function parseBlocks(text: string): Block[] {
       flush();
       appendQuoteLine(raw.trimEnd());
       continue;
+    }
+
+    // An aligned paragraph or heading, written as `<p style="text-align:…">`
+    // (the editor's one piece of block HTML). It may run over several lines
+    // up to its closing tag.
+    const rawBlock = /^<(p|h[1-6])(\s[^>]*)?>(.*)$/i.exec(trimmed);
+    if (rawBlock) {
+      const tag = rawBlock[1].toLowerCase();
+      const alignMatch = /text-align\s*:\s*(left|center|right|justify)/i.exec(rawBlock[2] ?? "");
+      const align = alignMatch ? (alignMatch[1].toLowerCase() as "left" | "center" | "right" | "justify") : undefined;
+      let body = rawBlock[3];
+      let consumed = lineIndex;
+      let close = new RegExp(`</${tag}>\\s*$`, "i").exec(body);
+      while (!close && consumed + 1 < lines.length) {
+        consumed += 1;
+        body = `${body}\n${lines[consumed]}`;
+        close = new RegExp(`</${tag}>\\s*$`, "i").exec(body);
+      }
+      if (close) {
+        flush();
+        quoteAll = false;
+        const inner = body.slice(0, close.index);
+        const inlines = parseLines(inner.split("\n"));
+        if (tag === "p") out.push({ kind: "p", inlines, ...(align ? { align } : {}) });
+        else out.push({ kind: "h", level: Number(tag.slice(1)) as 1 | 2 | 3 | 4 | 5 | 6, inlines, ...(align ? { align } : {}) });
+        lineIndex = consumed;
+        continue;
+      }
     }
 
     const heading = HEADING.exec(trimmed);

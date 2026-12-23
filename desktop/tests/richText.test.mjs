@@ -4,6 +4,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
 import { richTextExtensions } from '../src/utils/richText.ts';
 import { VideoEmbeds } from '../src/utils/videoEmbeds.ts';
+import { noteBlockExtensions } from '../src/utils/noteExtensions.ts';
 
 let failures = 0;
 function check(name, ok) { if (ok) console.log(`  ok   ${name}`); else { failures++; console.log(`  FAIL ${name}`); } }
@@ -66,5 +67,40 @@ videoEditor.commands.insertContentAt(videoEditor.state.doc.content.size - 1, ' m
 check('retains the same iframe while unrelated text changes', videoEditor.view.dom.querySelector('.inline-video iframe') === frame);
 videoEditor.destroy();
 editor.destroy(); reopened.destroy(); reopenedHighlight.destroy(); combined.destroy(); reopenedCombined.destroy(); special.destroy(); reopenedSpecial.destroy(); linked.destroy(); reopenedLink.destroy(); reopenedJustUnderline.destroy(); reopenedLinkUnderline.destroy(); dom.window.close();
+
+
+// Coloured highlights and block alignment, saved as the inline HTML every
+// Markdown reader understands and read back on reopening.
+{
+  const coloured = makeEditor('alpha beta gamma');
+  coloured.commands.setTextSelection({ from: 7, to: 11 });
+  coloured.commands.setHighlight({ color: '#f8cecc' });
+  const colouredMarkdown = coloured.getMarkdown();
+  check('a chosen highlight colour is written into the file', colouredMarkdown.includes('<mark style="background-color:#f8cecc">beta</mark>'));
+  const reopenedColoured = makeEditor(colouredMarkdown);
+  const beta = reopenedColoured.getJSON().content?.[0]?.content?.find((node) => node.text === 'beta');
+  check('the highlight colour is still there after reopening', beta?.marks?.some((mark) => mark.type === 'highlight' && mark.attrs.color === '#f8cecc'));
+  coloured.destroy(); reopenedColoured.destroy();
+
+  const makeBlockEditor = (value) => new Editor({
+    element: document.createElement('div'),
+    extensions: [StarterKit.configure({ paragraph: false, heading: false, codeBlock: false, bulletList: false, orderedList: false, link: false }), ...noteBlockExtensions, ...richTextExtensions, Markdown],
+    content: value,
+    contentType: 'markdown',
+  });
+  const aligned = makeBlockEditor('first\n\n# Head\n\nlast');
+  aligned.commands.setTextSelection({ from: 2, to: 2 });
+  aligned.commands.setTextAlign('center');
+  let headingCaret = 1;
+  aligned.state.doc.descendants((node, pos) => { if (node.type.name === 'heading') headingCaret = pos + 1; });
+  aligned.commands.setTextSelection(headingCaret);
+  aligned.commands.setTextAlign('right');
+  const alignedMarkdown = aligned.getMarkdown();
+  check('centred paragraphs and right-aligned headings are written as styled HTML', alignedMarkdown.includes('<p style="text-align:center">first</p>') && alignedMarkdown.includes('<h1 style="text-align:right">Head</h1>') && alignedMarkdown.includes('last'));
+  const reopenedAligned = makeBlockEditor(alignedMarkdown);
+  const blocks = reopenedAligned.getJSON().content ?? [];
+  check('alignment survives reopening, and plain blocks stay plain', blocks[0]?.attrs?.textAlign === 'center' && blocks[1]?.attrs?.textAlign === 'right' && blocks[2]?.attrs?.textAlign === null && reopenedAligned.getMarkdown() === alignedMarkdown);
+  aligned.destroy(); reopenedAligned.destroy();
+}
 
 globalThis.__cometFailures = (globalThis.__cometFailures ?? 0) + failures;

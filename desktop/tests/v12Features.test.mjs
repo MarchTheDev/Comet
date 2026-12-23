@@ -195,5 +195,14 @@ console.log('\nwhat a sync puts aside');
   check('a workspace fetched anew is compared, never taken for one with removals', session.includes('"fresh": fresh') && session.includes('if reply["fresh"] == true { base.clear(); }') && serve.includes('if head["fresh"] == true { let _ = std::fs::remove_file(&memory); }'));
 }
 
+
+// The main search walks its results with the arrow keys.
+{
+  const dialog = read('src/SearchDialog.tsx');
+  check('search results are walked with ArrowUp and ArrowDown', dialog.includes('event.key === "ArrowDown"') && dialog.includes('event.key === "ArrowUp"'));
+  check('Enter in search opens the walked-to result', dialog.includes('event.key === "Enter" && visible[active]') && dialog.includes('onOpen(visible[active].entry)'));
+  check('the walked-to result is the highlighted one', dialog.includes('index === active ? " is-active" : ""') && dialog.includes('aria-activedescendant'));
+}
+
 globalThis.__cometFailures = (globalThis.__cometFailures ?? 0) + failures;
 console.log(`  ${checks - failures}/${checks} checks passed`);

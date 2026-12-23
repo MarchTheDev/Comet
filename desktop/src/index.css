@@ -731,6 +731,9 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 .search-section-label { display: block; margin: 4px 4px 10px; color: var(--text-muted); font-size: calc(9px * var(--interface-text-scale, 1)); font-weight: 800; letter-spacing: .1em; }
 .search-dialog-result { display: flex; align-items: center; width: 100%; gap: 12px; padding: 11px; color: var(--text); border: 0; border-radius: 9px; background: transparent; text-align: left; }
 .search-dialog-result:hover { background: var(--panel-soft); }
+.search-dialog-result.is-active { background: var(--accent-soft); }
+.search-dialog-keys { display: inline-flex; align-items: center; gap: 5px; }
+.search-dialog-keys kbd { padding: 1px 5px; border: 1px solid var(--border); border-radius: 5px; background: var(--panel-soft); font-family: inherit; font-size: calc(9.5px * var(--interface-text-scale, 1)); }
 .search-dialog-result > span:first-child { display: grid; flex: 0 0 38px; place-items: center; height: 38px; color: var(--accent); border-radius: 9px; background: var(--accent-soft); }
 .search-dialog-result > span:last-child { display: grid; min-width: 0; gap: 4px; }
 .search-dialog-result strong { overflow: hidden; font-size: calc(12px * var(--interface-text-scale, 1)); text-overflow: ellipsis; white-space: nowrap; }
@@ -3838,7 +3841,7 @@ button.whiteboard-file-head:hover, button.whiteboard-file-head:focus-visible { b
 .modal.whiteboard-file-picker { display: flex; flex-direction: column; width: min(100%, 520px); padding: 22px; }
 .whiteboard-file-picker h2 { margin: 0 0 4px; }
 .whiteboard-file-picker > p { margin: 0 0 12px; color: var(--text-muted); font-size: calc(11.5px * var(--interface-text-scale, 1)); }
-.whiteboard-file-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; color: var(--text-muted); border: 1px solid var(--border); border-radius: 8px; background: var(--panel-soft); }
+.whiteboard-file-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; color: var(--text-muted); border: 1px solid var(--border); border-radius: 8px; background: transparent; }
 .whiteboard-file-search:focus-within { border-color: var(--accent); }
 .whiteboard-file-search input { flex: 1; min-width: 0; padding: 9px 0; color: var(--text); border: 0; outline: 0; background: transparent; font-size: calc(12.5px * var(--interface-text-scale, 1)); }
 .whiteboard-file-list { display: grid; align-content: start; gap: 2px; height: min(46vh, 340px); margin: 10px 0 4px; overflow-y: auto; }
@@ -4243,13 +4246,15 @@ button.whiteboard-file-head { touch-action: none; }
 /* The `/` and `@` menus, and the bar that follows a selection. */
 .comet-trigger-menu { position: fixed; z-index: 120; width: 288px; max-width: calc(100vw - 16px); max-height: 330px; overflow-y: auto; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); box-shadow: 0 12px 36px #0005; animation: comet-trigger-in .12s ease-out; }
 @keyframes comet-trigger-in { from { opacity: 0; transform: translateY(4px) scale(.985); } }
-.comet-trigger-heading { padding: 5px 8px 4px; color: var(--text-muted); font-size: calc(10px * var(--interface-text-scale, 1)); font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
 .comet-trigger-item { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 7px 8px; border-radius: 8px; color: var(--text); text-align: left; }
 .comet-trigger-item:hover, .comet-trigger-item.is-active { background: var(--accent-soft); }
 .comet-trigger-label { flex: 0 1 auto; overflow: hidden; font-size: calc(12px * var(--interface-text-scale, 1)); font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .comet-trigger-hint { flex: 1 1 auto; min-width: 0; margin-left: auto; overflow: hidden; color: var(--text-muted); font-size: calc(10.5px * var(--interface-text-scale, 1)); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 .selection-bubble { position: fixed; z-index: 110; display: flex; align-items: center; gap: 2px; padding: 5px 7px; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, var(--panel) 96%, transparent); box-shadow: 0 10px 30px #0004; backdrop-filter: blur(8px); animation: comet-trigger-in .12s ease-out; }
 .selection-bubble .format-button { width: 32px; height: 32px; }
+.bubble-colour-mark { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1; }
+.bubble-colour-letter { font-size: 13px; font-weight: 750; padding-bottom: 1px; border-bottom: 3px solid #263f4f; }
+.bubble-colour-bar { width: 14px; height: 3px; border-radius: 2px; }
 .format-keys-hint { align-self: center; padding: 0 7px; color: var(--text-muted); font-size: calc(10.5px * var(--interface-text-scale, 1)); white-space: nowrap; }
 
 /* One drag overlay for the sidebar ("Your files") and the groups: the target
@@ -4304,46 +4309,14 @@ button.whiteboard-file-head { touch-action: none; }
 
 /* The `/` and `@` menus, AFFiNE-style: grouped blocks with a tile sign for
    each, the Markdown shortcut at the right, and the keys that drive it. */
-.comet-trigger-menu { width: 320px; padding: 8px; border-radius: 14px; max-height: 380px; }
-.comet-trigger-group { padding: 9px 8px 3px; color: var(--text-muted); font-size: calc(10px * var(--interface-text-scale, 1)); font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
-.comet-trigger-heading + .comet-trigger-group { padding-top: 4px; }
-.comet-trigger-item { align-items: center; gap: 10px; padding: 6px 8px; border-radius: 9px; }
-.comet-trigger-icon { flex: 0 0 30px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: var(--panel-soft); color: var(--accent-ink); font-size: calc(12.5px * var(--interface-text-scale, 1)); font-weight: 750; line-height: 1; }
+.comet-trigger-menu { width: 300px; padding: 6px; border-radius: 12px; max-height: 340px; }
+.comet-trigger-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 5px 8px; border-radius: 8px; color: var(--text); text-align: left; }
+.comet-trigger-item:hover, .comet-trigger-item.is-active { background: var(--accent-soft); }
+.comet-trigger-icon { flex: 0 0 26px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 7px; background: var(--panel-soft); color: var(--accent-ink); font-size: calc(12px * var(--interface-text-scale, 1)); font-weight: 750; line-height: 1; }
 .comet-trigger-item.is-active .comet-trigger-icon { background: var(--panel-raised, var(--panel)); }
-.comet-trigger-hint { flex: 0 1 auto; margin-left: 0; text-align: left; }
-.comet-trigger-keys { flex: 0 0 auto; margin-left: auto; padding: 1px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel-soft); color: var(--text-muted); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: calc(10.5px * var(--interface-text-scale, 1)); }
-.comet-trigger-item.is-active .comet-trigger-keys { background: var(--panel-raised, var(--panel)); }
-.comet-trigger-foot { padding: 7px 8px 2px; margin-top: 6px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: calc(10.5px * var(--interface-text-scale, 1)); }
-
-/* The slash menu's preview pane: a list on the left, a small drawing of the
-   chosen block on the right, the way AFFiNE shows it. */
-.comet-trigger-cols { display: flex; align-items: stretch; }
-.comet-trigger-list { flex: 1 1 auto; min-width: 0; max-height: 330px; overflow-y: auto; }
-.comet-trigger-menu.has-preview { width: 560px; }
-.comet-trigger-menu.has-preview .comet-trigger-list { flex: 0 0 300px; max-height: 330px; }
-.comet-trigger-preview { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 10px 12px; border-left: 1px solid var(--border); }
-.comet-trigger-demo { color: var(--text); white-space: pre-line; }
-.comet-trigger-demo.demo-h1 { font-size: 26px; font-weight: 750; line-height: 1.2; }
-.comet-trigger-demo.demo-h2 { font-size: 21px; font-weight: 720; line-height: 1.25; }
-.comet-trigger-demo.demo-h3 { font-size: 17px; font-weight: 700; line-height: 1.3; }
-.comet-trigger-demo.demo-h4 { font-size: 14px; font-weight: 700; line-height: 1.35; }
-.comet-trigger-demo.demo-list { font-size: calc(12.5px * var(--interface-text-scale, 1)); line-height: 1.7; }
-.comet-trigger-demo.demo-quote { padding-left: 10px; border-left: 3px solid var(--accent); font-style: italic; }
-.comet-trigger-demo.demo-callout { padding: 9px 11px; border-radius: 10px; background: var(--accent-soft); }
-.comet-trigger-demo.demo-code { padding: 9px 11px; border-radius: 10px; background: var(--panel-soft); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: calc(12px * var(--interface-text-scale, 1)); }
-.comet-trigger-demo.demo-math { font-family: Georgia, "Times New Roman", serif; font-size: 20px; font-style: italic; text-align: center; }
-.comet-trigger-demo.demo-link { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 3px; }
-.comet-trigger-demo.demo-image, .comet-trigger-demo.demo-embed { padding: 22px 0; border: 1px dashed var(--border); border-radius: 10px; color: var(--text-muted); text-align: center; }
-.comet-trigger-demo.demo-rule { height: 0; border-top: 2px solid var(--border); }
-.comet-trigger-demo.demo-table table { border-collapse: collapse; font-size: calc(12px * var(--interface-text-scale, 1)); }
-.comet-trigger-demo.demo-table th, .comet-trigger-demo.demo-table td { padding: 4px 10px; border: 1px solid var(--border); text-align: left; }
-.comet-trigger-demo.demo-table th { background: var(--panel-soft); font-weight: 700; }
-.comet-trigger-about { color: var(--text-muted); font-size: calc(11.5px * var(--interface-text-scale, 1)); line-height: 1.5; }
-@media (max-width: 640px) {
-  .comet-trigger-preview { display: none; }
-  .comet-trigger-menu.has-preview { width: 320px; }
-  .comet-trigger-menu.has-preview .comet-trigger-list { flex: 1 1 auto; }
-}
+.comet-trigger-label { flex: 1 1 auto; min-width: 0; overflow: hidden; font-size: calc(12.5px * var(--interface-text-scale, 1)); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.comet-trigger-hint { flex: 0 1 auto; margin-left: auto; overflow: hidden; color: var(--text-muted); font-size: calc(11px * var(--interface-text-scale, 1)); text-overflow: ellipsis; white-space: nowrap; }
+.comet-trigger-hint.is-keys { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: calc(10.5px * var(--interface-text-scale, 1)); }
 
 /* Ghost text in empty blocks (shared/ts/noteExtensions.ts): drawn, never saved. */
 .comet-ghost { color: var(--text-muted); opacity: .6; pointer-events: none; user-select: none; }
@@ -4353,9 +4326,11 @@ button.whiteboard-file-head { touch-action: none; }
    block's own menu. The editor keeps a 48px gutter while editable. */
 .ProseMirror.comet-block-gutter { padding-left: 48px; }
 .comet-block-handle { position: absolute; left: 0; top: 0; z-index: 30; display: flex; align-items: flex-start; gap: 1px; pointer-events: none; }
-.comet-block-handle-btn { pointer-events: auto; width: 23px; height: 23px; display: grid; place-items: center; padding: 0; border-radius: 6px; background: none; color: var(--text-muted); font-size: 13px; line-height: 1; opacity: .7; transition: opacity .12s ease, background-color .12s ease; }
-.comet-block-handle-btn:hover { background: var(--accent-soft); color: var(--text); opacity: 1; }
-.comet-block-grip { font-size: 10px; letter-spacing: -1px; }
+.comet-block-handle-btn { pointer-events: auto; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border-radius: 6px; background: none; border: 0; color: var(--text-muted); line-height: 1; transition: background-color .12s ease, color .12s ease; }
+.comet-block-handle-btn svg { width: 15px; height: 15px; display: block; }
+.comet-block-handle-btn:hover { background: var(--accent-soft); color: var(--text); }
+.comet-block-grip { cursor: grab; }
+.comet-block-grip:active { cursor: grabbing; }
 .comet-block-menu { position: fixed; z-index: 130; width: 212px; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); box-shadow: 0 12px 36px #0005; animation: comet-trigger-in .12s ease-out; }
 .comet-block-menu-heading { padding: 7px 8px 3px; color: var(--text-muted); font-size: calc(10px * var(--interface-text-scale, 1)); font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
 .comet-block-menu-item { display: block; width: 100%; padding: 7px 8px; border-radius: 8px; color: var(--text); font-size: calc(12.5px * var(--interface-text-scale, 1)); text-align: left; }
@@ -4384,22 +4359,9 @@ button.whiteboard-file-head { touch-action: none; }
    hairline tile instead of a filled chip, so the menu sits in Comet's own
    flat panel style rather than dressing up. */
 .comet-trigger-menu.has-preview { width: 612px; }
-.comet-trigger-rail { flex: 0 0 88px; display: flex; flex-direction: column; gap: 2px; padding: 6px 4px; border-right: 1px solid var(--border); }
-.comet-trigger-rail-item { padding: 6px 8px; border-radius: 8px; color: var(--text-muted); font-size: calc(11.5px * var(--interface-text-scale, 1)); font-weight: 650; text-align: left; }
-.comet-trigger-rail-item:hover { color: var(--text); }
-.comet-trigger-rail-item.is-active { background: var(--accent-soft); color: var(--text); }
 .comet-trigger-icon { background: transparent; border: 1px solid var(--border); font-weight: 600; }
 .comet-trigger-item.is-active .comet-trigger-icon { border-color: var(--border); background: var(--panel); }
-.comet-trigger-demo.demo-h5 { font-size: calc(13px * var(--interface-text-scale, 1)); font-weight: 650; }
-.comet-trigger-demo.demo-h6 { font-size: calc(12px * var(--interface-text-scale, 1)); font-weight: 650; }
-@media (max-width: 640px) { .comet-trigger-rail { display: none; } }
 
-/* The block handle, quieter: small ghost buttons that only firm up when
-   the pointer is on the block's own controls. */
-.comet-block-handle-btn { width: 20px; height: 20px; font-size: 14px; font-weight: 300; opacity: .45; }
-.comet-block-grip { font-size: 9px; }
-.comet-block-handle:hover .comet-block-handle-btn { opacity: .85; }
-.comet-block-handle-btn:hover { opacity: 1; }
 .rich-editor.is-reading .ProseMirror { padding-left: 48px; }
 
 /* Subscription order: a quiet toggle between due-date order and your own,

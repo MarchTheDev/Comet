@@ -39,8 +39,14 @@ const { displayEntryName } = await import('../src/utils/vault.ts');
 // ---------------------------------------------------------------------------
 console.log('\na doubled Enter');
 {
-  const editor = new Editor({ element: document.createElement('div'), extensions: [StarterKit, ...noteBlockExtensions], content: '<p>one</p>' });
-  const paragraphs = () => editor.state.doc.childCount;
+  const editor = new Editor({ element: document.createElement('div'), extensions: [StarterKit.configure({ paragraph: false, heading: false }), ...noteBlockExtensions], content: '<p>one</p>' });
+  // Enter now writes the next line of the same block, so a doubled press is
+  // counted in hard line breaks inside the one paragraph.
+  const paragraphs = () => {
+    let breaks = 0;
+    editor.state.doc.descendants((node) => { if (node.type.name === 'hardBreak') breaks++; });
+    return 1 + breaks;
+  };
   const enter = (init = {}) => editor.view.dom.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true, cancelable: true, ...init }));
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
   editor.commands.focus('end');
@@ -106,6 +112,7 @@ console.log('\nstruck text in to-dos');
   check('and takes the marks away again', off.text === 'buy milk');
   check('Ctrl+Shift+S and Cmd+Shift+X are the shortcut', isStrikeShortcut({ key: 'S', ctrlKey: true, metaKey: false, shiftKey: true, altKey: false }) && isStrikeShortcut({ key: 'x', ctrlKey: false, metaKey: true, shiftKey: true, altKey: false }) && !isStrikeShortcut({ key: 's', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false }));
   check('messages name a board without its file ending', displayEntryName('Plan.comet-whiteboard') === 'Plan' && displayEntryName('List.comet-todo') === 'List');
+  check('canvases are canvases under either ending', fileKind('Board.canva') === 'whiteboard' && fileKind('Board.comet-whiteboard') === 'whiteboard' && fileKindLabel('Board.canva') === 'Canvas' && displayEntryName('Board.canva') === 'Board');
 }
 
 // ---------------------------------------------------------------------------

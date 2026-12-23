@@ -21,7 +21,7 @@ const stage=document.querySelector('.whiteboard-stage');stage.setPointerCapture=
 await fire(stage,pointer('pointerdown',300,250));await fire(stage,pointer('pointermove',240,200));await fire(stage,pointer('pointerup',240,200));
 check('the whiteboard uses a scrollable canvas and pans with a drag',stage.classList.contains('todo-canvas')&&stage.scrollLeft===260&&stage.scrollTop===250);
 document.elementFromPoint=()=>document.querySelector('.whiteboard-todo');await fire(document.querySelector('[aria-label="Connect text to another item"]'),pointer('pointerdown',100,100));await fire(window,pointer('pointermove',200,200));await fire(window,pointer('pointerup',200,200));
-check('dragging a connection dot links whiteboard items', current.connections.length===1 && !!document.querySelector('[aria-label="Select whiteboard connection"]'));
+check('dragging a connection dot links whiteboard items', current.connections.length===1 && !!document.querySelector('[aria-label="Select canvas connection"]'));
 const css=readFileSync('src/index.css','utf8');check('connection dots become visible on whiteboard hover',/\.whiteboard-item:hover\s+\.todo-connect-dot[^}]*opacity\s*:\s*1/.test(css));
 await click(button('Shape'));await click(button('Ellipse'));
 check('choosing a shape arms the drawing tool without placing an item',current.items.length===2);

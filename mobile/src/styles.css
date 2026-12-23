@@ -668,7 +668,6 @@ small { font-size: 13px; color: var(--text-secondary); }
 
 /* The `/` and `@` menus in a note (the shared trigger extension). */
 .comet-trigger-menu { position: fixed; z-index: 60; width: 288px; max-width: calc(100vw - 16px); max-height: 330px; overflow-y: auto; padding: 6px; border: 1px solid var(--border); border-radius: 16px; background: var(--panel); box-shadow: var(--float); }
-.comet-trigger-heading { padding: 5px 8px 4px; color: var(--text-secondary); font-size: 11px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; }
 .comet-trigger-item { display: flex; align-items: baseline; gap: 8px; width: 100%; min-height: 44px; padding: 8px; border-radius: 10px; text-align: left; }
 .comet-trigger-item.is-active { background: var(--accent-soft); }
 .comet-trigger-label { flex: 0 1 auto; overflow: hidden; font-size: 15px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
@@ -789,34 +788,29 @@ small { font-size: 13px; color: var(--text-secondary); }
 /* The `/` and `@` menus, AFFiNE-style: grouped blocks with tile signs,
    Markdown shortcuts at the right, and the keys that drive it. */
 .comet-trigger-menu { width: min(340px, calc(100vw - 16px)); max-height: 360px; padding: 8px; border-radius: 18px; }
-.comet-trigger-group { padding: 9px 8px 3px; color: var(--text-secondary); font-size: 11px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
-.comet-trigger-heading + .comet-trigger-group { padding-top: 4px; }
 .comet-trigger-item { align-items: center; gap: 10px; padding: 7px 8px; border-radius: 12px; }
 .comet-trigger-icon { flex: 0 0 34px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: var(--panel-soft); color: var(--accent-ink); font-size: 14px; font-weight: 750; line-height: 1; }
 .comet-trigger-item.is-active .comet-trigger-icon { background: var(--panel); }
-.comet-trigger-hint { flex: 0 1 auto; margin-left: 0; text-align: left; }
-.comet-trigger-keys { flex: 0 0 auto; margin-left: auto; padding: 1px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel-soft); color: var(--text-secondary); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 11px; }
-.comet-trigger-item.is-active .comet-trigger-keys { background: var(--panel); }
-.comet-trigger-foot { padding: 8px 8px 2px; margin-top: 6px; border-top: 1px solid var(--border); color: var(--text-secondary); font-size: 11.5px; }
+.comet-trigger-label { flex: 1 1 auto; }
+.comet-trigger-hint { flex: 0 1 auto; margin-left: auto; text-align: right; }
+.comet-trigger-hint.is-keys { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 11px; }
 
 /* Phones get the plain list; the preview pane needs the width. */
-.comet-trigger-preview { display: none; }
 .comet-ghost { color: var(--text-secondary); opacity: .65; pointer-events: none; user-select: none; }
 .comet-ghost-off .comet-ghost { display: none; }
 
 /* Block handle gutter + controls (shared/ts/blockHandle.ts). */
 .ProseMirror.comet-block-gutter { padding-left: 48px; }
 .comet-block-handle { position: absolute; left: 0; top: 0; z-index: 30; display: flex; align-items: flex-start; gap: 1px; pointer-events: none; }
-.comet-block-handle-btn { pointer-events: auto; width: 24px; height: 28px; display: grid; place-items: center; padding: 0; border-radius: 7px; background: none; color: var(--text-secondary); font-size: 15px; line-height: 1; opacity: .75; }
+.comet-block-handle-btn { pointer-events: auto; width: 24px; height: 28px; display: grid; place-items: center; padding: 0; border-radius: 7px; background: none; border: 0; color: var(--text-secondary); line-height: 1; }
+.comet-block-handle-btn svg { width: 16px; height: 16px; display: block; }
 .comet-block-handle-btn:active { background: var(--accent-soft); opacity: 1; }
-.comet-block-grip { font-size: 11px; letter-spacing: -1px; }
+.comet-block-grip { cursor: grab; }
 .comet-block-menu { position: fixed; z-index: 80; width: 220px; padding: 6px; border: 1px solid var(--border); border-radius: 16px; background: var(--panel); box-shadow: var(--float); }
 .comet-block-menu-heading { padding: 7px 8px 3px; color: var(--text-secondary); font-size: 11px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; }
 .comet-block-menu-item { display: block; width: 100%; min-height: 40px; padding: 8px; border-radius: 10px; color: var(--text); font-size: 15px; text-align: left; }
 .comet-block-menu-item:active { background: var(--accent-soft); }
 .comet-block-menu-item.is-danger { color: #e5484d; }
-.comet-trigger-rail { display: none; }
-.comet-block-handle-btn { opacity: .85; }
 
 /* The reading view keeps the same left gutter as the editor (which the
    block handle needs), so flipping between reading and writing does not

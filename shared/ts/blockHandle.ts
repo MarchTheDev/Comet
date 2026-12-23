@@ -282,7 +282,10 @@ class BlockHandleView {
     const plus = doc.createElement("button");
     plus.type = "button";
     plus.className = "comet-block-handle-btn";
-    plus.textContent = "+";
+    // Drawn, not typed: a text "+" or dotted grip renders at whatever size
+    // the platform fancies, and too small and faint is how these controls
+    // became invisible. Two honest little drawings, sized by CSS.
+    plus.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
     plus.title = "New block below";
     plus.setAttribute("aria-label", "New block below");
     plus.addEventListener("mousedown", (event) => event.preventDefault());
@@ -293,7 +296,7 @@ class BlockHandleView {
     const grip = doc.createElement("button");
     grip.type = "button";
     grip.className = "comet-block-handle-btn comet-block-grip";
-    grip.textContent = "⋮⋮";
+    grip.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="5" r="1.7"/><circle cx="15" cy="5" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="19" r="1.7"/><circle cx="15" cy="19" r="1.7"/></svg>';
     grip.title = "Block options";
     grip.setAttribute("aria-label", "Block options");
     grip.addEventListener("mousedown", (event) => event.preventDefault());

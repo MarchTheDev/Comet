@@ -622,6 +622,11 @@ export interface SystemPathWorkspace {
 
 export interface SystemPathsOptions {
   getWorkspace?: () => SystemPathWorkspace | null;
+  /** Whether the plugin itself opens a clicked path on the press. A host
+   * whose surface sits inside a scaled canvas turns this off and routes
+   * the click itself (the editor's press never reliably reaches the
+   * plugin there, and the same press must not open anything twice). */
+  openOnClick?: boolean;
 }
 
 function systemPathDecorations(doc: ProseMirrorNode, getWorkspace?: () => SystemPathWorkspace | null): DecorationSet {
@@ -666,10 +671,11 @@ function systemPathDecorations(doc: ProseMirrorNode, getWorkspace?: () => System
 export const SystemPaths = Extension.create<SystemPathsOptions>({
   name: "cometSystemPaths",
   addOptions() {
-    return { getWorkspace: undefined };
+    return { getWorkspace: undefined, openOnClick: true };
   },
   addProseMirrorPlugins() {
     const getWorkspace = this.options.getWorkspace;
+    const openOnClick = this.options.openOnClick !== false;
     return [
       new Plugin<DecorationSet>({
         key: systemPathsKey,
@@ -680,6 +686,7 @@ export const SystemPaths = Extension.create<SystemPathsOptions>({
         props: {
           decorations: (state) => systemPathsKey.getState(state),
           handleClick: (_view, _pos, event) => {
+            if (!openOnClick) return false;
             const target = event.target instanceof Element ? event.target : null;
             if (!target || event.button !== 0) return false;
             const selection = window.getSelection?.();

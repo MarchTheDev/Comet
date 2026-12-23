@@ -53,13 +53,13 @@ check('keyboard focus raises a card above the last focused shape',Number(article
 await act(async()=>root.unmount());
 const reopened=createRoot(document.getElementById('root'));await act(async()=>reopened.render(React.createElement(Harness)));
 check('focus ordering survives reopening on this device without rewriting the board',Number(article(current.items[0].id).style.zIndex)>Number(article(current.items[2].id).style.zIndex)&&serializeWhiteboard(current)===boardBeforeFocus&&changes===writesBeforeFocus);
-await click(button('Clear board'));
+await click(button('Clear canvas'));
 check('clear whiteboard asks for confirmation and defaults to Cancel',document.querySelector('[role="alertdialog"]')?.textContent.includes('drawings and connections')&&document.activeElement.textContent==='Cancel'&&serializeWhiteboard(current)===boardBeforeFocus);
 await click(button('Cancel'));
 check('cancelling whiteboard clearing leaves all content intact',!document.querySelector('[role="alertdialog"]')&&serializeWhiteboard(current)===boardBeforeFocus);
-await click(button('Clear board')); rejectChange=true; await click([...document.querySelectorAll('[role="alertdialog"] button')].find(item=>item.textContent==='Clear board'));
+await click(button('Clear canvas')); rejectChange=true; await click([...document.querySelectorAll('[role="alertdialog"] button')].find(item=>item.textContent==='Clear canvas'));
 check('a rejected whiteboard clear preserves the content and keeps the confirmation open',!!document.querySelector('[role="alertdialog"] [role="alert"]')&&serializeWhiteboard(current)===boardBeforeFocus);
-rejectChange=false; await click([...document.querySelectorAll('[role="alertdialog"] button')].find(item=>item.textContent==='Clear board'));
-check('confirmed clear removes whiteboard items, links and strokes but preserves the board',current.format==='comet-whiteboard'&&!current.items.length&&!current.connections.length&&!current.strokes.length&&!document.querySelector('[role="alertdialog"]')&&button('Clear board').disabled);
+rejectChange=false; await click([...document.querySelectorAll('[role="alertdialog"] button')].find(item=>item.textContent==='Clear canvas'));
+check('confirmed clear removes whiteboard items, links and strokes but preserves the board',current.format==='comet-whiteboard'&&!current.items.length&&!current.connections.length&&!current.strokes.length&&!document.querySelector('[role="alertdialog"]')&&button('Clear canvas').disabled);
 await act(async()=>reopened.unmount());dom.window.close();delete globalThis.localStorage;delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 globalThis.__cometFailures=(globalThis.__cometFailures??0)+failures;

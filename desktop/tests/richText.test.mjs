@@ -101,6 +101,28 @@ editor.destroy(); reopened.destroy(); reopenedHighlight.destroy(); combined.dest
   const blocks = reopenedAligned.getJSON().content ?? [];
   check('alignment survives reopening, and plain blocks stay plain', blocks[0]?.attrs?.textAlign === 'center' && blocks[1]?.attrs?.textAlign === 'right' && blocks[2]?.attrs?.textAlign === null && reopenedAligned.getMarkdown() === alignedMarkdown);
   aligned.destroy(); reopenedAligned.destroy();
+
+  // Enter on an empty heading gives the heading up instead of splitting:
+  // splitting left the empty heading standing with a fresh ghost line
+  // under it.
+  const headingEdit = makeBlockEditor('#\n\nbody text');
+  let headingCaretAt = 1;
+  headingEdit.state.doc.descendants((node, pos) => { if (node.type.name === 'heading') headingCaretAt = pos + 1; });
+  headingEdit.commands.setTextSelection(headingCaretAt);
+  headingEdit.view.dom.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true, cancelable: true }));
+  const afterHeadingEnter = headingEdit.getJSON().content ?? [];
+  check('Enter on an empty heading turns it into text, with no extra line', afterHeadingEnter[0]?.type === 'paragraph' && afterHeadingEnter.length === 2 && afterHeadingEnter[1]?.content?.[0]?.text === 'body text');
+  headingEdit.destroy();
+
+  // The "Start writing…" ghost is the blank page's invitation: it is drawn
+  // on the first block only, not on every empty line left mid-note.
+  const blankNote = makeBlockEditor('');
+  const blankGhosts = [...blankNote.view.dom.querySelectorAll('.comet-ghost')];
+  check('a blank note shows its ghost hint once', blankGhosts.length === 1 && blankGhosts[0].textContent.includes('Start writing'));
+  blankNote.destroy();
+  const midEmpty = makeBlockEditor('first\n\n\n\nlast');
+  check('an empty line in the middle of a note shows no ghost', midEmpty.view.dom.querySelectorAll('.comet-ghost').length === 0);
+  midEmpty.destroy();
 }
 
 globalThis.__cometFailures = (globalThis.__cometFailures ?? 0) + failures;

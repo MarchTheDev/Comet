@@ -16,7 +16,7 @@ import {
   toggleStruck,
 } from "./utils/inlineLinks";
 import { openExternalWebUrl, showSystemPath } from "./utils/linkEmbeds";
-import { findWorkspacePathCandidates, pathToFileUrl, systemPath } from "./utils/systemPaths";
+import { findSystemPaths, findWorkspacePathCandidates, pathToFileUrl, systemPath } from "./utils/systemPaths";
 import { safeWebUrl } from "./utils/links";
 
 type CaretDocument = Document & {
@@ -67,6 +67,26 @@ interface DressedPiece {
   text: string;
   start: number;
   workspacePath?: string;
+  /** A whole path of this computer as typed (`C:\…`, `~/…`): shown in the file manager when clicked. */
+  systemPath?: string;
+}
+
+/** A plain run of to-do text with any typed computer paths (`C:\Users\…`,
+ * `~/Documents`) lifted out as links, as they are in a note. Bare paths are
+ * dressed first, so a place inside the workspace never swallows part of one. */
+function dressSystemPlaces(text: string, start: number): DressedPiece[] {
+  const found = findSystemPaths(text);
+  if (!found.length) return [{ text, start }];
+  const pieces: DressedPiece[] = [];
+  let cursor = 0;
+  for (const hit of found) {
+    if (hit.start < cursor) continue;
+    if (hit.start > cursor) pieces.push({ text: text.slice(cursor, hit.start), start: start + cursor });
+    pieces.push({ text: text.slice(hit.start, hit.end), start: start + hit.start, systemPath: hit.path });
+    cursor = hit.end;
+  }
+  if (cursor < text.length) pieces.push({ text: text.slice(cursor), start: start + cursor });
+  return pieces;
 }
 
 /** A plain run of to-do text with any typed workspace places (`folder/note.md`
@@ -234,9 +254,29 @@ export function WhiteboardTodoText({
                     </a>
                   );
                 }
-                // Typed workspace places are links too, as in a note; the
-                // rest keeps its strike-through dressing.
-                return dressWorkspacePlaces(segment.text, segment.start, workspace ?? null).flatMap((piece) =>
+                // Typed computer paths and workspace places are links too,
+                // as in a note; the rest keeps its strike-through dressing.
+                return dressSystemPlaces(segment.text, segment.start).flatMap((piece) =>
+                  piece.systemPath
+                    ? [
+                        <a
+                          key={piece.start}
+                          href={pathToFileUrl(piece.systemPath)}
+                          rel="noreferrer noopener"
+                          title="Show in the file manager"
+                          draggable={false}
+                          className="system-path"
+                          data-system-path={piece.systemPath}
+                          data-text-start={piece.start}
+                          onClick={(event) => open(event, piece.systemPath ?? "")}
+                          onAuxClick={(event) => {
+                            if (event.button === 1) open(event, piece.systemPath ?? "");
+                          }}
+                        >
+                          {piece.text}
+                        </a>,
+                      ]
+                    : dressWorkspacePlaces(piece.text, piece.start, workspace ?? null).flatMap((piece) =>
                   piece.workspacePath
                     ? [
                         <a
@@ -267,6 +307,7 @@ export function WhiteboardTodoText({
                           </span>
                         ),
                       ),
+                    ),
                 );
               })
             : placeholder}

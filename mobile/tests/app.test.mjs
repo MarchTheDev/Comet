@@ -448,7 +448,7 @@ console.log('\na phone: a whiteboard');
   await act(async () => { cards()[1].dispatchEvent(pointer('pointerdown', 100, 100)); });
   await act(async () => { cards()[1].dispatchEvent(pointer('pointermove', 160, 130)); });
   // The board is shown smaller than life, so a finger's way is a longer way on the board.
-  const scale = Number.parseInt(app.find('Show the whole board').textContent, 10) / 100;
+  const scale = Number.parseInt(app.find('Show the whole canvas').textContent, 10) / 100;
   const near = (value, wanted) => Math.abs(value - wanted) <= 2;
   check('a chosen card follows the finger', scale > 0 && scale <= 1 && near(Number.parseFloat(cards()[1].style.left), 400 + 60 / scale) && near(Number.parseFloat(cards()[1].style.top), 40 + 30 / scale) && cards()[1].classList.contains('is-moving'));
   await act(async () => { cards()[1].dispatchEvent(pointer('pointerup', 160, 130)); });
@@ -470,8 +470,8 @@ console.log('\na phone: a whiteboard');
   await app.settle(900);
   const written = await board();
   check('and what is written is on the board, in a file the desktop app reads', written?.items.length === 4 && written.items.at(-1).type === 'text' && written.items.at(-1).text.trim() === 'Ask the **plumber**' && cards().at(-1).querySelector('strong')?.textContent === 'plumber');
-  check('the zoom has buttons, for hands that can\'t pinch', !!app.find('Smaller') && !!app.find('Larger') && !!app.find('Show the whole board'));
-  const zoom = () => app.find('Show the whole board').textContent;
+  check('the zoom has buttons, for hands that can\'t pinch', !!app.find('Smaller') && !!app.find('Larger') && !!app.find('Show the whole canvas'));
+  const zoom = () => app.find('Show the whole canvas').textContent;
   const was = zoom();
   await app.tap('Smaller');
   check('and they make the board smaller and larger', Number.parseInt(zoom(), 10) < Number.parseInt(was, 10));
@@ -480,7 +480,7 @@ console.log('\na phone: a whiteboard');
   await app.tap('Canvas', '.choice');
   await app.type(app.all('.sheet input')[0], 'Sketch');
   await app.submit();
-  check('a new canvas is a file the desktop app opens', parseWhiteboard(await device.read('Notes', 'Sketch.canva'))?.items.length === 0 && app.title().join() === 'Sketch' && app.text().includes('Nothing on this board yet'));
+  check('a new canvas is a file the desktop app opens', parseWhiteboard(await device.read('Notes', 'Sketch.canva'))?.items.length === 0 && app.title().join() === 'Sketch' && app.text().includes('Nothing on this canvas yet'));
   await app.close();
 }
 

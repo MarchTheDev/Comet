@@ -22,9 +22,9 @@ export function ClearBoardDialog({ kind, onCancel, onConfirm }: { kind: "canvas"
     <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="clear-board-title" aria-describedby="clear-board-description" onMouseDown={(event) => event.stopPropagation()} onKeyDown={onKeyDown}>
       <div className="modal-icon danger-icon"><Trash2 size={20} /></div>
       <h2 id="clear-board-title">Clear this {kind}?</h2>
-      <p id="clear-board-description">{kind === "canvas" ? "All items, drawings and connections" : "All to-dos, categories and connections"} will be removed. The board and its name will stay. This cannot be undone.</p>
-      {failed && <div className="dialog-error" role="alert">The board couldn't be cleared. Its previous contents are still here.</div>}
-      <div className="modal-actions"><button ref={cancel} className="secondary-button" type="button" onClick={onCancel}>Cancel</button><button ref={confirm} className="danger-button" type="button" onClick={() => { if (onConfirm()) onCancel(); else setFailed(true); }}>Clear board</button></div>
+      <p id="clear-board-description">{kind === "canvas" ? "All items, drawings and connections" : "All to-dos, categories and connections"} will be removed. The {kind} and its name will stay. This cannot be undone.</p>
+      {failed && <div className="dialog-error" role="alert">The {kind} couldn't be cleared. Its previous contents are still here.</div>}
+      <div className="modal-actions"><button ref={cancel} className="secondary-button" type="button" onClick={onCancel}>Cancel</button><button ref={confirm} className="danger-button" type="button" onClick={() => { if (onConfirm()) onCancel(); else setFailed(true); }}>Clear {kind === "canvas" ? "canvas" : "board"}</button></div>
     </div>
   </div>;
 }

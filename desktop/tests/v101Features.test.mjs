@@ -552,7 +552,7 @@ function typeTextWithInputRules(editor, text) {
     });
 
   await act(async () => root.render(React.createElement(WhiteboardHarness)));
-  const stage = document.querySelector('[aria-label="Whiteboard canvas"]');
+  const stage = document.querySelector('[aria-label="Canvas"]');
   stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 700, right: 1000, bottom: 700 });
   Object.defineProperty(stage, 'clientWidth', { value: 1000, configurable: true });
   Object.defineProperty(stage, 'clientHeight', { value: 700, configurable: true });

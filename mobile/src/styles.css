@@ -793,7 +793,10 @@ small { font-size: 13px; color: var(--text-secondary); }
 .comet-trigger-item.is-active .comet-trigger-icon { background: var(--panel); }
 .comet-trigger-label { flex: 1 1 auto; }
 .comet-trigger-hint { flex: 0 1 auto; margin-left: auto; text-align: right; }
-.comet-trigger-hint.is-keys { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 11px; }
+.comet-trigger-hint.is-keys { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 11px; background: var(--panel-soft); border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px; }
+.comet-trigger-group { padding: 9px 10px 3px; color: var(--text-secondary); font-size: 10px; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; }
+.comet-trigger-foot { display: flex; gap: 12px; padding: 8px 10px 3px; margin-top: 5px; border-top: 1px solid var(--border); color: var(--text-secondary); font-size: 10.5px; }
+.comet-trigger-foot kbd { font-family: inherit; background: var(--panel-soft); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; margin-right: 2px; }
 
 /* Phones get the plain list; the preview pane needs the width. */
 .comet-ghost { color: var(--text-secondary); opacity: .65; pointer-events: none; user-select: none; }
@@ -802,7 +805,7 @@ small { font-size: 13px; color: var(--text-secondary); }
 /* Block handle gutter + controls (shared/ts/blockHandle.ts). */
 .ProseMirror.comet-block-gutter { padding-left: 48px; }
 .comet-block-handle { position: absolute; left: 0; top: 0; z-index: 30; display: flex; align-items: flex-start; gap: 1px; pointer-events: none; }
-.comet-block-handle-btn { pointer-events: auto; width: 24px; height: 28px; display: grid; place-items: center; padding: 0; border-radius: 7px; background: none; border: 0; color: var(--text-secondary); line-height: 1; }
+.comet-block-handle-btn { pointer-events: auto; width: 26px; height: 28px; display: grid; place-items: center; padding: 0; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); color: var(--text-secondary); line-height: 1; }
 .comet-block-handle-btn svg { width: 16px; height: 16px; display: block; }
 .comet-block-handle-btn:active { background: var(--accent-soft); opacity: 1; }
 .comet-block-grip { cursor: grab; }

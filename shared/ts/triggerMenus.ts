@@ -3,9 +3,12 @@
  * editor) does them:
  *
  * - Type `/` at the start of a line (or after a space) and a menu of blocks
- *   to turn the line into appears: headings, lists, a to-do list, a quote,
- *   a code block, a divider, a table, an equation block. Everything it
- *   inserts is ordinary Markdown, so the file still reads anywhere.
+ *   to turn the line into appears: headings (5 and 6 folded into their own
+ *   group, as AFFiNE folds them), lists, a to-do list, a quote, a code
+ *   block, a divider, a table, an equation block, media and links.
+ *   Everything it inserts is ordinary Markdown — a picture from disk
+ *   travels inside the file as a data address — so the note still reads
+ *   anywhere.
  * - Type `@` and a menu of things to refer to appears: what the host app
  *   offers (on the desktop, the workspace's own notes and its tags; on
  *   mobile, the workspace's notes too) plus dates, which every Comet offers
@@ -55,6 +58,11 @@ interface ActiveTrigger {
   query: string;
   items: MenuItem[];
   index: number;
+  /** Who put the highlight here last: the arrow keys, or the pointer.
+   * The popup needs it so a still mouse cannot steal the highlight the
+   * keys just chose (scrolling the list under a resting pointer fires
+   * mouseenter on whatever slides beneath it). */
+  indexSource?: "keys" | "hover";
 }
 
 interface TriggerState {
@@ -70,8 +78,10 @@ const SLASH_ITEMS: MenuItem[] = [
   { id: "heading2", label: "Heading 2", hint: "Medium heading", glyph: "H2", group: "Text", keys: "##", keywords: "h2 subtitle" },
   { id: "heading3", label: "Heading 3", hint: "Small heading", glyph: "H3", group: "Text", keys: "###", keywords: "h3" },
   { id: "heading4", label: "Heading 4", hint: "Smallest heading", glyph: "H4", group: "Text", keys: "####", keywords: "h4" },
-  { id: "heading5", label: "Heading 5", hint: "Smaller heading", glyph: "H5", group: "Text", keys: "#####", keywords: "h5" },
-  { id: "heading6", label: "Heading 6", hint: "Smallest of all", glyph: "H6", group: "Text", keys: "######", keywords: "h6" },
+  // Headings past the fourth sit in their own group, the way AFFiNE
+  // folds them: the everyday sizes stay in reach, the rest are together.
+  { id: "heading5", label: "Heading 5", hint: "Smaller heading", glyph: "H5", group: "More headings", keys: "#####", keywords: "h5" },
+  { id: "heading6", label: "Heading 6", hint: "Smallest of all", glyph: "H6", group: "More headings", keys: "######", keywords: "h6" },
   { id: "bullets", label: "Bulleted list", hint: "A list of points", glyph: "•", group: "Lists", keys: "-", keywords: "bullet ul dots points" },
   { id: "numbered", label: "Numbered list", hint: "A list in order", glyph: "1.", group: "Lists", keys: "1.", keywords: "numbered ordered ol numbers" },
   { id: "task", label: "To-do list", hint: "Tickable tasks", glyph: "☑", group: "Lists", keys: "[]", keywords: "task todo checkbox checklist check" },
@@ -84,6 +94,8 @@ const SLASH_ITEMS: MenuItem[] = [
   { id: "toc", label: "Table of contents", hint: "The note's headings, as lines", glyph: "☰", group: "Blocks", keywords: "toc contents headings index outline" },
   { id: "link", label: "Link", hint: "A link to anywhere — then choose its address", glyph: "↗", group: "Media", keywords: "link url hyperlink address anchor" },
   { id: "image", label: "Image", hint: "A picture from a web address", glyph: "▣", group: "Media", keywords: "image picture photo img" },
+  { id: "audio", label: "Audio", hint: "A sound from a web address", glyph: "♪", group: "Media", keywords: "audio sound music mp3" },
+  { id: "file", label: "File", hint: "A file of this computer, as a link — then give its path", glyph: "⧉", group: "Media", keywords: "file attachment document download" },
   { id: "embed", label: "Embed video", hint: "A video page, shown where it stands", glyph: "▷", group: "Media", keywords: "embed video youtube watch" },
   { id: "bookmark", label: "Bookmark", hint: "A web address kept as its own line", glyph: "⚑", group: "Media", keywords: "bookmark web link card save" },
   { id: "notelink", label: "Link to a note", hint: "Then pick the note, as with @", glyph: "▤", group: "Media", keywords: "note page link mention internal wikilink" },
@@ -307,14 +319,73 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
     case "image": {
       const image = schema.nodes.image;
       if (!image || !paragraphType) return done(active.from);
-      tr.delete(active.from, active.to);
-      tr.insert(afterBlock, Fragment.fromArray([image.create({ src: "https://example.com/image.jpg", alt: "Image" }), paragraphType.create()]));
-      return done(afterBlock + 2);
+      // AFFiNE puts a picture of your own in the note first and asks for an
+      // address second, so this opens the file picker: the picture travels
+      // inside the note file itself, as a data address. Cancelling simply
+      // leaves the block empty, its `/image` taken away.
+      const doc = view.dom.ownerDocument;
+      const win = doc.defaultView;
+      const picker = doc.createElement("input");
+      picker.type = "file";
+      picker.accept = "image/png,image/jpeg,image/gif,image/webp";
+      picker.hidden = true;
+      picker.addEventListener("change", () => {
+        const file = picker.files?.[0];
+        picker.remove();
+        if (!file || !win) return;
+        const reader = new win.FileReader();
+        reader.onload = () => {
+          const src = typeof reader.result === "string" ? reader.result : "";
+          if (!src || view.isDestroyed) return;
+          const at = Math.min(view.state.selection.from, view.state.doc.content.size);
+          const insert = view.state.tr;
+          insert.insert(at, Fragment.fromArray([image.create({ src, alt: file.name.replace(/\.[^.]+$/, "") }), paragraphType.create()]));
+          insert.setSelection(TextSelection.create(insert.doc, Math.min(at + 2, insert.doc.content.size)));
+          view.dispatch(insert);
+          view.focus();
+        };
+        reader.readAsDataURL(file);
+      });
+      doc.body.appendChild(picker);
+      picker.click();
+      return done(active.from);
     }
     case "embed": {
       const url = "https://www.youtube.com/watch?v=";
       tr.replaceWith(active.from, active.to, schema.text(url));
-      return done(active.from + url.length);
+      // The address arrives selected: typing the real one replaces it, the
+      // way the bookmark item behaves.
+      tr.setSelection(TextSelection.create(tr.doc, active.from, active.from + url.length));
+      tr.setMeta(pluginKey, { dismissedFrom: null });
+      view.dispatch(tr);
+      view.focus();
+      return true;
+    }
+    case "audio": {
+      const url = "https://example.com/audio.mp3";
+      tr.replaceWith(active.from, active.to, schema.text(url));
+      tr.setSelection(TextSelection.create(tr.doc, active.from, active.from + url.length));
+      tr.setMeta(pluginKey, { dismissedFrom: null });
+      view.dispatch(tr);
+      view.focus();
+      return true;
+    }
+    case "file": {
+      // A file of this computer, kept honest as what the note can hold: a
+      // link whose address is the file's `file:` place. It arrives as a
+      // placeholder to overwrite — type or paste the real path over the
+      // selected words, then it opens in the file manager like any typed
+      // path. (A file picker would only give the name, never the place.)
+      const label = "the file";
+      const href = "file:///path/to/the-file";
+      const linkMark = schema.marks.link;
+      const textNode = linkMark ? schema.text(label, [linkMark.create({ href })]) : schema.text(label);
+      tr.replaceWith(active.from, active.to, textNode);
+      tr.setSelection(TextSelection.create(tr.doc, active.from, active.from + label.length));
+      tr.setMeta(pluginKey, { dismissedFrom: null });
+      view.dispatch(tr);
+      view.focus();
+      return true;
     }
     case "bookmark": {
       if (!paragraphType) return done(active.from);
@@ -370,6 +441,15 @@ class TriggerPopup {
   private dom: HTMLDivElement | null = null;
   private signature = "";
   private view: EditorView;
+  /** Where the pointer rested when the arrow keys last moved the
+   * highlight, and whether it has truly travelled since. Hovering syncs
+   * the highlight only after real travel: without this, pressing ↓
+   * scrolled the list under a resting mouse, the newly-entered row stole
+   * the highlight back, and the menu appeared to follow the mouse
+   * instead of the keys. */
+  private lastMouse: { x: number; y: number } | null = null;
+  private keysPoint: { x: number; y: number } | null = null;
+  private mouseTravelled = false;
 
   constructor(view: EditorView) {
     this.view = view;
@@ -395,9 +475,21 @@ class TriggerPopup {
         const item = current?.items[index];
         if (current && item) chooseItem(this.view, current, item);
       });
+      dom.addEventListener("mousemove", (event) => {
+        this.lastMouse = { x: event.clientX, y: event.clientY };
+        if (this.keysPoint) {
+          const dx = event.clientX - this.keysPoint.x;
+          const dy = event.clientY - this.keysPoint.y;
+          if (dx * dx + dy * dy > 36) this.mouseTravelled = true;
+        }
+      });
       this.ownerDocument().body.appendChild(dom);
       this.dom = dom;
       this.signature = "";
+    }
+    if (active.indexSource === "keys" && this.lastMouse) {
+      this.keysPoint = { ...this.lastMouse };
+      this.mouseTravelled = false;
     }
     const signature = `${active.kind}:${active.from}:${active.query}:${active.index}:${active.items.map((i) => i.id).join(",")}`;
     if (signature !== this.signature) {
@@ -417,9 +509,18 @@ class TriggerPopup {
     dom.replaceChildren();
     // One clean list, after the way AFFiNE draws it: a small sign at the
     // left, the name, and the shortcut or a hint of what it does at the
-    // right. Typing filters; the arrows move; Enter (or Tab, or a click)
+    // right, under quiet group headings (Lists, Media, More headings…).
+    // Typing filters; the arrows move; Enter (or Tab, or a click)
     // chooses. Nothing else competes with the words being written.
+    let lastGroup = "";
     active.items.forEach((item, index) => {
+      if (active.kind === "slash" && item.group && item.group !== lastGroup) {
+        const group = this.ownerDocument().createElement("div");
+        group.className = "comet-trigger-group";
+        group.textContent = item.group;
+        dom.appendChild(group);
+      }
+      if (item.group) lastGroup = item.group;
       const button = this.ownerDocument().createElement("button");
       button.type = "button";
       button.className = index === active.index ? "comet-trigger-item is-active" : "comet-trigger-item";
@@ -427,6 +528,10 @@ class TriggerPopup {
       button.setAttribute("role", "option");
       button.setAttribute("aria-selected", String(index === active.index));
       button.addEventListener("mouseenter", () => {
+        // The keys chose last and the mouse has not really moved since:
+        // this enter is the list scrolling under a resting pointer, not
+        // the writer reaching for this row. Leave the highlight alone.
+        if (this.keysPoint && !this.mouseTravelled) return;
         const current = triggerState(this.view.state)?.active;
         if (current && current.from === active.from && current.index !== index) {
           this.view.dispatch(this.view.state.tr.setMeta(pluginKey, { index }));
@@ -449,6 +554,12 @@ class TriggerPopup {
       }
       dom.appendChild(button);
     });
+    if (active.kind === "slash") {
+      const foot = this.ownerDocument().createElement("div");
+      foot.className = "comet-trigger-foot";
+      foot.innerHTML = "<span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> select</span><span><kbd>esc</kbd> dismiss</span>";
+      dom.appendChild(foot);
+    }
     dom.querySelector(".comet-trigger-item.is-active")?.scrollIntoView({ block: "nearest" });
   }
 
@@ -481,6 +592,8 @@ class TriggerPopup {
     this.dom?.remove();
     this.dom = null;
     this.signature = "";
+    this.keysPoint = null;
+    this.mouseTravelled = false;
   }
 }
 
@@ -503,7 +616,7 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
         state: {
           init: (): TriggerState => ({ active: null, dismissedFrom: null }),
           apply(tr: Transaction, prev: TriggerState, _oldState: EditorState, newState: EditorState) {
-            const meta = tr.getMeta(pluginKey) as { index?: number; dismissedFrom?: number | null } | undefined;
+            const meta = tr.getMeta(pluginKey) as { index?: number; source?: "keys" | "hover"; dismissedFrom?: number | null } | undefined;
             if (meta && typeof meta === "object" && "dismissedFrom" in meta) {
               if (meta.dismissedFrom === null) return { active: findTrigger(newState, getMentions), dismissedFrom: null };
               return { active: null, dismissedFrom: meta.dismissedFrom ?? null };
@@ -515,7 +628,7 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
               return { active, dismissedFrom: null };
             }
             if (meta && typeof meta.index === "number" && prev.active && active && prev.active.from === active.from) {
-              return { active: { ...active, index: Math.max(0, Math.min(meta.index, active.items.length - 1)) }, dismissedFrom: null };
+              return { active: { ...active, index: Math.max(0, Math.min(meta.index, active.items.length - 1)), indexSource: meta.source ?? "hover" }, dismissedFrom: null };
             }
             if (active && prev.active && prev.active.from === active.from && prev.active.kind === active.kind) {
               return { active: { ...active, index: Math.min(prev.active.index, active.items.length - 1) }, dismissedFrom: null };
@@ -532,7 +645,7 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
               const next = event.key === "ArrowDown"
                 ? (current.index + 1) % current.items.length
                 : (current.index - 1 + current.items.length) % current.items.length;
-              view.dispatch(view.state.tr.setMeta(pluginKey, { index: next }));
+              view.dispatch(view.state.tr.setMeta(pluginKey, { index: next, source: "keys" as const }));
               return true;
             }
             if (event.key === "Enter" || event.key === "Tab") {

@@ -204,5 +204,21 @@ console.log('\nwhat a sync puts aside');
   check('the walked-to result is the highlighted one', dialog.includes('index === active ? " is-active" : ""') && dialog.includes('aria-activedescendant'));
 }
 
+
+// Canvas naming, the centred bubble, canvas path clicks and the block
+// handle's second chance at being born.
+{
+  const app = read('src/App.tsx'), board = read('src/Whiteboard.tsx');
+  const handle = read('../shared/ts/blockHandle.ts'), menus = read('../shared/ts/triggerMenus.ts');
+  const embeds = read('src/utils/linkEmbeds.tsx'), todoText = read('src/WhiteboardTodoText.tsx');
+  check('a canvas is called a canvas everywhere it is seen', !board.includes('YOUR WHITEBOARD') && !board.includes('aria-label="Whiteboard') && !board.includes('>Clear board<') && !app.includes('whiteboard limits'));
+  check('the selection bar centres on the words themselves', app.includes('getRangeAt(0).getBoundingClientRect()') && app.includes('rect.left + rect.width / 2'));
+  check('the selection bar gained turn-into and font-size steps', app.includes('bubble-turn-pop') && app.includes('stepBubbleFont') && app.includes('toggleHeading({ level: 1 })'));
+  check('canvas path clicks are routed by the canvas, not the web opener', board.includes('openOnClick: false') && board.includes('if (systemTarget) { showSystemPath(systemTarget); return; }') && embeds.includes('openOnClick?: boolean'));
+  check('canvas to-do text dresses bare computer paths as links', todoText.includes('dressSystemPlaces') && todoText.includes('data-system-path={piece.systemPath}'));
+  check('the block handle retries its setup past a card animation', handle.includes('tryStart') && handle.includes('hasTransformedAncestor'));
+  check('slash headings past the fourth are grouped, and the keys win over a resting mouse', menus.includes('group: "More headings"') && menus.includes('mouseTravelled') && menus.includes('indexSource'));
+}
+
 globalThis.__cometFailures = (globalThis.__cometFailures ?? 0) + failures;
 console.log(`  ${checks - failures}/${checks} checks passed`);

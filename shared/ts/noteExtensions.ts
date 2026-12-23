@@ -782,6 +782,27 @@ const CometParagraph = Paragraph.extend({
 });
 
 const CometHeading = Heading.extend({
+  // Below the typing guards and the trigger menus, like the paragraph:
+  // an Enter the menus are answering is theirs, not this heading's.
+  priority: 900,
+  // Enter on an empty heading (just made with `# `, its words deleted, or
+  // left empty by the `/` menu) gives up the heading and writes on as text
+  // instead of splitting: splitting left the empty heading standing there
+  // with a fresh empty line — another "Start writing…" — under it.
+  addKeyboardShortcuts() {
+    return {
+      Enter: ({ editor }) => {
+        const { selection } = editor.state;
+        const $from = selection.$from;
+        if ($from.parent.type.name !== "heading") return false;
+        if ($from.parent.content.size === 0 || onlyLineBreaks($from.parent)) {
+          editor.chain().setParagraph().run();
+          return true;
+        }
+        return false;
+      },
+    };
+  },
   addAttributes() {
     return {
       level: { default: 1, rendered: false },
@@ -1177,20 +1198,25 @@ const CometListSetup = Extension.create({
 });
 
 /**
- * Ghost text in empty blocks, the way AFFiNE (and Notion) show it: an empty
- * heading says "Heading 1" in grey at its own size, an empty paragraph says
- * "Start writing…", an empty to-do says "To-do". It is only ever drawn —
+ * Ghost text in empty blocks, the way AFFiNE shows it: an empty heading
+ * says "Heading 1" in grey at its own size, the note's first empty
+ * paragraph says "Start writing…", an empty to-do says "To-do". It is only ever drawn —
  * a widget decoration, never part of the document — and it is hidden
  * whenever the editor is not editable, so a note being read shows no ghosts.
  */
 const ghostKey = new PluginKey<DecorationSet>("cometGhostText");
 
-function ghostTextFor(node: ProseMirrorNode, parent: ProseMirrorNode | null): string | null {
+function ghostTextFor(node: ProseMirrorNode, parent: ProseMirrorNode | null, isFirstTextblock: boolean): string | null {
   if (node.type.name === "heading") return `Heading ${typeof node.attrs.level === "number" ? node.attrs.level : 1}`;
   if (node.type.name !== "paragraph") return null;
   const parentName = parent?.type.name;
   if (parentName === "taskItem") return "To-do";
   if (parentName === "listItem" || parentName === "blockquote" || parentName === "tableCell" || parentName === "tableHeader") return null;
+  // "Start writing…" is the blank page's invitation, drawn only on the
+  // first block: AFFiNE does the same, and an empty line the writer left
+  // behind in the middle of a note (a heading deleted, a block cleared)
+  // does not need to announce itself as a new line either.
+  if (!isFirstTextblock) return null;
   return "Start writing…";
 }
 
@@ -1206,9 +1232,13 @@ function onlyLineBreaks(node: ProseMirrorNode): boolean {
 
 function ghostDecorations(doc: ProseMirrorNode): DecorationSet {
   const decorations: Decoration[] = [];
+  let firstTextblockSeen = false;
   doc.descendants((node, pos, parent) => {
-    if (!node.isTextblock || !onlyLineBreaks(node) || node.type.spec.code) return undefined;
-    const text = ghostTextFor(node, parent ?? null);
+    if (!node.isTextblock) return undefined;
+    const isFirstTextblock = !firstTextblockSeen;
+    firstTextblockSeen = true;
+    if (!onlyLineBreaks(node) || node.type.spec.code) return undefined;
+    const text = ghostTextFor(node, parent ?? null, isFirstTextblock);
     if (!text) return undefined;
     // side 1 puts the ghost after the caret's place, so the caret rests at
     // the start of the empty line with the words after it — side -1 drew the

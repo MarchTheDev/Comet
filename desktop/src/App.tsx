@@ -831,12 +831,28 @@ function App() {
       const { from, to, empty } = editor.state.selection;
       if (empty) { setBubble(null); return; }
       try {
+        const scale = Number(document.documentElement.style.zoom) || 1;
+        // Centred over the selection's own box, middle-top of the words —
+        // not over the join of its two ends. `coordsAtPos(to).right` is
+        // where the selection *stops* (the start of the next line when a
+        // selection wraps), which dragged the bar toward wherever the
+        // mouse happened to be dropped. The live DOM range's box is the
+        // words themselves, first line top included.
+        const domSelection = editor.view.dom.ownerDocument.getSelection();
+        const rect = domSelection && domSelection.rangeCount ? domSelection.getRangeAt(0).getBoundingClientRect() : null;
+        if (rect && (rect.width > 0 || rect.height > 0)) {
+          setBubble({
+            x: (rect.left + rect.width / 2) / scale,
+            y: rect.top / scale,
+            below: rect.top < 140 * scale,
+          });
+          return;
+        }
         const start = editor.view.coordsAtPos(from);
         const end = editor.view.coordsAtPos(to);
-        const scale = Number(document.documentElement.style.zoom) || 1;
         setBubble({
-          x: (start.left + end.right) / 2 / scale,
-          y: start.top / scale,
+          x: (Math.min(start.left, end.left) + Math.max(start.right, end.right)) / 2 / scale,
+          y: Math.min(start.top, end.top) / scale,
           below: start.top < 140 * scale,
         });
       } catch {
@@ -882,6 +898,19 @@ function App() {
   // whenever the selection sat left of centre.
   const bubbleRef = useRef<HTMLDivElement>(null);
   const [bubbleHalf, setBubbleHalf] = useState(200);
+  // The bubble's "Turn into" menu and its font-size steps, the way AFFiNE's
+  // text bar carries both: the block kind the selection sits in, and text
+  // a step larger or smaller than the size it has.
+  const [bubbleTurnOpen, setBubbleTurnOpen] = useState(false);
+  useEffect(() => { if (!bubble) setBubbleTurnOpen(false); }, [bubble]);
+  const FONT_STEPS = ["10px", "12px", "14px", "16px", "18px", "20px", "24px", "28px", "32px"];
+  const stepBubbleFont = (dir: 1 | -1) => {
+    const current = formatting?.fontSize ?? "";
+    const at = FONT_STEPS.indexOf(current);
+    const next = at < 0 ? (dir > 0 ? "16px" : "12px") : FONT_STEPS[Math.min(FONT_STEPS.length - 1, Math.max(0, at + dir))];
+    if (next === current) return;
+    editor?.chain().focus().setFontSize(next).run();
+  };
   useLayoutEffect(() => {
     const el = bubbleRef.current;
     if (!el || !bubble) return;
@@ -1209,6 +1238,32 @@ function App() {
       rememberVault(SAMPLE_ROOT);
     } catch (error) { setNotice(`Couldn't switch workspace: ${errorMessage(error)}`); }
   }, [flushAll, rememberVault, resetNavigation]);
+
+  /** AFFiNE's page menu duplicates the page; in a folder of files the
+   * honest version is a copy beside the original, opened as it lands. */
+  const duplicateEntry = useCallback(async (node: TreeNode) => {
+    setContextMenu(null);
+    try {
+      const text = await readNote(vaultRef.current, node.path);
+      const folder = parentPath(node.path) || vaultRef.current;
+      const taken = new Set(entriesRef.current.map((entry) => normalizePath(entry.path)));
+      const named = (suffix: string) => {
+        const stem = `${displayEntryName(node.name)}${suffix}`;
+        const special = /\.(?:comet-todo|comet-whiteboard|canva|url)$/i.exec(node.name);
+        if (special) return stem + (special[0].toLowerCase() === ".comet-whiteboard" ? ".canva" : special[0]);
+        return stem + (/\.[^./\\]+$/.test(node.name) ? node.name.match(/\.[^./\\]+$/)![0] : "");
+      };
+      let candidate = named(" copy");
+      for (let n = 2; taken.has(normalizePath(joinPath(folder, candidate))); n++) candidate = named(` copy ${n}`);
+      const path = joinPath(folder, candidate);
+      await createNote(vaultRef.current, path, text);
+      await refresh(vaultRef.current);
+      setNotice(`Duplicated as ${candidate}.`);
+      await selectNote(path);
+    } catch {
+      setNotice("Couldn't duplicate that file.");
+    }
+  }, [refresh, selectNote]);
 
   const openCreate = useCallback((kind: "note" | "folder" | "todo" | "whiteboard", folder: string) => {
     setEntryName("");
@@ -2744,7 +2799,7 @@ function App() {
   const updateWhiteboard = (board: WhiteboardDocument) => {
     if (workspaceView !== "whiteboard" || selectedRef.current !== selectedPath || fileKind(selectedPath) !== "whiteboard") return false;
     const next = serializeWhiteboard(board), textError = editableTextError(next);
-    if (textError || !parseWhiteboard(next)) { setNotice(textError || "This change exceeds whiteboard limits and wasn't saved."); return false; }
+    if (textError || !parseWhiteboard(next)) { setNotice(textError || "This change exceeds canvas limits and wasn't saved."); return false; }
     contentRef.current = next; setContent(next); queueSave(selectedPath, next); return true;
   };
 
@@ -2864,6 +2919,9 @@ function App() {
                   {isMarkdown(selectedPath) && <div className="view-tabs" role="tablist" aria-label="Note view">
                     {(["write", "source", "read"] as const).map((mode) => <button key={mode} role="tab" type="button" aria-selected={viewMode === mode} disabled={loading} className={viewMode === mode ? "active" : ""} onClick={() => changeMode(mode)}>{mode === "source" ? "Markdown" : mode === "write" ? "Write" : "Read"}</button>)}
                   </div>}
+                  <button className={`icon-button note-topbar-act ${itemMeta(metadata, selectedPath).pinned ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).pinned ? "Unpin note" : "Pin note"} title={itemMeta(metadata, selectedPath).pinned ? "Unpin note" : "Pin note"} onClick={() => toggleProperty(selectedPath, "pinned")}><Pin size={15} /></button>
+                  <button className={`icon-button note-topbar-act ${itemMeta(metadata, selectedPath).favorite ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).favorite ? "Remove note from favorites" : "Add note to favorites"} title={itemMeta(metadata, selectedPath).favorite ? "Remove from favorites" : "Add to favorites"} onClick={() => toggleProperty(selectedPath, "favorite")}><Star size={15} /></button>
+                  <button className="icon-button note-topbar-act" type="button" aria-label="Edit note tags" title="Tags" onClick={() => openTags(selectedPath)}><Tag size={15} /></button>
                   {viewMode === "write" && <><button className="icon-button note-topbar-act" type="button" aria-label="Undo" title="Undo" onClick={() => editor?.commands.undo()}><Undo2 size={15} /></button><button className="icon-button note-topbar-act" type="button" aria-label="Redo" title="Redo" onClick={() => editor?.commands.redo()}><Redo2 size={15} /></button></>}
                   <button className="icon-button note-topbar-act focus-button" type="button" onClick={toggleFocus} aria-label={focusMode ? "Exit focus mode" : "Enter focus mode"} title={focusMode ? "Exit focus mode" : "Focus mode"}>{focusMode ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
                   <button className="icon-button note-topbar-act document-more" type="button" aria-label={`More options for ${selectedName}`} title="Note options" onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={17} /></button>
@@ -2955,6 +3013,8 @@ function App() {
           <button role="menuitem" type="button" onClick={() => toggleProperty(contextMenu.node!.path, "pinned")}><Pin size={16} /> {itemMeta(metadata, contextMenu.node.path).pinned ? "Unpin" : "Pin"}</button>
           <button role="menuitem" type="button" onClick={() => toggleProperty(contextMenu.node!.path, "favorite")}><Star size={16} /> {itemMeta(metadata, contextMenu.node.path).favorite ? "Remove favorite" : "Add favorite"}</button>
           <button role="menuitem" type="button" onClick={() => openTags(contextMenu.node!.path)}><Tag size={16} /> Edit tags</button>
+          {contextMenu.node.kind === "file" && <button role="menuitem" type="button" onClick={() => void duplicateEntry(contextMenu.node!)}><Copy size={16} /> Duplicate</button>}
+          {contextMenu.node.kind === "file" && <button role="menuitem" type="button" onClick={() => { const path = contextMenu.node!.path; setContextMenu(null); void navigator.clipboard?.writeText(path).then(() => setNotice("Path copied.")).catch(() => setNotice("Couldn't copy the path.")); }}><Link2 size={16} /> Copy path</button>}
           {contextMenu.node.kind === "file" && fileKind(contextMenu.node.path) !== "whiteboard" && <button role="menuitem" type="button" onClick={() => void openInCanvas(contextMenu.node!)}><Square size={16} /> Open a copy in Canvas</button>}
           <button role="menuitem" type="button" onClick={() => { setMoveDialog(contextMenu.node!); setMoveFolder(parentPath(contextMenu.node!.path) || vaultPath); setContextMenu(null); }}><FolderOpen size={16} /> Move to…</button>
           <button role="menuitem" type="button" onClick={() => openRename(contextMenu.node!)}><Pencil size={16} /> Rename</button>
@@ -2970,6 +3030,37 @@ function App() {
             transform: bubble.below ? "translate(-50%, 22px)" : "translate(-50%, calc(-100% - 10px))",
           }}
           onMouseDown={(event) => event.preventDefault()}>
+          <span className="bubble-turn-wrap">
+            <button className="bubble-turn-btn" type="button" aria-haspopup="menu" aria-expanded={bubbleTurnOpen} aria-label="Turn into" title="Turn into" disabled={!editor || loading}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => setBubbleTurnOpen((open) => !open)}>
+              {formatting && formatting.headingLevel > 0 ? `Heading ${formatting.headingLevel}` : formatting?.codeBlock ? "Code block" : formatting?.quote ? "Quote" : formatting?.bulletList ? "Bulleted list" : formatting?.orderedList ? "Numbered list" : formatting?.taskList ? "To-do list" : "Text"}
+              <ChevronDown size={13} />
+            </button>
+            {bubbleTurnOpen && (
+              <div className="bubble-turn-pop" role="menu" aria-label="Turn into">
+                {([
+                  ["Text", () => editor?.chain().focus().setParagraph().run()],
+                  ["Heading 1", () => editor?.chain().focus().toggleHeading({ level: 1 }).run()],
+                  ["Heading 2", () => editor?.chain().focus().toggleHeading({ level: 2 }).run()],
+                  ["Heading 3", () => editor?.chain().focus().toggleHeading({ level: 3 }).run()],
+                  ["Heading 4", () => editor?.chain().focus().toggleHeading({ level: 4 }).run()],
+                  ["Bulleted list", () => editor?.chain().focus().toggleBulletList().run()],
+                  ["Numbered list", () => editor?.chain().focus().toggleOrderedList().run()],
+                  ["To-do list", () => editor?.chain().focus().toggleTaskList().run()],
+                  ["Quote", () => editor?.chain().focus().toggleBlockquote().run()],
+                  ["Code block", () => editor?.chain().focus().toggleCodeBlock().run()],
+                ] as const).map(([label, run]) => (
+                  <button key={label} type="button" role="menuitem" className={(label === "Text" && !formatting?.headingLevel && !formatting?.codeBlock && !formatting?.quote && !formatting?.bulletList && !formatting?.orderedList && !formatting?.taskList) || label === `Heading ${formatting?.headingLevel}` || (label === "Code block" && formatting?.codeBlock) || (label === "Quote" && formatting?.quote) || (label === "Bulleted list" && formatting?.bulletList) || (label === "Numbered list" && formatting?.orderedList) || (label === "To-do list" && formatting?.taskList) ? "is-active" : ""}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => { run(); setBubbleTurnOpen(false); }}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </span>
+          <span className="format-divider" />
           <ToolButton label="Bold" icon={Bold} active={formatting?.bold} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleBold().run()} />
           <ToolButton label="Italic" icon={Italic} active={formatting?.italic} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleItalic().run()} />
           <ToolButton label="Underline" icon={Underline} active={formatting?.underline} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleUnderline().run()} />
@@ -2977,6 +3068,14 @@ function App() {
           <span className="format-divider" />
           <ColorMenu label="Text color" color={formatting?.textColor ?? "#263f4f"} palette={PALETTE} preserveSelection onReset={() => editor?.chain().focus().unsetColor().run()} onChange={(color) => editor?.chain().focus().setColor(color).run()} trigger={<span className="bubble-colour-mark"><span className="bubble-colour-letter" style={{ borderBottomColor: formatting?.textColor ?? "#263f4f" }}>A</span></span>} />
           <ColorMenu label="Highlight color" color={formatting?.highlightColor || "#f2df8d"} palette={HIGHLIGHT_PALETTE} preserveSelection onReset={() => editor?.chain().focus().unsetHighlight().run()} onChange={(color) => editor?.chain().focus().setHighlight({ color }).run()} trigger={<span className="bubble-colour-mark"><Highlighter size={15} /><span className="bubble-colour-bar" style={{ background: formatting?.highlightColor || "#f2df8d" }} /></span>} />
+          <button className="format-button" type="button" title="Smaller text" aria-label="Smaller text" disabled={!editor || loading}
+            onMouseDown={(event) => event.preventDefault()} onClick={() => stepBubbleFont(-1)}>
+            <span className="bubble-font-a is-small">A</span>
+          </button>
+          <button className="format-button" type="button" title="Larger text" aria-label="Larger text" disabled={!editor || loading}
+            onMouseDown={(event) => event.preventDefault()} onClick={() => stepBubbleFont(1)}>
+            <span className="bubble-font-a is-large">A</span>
+          </button>
           <span className="format-divider" />
           {([["Align left", AlignLeft, "left"], ["Align center", AlignCenter, "center"], ["Align right", AlignRight, "right"], ["Justify", AlignJustify, "justify"]] as const).map(([label, Icon, value]) => (
             <ToolButton key={value} label={label} icon={Icon} active={(formatting?.textAlign ?? "left") === value} disabled={!editor || loading} onClick={() => editor?.chain().focus().setTextAlign(value).run()} />

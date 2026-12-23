@@ -18,6 +18,11 @@
  * The widget lives on the editor's wrapper, never inside the editable
  * itself, so ProseMirror never has to reason about it; it follows the
  * block under the pointer, or the caret's block when the pointer is away.
+ *
+ * Setup is retried until it can honestly run: a note card animates in
+ * with a transform for its first moments, and an editor created inside
+ * that animation used to stay handle-less for its whole life — the `+`
+ * and grip simply never appeared.
  */
 import { Extension } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
@@ -224,6 +229,7 @@ class BlockHandleView {
   private hostEl: HTMLElement | null = null;
   private hoverPos: number | null = null;
   private pressing = false;
+  private ready = false;
   private frame = 0;
   private onMove = (event: MouseEvent) => {
     if (!this.view.editable) return;
@@ -261,17 +267,29 @@ class BlockHandleView {
   private onScrollOrResize = () => this.closeMenu();
 
   constructor(private view: EditorView) {
-    const doc = view.dom.ownerDocument;
-    // A transformed ancestor (a canvas surface) makes honest coordinates
-    // impossible for this widget; stay away there.
-    let ancestor: Element | null = view.dom;
+    this.ready = this.tryStart();
+  }
+
+  /** Whether any ancestor is transformed right now (a canvas surface, or a
+   * note card still animating in): coordinates cannot be placed honestly
+   * through a transform, so the widget waits until there is none. */
+  private hasTransformedAncestor(): boolean {
+    const doc = this.view.dom.ownerDocument;
+    let ancestor: Element | null = this.view.dom;
     while (ancestor && ancestor !== doc.body) {
       const style = doc.defaultView?.getComputedStyle(ancestor);
-      if (style && style.transform && style.transform !== "none") return;
+      if (style && style.transform && style.transform !== "none") return true;
       ancestor = ancestor.parentElement;
     }
+    return false;
+  }
+
+  private tryStart(): boolean {
+    const view = this.view;
+    const doc = view.dom.ownerDocument;
+    if (this.hasTransformedAncestor()) return false;
     const host = view.dom.parentElement;
-    if (!host) return;
+    if (!host) return false;
     const hostStyle = doc.defaultView?.getComputedStyle(host);
     if (hostStyle && hostStyle.position === "static") host.style.position = "relative";
 
@@ -316,6 +334,7 @@ class BlockHandleView {
     doc.addEventListener("keydown", this.onKeyDown, true);
     doc.addEventListener("scroll", this.onScrollOrResize, true);
     this.place();
+    return true;
   }
 
   /** The editor keeps a left gutter while it is editable, so the controls have somewhere honest to sit. */
@@ -342,7 +361,12 @@ class BlockHandleView {
     const widget = this.widget;
     if (!widget) return;
     const hide = () => { widget.style.display = "none"; widget.style.visibility = "hidden"; };
-    if (!this.view.editable || this.pressing) { hide(); return; }
+    if (!this.view.editable) { hide(); return; }
+    // While the button is held (placing the caret, starting a selection)
+    // the controls hold still where they are instead of vanishing and
+    // popping back — that blink beside the first line is what made a
+    // blank note feel glitchy to click into.
+    if (this.pressing) return;
     const block = this.currentBlock();
     if (!block) { hide(); return; }
     let coords: { left: number; top: number } | null = null;
@@ -410,6 +434,10 @@ class BlockHandleView {
   }
 
   update(): void {
+    if (!this.ready) {
+      this.ready = this.tryStart();
+      if (!this.ready) return;
+    }
     this.syncGutter();
     this.place();
   }

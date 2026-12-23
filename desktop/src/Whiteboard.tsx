@@ -79,6 +79,7 @@ import {
   splitHardBreaksBeforeListToggle,
 } from "./utils/noteExtensions";
 import { CometTriggerMenus } from "../../shared/ts/triggerMenus";
+import TipTapImage from "@tiptap/extension-image";
 import { richTextExtensions } from "./utils/richText";
 import type { SaveState } from "./utils/saveQueue";
 import { TODO_MAX_COORD, todoId } from "./utils/todo";
@@ -393,12 +394,17 @@ function WhiteboardRichText({
         // The same `/` blocks (and `@` dates) as a note, inside a canvas text box.
         CometTriggerMenus,
         ...richTextExtensions,
+        TipTapImage.configure({ allowBase64: true }),
         VideoEmbeds.configure({ getScope: () => scopeRef.current }),
         LinkEmbeds.configure({
           getScope: () => scopeRef.current,
           onOpenUrl: openExternalWebUrl,
         }),
         SystemPaths.configure({
+          // The press is routed by the wrapper's click handler below: a
+          // canvas sits inside a scaled surface, where the editor's own
+          // press handling cannot be trusted with it.
+          openOnClick: false,
           getWorkspace: () => { const { vault: wsVault, entries: wsEntries, onOpenFile: openFile, boardPath: board } = workspaceRef.current; return boardWorkspace(wsVault, wsEntries, board, openFile); },
         }),
         Markdown,
@@ -684,14 +690,22 @@ function WhiteboardRichText({
           if (targetEl?.closest(".comet-link-embed, .inline-video")) return;
           const anchor = targetEl?.closest("a");
           if (anchor) {
-            event.preventDefault();
             const selection = window.getSelection?.();
             if (selection && !selection.isCollapsed) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const { vault: wsVault, entries: wsEntries, onOpenFile: openFile, boardPath: board } = workspaceRef.current;
+            const workspace = boardWorkspace(wsVault, wsEntries, board, openFile);
+            const workspacePath = anchor.getAttribute("data-workspace-path") ?? "";
+            if (workspacePath && workspace) { workspace.open(workspacePath); return; }
+            const systemTarget = anchor.getAttribute("data-system-path") ?? "";
+            if (systemTarget) { showSystemPath(systemTarget); return; }
             const href = anchor.getAttribute("href") ?? "";
-            if (href) {
-              event.stopPropagation();
-              openExternalWebUrl(href);
-            }
+            const notePath = resolveVaultAsset(wsVault, board, href);
+            if (notePath && isMarkdown(notePath) && workspace) { workspace.open(notePath); return; }
+            const typedPath = systemPath(href);
+            if (typedPath) { showSystemPath(typedPath); return; }
+            if (/^(?:https?|mailto):/i.test(href)) openExternalWebUrl(href);
             return;
           }
           const editor = editorRef.current;
@@ -1269,7 +1283,7 @@ export function Whiteboard({
   const commit = (next: WhiteboardDocument, coalesceKey = "", skipHistory = false) => {
     const previous = latest.current;
     if (!onChange(next)) {
-      setError("This change exceeds the board's save limit. Your previous content is intact.");
+      setError("This change exceeds the canvas's save limit. Your previous content is intact.");
       return false;
     }
     if (!skipHistory && previous !== next) historyRef.current.record(previous, coalesceKey);
@@ -1898,7 +1912,7 @@ export function Whiteboard({
           <Square size={20} />
         </div>
         <div>
-          <span className="section-eyebrow">YOUR WHITEBOARD</span>
+          <span className="section-eyebrow">YOUR CANVAS</span>
           <h2 id="whiteboard-title">
             <button type="button" className="rename-title" title="Click to rename" onClick={onRename}>
               {name}
@@ -1927,7 +1941,7 @@ export function Whiteboard({
         </div>
       </div>
 
-      <div className="whiteboard-toolbar" role="toolbar" aria-label="Whiteboard tools">
+      <div className="whiteboard-toolbar" role="toolbar" aria-label="Canvas tools">
         {/* Full screen only, and only when saving failed: the board has the whole screen, without its name. */}
         <div className={`whiteboard-dock whiteboard-dock-title${saveState === "error" ? " has-problem" : ""}`}>
           <span className={`whiteboard-save-dot ${saveState}`} role="status" title={saveText} aria-label={saveText} />
@@ -2057,7 +2071,7 @@ export function Whiteboard({
             onClick={() => setClearOpen(true)}
             title="Clear canvas contents"
           >
-            <Trash2 size={15} /> <span className="tool-label">Clear board</span>
+            <Trash2 size={15} /> <span className="tool-label">Clear canvas</span>
           </button>
           <span className="whiteboard-tool-sep" aria-hidden="true" />
           <button
@@ -2175,7 +2189,7 @@ export function Whiteboard({
       <div
         className={`todo-canvas whiteboard-stage${pen || shapeTool ? " pen-mode" : ""}`}
         ref={stage}
-        aria-label="Whiteboard canvas"
+        aria-label="Canvas"
         onScroll={growRoom}
         onDragOver={(event) => {
           // A file dragged in from the sidebar becomes a card that links to it.
@@ -2303,7 +2317,7 @@ export function Whiteboard({
               className="todo-connections-svg"
               width={dimensions.width}
               height={dimensions.height}
-              aria-label="Whiteboard connections and drawing"
+              aria-label="Canvas connections and drawing"
             >
               {[...board.strokes, ...(draftStroke ? [draftStroke] : [])].map((stroke) => (
                 <path

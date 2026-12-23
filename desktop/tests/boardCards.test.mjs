@@ -379,6 +379,16 @@ const todoItem = () => current.items.find((item) => item.type === 'todo');
   await fire(document.querySelector('#link-dialog-url'), key('Escape'));
   check('Escape closes the dialog without changing anything', !dialog() && todoItem().text === 'Read the guide');
 
+  // A computer path typed bare into the to-do is dressed as a link too,
+  // exactly as in a note, and clicking it is the shown text's business.
+  await type(input(), 'Read the guide at C:\\Users\\marco\\docs today');
+  await act(async () => input().blur());
+  const pathAnchor = todoCard().querySelector('.whiteboard-todo-shown a[data-system-path]');
+  check(
+    'a bare computer path in a canvas to-do is dressed as a path link',
+    pathAnchor?.textContent === 'C:\\Users\\marco\\docs' && pathAnchor?.getAttribute('data-system-path') === 'C:\\Users\\marco\\docs' && pathAnchor?.getAttribute('href') === 'file:///C:/Users/marco/docs',
+  );
+
   // With no to-do being edited, the link becomes a to-do of its own.
   await act(async () => document.activeElement.blur());
   await click(todoCard().querySelector('[aria-label="Add link to to-do"]'));

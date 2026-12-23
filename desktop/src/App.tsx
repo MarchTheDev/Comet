@@ -13,7 +13,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import {
   AlertCircle, ArrowLeft, ArrowRight, Bold, BookOpen, CalendarDays, CheckCircle2,
-  ChevronDown, ChevronRight, Code2, Eye, FilePlus2, FileText,
+  ChevronDown, ChevronRight, Code, Code2, Copy, Eraser, Eye, FilePlus2, FileText,
   FolderOpen, FolderPlus, GitBranch, GripVertical, Network, Image as ImageIcon, Italic, Link2, List,
   ListChecks, LoaderCircle, Maximize2, Minimize2,
   MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Quote, Redo2, Rss,
@@ -57,7 +57,7 @@ import { ensureSampleStorageCapacity, streamDroppedFile } from "./utils/droppedU
 import { MediaView } from "./MediaView";
 import { VideoEmbeds } from "./utils/videoEmbeds";
 import { isEmbedDismissed, LinkEmbeds, openExternalWebUrl, setEmbedDismissed, showSystemPath, SystemPaths } from "./utils/linkEmbeds";
-import { fileUrlToPath, pathToFileUrl, systemPath, systemPathHref } from "./utils/systemPaths";
+import { fileUrlToPath, pathToFileUrl, systemPathHref } from "./utils/systemPaths";
 import { SearchDialog } from "./SearchDialog";
 import { TagDialog } from "./TagDialog";
 import { fileKind, isTextFile } from "./utils/fileTypes";

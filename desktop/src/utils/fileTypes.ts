@@ -28,6 +28,7 @@ export function fileKind(path: string): FileKind {
   if (extension === "url") return "link";
   if (extension === "comet-todo") return "todo";
   if (extension === "comet-whiteboard") return "whiteboard";
+  if (SPREADSHEET_EXTENSIONS.has(extension)) return "spreadsheet";
   if (ARCHIVE_EXTENSIONS.has(extension)) return "archive";
   return "other";
 }

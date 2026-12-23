@@ -704,3 +704,84 @@ small { font-size: 13px; color: var(--text-secondary); }
 .sheet-grid td.is-selected { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
 .sheet-blank { padding: 24px; color: var(--text-secondary); text-align: center; }
 .sheet-note { padding: 8px 16px 0; color: var(--text-secondary); font-size: 12px; }
+
+/* --- the quiet redesign ------------------------------------------------------------------------------------------------
+ * The same app with the chrome taken away, after the plain lists of Apple
+ * Notes and Bear and the floating bars of newer phones: no white cards
+ * floating on tinted ground — lists are hairlines on the ground itself,
+ * headers are transparent, the parts of the app sit in one blurred pill
+ * that floats over the page, and home is a greeting, a search pill and a
+ * short list of ways in. Sheets get the grab handle every phone's sheets
+ * have. Every theme keeps its colours; only the furniture changes. --- */
+
+/* the parts of the app: a pill that floats, on a phone; a slim rail on a tablet */
+.app:not(.is-wide):not(.has-detail) { --tabs: 78px; }
+.app:not(.is-wide) .tabs {
+  margin: 2px calc(12px + var(--left)) calc(10px + var(--bottom)) calc(12px + var(--right));
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 30px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  backdrop-filter: blur(16px) saturate(1.5);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  box-shadow: var(--float);
+}
+.app:not(.is-wide) .tab { min-height: 50px; border-radius: 24px; }
+.app.is-wide .tabs { background: transparent; border-right-color: transparent; width: calc(78px + var(--left)); }
+.app.is-wide .tab { border-radius: 18px; }
+
+/* headers: the ground shows through, titles carry the page */
+.bar { padding-left: 12px; padding-right: 12px; }
+.pane-detail .bar { background: transparent; border-bottom: 0; }
+.bar-title h1 { font-weight: 750; }
+.bar.is-large .bar-title h1 { font-size: 32px; }
+
+/* lists: plain, edge to edge, hairlines between rows */
+.rows { margin: 0; background: transparent; box-shadow: none; border-radius: 0; overflow: visible; }
+.row + .row::before { left: 20px; }
+.row-main { min-height: 60px; padding: 10px 12px 10px 20px; gap: 14px; }
+.row-main:last-child { padding-right: 20px; }
+.row-title { font-size: 16px; }
+.section { padding: 28px 20px 6px; font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+
+/* cards are no longer boxes: one stack of rows on the ground, hairlines between */
+.card { margin: 0; padding: 12px 20px 16px; background: transparent; box-shadow: none; border-radius: 0; gap: 14px; }
+.pane-detail .card { width: auto; }
+.pane-detail .section { padding-left: 20px; }
+.setting + .setting { border-top: 1px solid var(--border); padding-top: 14px; }
+.card > .field + .field { border-top: 0; }
+
+/* home: a slimmer greeting, a search pill, and the ways in as plain rows */
+.cover { min-height: calc(92px + var(--top)); padding: calc(var(--top) + 12px) 20px 10px; }
+.cover.has-mountain { min-height: calc(150px + var(--top)); }
+.app.is-wide.is-solo .cover.has-mountain { min-height: calc(196px + var(--top)); }
+.cover-text h1 { font-size: 36px; letter-spacing: -.02em; }
+.home-search {
+  display: flex; align-items: center; gap: 10px; width: calc(100% - 40px); min-height: 48px; margin: 14px 20px 4px;
+  padding: 0 16px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel-soft);
+  color: var(--text-secondary); font-size: 15px; text-align: left;
+}
+.home-search svg { width: 19px; height: 19px; flex: 0 0 auto; }
+.home-search:active { background: var(--accent-soft); }
+.hub { display: flex; flex-direction: column; gap: 0; padding: 8px 0 4px; }
+.app.is-wide.is-solo .hub { display: flex; flex-direction: column; gap: 0; padding: 8px 0 4px; }
+.hub-card {
+  position: relative; flex-direction: row; align-items: center; gap: 14px; min-height: 60px; padding: 10px 20px;
+  border-radius: 0; background: transparent; box-shadow: none; text-align: left;
+}
+.hub-card .tile { width: 34px; height: 34px; border-radius: 10px; }
+.hub-card strong { font-size: 16.5px; font-weight: 650; }
+.hub-card span:last-child {
+  margin-left: auto; max-width: 44%; overflow: hidden; color: var(--text-secondary); font-size: 14px;
+  text-align: right; text-overflow: ellipsis; white-space: nowrap;
+}
+.hub-card::after { content: "›"; flex: 0 0 auto; color: var(--border-strong); font-size: 24px; line-height: 1; }
+.hub-card + .hub-card::before { content: ""; position: absolute; top: 0; left: 68px; right: 0; border-top: 1px solid var(--border); pointer-events: none; }
+.hub-card:active { background: var(--accent-soft); }
+
+/* sheets: rounder, with the grab handle; toasts and the round button pill-shaped */
+.sheet { position: relative; border-radius: 26px 26px 0 0; padding-top: 10px; }
+.sheet::before { content: ""; display: block; width: 38px; height: 5px; margin: 0 auto 12px; border-radius: 999px; background: var(--border-strong); }
+.app.is-wide .sheet { border-radius: 26px; }
+.toast { border-radius: 999px; }
+.fab { border-radius: 50%; }

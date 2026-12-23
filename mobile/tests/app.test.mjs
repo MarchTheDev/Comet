@@ -84,6 +84,7 @@ console.log('\na phone: reading, ticking and writing a note');
   const { device } = app;
   check('the app opens on home, which leads to the four parts', app.title().join() === 'Comet' && app.all('.hub-card strong').map((card) => card.textContent).join() === 'Workspaces,Feeds,Calendar,Tools' && app.all('.hub-card')[0].textContent.includes('2 workspaces'));
   check('home keeps the notes last worked on one tap away', app.rows().slice(0, 3).join() === 'Welcome,Ideas,Rome');
+  check('home greets by the time of day', /^Good (morning|afternoon|evening)|^Still up/.test(app.all('.cover-text p')[0]?.textContent ?? ''));
   await app.tap('Workspaces', '.hub-card');
   check('the workspaces of this device are a part of their own', app.title().join() === 'Workspaces' && app.rows().join() === 'Journal,Notes' && app.all('.tab.is-on')[0]?.textContent === 'Workspaces');
   await app.tap('Notes', '.row-main');
@@ -169,6 +170,11 @@ console.log('\na phone: reading, ticking and writing a note');
   check('a back button can be brought back on a phone', Boolean(app.find('Back')));
   await app.tap('Show a back button', '[role=switch]');
   check('and taken away again, leaving the back to the system', !app.find('Back'));
+  await app.systemBack();
+  check('home leads to search in one tap', Boolean(app.find('Search notes, files and tags', '.home-search')));
+  await app.tap('Search notes, files and tags', '.home-search');
+  check('and search opens over the workspace', app.title().join() === 'Search');
+  await app.systemBack();
   await app.close();
 }
 

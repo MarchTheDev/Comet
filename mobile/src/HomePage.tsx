@@ -53,16 +53,23 @@ export function HomePage() {
   const unread = useMemo(() => { if (!workspace) return 0; const kept = readKept(workspace), read = new Set(kept.read); return kept.articles.filter((article) => !read.has(article.id)).length; }, [workspace, app.marksVersion, app.tab]);
   const syncLine = !status ? "" : !status.enabled ? "Off" : status.peers.length ? (status.peers.length === 1 ? `With ${status.peers[0].name}` : `With ${status.peers.length} computers`) : "No computer paired yet";
   const count = names?.length ?? 0;
+  const hour = new Date().getHours();
+  const greeting = hour < 5 ? "Still up" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
   return (
     <div className="scroll home">
       <header className={app.settings.mountain ? "cover has-mountain" : "cover"}>
         <div className="cover-text">
-          <p>{new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</p>
+          <p>{greeting} · {new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</p>
           <h1>Comet</h1>
         </div>
       </header>
       {device.sample ? <p className="notice">A preview with sample notes. On a phone or tablet your own workspaces are here.</p> : null}
+      {workspace ? (
+        <button type="button" className="home-search" onClick={() => app.show({ kind: "search", workspace })}>
+          {Icon.search()}<span>Search notes, files and tags</span>
+        </button>
+      ) : null}
 
       <div className="hub">
         <button type="button" className="hub-card" onClick={() => app.switchTab("notes")}>

@@ -1,6 +1,7 @@
 import { AudioPlayer, VideoPlayer } from "./MediaPlayer";
 import { EpubView } from "./EpubView";
 import { PdfView } from "./PdfView";
+import { SpreadsheetView } from "./SpreadsheetView";
 import { ArchiveView } from "./ArchiveView";
 import { ExternalLink, File, Globe, Pencil } from "lucide-react";
 import { FileIcon } from "./FileIcon";

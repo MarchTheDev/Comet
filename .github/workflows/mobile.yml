@@ -173,7 +173,20 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          npx tauri android build --apk --ci --target aarch64 armv7 x86_64 2>&1 | tee -a ../mobile-android.log
+          # Gradle downloads its plugins from Maven Central, which answers a
+          # busy moment with a 429 and no retry of its own. A build refused
+          # there is worth building again after a pause; a build that fails
+          # three times is a real failure and says so.
+          attempt=1
+          until npx tauri android build --apk --ci --target aarch64 armv7 x86_64 2>&1 | tee -a ../mobile-android.log; do
+            if [ "$attempt" -ge 3 ]; then
+              echo "::error ::The Android build failed on its third attempt too; the log above says why."
+              exit 1
+            fi
+            echo "::warning title=Android::build attempt $attempt failed (a refused download is usually momentary); waiting, then building again."
+            attempt=$((attempt + 1))
+            sleep 45
+          done
 
       # What Gradle makes is not signed, and Android installs nothing that is
       # not. With the secrets, it is signed with the owner's key. Without them

@@ -33,7 +33,7 @@ runs:
     # Tauri writes the Xcode project with XcodeGen.
     - name: Install XcodeGen
       shell: bash
-      run: command -v xcodegen >/dev/null || brew install xcodegen
+      run: command -v xcodegen >/dev/null || brew install xcodegen || { sleep 30; brew install xcodegen; }
 
     - name: Install dependencies
       working-directory: mobile
@@ -57,7 +57,19 @@ runs:
       shell: bash
       run: |
         set -o pipefail
-        npx tauri ios build --no-sign --ci 2>&1 | tee -a ../mobile-ios.log
+        # One more attempt after a pause, for the same reason as Android's:
+        # a momentary refusal at a download in the middle of the build is
+        # not a verdict on the app.
+        attempt=1
+        until npx tauri ios build --no-sign --ci 2>&1 | tee -a ../mobile-ios.log; do
+          if [ "$attempt" -ge 2 ]; then
+            echo "::error ::The iOS build failed on its second attempt too; the log above says why."
+            exit 1
+          fi
+          echo "::warning title=iOS::build attempt $attempt failed; waiting, then building again."
+          attempt=$((attempt + 1))
+          sleep 45
+        done
 
     - name: Collect the .ipa
       working-directory: mobile

@@ -97,7 +97,7 @@ jobs:
     outputs:
       version: ${{ steps.read.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # A tag push, then whatever was typed by hand, then desktop/VERSION: the
       # file is the normal way in, the other two are for one-off runs.
@@ -123,13 +123,13 @@ jobs:
     env:
       COMET_VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set the version
         run: node desktop/packaging/version.mjs "$env:COMET_VERSION"
         shell: pwsh
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -217,7 +217,7 @@ jobs:
             if (-not (Test-Path -Path (Join-Path $out $file) -PathType Leaf)) { throw "Expected release artifact missing: $file" }
           }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: artifacts/*
@@ -235,7 +235,7 @@ jobs:
     env:
       COMET_VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set the version
         run: node desktop/packaging/version.mjs "$COMET_VERSION"
@@ -248,7 +248,7 @@ jobs:
             libxdo-dev libssl-dev libdbus-1-dev libayatana-appindicator3-dev librsvg2-dev \
             patchelf libfuse2 rpm
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -270,7 +270,7 @@ jobs:
 
       - name: Upload the Tauri build log
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tauri-build-linux
           path: tauri-build.log
@@ -399,7 +399,7 @@ jobs:
           printf '%s\n' "$listing" | grep -qE '/README\.txt$' \
             || { echo "::error title=The portable tarball::the note about the sound plugins is missing, saw: $(printf '%s' "$listing" | tr '\n' ' ')"; exit 1; }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux
           path: artifacts/*
@@ -442,7 +442,7 @@ jobs:
           cargo --version
           rustc --version
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # A container's files are not owned by the user git runs as.
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -460,7 +460,7 @@ jobs:
 
       - name: Upload the Tauri build log
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tauri-build-debian
           path: tauri-build.log
@@ -480,7 +480,7 @@ jobs:
           bash desktop/packaging/linux/check-deps.sh "The Debian deb" apt "artifacts/comet_${version}_debian_amd64.deb" \
             libayatana-appindicator3-1 gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pipewire
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: debian
           path: artifacts/*
@@ -520,7 +520,7 @@ jobs:
           cargo --version
           rustc --version
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # A container's files are not owned by the user git runs as.
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -538,7 +538,7 @@ jobs:
 
       - name: Upload the Tauri build log
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tauri-build-fedora
           path: tauri-build.log
@@ -558,7 +558,7 @@ jobs:
           bash desktop/packaging/linux/check-deps.sh "The Fedora rpm" dnf "artifacts/comet-${version}-1.fc.x86_64.rpm" \
             libappindicator-gtk3 gstreamer1-plugins-base gstreamer1-plugins-good pipewire-gstreamer
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: fedora
           path: artifacts/*
@@ -599,7 +599,7 @@ jobs:
           cargo --version
           rustc --version
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # A container's files are not owned by the user git runs as.
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -619,7 +619,7 @@ jobs:
 
       - name: Upload the Tauri build log
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tauri-build-arch
           path: tauri-build.log
@@ -664,7 +664,7 @@ jobs:
           bash desktop/packaging/linux/check-deps.sh "The Arch package" pacman "$package" \
             gst-plugins-base gst-plugins-good gst-plugin-pipewire
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: arch
           path: artifacts/*
@@ -687,25 +687,25 @@ jobs:
       # artifacts and must never become public release files. The two core
       # builds are not best-effort: a draft that silently misses them looks
       # complete and is not, so their files missing fails here, loudly.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: windows
           path: files/windows
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: linux
           path: files/linux
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           name: debian
           path: files/debian
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           name: fedora
           path: files/fedora
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           name: arch

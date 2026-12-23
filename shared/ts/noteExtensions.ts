@@ -7,7 +7,9 @@ import Paragraph from "@tiptap/extension-paragraph";
 import { MarkdownManager } from "@tiptap/markdown";
 import { Fragment, type Mark, type Node as ProseMirrorNode, type NodeType } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { canJoin } from "@tiptap/pm/transform";
+import { CometBlockHandle } from "./blockHandle";
 
 const CODE_FENCE_LINE = /^(?:```|~~~)([a-z0-9_+-]*)?[\s\n]$/i;
 const CODE_FENCE_ENTER = /^(?:```|~~~)([a-z0-9_+-]*)?$/i;
@@ -687,8 +689,8 @@ export const cometLinkExtension = Link.extend({
   },
 }).configure({
   openOnClick: false,
-  // besides the web: a folder or a file of this computer, written as a `file:` address
-  isAllowedUri: (url, context) => context.defaultValidate(url) || /^file:\/\/\//i.test(url),
+  // besides the web: a folder or a file of this computer, written as it is typed (`C:\Users\…`, `%APPDATA%\…`, `~/Documents`, `/home/…`) or as a `file:` address
+  isAllowedUri: (url, context) => context.defaultValidate(url) || /^file:\/\/\//i.test(url) || /^[A-Za-z]:[\\/]/.test(url) || /^%[^%\s]+%/.test(url) || url.startsWith("~/") || /^\/(?:Users|home|Volumes|Applications|Library|System|private|mnt|media|tmp|var|etc|opt|usr|srv|root)(?:\/|$)/.test(url),
   autolink: true,
   linkOnPaste: true,
   markdownLinks: true,
@@ -1093,6 +1095,68 @@ const CometListSetup = Extension.create({
   },
 });
 
+/**
+ * Ghost text in empty blocks, the way AFFiNE (and Notion) show it: an empty
+ * heading says "Heading 1" in grey at its own size, an empty paragraph says
+ * "Type / for blocks", an empty to-do says "To-do". It is only ever drawn —
+ * a widget decoration, never part of the document — and it is hidden
+ * whenever the editor is not editable, so a note being read shows no ghosts.
+ */
+const ghostKey = new PluginKey<DecorationSet>("cometGhostText");
+
+function ghostTextFor(node: ProseMirrorNode, parent: ProseMirrorNode | null): string | null {
+  if (node.type.name === "heading") return `Heading ${typeof node.attrs.level === "number" ? node.attrs.level : 1}`;
+  if (node.type.name !== "paragraph") return null;
+  const parentName = parent?.type.name;
+  if (parentName === "taskItem") return "To-do";
+  if (parentName === "listItem" || parentName === "blockquote" || parentName === "tableCell" || parentName === "tableHeader") return null;
+  return "Type / for blocks";
+}
+
+function ghostDecorations(doc: ProseMirrorNode): DecorationSet {
+  const decorations: Decoration[] = [];
+  doc.descendants((node, pos, parent) => {
+    if (!node.isTextblock || node.content.size > 0 || node.type.spec.code) return undefined;
+    const text = ghostTextFor(node, parent ?? null);
+    if (!text) return undefined;
+    decorations.push(Decoration.widget(pos + 1, (view) => {
+      const span = view.dom.ownerDocument.createElement("span");
+      span.className = "comet-ghost";
+      span.textContent = text;
+      span.setAttribute("aria-hidden", "true");
+      return span;
+    }, { side: -1, ignoreSelection: true }));
+    return undefined;
+  });
+  return DecorationSet.create(doc, decorations);
+}
+
+const CometGhostText = Extension.create({
+  name: "cometGhostText",
+  addProseMirrorPlugins() {
+    return [
+      new Plugin<DecorationSet>({
+        key: ghostKey,
+        state: {
+          init: (_config, state) => ghostDecorations(state.doc),
+          apply: (transaction, old) => (transaction.docChanged ? ghostDecorations(transaction.doc) : old),
+        },
+        props: {
+          decorations: (state) => ghostKey.getState(state),
+        },
+        view(view) {
+          const sync = () => view.dom.classList.toggle("comet-ghost-off", !view.editable);
+          sync();
+          return {
+            update: sync,
+            destroy: () => view.dom.classList.remove("comet-ghost-off"),
+          };
+        },
+      }),
+    ];
+  },
+});
+
 /** Tables, written to the file as ordinary GitHub-flavoured Markdown (`| a | b |`), so a table made here reads everywhere Markdown tables do. */
 export const noteTableExtensions = [
   TableKit.configure({ table: { resizable: false, HTMLAttributes: { class: "comet-table" } } }),
@@ -1109,4 +1173,6 @@ export const noteBlockExtensions = [
   CometTaskItem,
   ...noteTableExtensions,
   CometLinkEditGuard,
+  CometGhostText,
+  CometBlockHandle,
 ];

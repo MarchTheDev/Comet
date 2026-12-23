@@ -68,15 +68,15 @@ console.log('\npaths in a note');
   const editor = new Editor({
     element: host,
     extensions: [StarterKit.configure({ paragraph: false, codeBlock: false, bulletList: false, orderedList: false, link: false }), cometLinkExtension, ...noteBlockExtensions, ...richTextExtensions, SystemPaths, Markdown],
-    content: 'The kept files are in C:\\Users\\marco\\AppData\\Roaming\\com.comet\\sync-replaced for now.\n\n[the folder](file:///C:/Program%20Files/Comet) and [a site](https://example.com) and [elsewhere](file://server/share)\n\nNothing here.',
+    content: 'The kept files are in C:\\Users\\marco\\AppData\\Roaming\\com.comet\\sync-replaced for now.\n\n[the folder](file:///C:/Program%20Files/Comet) and [a site](https://example.com) and [elsewhere](file://server/share) and [Path](C:\\User\\Downloads)\n\nNothing here.',
     contentType: 'markdown',
   });
   const marked = [...host.querySelectorAll('[data-system-path]')];
   check('a path typed into a note is marked as one, and only the path', marked.length === 1 && marked[0].textContent === 'C:\\Users\\marco\\AppData\\Roaming\\com.comet\\sync-replaced' && marked[0].getAttribute('data-system-path') === marked[0].textContent && marked[0].classList.contains('system-path'));
   const links = [...host.querySelectorAll('a')].map((link) => [link.textContent, link.getAttribute('href')]);
-  check('a hyperlink keeps a path as its address; an address on another computer does not become a link', links.some(([text, href]) => text === 'the folder' && href === 'file:///C:/Program%20Files/Comet') && links.some(([, href]) => href === 'https://example.com') && !links.some(([, href]) => /^file:\/\/server/.test(href ?? '')));
+  check('a hyperlink keeps a path as its address; an address on another computer does not become a link', links.some(([text, href]) => text === 'the folder' && href === 'file:///C:/Program%20Files/Comet') && links.some(([, href]) => href === 'https://example.com') && links.some(([text, href]) => text === 'Path' && href === 'C:\\User\\Downloads') && !links.some(([, href]) => /^file:\/\/server/.test(href ?? '')));
   const saved = editor.getMarkdown();
-  check('marking a path changes nothing that is saved', saved.includes('sync-replaced for now.') && saved.includes('[the folder](file:///C:/Program%20Files/Comet)') && !saved.includes('system-path'));
+  check('marking a path changes nothing that is saved', saved.includes('sync-replaced for now.') && saved.includes('[the folder](file:///C:/Program%20Files/Comet)') && saved.includes('[Path](C:\\User\\Downloads)') && !saved.includes('system-path'));
   const asked = [];
   const onNotice = (event) => asked.push(event.detail);
   window.addEventListener('comet:notice', onNotice);

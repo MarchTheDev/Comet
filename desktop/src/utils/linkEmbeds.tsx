@@ -318,6 +318,8 @@ export function showSystemPath(path: string): void {
 
 /** Open what a link leads to: a web page in the browser, a folder or file of this computer in the file manager. */
 export function openExternalWebUrl(url: string): void {
+  const typed = systemPath(url.trim());
+  if (typed) { showSystemPath(typed); return; }
   const path = /^file:/i.test(url.trim()) ? fileUrlToPath(url) : null;
   if (path) { showSystemPath(path); return; }
   const safe = safeWebUrl(url);

@@ -1,0 +1,433 @@
+/**
+ * The controls at the left of a block, after the way AFFiNE (and Notion)
+ * put them there:
+ *
+ * - `+` starts a new block under the current one and opens the slash menu
+ *   in it, ready to choose what the new block is.
+ * - The handle (a small dotted grip) opens the block's own menu: turn this
+ *   block into text, a heading, a list, a quote or code; duplicate it;
+ *   delete it.
+ *
+ * Blocks here are the editor's ordinary top-level blocks — a paragraph, a
+ * heading, a whole list, a quote, a table — so pressing Enter still just
+ * writes a new line of the note, as it always has; the handle is there for
+ * acting on the block you are in, without selecting it first. On a canvas
+ * (whiteboard text), where the editor sits inside a scaled, transformed
+ * surface, the controls stay away: their place could not be found honestly.
+ *
+ * The widget lives on the editor's wrapper, never inside the editable
+ * itself, so ProseMirror never has to reason about it; it follows the
+ * block under the pointer, or the caret's block when the pointer is away.
+ */
+import { Extension } from "@tiptap/core";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
+
+const blockHandleKey = new PluginKey("cometBlockHandle");
+
+interface TopBlock {
+  from: number;
+  to: number;
+  node: ProseMirrorNode;
+}
+
+/** The top-level block (child of the document) holding `pos`. */
+function topBlock(view: EditorView, pos: number): TopBlock | null {
+  try {
+    const $pos = view.state.doc.resolve(Math.max(0, Math.min(pos, view.state.doc.content.size)));
+    if ($pos.depth < 1) return null;
+    return { from: $pos.before(1), to: $pos.after(1), node: $pos.node(1) };
+  } catch {
+    return null;
+  }
+}
+
+function clampPos(doc: ProseMirrorNode, pos: number): number {
+  return Math.max(0, Math.min(pos, doc.content.size));
+}
+
+function caretAt(view: EditorView, pos: number): void {
+  const tr = view.state.tr.setSelection(TextSelection.create(view.state.doc, clampPos(view.state.doc, pos)));
+  view.dispatch(tr);
+}
+
+/** `+`: a fresh block below this one, with the slash menu already open in it. */
+function addBlockBelow(view: EditorView, block: TopBlock): void {
+  const { state } = view;
+  const paragraph = state.schema.nodes.paragraph;
+  if (!paragraph) return;
+  const tr = state.tr;
+  let caret: number;
+  if (block.node.isTextblock && block.node.content.size === 0 && !block.node.type.spec.code) {
+    // Already an empty line: the new block is this one.
+    tr.insertText("/", block.from + 1);
+    caret = block.from + 2;
+  } else {
+    tr.insert(block.to, paragraph.create());
+    tr.insertText("/", block.to + 1);
+    caret = block.to + 2;
+  }
+  tr.setSelection(TextSelection.create(tr.doc, clampPos(tr.doc, caret)));
+  view.dispatch(tr);
+  view.focus();
+}
+
+type BlockAction = (view: EditorView, block: TopBlock) => void;
+
+const turnIntoText: BlockAction = (view, block) => {
+  const { state } = view;
+  const paragraph = state.schema.nodes.paragraph;
+  if (!paragraph) return;
+  const tr = state.tr;
+  const name = block.node.type.name;
+  if (block.node.isTextblock && name !== "codeBlock") {
+    tr.setBlockType(block.from + 1, block.to - 1, paragraph);
+  } else if (name === "codeBlock") {
+    tr.setBlockType(block.from + 1, block.to - 1, paragraph);
+  } else if (name === "blockquote") {
+    tr.replaceWith(block.from, block.to, block.node.content);
+  } else if (name === "bulletList" || name === "orderedList" || name === "taskList") {
+    const pieces: ProseMirrorNode[] = [];
+    block.node.forEach((item) => {
+      let content: ProseMirrorNode["content"] | null = null;
+      item.forEach((child) => {
+        if (content === null && child.isTextblock) content = child.content;
+      });
+      pieces.push(content ? paragraph.create(null, content) : paragraph.create(null, state.schema.text(item.textContent)));
+    });
+    if (pieces.length) tr.replaceWith(block.from, block.to, pieces);
+  } else {
+    return;
+  }
+  view.dispatch(tr);
+  caretAt(view, block.from + 1);
+  view.focus();
+};
+
+const turnIntoHeading = (level: number): BlockAction => (view, block) => {
+  const heading = view.state.schema.nodes.heading;
+  if (!heading || !block.node.isTextblock) return;
+  const tr = view.state.tr.setBlockType(block.from + 1, block.to - 1, heading, { level });
+  tr.setSelection(TextSelection.create(tr.doc, clampPos(tr.doc, block.from + 1)));
+  view.dispatch(tr);
+  view.focus();
+};
+
+const turnIntoList = (listName: string, itemName: string): BlockAction => (view, block) => {
+  const { state } = view;
+  if (!block.node.isTextblock || block.node.type.spec.code) return;
+  const listType = state.schema.nodes[listName];
+  const itemType = state.schema.nodes[itemName];
+  const paragraph = state.schema.nodes.paragraph;
+  if (!listType || !itemType) return;
+  const tr = state.tr;
+  if (block.node.type.name !== "paragraph" && paragraph) tr.setBlockType(block.from + 1, block.to - 1, paragraph);
+  try {
+    const $start = tr.doc.resolve(block.from + 1);
+    const range = $start.blockRange(tr.doc.resolve(block.to - 1));
+    if (!range) return;
+    tr.wrap(range, [{ type: listType }, { type: itemType }]);
+  } catch {
+    return;
+  }
+  tr.setSelection(TextSelection.create(tr.doc, clampPos(tr.doc, block.from + 2)));
+  view.dispatch(tr);
+  view.focus();
+};
+
+const turnIntoQuote: BlockAction = (view, block) => {
+  const quote = view.state.schema.nodes.blockquote;
+  const paragraph = view.state.schema.nodes.paragraph;
+  if (!quote || !block.node.isTextblock || block.node.type.spec.code) return;
+  const tr = view.state.tr;
+  if (block.node.type.name !== "paragraph" && paragraph) tr.setBlockType(block.from + 1, block.to - 1, paragraph);
+  try {
+    const $start = tr.doc.resolve(block.from + 1);
+    const range = $start.blockRange(tr.doc.resolve(block.to - 1));
+    if (!range) return;
+    tr.wrap(range, [{ type: quote }]);
+  } catch {
+    return;
+  }
+  tr.setSelection(TextSelection.create(tr.doc, clampPos(tr.doc, block.from + 2)));
+  view.dispatch(tr);
+  view.focus();
+};
+
+const turnIntoCode: BlockAction = (view, block) => {
+  const codeBlock = view.state.schema.nodes.codeBlock;
+  if (!codeBlock || !block.node.isTextblock || block.node.type.name === "codeBlock") return;
+  const tr = view.state.tr.setBlockType(block.from + 1, block.to - 1, codeBlock, { language: null });
+  tr.setSelection(TextSelection.create(tr.doc, clampPos(tr.doc, block.from + 1)));
+  view.dispatch(tr);
+  view.focus();
+};
+
+const duplicateBlock: BlockAction = (view, block) => {
+  const tr = view.state.tr.insert(block.to, block.node.copy(block.node.content));
+  tr.setSelection(TextSelection.create(tr.doc, clampPos(tr.doc, block.from + 1)));
+  view.dispatch(tr);
+  view.focus();
+};
+
+const deleteBlock: BlockAction = (view, block) => {
+  const { state } = view;
+  const paragraph = state.schema.nodes.paragraph;
+  const tr = state.tr;
+  if (state.doc.childCount <= 1 && paragraph) {
+    tr.replaceWith(block.from, block.to, paragraph.create());
+  } else {
+    tr.delete(block.from, block.to);
+  }
+  tr.setSelection(TextSelection.create(tr.doc, clampPos(tr.doc, block.from + 1)));
+  view.dispatch(tr);
+  view.focus();
+};
+
+interface MenuEntry {
+  label: string;
+  heading?: boolean;
+  danger?: boolean;
+  run?: BlockAction;
+}
+
+function menuFor(block: TopBlock): MenuEntry[] {
+  const name = block.node.type.name;
+  const isText = block.node.isTextblock && name !== "codeBlock";
+  const isPlain = name === "paragraph";
+  const entries: MenuEntry[] = [];
+  const convertible = isText || name === "codeBlock" || name === "blockquote" || name === "bulletList" || name === "orderedList" || name === "taskList";
+  if (convertible) entries.push({ label: "Turn into", heading: true });
+  if ((isText && !isPlain) || name === "codeBlock" || name === "blockquote" || name === "bulletList" || name === "orderedList" || name === "taskList") {
+    entries.push({ label: "Text", run: turnIntoText });
+  }
+  if (isText) {
+    for (let level = 1; level <= 4; level += 1) {
+      if (name === "heading" && block.node.attrs.level === level) continue;
+      entries.push({ label: `Heading ${level}`, run: turnIntoHeading(level) });
+    }
+    entries.push({ label: "Bulleted list", run: turnIntoList("bulletList", "listItem") });
+    entries.push({ label: "Numbered list", run: turnIntoList("orderedList", "listItem") });
+    entries.push({ label: "To-do list", run: turnIntoList("taskList", "taskItem") });
+    entries.push({ label: "Quote", run: turnIntoQuote });
+    entries.push({ label: "Code block", run: turnIntoCode });
+  }
+  entries.push({ label: "Duplicate block", run: duplicateBlock });
+  entries.push({ label: "Delete block", danger: true, run: deleteBlock });
+  return entries;
+}
+
+class BlockHandleView {
+  private widget: HTMLDivElement | null = null;
+  private menu: HTMLDivElement | null = null;
+  private hoverPos: number | null = null;
+  private frame = 0;
+  private onMove = (event: MouseEvent) => {
+    if (!this.view.editable) return;
+    try {
+      const pos = this.view.posAtCoords({ left: event.clientX, top: event.clientY });
+      this.hoverPos = pos ? Math.max(0, Math.min(pos.pos, this.view.state.doc.content.size)) : null;
+    } catch {
+      this.hoverPos = null;
+    }
+    this.queuePlace();
+  };
+  private onLeave = () => {
+    this.hoverPos = null;
+    this.queuePlace();
+  };
+  private onDocMouseDown = (event: MouseEvent) => {
+    if (!this.menu) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target && !this.menu.contains(target) && !this.widget?.contains(target)) this.closeMenu();
+  };
+  private onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape") this.closeMenu();
+  };
+  private onScrollOrResize = () => this.closeMenu();
+
+  constructor(private view: EditorView) {
+    const doc = view.dom.ownerDocument;
+    // A transformed ancestor (a canvas surface) makes honest coordinates
+    // impossible for this widget; stay away there.
+    let ancestor: Element | null = view.dom;
+    while (ancestor && ancestor !== doc.body) {
+      const style = doc.defaultView?.getComputedStyle(ancestor);
+      if (style && style.transform && style.transform !== "none") return;
+      ancestor = ancestor.parentElement;
+    }
+    const host = view.dom.parentElement;
+    if (!host) return;
+    const hostStyle = doc.defaultView?.getComputedStyle(host);
+    if (hostStyle && hostStyle.position === "static") host.style.position = "relative";
+
+    const widget = doc.createElement("div");
+    widget.className = "comet-block-handle";
+    widget.setAttribute("aria-hidden", "false");
+    const plus = doc.createElement("button");
+    plus.type = "button";
+    plus.className = "comet-block-handle-btn";
+    plus.textContent = "+";
+    plus.title = "New block below";
+    plus.setAttribute("aria-label", "New block below");
+    plus.addEventListener("mousedown", (event) => event.preventDefault());
+    plus.addEventListener("click", () => {
+      const block = this.currentBlock();
+      if (block) addBlockBelow(this.view, block);
+    });
+    const grip = doc.createElement("button");
+    grip.type = "button";
+    grip.className = "comet-block-handle-btn comet-block-grip";
+    grip.textContent = "⋮⋮";
+    grip.title = "Block options";
+    grip.setAttribute("aria-label", "Block options");
+    grip.addEventListener("mousedown", (event) => event.preventDefault());
+    grip.addEventListener("click", () => this.openMenu(grip));
+    widget.append(plus, grip);
+    host.appendChild(widget);
+    this.widget = widget;
+
+    this.syncGutter();
+    view.dom.addEventListener("mousemove", this.onMove);
+    view.dom.addEventListener("mouseleave", this.onLeave);
+    doc.addEventListener("mousedown", this.onDocMouseDown, true);
+    doc.addEventListener("keydown", this.onKeyDown, true);
+    doc.addEventListener("scroll", this.onScrollOrResize, true);
+    this.place();
+  }
+
+  /** The editor keeps a left gutter while it is editable, so the controls have somewhere honest to sit. */
+  private syncGutter(): void {
+    this.view.dom.classList.toggle("comet-block-gutter", this.view.editable);
+  }
+
+  private currentBlock(): TopBlock | null {
+    const head = this.hoverPos ?? this.view.state.selection.head;
+    return topBlock(this.view, head);
+  }
+
+  private queuePlace(): void {
+    if (this.frame) return;
+    const win = this.view.dom.ownerDocument.defaultView;
+    if (!win) return;
+    this.frame = win.requestAnimationFrame(() => {
+      this.frame = 0;
+      this.place();
+    });
+  }
+
+  private place(): void {
+    const widget = this.widget;
+    if (!widget) return;
+    if (!this.view.editable) {
+      widget.style.display = "none";
+      return;
+    }
+    const block = this.currentBlock();
+    if (!block) {
+      widget.style.display = "none";
+      return;
+    }
+    let coords: { left: number; top: number } | null = null;
+    try {
+      coords = this.view.coordsAtPos(block.from);
+    } catch {
+      coords = null;
+    }
+    const host = widget.parentElement;
+    if (!coords || !host) {
+      widget.style.display = "none";
+      return;
+    }
+    const rect = host.getBoundingClientRect();
+    const x = coords.left - rect.left + host.scrollLeft;
+    const y = coords.top - rect.top + host.scrollTop;
+    widget.style.display = "flex";
+    widget.style.transform = `translate(${Math.max(2, x - 48)}px, ${Math.max(0, y - 1)}px)`;
+  }
+
+  private openMenu(anchor: HTMLElement): void {
+    const block = this.currentBlock();
+    if (!block) return;
+    this.closeMenu();
+    const doc = this.view.dom.ownerDocument;
+    const menu = doc.createElement("div");
+    menu.className = "comet-block-menu";
+    menu.setAttribute("role", "menu");
+    for (const entry of menuFor(block)) {
+      if (entry.heading) {
+        const head = doc.createElement("div");
+        head.className = "comet-block-menu-heading";
+        head.textContent = entry.label;
+        menu.appendChild(head);
+        continue;
+      }
+      const button = doc.createElement("button");
+      button.type = "button";
+      button.className = entry.danger ? "comet-block-menu-item is-danger" : "comet-block-menu-item";
+      button.textContent = entry.label;
+      button.setAttribute("role", "menuitem");
+      button.addEventListener("mousedown", (event) => event.preventDefault());
+      button.addEventListener("click", () => {
+        this.closeMenu();
+        const fresh = topBlock(this.view, block.from) ?? block;
+        entry.run?.(this.view, fresh);
+        this.place();
+      });
+      menu.appendChild(button);
+    }
+    doc.body.appendChild(menu);
+    const rect = anchor.getBoundingClientRect();
+    const win = doc.defaultView;
+    const width = menu.offsetWidth || 210;
+    const height = menu.offsetHeight || 240;
+    const left = Math.max(8, Math.min(rect.left, (win?.innerWidth ?? 1024) - width - 8));
+    let top = rect.bottom + 6;
+    if (win && top + height > win.innerHeight - 8) top = Math.max(8, rect.top - height - 6);
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+    this.menu = menu;
+  }
+
+  private closeMenu(): void {
+    this.menu?.remove();
+    this.menu = null;
+  }
+
+  update(): void {
+    this.syncGutter();
+    this.place();
+  }
+
+  destroy(): void {
+    const doc = this.view.dom.ownerDocument;
+    const win = doc.defaultView;
+    if (this.frame && win) win.cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    this.view.dom.removeEventListener("mousemove", this.onMove);
+    this.view.dom.removeEventListener("mouseleave", this.onLeave);
+    doc.removeEventListener("mousedown", this.onDocMouseDown, true);
+    doc.removeEventListener("keydown", this.onKeyDown, true);
+    doc.removeEventListener("scroll", this.onScrollOrResize, true);
+    this.closeMenu();
+    this.view.dom.classList.remove("comet-block-gutter");
+    this.widget?.remove();
+    this.widget = null;
+  }
+}
+
+export const CometBlockHandle = Extension.create({
+  name: "cometBlockHandle",
+  priority: 940,
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: blockHandleKey,
+        view(view) {
+          return new BlockHandleView(view);
+        },
+      }),
+    ];
+  },
+});

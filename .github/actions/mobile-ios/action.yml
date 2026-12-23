@@ -1,18 +1,22 @@
 name: Build Comet Mobile for iPhone and iPad
 description: >-
-  Builds the unsigned .ipa from mobile/ and uploads it as the artifact
-  "mobile-ios". Kept apart from mobile.yml because that workflow builds it on
-  one kind of Mac and, when GitHub has none of those free, on another.
+  Builds the unsigned .ipa from mobile/ and uploads it under the caller's
+  artifact name. Kept apart from mobile.yml because that workflow builds it
+  on two kinds of Mac at once, in two pools GitHub keeps apart.
 
 inputs:
   version:
     description: The version of Comet Mobile, as mobile/VERSION holds it.
     required: true
+  artifact-name:
+    description: The artifact this build uploads under. The two Mac pools use different names, so both can build at once.
+    required: false
+    default: mobile-ios
 
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       with:
         node-version: 22
         cache: npm
@@ -92,8 +96,8 @@ runs:
         grep -E "error(\[E[0-9]+\])?:|error: |\*\* [A-Z ]+ FAILED|failed to|Error " mobile-ios.plain.log | head -30 | sed -E 's/^/::error ::/' || true
         tail -25 mobile-ios.plain.log | sed -E 's/^/::error ::/' || true
 
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
-        name: mobile-ios
+        name: ${{ inputs.artifact-name }}
         path: mobile-out/
         if-no-files-found: error

@@ -36,7 +36,7 @@ jobs:
     name: Rust tests
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install the system libraries Tauri needs
         run: |
@@ -46,7 +46,7 @@ jobs:
             libxdo-dev libssl-dev libdbus-1-dev libayatana-appindicator3-dev librsvg2-dev \
             patchelf libfuse2
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           # Not 20, which release.yml builds with. The app itself needs no Node
           # at all, but these checks do: jsdom pulls in undici, which will not
@@ -139,9 +139,9 @@ jobs:
     name: Front end
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           # Not 20, which release.yml builds with. The app itself needs no Node
           # at all, but these checks do: jsdom pulls in undici, which will not
@@ -183,7 +183,7 @@ jobs:
     name: Mobile, Rust tests
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The app is compiled here as it runs in a window on a computer while it
       # is being worked on, which needs the same system libraries as the
@@ -195,7 +195,7 @@ jobs:
             libwebkit2gtk-4.1-dev build-essential curl wget file \
             libxdo-dev libssl-dev libdbus-1-dev libayatana-appindicator3-dev librsvg2-dev
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -252,9 +252,9 @@ jobs:
     name: Mobile, front end
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm

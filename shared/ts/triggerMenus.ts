@@ -80,7 +80,38 @@ const SLASH_ITEMS: MenuItem[] = [
   { id: "table", label: "Table", hint: "Rows and columns", glyph: "▦", group: "Blocks", keywords: "table grid rows columns spreadsheet" },
   { id: "divider", label: "Divider", hint: "A horizontal rule", glyph: "―", group: "Blocks", keys: "---", keywords: "divider rule hr separator line" },
   { id: "toc", label: "Table of contents", hint: "The note's headings, as lines", glyph: "☰", group: "Blocks", keywords: "toc contents headings index outline" },
+  { id: "link", label: "Link", hint: "A link to anywhere — then choose its address", glyph: "↗", group: "Blocks", keywords: "link url hyperlink address anchor" },
+  { id: "image", label: "Image", hint: "A picture from a web address", glyph: "▣", group: "Blocks", keywords: "image picture photo img" },
+  { id: "embed", label: "Embed video", hint: "A video page, shown where it stands", glyph: "▷", group: "Blocks", keywords: "embed video youtube watch" },
 ];
+
+/**
+ * What each block looks like, drawn small at the menu's right the way
+ * AFFiNE draws it: a little of the real thing (a heading at its own size, a
+ * grey rule for a divider, a three-step list) over one line explaining it.
+ * Only the `/` menu has a preview; `@` items are notes and dates, which
+ * already say what they are.
+ */
+const BLOCK_PREVIEW: Record<string, { demo: string; cls: string; about: string }> = {
+  text: { demo: "Plain text, as written", cls: "demo-text", about: "A plain paragraph. The shortcut is just Enter on an empty line." },
+  heading1: { demo: "Heading 1", cls: "demo-h1", about: "The largest heading, for the note's title. Shortcut: #" },
+  heading2: { demo: "Heading 2", cls: "demo-h2", about: "A section heading. Shortcut: ##" },
+  heading3: { demo: "Heading 3", cls: "demo-h3", about: "A smaller heading. Shortcut: ###" },
+  heading4: { demo: "Heading 4", cls: "demo-h4", about: "The smallest heading. Shortcut: ####" },
+  bullets: { demo: "\u2022 First point\n\u2022 Second point", cls: "demo-list", about: "A list of points. Shortcut: -" },
+  numbered: { demo: "1. First step\n2. Second step", cls: "demo-list", about: "A list in order. Shortcut: 1." },
+  task: { demo: "\u2610 Write it down\n\u2611 Done once", cls: "demo-list", about: "Tickable tasks. Shortcut: []" },
+  quote: { demo: "Words worth keeping", cls: "demo-quote", about: "A block quote, set apart with a line. Shortcut: >" },
+  callout: { demo: "Note — worth remembering", cls: "demo-callout", about: "A note set apart, with its own label." },
+  code: { demo: "const answer = 42;", cls: "demo-code", about: "Lines of code, kept apart and unwrapped. Shortcut: ```" },
+  equation: { demo: "E = mc\u00b2", cls: "demo-math", about: "A maths block, kept as a math code block." },
+  table: { demo: "", cls: "demo-table", about: "Rows and columns, written as a Markdown table." },
+  divider: { demo: "", cls: "demo-rule", about: "A horizontal rule between parts. Shortcut: ---" },
+  toc: { demo: "Heading 1\nHeading 2", cls: "demo-list", about: "This note's headings, gathered as lines to jump from." },
+  link: { demo: "link text", cls: "demo-link", about: "Inserts linked words; then set the address (a web address, a note, or a typed path like C:\\Users\\me)." },
+  image: { demo: "\u25a3 Image", cls: "demo-image", about: "A picture from a web address (https://…). An existing file is best linked, not copied." },
+  embed: { demo: "\u25b7 Video", cls: "demo-embed", about: "Inserts a video page address; videos open in it on click." },
+};
 
 /** A day written out the way the reader's own locale writes it. */
 export function formatMentionDate(date: Date): string {
@@ -284,6 +315,29 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
       tr.insert(afterBlock, Fragment.fromArray([tableNode, paragraphType.create()]));
       return done(afterBlock + 3);
     }
+    case "link": {
+      const label = "link text";
+      const linkMark = schema.marks.link;
+      const textNode = linkMark ? schema.text(label, [linkMark.create({ href: "https://example.com" })]) : schema.text(label);
+      tr.replaceWith(active.from, active.to, textNode);
+      tr.setSelection(TextSelection.create(tr.doc, active.from, active.from + label.length));
+      tr.setMeta(pluginKey, { dismissedFrom: null });
+      view.dispatch(tr);
+      view.focus();
+      return true;
+    }
+    case "image": {
+      const image = schema.nodes.image;
+      if (!image || !paragraphType) return done(active.from);
+      tr.delete(active.from, active.to);
+      tr.insert(afterBlock, Fragment.fromArray([image.create({ src: "https://example.com/image.jpg", alt: "Image" }), paragraphType.create()]));
+      return done(afterBlock + 2);
+    }
+    case "embed": {
+      const url = "https://www.youtube.com/watch?v=";
+      tr.replaceWith(active.from, active.to, schema.text(url));
+      return done(active.from + url.length);
+    }
     case "toc": {
       if (!paragraphType) return done(active.from);
       const titles: string[] = [];
@@ -344,6 +398,7 @@ class TriggerPopup {
       this.dom = dom;
       this.signature = "";
     }
+    this.dom?.classList.toggle("has-preview", active.kind === "slash");
     const signature = `${active.kind}:${active.from}:${active.query}:${active.index}:${active.items.map((i) => i.id).join(",")}`;
     if (signature !== this.signature) {
       this.signature = signature;
@@ -360,10 +415,16 @@ class TriggerPopup {
     const dom = this.dom;
     if (!dom) return;
     dom.replaceChildren();
+    const cols = this.ownerDocument().createElement("div");
+    cols.className = "comet-trigger-cols";
+    const listSide = this.ownerDocument().createElement("div");
+    listSide.className = "comet-trigger-list";
+    cols.appendChild(listSide);
+    dom.appendChild(cols);
     const heading = this.ownerDocument().createElement("div");
     heading.className = "comet-trigger-heading";
     heading.textContent = active.kind === "slash" ? "Insert a block" : "Notes, tags and dates";
-    dom.appendChild(heading);
+    listSide.appendChild(heading);
     let lastGroup = "";
     active.items.forEach((item, index) => {
       const group = item.group ?? "";
@@ -371,7 +432,7 @@ class TriggerPopup {
         const groupHeading = this.ownerDocument().createElement("div");
         groupHeading.className = "comet-trigger-group";
         groupHeading.textContent = group;
-        dom.appendChild(groupHeading);
+        listSide.appendChild(groupHeading);
         lastGroup = group;
       }
       const button = this.ownerDocument().createElement("button");
@@ -406,8 +467,42 @@ class TriggerPopup {
         keys.textContent = item.keys;
         button.appendChild(keys);
       }
-      dom.appendChild(button);
+      listSide.appendChild(button);
     });
+    if (active.kind === "slash") {
+      const selected = active.items[active.index];
+      const kind = selected ? BLOCK_PREVIEW[selected.id] : undefined;
+      if (kind) {
+        const preview = this.ownerDocument().createElement("div");
+        preview.className = "comet-trigger-preview";
+        const demo = this.ownerDocument().createElement("div");
+        demo.className = `comet-trigger-demo ${kind.cls}`;
+        if (selected.id === "table") {
+          const mini = this.ownerDocument().createElement("table");
+          const headRow = this.ownerDocument().createElement("tr");
+          for (const word of ["Name", "Value"]) {
+            const th = this.ownerDocument().createElement("th");
+            th.textContent = word;
+            headRow.appendChild(th);
+          }
+          const bodyRow = this.ownerDocument().createElement("tr");
+          for (const word of ["Alice", "42"]) {
+            const td = this.ownerDocument().createElement("td");
+            td.textContent = word;
+            bodyRow.appendChild(td);
+          }
+          mini.append(headRow, bodyRow);
+          demo.appendChild(mini);
+        } else {
+          demo.textContent = kind.demo;
+        }
+        const about = this.ownerDocument().createElement("div");
+        about.className = "comet-trigger-about";
+        about.textContent = kind.about;
+        preview.append(demo, about);
+        cols.appendChild(preview);
+      }
+    }
     const foot = this.ownerDocument().createElement("div");
     foot.className = "comet-trigger-foot";
     foot.textContent = active.kind === "slash" ? "↑↓ Navigate · ↵ Select · Esc Dismiss" : "↑↓ Navigate · ↵ Insert · Esc Dismiss";
@@ -426,7 +521,7 @@ class TriggerPopup {
     }
     if (!coords) return;
     const scale = Number(this.ownerDocument().documentElement.style.zoom) || 1;
-    const width = 320;
+    const width = dom.offsetWidth || 320;
     const height = dom.offsetHeight || 260;
     // The window this editor lives in, asked of the document rather than named,
     // so the shared code never reaches for a page of its own.

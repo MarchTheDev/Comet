@@ -280,7 +280,7 @@ export function parseInline(text: string): Inline[] {
       out.push({ kind: "code", text: code[1] });
       continue;
     }
-    const link = /^\[([^\]]+)\]\(((?:https?:\/\/|steam:\/\/|file:\/\/)[^)\s]+)\)$/i.exec(piece);
+    const link = /^\[([^\]]+)\]\(((?:https?:\/\/|steam:\/\/|file:\/\/)[^)\s]+|%[^)\s%]+%[^)\s]*|[A-Za-z]:[\\/][^)\s]*|~\/[^)\s]*|\/(?:Users|home|Volumes|Applications|Library|System|private|mnt|media|tmp|var|etc|opt|usr|srv|root)(?:\/[^)\s]*)?)\)$/i.exec(piece);
     if (link) {
       out.push({ kind: "link", text: link[1], href: link[2] });
       continue;

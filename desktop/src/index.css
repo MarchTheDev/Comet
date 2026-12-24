@@ -4312,9 +4312,9 @@ button.whiteboard-file-head { touch-action: none; }
    the rows they belong to. */
 .system-path { text-decoration-style: solid; text-decoration-thickness: 1px; }
 .system-path:hover { background: var(--accent-soft); border-radius: 3px; }
-.selection-bubble .color-menu-trigger { width: 32px; height: 32px; }
-.selection-bubble .toolbar-select .app-select-trigger { min-width: 106px; height: 32px; padding: 0 8px; font-size: calc(12.5px * var(--interface-text-scale, 1)); }
-.selection-bubble .size-select .app-select-trigger { min-width: 68px; }
+.selection-bubble .color-menu-trigger { width: 30px; height: 30px; }
+.selection-bubble .toolbar-select .app-select-trigger { min-width: 104px; height: 30px; padding: 0 8px; font-size: calc(12.5px * var(--interface-text-scale, 1)); }
+.selection-bubble .size-select .app-select-trigger { min-width: 66px; }
 
 /* The folder being dropped into is its row, ringed — never an outline
    around the whole branch, which ran past the sidebar's edge and fought

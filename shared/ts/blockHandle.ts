@@ -1,19 +1,21 @@
 /**
- * The controls at the left of a block, after the way AFFiNE (and Notion)
- * put them there:
+ * The controls at the left of a block: two quiet presses, drawn rather than
+ * typed so they read at the same weight as the editor's own icons.
  *
- * - `+` starts a new block under the current one and opens the slash menu
- *   in it, ready to choose what the new block is.
- * - The handle (a small dotted grip) opens the block's own menu: turn this
- *   block into text, a heading, a list, a quote or code; duplicate it;
- *   delete it.
+ * - `+` starts a new block under the current one and opens the menu of what
+ *   that block can be — nothing is written into the note to summon it, so a
+ *   menu dismissed without a choice leaves no `/` behind.
+ * - The little line selects the block the way hand-selecting it would, so
+ *   the formatting bar comes up over the whole block and everything in it
+ *   can be restyled at once; pressing it again (or right-pressing it) opens
+ *   the block's own menu — turn it into a heading, a list, a quote or code,
+ *   duplicate it, delete it — and it drags the block to another place.
  *
  * Blocks here are the editor's ordinary top-level blocks — a paragraph, a
  * heading, a whole list, a quote, a table — so pressing Enter still just
- * writes a new line of the note, as it always has; the handle is there for
- * acting on the block you are in, without selecting it first. On a canvas
- * (whiteboard text), where the editor sits inside a scaled, transformed
- * surface, the controls stay away: their place could not be found honestly.
+ * writes a new line of the note, as it always has. On a canvas (whiteboard
+ * text), where the editor sits inside a scaled, transformed surface, the
+ * controls stay away: their place could not be found honestly.
  *
  * The widget lives on the editor's wrapper, never inside the editable
  * itself, so ProseMirror never has to reason about it; it follows the
@@ -22,7 +24,7 @@
  * Setup is retried until it can honestly run: a note card animates in
  * with a transform for its first moments, and an editor created inside
  * that animation used to stay handle-less for its whole life — the `+`
- * and grip simply never appeared.
+ * and the line simply never appeared.
  */
 import { Extension } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
@@ -392,7 +394,7 @@ class BlockHandleView {
     const plus = doc.createElement("button");
     plus.type = "button";
     plus.className = "comet-block-handle-btn comet-block-plus";
-    // Drawn, not typed: a text "+" or dotted grip renders at whatever size
+    // Drawn, not typed: a text "+" or a rule renders at whatever size
     // the platform fancies, and too small and faint is how these controls
     // became invisible. The plus is two crossed strokes; the handle beside it
     // is one short line with rounded ends — the quietest mark that still says

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   AlignCenter,
   AlignJustify,
@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import type { Editor } from "@tiptap/core";
 import { ColorMenu } from "./ColorMenu";
+import { blockIcon, iconForLabel } from "../../shared/ts/blockIcons";
 
 /**
  * The bar that follows a selection, built the way AFFiNE's is: one calm row,
@@ -87,16 +88,23 @@ function blockName(formatting: SelectionFormatting | null): string {
   return "Text";
 }
 
-const TURN_INTO: { label: string; run: (editor: Editor) => void }[] = [
+/** What a selection can become. Each row carries the same drawn sign as the
+ * block menu and the `/` menu (`shared/ts/blockIcons.ts`), and the sizes the
+ * sixth heading and the everyday ones sit apart the way the `/` menu groups
+ * them: the three everyday headings first, the other three under their own
+ * caption. */
+const TURN_INTO: { label: string; gap?: string; run: (editor: Editor) => void }[] = [
   { label: "Text", run: (editor) => void editor.chain().focus().setParagraph().run() },
   { label: "Heading 1", run: (editor) => void editor.chain().focus().setHeading({ level: 1 }).run() },
   { label: "Heading 2", run: (editor) => void editor.chain().focus().setHeading({ level: 2 }).run() },
   { label: "Heading 3", run: (editor) => void editor.chain().focus().setHeading({ level: 3 }).run() },
-  { label: "Heading 4", run: (editor) => void editor.chain().focus().setHeading({ level: 4 }).run() },
-  { label: "Bulleted list", run: (editor) => void editor.chain().focus().toggleBulletList().run() },
+  { label: "Heading 4", gap: "Headings 4–6", run: (editor) => void editor.chain().focus().setHeading({ level: 4 }).run() },
+  { label: "Heading 5", run: (editor) => void editor.chain().focus().setHeading({ level: 5 }).run() },
+  { label: "Heading 6", run: (editor) => void editor.chain().focus().setHeading({ level: 6 }).run() },
+  { label: "Bulleted list", gap: "Lists", run: (editor) => void editor.chain().focus().toggleBulletList().run() },
   { label: "Numbered list", run: (editor) => void editor.chain().focus().toggleOrderedList().run() },
   { label: "To-do list", run: (editor) => void editor.chain().focus().toggleTaskList().run() },
-  { label: "Quote", run: (editor) => void editor.chain().focus().toggleBlockquote().run() },
+  { label: "Quote", gap: "Blocks", run: (editor) => void editor.chain().focus().toggleBlockquote().run() },
   { label: "Code block", run: (editor) => void editor.chain().focus().toggleCodeBlock().run() },
 ];
 
@@ -184,23 +192,26 @@ export function SelectionToolbar({ editor, formatting, disabled, onAddLink, onCo
           <ChevronDown size={13} />
         </button>
         {open === "turn" && (
-          <div className="bubble-pop" role="menu" aria-label="Turn into">
+          <div className="bubble-pop bubble-turn-pop" role="menu" aria-label="Turn into">
             <div className="bubble-pop-heading">Turn into</div>
-            {TURN_INTO.map(({ label, run }) => (
-              <button
-                key={label}
-                type="button"
-                role="menuitem"
-                className={label === blockName(formatting) ? "is-active" : ""}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  if (editor) run(editor);
-                  setOpen(null);
-                }}
-              >
-                <span>{label}</span>
-                {label === blockName(formatting) && <Check size={14} className="bubble-pop-check" />}
-              </button>
+            {TURN_INTO.map(({ label, gap, run }) => (
+              <Fragment key={label}>
+                {gap && <div className="bubble-pop-heading is-group">{gap}</div>}
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={label === blockName(formatting) ? "is-active" : ""}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    if (editor) run(editor);
+                    setOpen(null);
+                  }}
+                >
+                  <span className="bubble-pop-sign" aria-hidden="true" dangerouslySetInnerHTML={{ __html: blockIcon(iconForLabel(label)) }} />
+                  <span>{label}</span>
+                  {label === blockName(formatting) && <Check size={14} className="bubble-pop-check" />}
+                </button>
+              </Fragment>
             ))}
           </div>
         )}

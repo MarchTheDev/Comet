@@ -25,6 +25,7 @@ import { Extension } from "@tiptap/core";
 import { Fragment } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
+import { blockIcon, iconForItemId } from "./blockIcons";
 
 export interface MentionItem {
   id: string;
@@ -99,11 +100,11 @@ const SLASH_ITEMS: MenuItem[] = [
   { id: "heading1", label: "Heading 1", hint: "Large heading", glyph: "H1", group: "Text", keys: "#", keywords: "h1 title big" },
   { id: "heading2", label: "Heading 2", hint: "Medium heading", glyph: "H2", group: "Text", keys: "##", keywords: "h2 subtitle" },
   { id: "heading3", label: "Heading 3", hint: "Small heading", glyph: "H3", group: "Text", keys: "###", keywords: "h3" },
-  { id: "heading4", label: "Heading 4", hint: "Smallest heading", glyph: "H4", group: "Text", keys: "####", keywords: "h4" },
+  { id: "heading4", label: "Heading 4", hint: "Smallest heading", glyph: "H4", group: "Headings 4–6", keys: "####", keywords: "h4" },
   // Headings past the fourth sit in their own group, the way AFFiNE
   // folds them: the everyday sizes stay in reach, the rest are together.
-  { id: "heading5", label: "Heading 5", hint: "Smaller heading", glyph: "H5", group: "More headings", keys: "#####", keywords: "h5" },
-  { id: "heading6", label: "Heading 6", hint: "Smallest of all", glyph: "H6", group: "More headings", keys: "######", keywords: "h6" },
+  { id: "heading5", label: "Heading 5", hint: "Smaller heading", glyph: "H5", group: "Headings 4–6", keys: "#####", keywords: "h5" },
+  { id: "heading6", label: "Heading 6", hint: "Smallest of all", glyph: "H6", group: "Headings 4–6", keys: "######", keywords: "h6" },
   { id: "bullets", label: "Bulleted list", hint: "A list of points", glyph: "•", group: "Lists", keys: "-", keywords: "bullet ul dots points" },
   { id: "numbered", label: "Numbered list", hint: "A list in order", glyph: "1.", group: "Lists", keys: "1.", keywords: "numbered ordered ol numbers" },
   { id: "task", label: "To-do list", hint: "Tickable tasks", glyph: "☑", group: "Lists", keys: "[]", keywords: "task todo checkbox checklist check" },
@@ -474,6 +475,16 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
           if (title) titles.push(title);
         }
       });
+      // A contents list, not three loose lines: one bullet per heading, so it
+      // reads as a list and stays a list when the file is opened elsewhere.
+      // The levels are kept as indentation in the words themselves, which is
+      // what a Markdown list can carry without a block of its own.
+      const bullet = schema.nodes.bulletList, item = schema.nodes.listItem;
+      if (titles.length && bullet && item) {
+        const entries = titles.map((title) => item.create(null, paragraphType.create(null, schema.text(title))));
+        tr.replaceWith(blockStart, blockEnd + 1, bullet.create(null, Fragment.fromArray(entries)));
+        return done(blockStart + 1);
+      }
       const lines = titles.length ? titles : ["No headings in this note yet"];
       tr.replaceWith(blockStart, blockEnd + 1, Fragment.fromArray(lines.map((title) => paragraphType.create(null, schema.text(title)))));
       return done(blockStart + 1);
@@ -593,8 +604,12 @@ class TriggerPopup {
         }
       });
       const icon = this.ownerDocument().createElement("span");
-      icon.className = "comet-trigger-icon";
-      icon.textContent = item.glyph ?? mentionGlyph(item);
+      icon.className = active.kind === "slash" ? "comet-trigger-icon is-drawn" : "comet-trigger-icon";
+      // The `/` menu's blocks are drawn (shared/ts/blockIcons.ts): the same
+      // pictures as the menu behind a block's line and the Turn into list in
+      // the selection bar. The `@` menu keeps its typed signs.
+      if (active.kind === "slash") icon.innerHTML = blockIcon(iconForItemId(item.id));
+      else icon.textContent = item.glyph ?? mentionGlyph(item);
       button.appendChild(icon);
       const label = this.ownerDocument().createElement("span");
       label.className = "comet-trigger-label";

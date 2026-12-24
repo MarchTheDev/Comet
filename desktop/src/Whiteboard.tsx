@@ -82,7 +82,6 @@ import { CometTriggerMenus } from "../../shared/ts/triggerMenus";
 import { templateItems } from "./utils/templates";
 import TipTapImage from "@tiptap/extension-image";
 import { richTextExtensions } from "./utils/richText";
-import { CometTypingMotion } from "./utils/typingMotion";
 import type { SaveState } from "./utils/saveQueue";
 import { TODO_MAX_COORD, todoId } from "./utils/todo";
 import { connectionGeometry, type Point } from "./utils/todoGeometry";
@@ -398,8 +397,6 @@ function WhiteboardRichText({
           getTemplates: () => templateItems(workspaceRef.current.vault, workspaceRef.current.entries),
         }),
         ...richTextExtensions,
-        // The same soft arrival of letters as in a note (utils/typingMotion.ts).
-        CometTypingMotion,
         TipTapImage.configure({ allowBase64: true }),
         VideoEmbeds.configure({ getScope: () => scopeRef.current }),
         LinkEmbeds.configure({

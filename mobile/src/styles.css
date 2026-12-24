@@ -791,6 +791,7 @@ small { font-size: 13px; color: var(--text-secondary); }
 .comet-trigger-item { align-items: center; gap: 10px; padding: 7px 8px; border-radius: 12px; }
 .comet-trigger-icon { flex: 0 0 34px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: var(--panel-soft); color: var(--accent-ink); font-size: 14px; font-weight: 750; line-height: 1; }
 .comet-trigger-item.is-active .comet-trigger-icon { background: var(--panel); }
+.comet-trigger-icon svg { width: 19px; height: 19px; display: block; }
 .comet-trigger-label { flex: 1 1 auto; }
 .comet-trigger-hint { flex: 0 1 auto; margin-left: auto; text-align: right; }
 .comet-trigger-hint.is-keys { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 11px; background: var(--panel-soft); border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px; }
@@ -799,11 +800,30 @@ small { font-size: 13px; color: var(--text-secondary); }
 .comet-trigger-foot kbd { font-family: inherit; background: var(--panel-soft); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; margin-right: 2px; }
 
 /* Phones get the plain list; the preview pane needs the width. */
-.comet-ghost { color: var(--text-secondary); opacity: .65; pointer-events: none; user-select: none; }
-.comet-ghost-off .comet-ghost { display: none; }
+/* Ghost text in an empty block (`cometGhostText` in shared/ts/noteExtensions.ts):
+   the block's own words, drawn on the block rather than put in the line, so
+   they take no room, never break into a column of single letters, keep the
+   block's size and alignment, and leave the caret at the start of the line. */
+.comet-ghost-block { position: relative; }
+.comet-ghost-block::before {
+  content: attr(data-ghost);
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  opacity: .55;
+  white-space: pre;
+  text-overflow: ellipsis;
+  text-align: inherit;
+  pointer-events: none;
+  user-select: none;
+}
+.comet-ghost-off .comet-ghost-block::before { content: none; }
 
 /* Block handle gutter + controls (shared/ts/blockHandle.ts). */
-.ProseMirror.comet-block-gutter { padding-left: 48px; }
+.ProseMirror.comet-block-gutter { padding-left: 64px; }
 .comet-block-handle { position: absolute; left: 0; top: 0; z-index: 30; display: flex; align-items: flex-start; gap: 1px; pointer-events: none; }
 .comet-block-handle-btn { pointer-events: auto; width: 26px; height: 28px; display: grid; place-items: center; padding: 0; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); color: var(--text-secondary); line-height: 1; }
 .comet-block-handle-btn svg { width: 16px; height: 16px; display: block; }
@@ -813,12 +833,12 @@ small { font-size: 13px; color: var(--text-secondary); }
 .comet-block-menu-heading { padding: 7px 8px 3px; color: var(--text-secondary); font-size: 11px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; }
 .comet-block-menu-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px; border-radius: 10px; color: var(--text); font-size: 15px; text-align: left; }
 .comet-block-menu-glyph { flex: 0 0 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; background: var(--panel-soft); color: var(--text-secondary); font-size: 12px; font-weight: 700; }
+.comet-block-menu-glyph svg { width: 17px; height: 17px; display: block; }
 .comet-block-menu-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .comet-block-menu-item:active { background: var(--accent-soft); }
 .comet-block-menu-item.is-danger { color: #e5484d; }
 /* The ghost of an empty block keeps no room of its own, and stands exactly
    where the first letter will (shared/ts/noteExtensions.ts). */
-.comet-ghost { display: inline-block; width: 0; overflow: visible; white-space: nowrap; vertical-align: baseline; }
 
 /* The reading view keeps the same left gutter as the editor (which the
    block handle needs), so flipping between reading and writing does not

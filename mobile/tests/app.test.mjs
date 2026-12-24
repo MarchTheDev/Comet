@@ -190,8 +190,9 @@ console.log('\na phone: making, renaming, marking and removing');
   await app.submit();
   check('a new note is a Markdown file, opened for writing at once', await device.read('Notes', 'Groceries.md') === '' && app.title().join() === 'Groceries' && app.all('.note-rich')[0]?.getAttribute('contenteditable') === 'true');
   const rich = app.all('.note-rich')[0];
-  const ghosts = rich ? [...rich.querySelectorAll('.comet-ghost')].map((ghost) => ghost.textContent) : [];
-  rich?.querySelectorAll('.comet-ghost').forEach((ghost) => ghost.remove());
+  // The words are drawn on the block (::before, from data-ghost), not put
+  // into the line, so nothing has to be taken out of the note's text.
+  const ghosts = rich ? [...rich.querySelectorAll('.comet-ghost-block')].map((ghost) => ghost.getAttribute('data-ghost') ?? '') : [];
   check('an empty note holds nothing: no words stand where the person\'s will', rich.textContent === '' && app.all('.note-host [placeholder], .note-host [data-placeholder], .note-host .is-empty, .note-host .is-editor-empty').length === 0);
   check('an empty block shows ghost words, drawn only: start writing', ghosts.join(' ').includes('Start writing'));
   await app.write((note) => note.commands.setContent('- [ ] eggs', { contentType: 'markdown' }));

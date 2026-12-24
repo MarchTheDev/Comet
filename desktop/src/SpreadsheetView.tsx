@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { unzipSync } from "fflate";
-import { Copy, ExternalLink, FileSpreadsheet, Search, WrapText } from "lucide-react";
+import { Copy, ExternalLink, WrapText } from "lucide-react";
 import { parseSpreadsheet, searchSpreadsheet, columnLetter, type SpreadsheetBook } from "../../shared/ts/spreadsheet";
 import { fileName } from "./utils/vault";
 
@@ -98,11 +98,10 @@ export function SpreadsheetView({ url, path, sample, onOpenExternal }: { url: st
   return (
     <div className="spreadsheet-view" aria-label={`Spreadsheet ${fileName(path)}`}>
       <div className="pdf-toolbar spreadsheet-toolbar">
-        <FileSpreadsheet size={17} aria-hidden="true" />
-        <strong title={path}>{fileName(path)}</strong>
-        <span className="pdf-spacer" />
+        {/* The file's name is on the bar above, where every file's name is:
+            it was here a second time, and the magnifier before the field said
+            "search" to a field that already says it. */}
         <label className="spreadsheet-search">
-          <Search size={14} aria-hidden="true" />
           <input aria-label="Find in spreadsheet" placeholder="Find" value={query} onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); jumpToMatch(event.shiftKey ? -1 : 1); } }} />
           {query.trim() ? <span className="spreadsheet-matches">{matches.length} found</span> : null}

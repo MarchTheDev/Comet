@@ -5,7 +5,6 @@ import { Markdown } from '@tiptap/markdown';
 import { cometLinkExtension, noteBlockExtensions } from '../src/utils/noteExtensions.ts';
 import { richTextExtensions } from '../src/utils/richText.ts';
 import { CometTriggerMenus, openSlashMenuAt } from '../../shared/ts/triggerMenus.ts';
-import { CometTypingMotion } from '../src/utils/typingMotion.ts';
 import { parseInlineLinks, safeLinkTarget } from '../src/utils/inlineLinks.ts';
 
 let failures = 0;
@@ -88,7 +87,7 @@ console.log('\nthe block controls');
   check('the controls are drawn beside the note', Boolean(widget));
   const line = widget?.querySelector('.comet-block-grip');
   const plus = widget?.querySelector('.comet-block-plus');
-  check('the handle is one simple line, and the plus adds a block', Boolean(line) && Boolean(plus) && line.innerHTML.includes('M6 12h12'));
+  check('the handle is one upright line, and the plus adds a block', Boolean(line) && Boolean(plus) && line.innerHTML.includes('M12 5v14'));
 
   // The line takes the whole block: the words of it are selected, so the
   // formatting bar has something to work on.
@@ -122,14 +121,13 @@ console.log('\na menu opened without a typed slash');
   document.querySelector('.comet-trigger-menu')?.remove();
 }
 
-console.log('\ntyping that settles');
+console.log('\nthe words an empty block shows');
 {
-  const editor = makeEditor('', [CometTypingMotion]);
-  editor.commands.focus('end');
-  editor.commands.insertContent('a');
-  check('the letter just typed is the one being set', editor.view.dom.querySelector('.comet-typed')?.textContent === 'a');
-  editor.commands.insertContent(' pasted words, many at once');
-  check('a paste is not treated as typing', !editor.view.dom.querySelector('.comet-typed'));
+  const editor = makeEditor('# ');
+  const heading = editor.view.dom.querySelector('h1');
+  check('an empty heading carries its own words, on the block itself', heading?.classList.contains('comet-ghost-block') && heading?.getAttribute('data-ghost') === 'Heading 1');
+  check('nothing is put in the line itself, so the words cannot break into letters', heading?.textContent === '');
+  check('a written block shows nothing', !editor.getMarkdown().includes('Heading 1') && !editor.view.dom.querySelector('p.comet-ghost-block'));
   editor.destroy();
 }
 

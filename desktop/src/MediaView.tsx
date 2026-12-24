@@ -115,7 +115,7 @@ export function MediaView({
           )}
         </div>
       ) : kind === "pdf" && url ? (
-        <PdfView key={url} url={url} path={path} sample={sample} onOpenExternal={onOpenExternal} />
+        <PdfView key={url} url={url} sample={sample} onOpenExternal={onOpenExternal} />
       ) : kind === "spreadsheet" && url ? (
         <SpreadsheetView key={url} url={url} path={path} sample={sample} onOpenExternal={onOpenExternal} />
       ) : kind === "ebook" && url ? (

@@ -1,6 +1,6 @@
 import { AppSelect } from "./AppSelect";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { ChevronLeft, ChevronRight, ExternalLink, FileText, Minus, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, Minus, Plus } from "lucide-react";
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
 import PdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?worker&inline";
 
@@ -45,7 +45,7 @@ function PdfPage({ document: pdf, page, zoom }: { document: PDFDocumentProxy; pa
 }
 
 /** PDF.js is bundled with its worker and resources; documents stay local. */
-export function PdfView({ url, path, sample, onOpenExternal }: { url: string; path: string; sample: boolean; onOpenExternal: () => void }) {
+export function PdfView({ url, sample, onOpenExternal }: { url: string; sample: boolean; onOpenExternal: () => void }) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(1);
   const [zoom, setZoom] = useState(1);
@@ -173,7 +173,9 @@ export function PdfView({ url, path, sample, onOpenExternal }: { url: string; pa
   const pages = pdf ? Array.from({ length: last - page + 1 }, (_, index) => page + index) : [];
   return <div className="pdf-view">
     <div className="pdf-toolbar" aria-label="PDF controls">
-      <FileText size={17} /><strong title={path}>{path.split(/[\\/]/).pop()}</strong><span className="pdf-spacer" />
+      {/* The name is on the bar above; repeating it here made the top of a
+          PDF two lines of the same words. */}
+      <span className="pdf-spacer" />
       <button type="button" aria-label="Previous page" title="Previous page (←)" disabled={!pdf || page <= 1} onClick={() => goToPage(page - step)}><ChevronLeft size={17} /></button>
       <span className="pdf-page-jump" aria-live="polite">{pdf ? <>
         <input aria-label="Go to page" title="Type a page number and press Enter" inputMode="numeric" autoComplete="off" spellCheck={false}

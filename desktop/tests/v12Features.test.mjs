@@ -218,7 +218,8 @@ console.log('\nwhat a sync puts aside');
   check('canvas path clicks are routed by the canvas, not the web opener', board.includes('openOnClick: false') && board.includes('if (systemTarget) { showSystemPath(systemTarget); return; }') && embeds.includes('openOnClick?: boolean'));
   check('canvas to-do text dresses bare computer paths as links', todoText.includes('dressSystemPlaces') && todoText.includes('data-system-path={piece.systemPath}'));
   check('the block handle retries its setup past a card animation', handle.includes('tryStart') && handle.includes('hasTransformedAncestor'));
-  check('slash headings past the fourth are grouped, and the keys win over a resting mouse', menus.includes('group: "More headings"') && menus.includes('mouseTravelled') && menus.includes('indexSource'));
+  check('slash headings past the fourth are grouped, and the keys win over a resting mouse', menus.includes('group: "Headings 4–6"') && menus.includes('mouseTravelled') && menus.includes('indexSource'));
+  check('every block menu draws its signs instead of typing them', menus.includes('blockIcon(iconForItemId') && handle.includes('blockIcon(iconForLabel') && bar.includes('blockIcon(iconForLabel'));
 }
 
 globalThis.__cometFailures = (globalThis.__cometFailures ?? 0) + failures;

@@ -31,6 +31,7 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { openSlashMenuAt } from "./triggerMenus";
+import { blockIcon, iconForLabel } from "./blockIcons";
 
 const blockHandleKey = new PluginKey("cometBlockHandle");
 
@@ -114,6 +115,13 @@ function blockIsSelected(view: EditorView, block: TopBlock): boolean {
   if (selection instanceof NodeSelection) return selection.from === block.from;
   if (selection.empty) return false;
   return selection.from <= block.from + 1 && selection.to >= block.to - 1;
+}
+
+/** Let the block go without leaving it: the words are no longer selected, so
+ * the formatting bar closes, and the caret waits at the start of the block. */
+function letGoOfBlock(view: EditorView, block: TopBlock): void {
+  caretAt(view, block.from + 1);
+  view.focus();
 }
 
 type BlockAction = (view: EditorView, block: TopBlock) => void;
@@ -281,28 +289,11 @@ function menuFor(block: TopBlock): MenuEntry[] {
   return entries;
 }
 
-/** A one-sign mark for a block menu row: the block it turns the line into, or
- * the action it takes. Text, not an image, so it takes its colour and size
- * from the menu around it. */
+/** A drawn sign for a block menu row: the block it turns the line into, or the
+ * action it takes (`shared/ts/blockIcons.ts`, the same pictures the `/` menu
+ * and the selection bar use). */
 function blockGlyph(label: string): string {
-  const named: Record<string, string> = {
-    Text: "¶",
-    "Heading 1": "H1",
-    "Heading 2": "H2",
-    "Heading 3": "H3",
-    "Heading 4": "H4",
-    "Bulleted list": "•",
-    "Numbered list": "1.",
-    "To-do list": "☑",
-    Quote: "❝",
-    "Code block": "</>",
-    "Move up": "↑",
-    "Move down": "↓",
-    "Copy text": "⧉",
-    "Duplicate block": "❐",
-    "Delete block": "✕",
-  };
-  return named[label] ?? "¶";
+  return blockIcon(iconForLabel(label));
 }
 
 class BlockHandleView {
@@ -405,12 +396,18 @@ class BlockHandleView {
     plus.addEventListener("mousedown", (event) => event.preventDefault());
     plus.addEventListener("click", () => {
       const block = this.currentBlock();
-      if (block) addBlockBelow(this.view, block);
+      if (!block) return;
+      this.closeMenu();
+      addBlockBelow(this.view, block);
+      // The new block is the one being written in now, so the pair moves to
+      // it at once: left aiming at the block above, it sat between the two.
+      this.hoverPos = null;
+      this.queuePlace();
     });
     const grip = doc.createElement("button");
     grip.type = "button";
     grip.className = "comet-block-handle-btn comet-block-grip";
-    grip.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg>';
+    grip.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/></svg>';
     grip.title = "Select this block · drag to move · press again for options";
     grip.draggable = true;
     let dragged = false;
@@ -435,8 +432,13 @@ class BlockHandleView {
       if (dragged) { dragged = false; return; }
       const block = this.currentBlock();
       if (!block) return;
+      // An open menu closes, and the block is let go with it: pressing the
+      // line twice used to open the same menu again, over and over.
+      if (this.menu) { this.closeMenu(); letGoOfBlock(this.view, block); return; }
       if (blockIsSelected(this.view, block)) this.openMenu(grip);
       else { this.closeMenu(); selectWholeBlock(this.view, block); }
+      this.hoverPos = null;
+      this.queuePlace();
     });
     // The block's own menu is the right-hand answer everywhere else, so it
     // is here too: turn into, move, duplicate, delete.
@@ -525,8 +527,9 @@ class BlockHandleView {
     widget.style.display = "flex";
     widget.style.visibility = "visible";
     // Right-aligned to the words of the block, and centred on its first line,
-    // so the pair sits beside the text instead of drifting above it.
-    widget.style.transform = `translate(${Math.max(2, x - width - 8)}px, ${Math.max(0, y + (lineHeight - height) / 2)}px)`;
+    // so the pair sits beside the text instead of drifting above it, with a
+    // finger's width of air between the two.
+    widget.style.transform = `translate(${Math.max(2, x - width - 12)}px, ${Math.max(0, y + (lineHeight - height) / 2)}px)`;
   }
 
   private openMenu(anchor: HTMLElement): void {
@@ -550,7 +553,7 @@ class BlockHandleView {
       button.className = entry.danger ? "comet-block-menu-item is-danger" : "comet-block-menu-item";
       const glyph = doc.createElement("span");
       glyph.className = "comet-block-menu-glyph";
-      glyph.textContent = blockGlyph(entry.label);
+      glyph.innerHTML = blockGlyph(entry.label);
       glyph.setAttribute("aria-hidden", "true");
       const words = doc.createElement("span");
       words.className = "comet-block-menu-label";

@@ -1330,16 +1330,16 @@ function ghostDecorations(doc: ProseMirrorNode): DecorationSet {
     if (!onlyLineBreaks(node) || node.type.spec.code) return undefined;
     const text = ghostTextFor(node, parent ?? null, isFirstTextblock);
     if (!text) return undefined;
-    // side 1 puts the ghost after the caret's place, so the caret rests at
-    // the start of the empty line with the words after it — side -1 drew the
-    // words first and left the caret blinking at their end.
-    decorations.push(Decoration.widget(pos + 1, (view) => {
-      const span = view.dom.ownerDocument.createElement("span");
-      span.className = "comet-ghost";
-      span.textContent = text;
-      span.setAttribute("aria-hidden", "true");
-      return span;
-    }, { side: 1, ignoreSelection: true }));
+    // The words are drawn by the block itself (`::before` in the app's
+    // stylesheet), not put in the line: a widget in the line has to take up
+    // no room, and the ways of doing that left the words breaking one letter
+    // per line in a narrow box or sitting to the side of the caret. Drawn on
+    // the block, they take no room at all, they keep the block's own size and
+    // alignment, and the caret waits at the start of the line as it should.
+    decorations.push(Decoration.node(pos, pos + node.nodeSize, {
+      class: "comet-ghost-block",
+      "data-ghost": text,
+    }));
     return undefined;
   });
   return DecorationSet.create(doc, decorations);
@@ -1373,7 +1373,10 @@ const CometGhostText = Extension.create({
 
 /** Tables, written to the file as ordinary GitHub-flavoured Markdown (`| a | b |`), so a table made here reads everywhere Markdown tables do. */
 export const noteTableExtensions = [
-  TableKit.configure({ table: { resizable: false, HTMLAttributes: { class: "comet-table" } } }),
+  // Columns can be dragged wider or narrower, which is what "changing the
+  // table's sizes" means at a desk; the rest of the table's own controls live
+  // in the strip the note shows while the caret is in one.
+  TableKit.configure({ table: { resizable: true, handleWidth: 7, cellMinWidth: 48, HTMLAttributes: { class: "comet-table" } } }),
 ];
 
 export const noteBlockExtensions = [

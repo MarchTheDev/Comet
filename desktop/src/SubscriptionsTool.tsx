@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Banknote, CalendarClock, CreditCard, GripVertical, Landmark, Pencil, Plus, Trash2, Wallet, WalletCards, X } from "lucide-react";
+import { Banknote, CalendarClock, CreditCard, Landmark, Pencil, Plus, Trash2, Wallet, WalletCards, X } from "lucide-react";
 import { AppSelect } from "./AppSelect";
 import { SiteIcon } from "./SiteIcon";
 import { ToolDateField } from "./ToolDateField";
@@ -64,11 +64,8 @@ export function SubscriptionsTool({ vault, iconsOnline, onCalendar }: { vault: s
   const [list, setList] = useState<Subscription[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [deleting, setDeleting] = useState("");
-  // "My order" shows the list as the file keeps it, and lets rows be dragged
-  // into a new order; "Next payment" (the default) sorts by what is due.
-  const [orderMode, setOrderMode] = useState<"due" | "manual">("due");
-  const [dragId, setDragId] = useState("");
-  const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null);
+  // The list is read by what is due next, always: the order it is kept in is
+  // the order it was written in, and nothing needs arranging by hand.
   const [error, setError] = useState("");
   const exists = useRef(false), busy = useRef(false), request = useRef(0);
 
@@ -130,18 +127,7 @@ export function SubscriptionsTool({ vault, iconsOnline, onCalendar }: { vault: s
     if (await store(next)) setDraft(null);
   };
   const remove = async (id: string) => { if (await store(list.filter((item) => item.id !== id))) { setDeleting(""); setDraft(null); } };
-  const shown = orderMode === "due" ? sorted : list;
-  const moveItem = (fromId: string, toId: string, after: boolean) => {
-    const from = list.findIndex((item) => item.id === fromId);
-    if (from < 0 || fromId === toId) return;
-    const next = [...list];
-    const [moved] = next.splice(from, 1);
-    let to = next.findIndex((item) => item.id === toId);
-    if (to < 0) return;
-    if (after) to += 1;
-    next.splice(to, 0, moved);
-    void store(next);
-  };
+  const shown = sorted;
 
   if (state === "loading") return <div className="tool-surface subscriptions-empty"><span>Opening your subscriptions…</span></div>;
   if (state !== "ready") return <div className="tool-surface subscriptions-empty" role="alert">
@@ -191,36 +177,13 @@ export function SubscriptionsTool({ vault, iconsOnline, onCalendar }: { vault: s
       </div>
     </form>}
 
-    {list.length > 1 && <div className="subscriptions-order-bar">
-      <div className="subscriptions-order-toggle" role="group" aria-label="Subscription order">
-        <button type="button" className={orderMode === "due" ? "is-active" : ""} aria-pressed={orderMode === "due"} onClick={() => setOrderMode("due")}>Next payment</button>
-        <button type="button" className={orderMode === "manual" ? "is-active" : ""} aria-pressed={orderMode === "manual"} onClick={() => setOrderMode("manual")}>My order</button>
-      </div>
-      {orderMode === "manual" && <span className="subscriptions-order-hint">Drag a row to put it where you want it.</span>}
-    </div>}
+    {list.length > 1 && <p className="subscriptions-order-note">Soonest payment first.</p>}
     {shown.length ? <div className="subscription-list">{shown.map((item) => {
       const next = nextPayment(item, today), method = paymentMethod(item.payment), cycle = CYCLES.find((entry) => entry.id === item.cycle);
       const days = next ? daysUntil(next, today) : null;
       return <article
-        className={`subscription-card${draft?.item.id === item.id ? " is-open" : ""}${next ? "" : " is-over"}${dragId === item.id ? " is-dragging" : ""}${dropTarget?.id === item.id ? (dropTarget.after ? " is-drop-after" : " is-drop-before") : ""}`}
-        key={item.id}
-        draggable={orderMode === "manual"}
-        onDragStart={(event) => { setDragId(item.id); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", item.id); }}
-        onDragOver={(event) => {
-          if (orderMode !== "manual" || !dragId || dragId === item.id) return;
-          event.preventDefault();
-          event.dataTransfer.dropEffect = "move";
-          const rect = event.currentTarget.getBoundingClientRect();
-          const after = event.clientY > rect.top + rect.height / 2;
-          setDropTarget((current) => (current?.id === item.id && current.after === after ? current : { id: item.id, after }));
-        }}
-        onDrop={(event) => {
-          event.preventDefault();
-          if (dragId && dropTarget?.id === item.id) moveItem(dragId, item.id, dropTarget.after);
-          setDragId(""); setDropTarget(null);
-        }}
-        onDragEnd={() => { setDragId(""); setDropTarget(null); }}>
-        {orderMode === "manual" && <span className="subscription-grip" aria-hidden="true"><GripVertical size={15} /></span>}
+        className={`subscription-card${draft?.item.id === item.id ? " is-open" : ""}${next ? "" : " is-over"}`}
+        key={item.id}>
         <SubscriptionIcon subscription={item} online={iconsOnline} />
         <div className="subscription-main">
           <strong>{item.name}</strong>

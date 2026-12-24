@@ -121,7 +121,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .capture-button:hover { color: #436d83; border-color: #bed5e0; background: #edf5f8; }
 .workspace-scroll { flex: 1; min-height: 0; overflow: auto; padding: 26px 34px 16px; scrollbar-width: thin; scrollbar-color: #d8e2e6 transparent; }
 .cover-card, .note-card, .overview-card, .workspace-endnote { max-width: 1240px; margin-right: auto; margin-left: auto; }
-.cover-card { position: relative; display: flex; align-items: center; height: 210px; overflow: hidden; padding: 28px 38px; color: #fff; border-radius: 12px; background-color: #637e8c; background-image: linear-gradient(90deg, rgba(35, 57, 68, .92) 0%, rgba(40, 66, 78, .75) 33%, rgba(45, 66, 78, .16) 70%, rgba(45, 66, 78, .05) 100%), url("/matterhorn.png"); background-position: center, center top; background-size: cover; box-shadow: 0 6px 15px #718b991a; }
+.cover-card { position: relative; display: flex; align-items: center; height: 210px; overflow: hidden; padding: 28px 38px; color: #fff; border-radius: 12px; background-color: #637e8c; background-image: linear-gradient(90deg, rgba(35, 57, 68, .92) 0%, rgba(40, 66, 78, .75) 33%, rgba(45, 66, 78, .16) 70%, rgba(45, 66, 78, .05) 100%), url("/matterhorn.jpg"); background-position: center, center top; background-size: cover; box-shadow: 0 6px 15px #718b991a; }
 .cover-copy { position: relative; z-index: 1; }
 .cover-eyebrow { display: flex; align-items: center; gap: 6px; color: #d0e1e7; font-size: calc(9px * var(--interface-text-scale, 1)); font-weight: 800; letter-spacing: .14em; }
 .cover-eyebrow svg { color: #c5dce6; }
@@ -162,7 +162,9 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
    while reading, whether the controls have been drawn yet or not — so the
    words never shift sideways when they appear, and the ghost text of an empty
    note stands exactly where its first letter will. */
-.rich-editor .ProseMirror { padding-left: 48px; }
+/* The gutter the block controls sit in: wide enough for the pair and a
+   finger of air between them and the words. */
+.rich-editor .ProseMirror { padding-left: 64px; }
 .comet-editor-prose { min-height: 250px; color: #657681; outline: 0; font-size: calc(14px * var(--interface-text-scale, 1)); font-weight: 450; line-height: 1.9; overflow-wrap: anywhere; }
 .comet-editor-prose:focus-visible { outline: 0; }
 .comet-editor-prose h1, .comet-editor-prose h2, .comet-editor-prose h3, .comet-editor-prose h4 { color: #344c5b; font-weight: 750; letter-spacing: -.04em; line-height: 1.3; }
@@ -538,7 +540,7 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 :root[data-theme="dark"] .capture-button { color: #bad5df; border-color: #3a535e; background: #21323b; }
 :root[data-theme="dark"] .capture-button:hover { color: #e1f3f8; border-color: #5b7b89; background: #2a414b; }
 :root[data-theme="dark"] .workspace-scroll { background: radial-gradient(ellipse at 86% 0%, #1a2930 0, transparent 42%), var(--canvas); }
-:root[data-theme="dark"] .cover-card { background-image: linear-gradient(90deg, rgba(15, 29, 37, .96) 0%, rgba(20, 38, 47, .78) 32%, rgba(23, 39, 49, .20) 72%, rgba(23, 39, 49, .08) 100%), url("/matterhorn.png"); box-shadow: 0 12px 30px #0002; }
+:root[data-theme="dark"] .cover-card { background-image: linear-gradient(90deg, rgba(15, 29, 37, .96) 0%, rgba(20, 38, 47, .78) 32%, rgba(23, 39, 49, .20) 72%, rgba(23, 39, 49, .08) 100%), url("/matterhorn.jpg"); box-shadow: 0 12px 30px #0002; }
 :root[data-theme="dark"] .note-card, :root[data-theme="dark"] .overview-card { border-color: var(--border); background: var(--panel); box-shadow: var(--shadow); }
 :root[data-theme="dark"] .document-icon, :root[data-theme="dark"] .overview-file-icon, :root[data-theme="dark"] .overview-empty-icon { color: #a6c6d2; border-color: #30434d; background: #263b45; }
 :root[data-theme="dark"] .document-heading-copy > span, :root[data-theme="dark"] .section-eyebrow { color: #8ba6b2; }
@@ -833,8 +835,8 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 
 /* The original Matterhorn photo is always present, softened behind content. */
 .mountain-visible .sidebar, :root[data-theme="dark"] .mountain-visible .sidebar { background-image: none; }
-.mountain-visible .workspace-scroll { background-image: linear-gradient(#f4f8f9cc, #f4f8f9e8), url("/matterhorn.png"); background-position: center, center; background-size: cover; background-repeat: no-repeat; background-attachment: local; }
-:root[data-theme="dark"] .mountain-visible .workspace-scroll { background-image: linear-gradient(#101921c9, #101921e8), url("/matterhorn.png"); background-position: center, center; background-size: cover; background-repeat: no-repeat; }
+.mountain-visible .workspace-scroll { background-image: linear-gradient(#f4f8f9cc, #f4f8f9e8), url("/matterhorn.jpg"); background-position: center, center; background-size: cover; background-repeat: no-repeat; background-attachment: local; }
+:root[data-theme="dark"] .mountain-visible .workspace-scroll { background-image: linear-gradient(#101921c9, #101921e8), url("/matterhorn.jpg"); background-position: center, center; background-size: cover; background-repeat: no-repeat; }
 .workspace-parent { display: inline-flex; margin: 0 0 12px; }
 
 /* Additional dark palettes. */
@@ -842,9 +844,9 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 :root[data-palette="rubellite"] { --canvas: #20171c; --panel: #2c1c25; --panel-raised: #35242e; --panel-soft: #402a36; --border: #523341; --border-strong: #795364; --text: #f3e4eb; --text-secondary: #d5b7c5; --text-muted: #b796a6; --accent: #e49ab9; --accent-ink: #f4c2d5; --accent-soft: #543241; }
 :root[data-palette="navy"] { --canvas: #101725; --panel: #19263a; --panel-raised: #20304a; --panel-soft: #263955; --border: #334a68; --border-strong: #536c91; --text: #e2ebf9; --text-secondary: #b3c6dd; --text-muted: #8da6c6; --accent: #8bb7ec; --accent-ink: #c1dcff; --accent-soft: #2a4363; }
 :root[data-palette] .settings-card, :root[data-palette] .settings-aside-card { background: var(--panel); }
-:root[data-palette="emerald"] .workspace-scroll { background-image: linear-gradient(#0e1b19c9, #0e1b19e8), url("/matterhorn.png") !important; }
-:root[data-palette="rubellite"] .workspace-scroll { background-image: linear-gradient(#20171cc9, #20171ce8), url("/matterhorn.png") !important; }
-:root[data-palette="navy"] .workspace-scroll { background-image: linear-gradient(#101725c9, #101725e8), url("/matterhorn.png") !important; }
+:root[data-palette="emerald"] .workspace-scroll { background-image: linear-gradient(#0e1b19c9, #0e1b19e8), url("/matterhorn.jpg") !important; }
+:root[data-palette="rubellite"] .workspace-scroll { background-image: linear-gradient(#20171cc9, #20171ce8), url("/matterhorn.jpg") !important; }
+:root[data-palette="navy"] .workspace-scroll { background-image: linear-gradient(#101725c9, #101725e8), url("/matterhorn.jpg") !important; }
 .theme-preview-emerald { background: #203832; } .theme-preview-emerald::before { background: #0e1b19; } .theme-preview-emerald span { background: #7acaa0; }
 .theme-preview-rubellite { background: #402a36; } .theme-preview-rubellite::before { background: #20171c; } .theme-preview-rubellite span { background: #e49ab9; }
 .theme-preview-navy { background: #263955; } .theme-preview-navy::before { background: #101725; } .theme-preview-navy span { background: #8bb7ec; }
@@ -1422,8 +1424,8 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 /* Palettes inspired by 0807 (light and dark), alongside Comet's own themes. */
 :root[data-palette="0807-light"] { --canvas:#f6f8fc; --panel:#fff; --panel-raised:#fff; --panel-soft:#f6f8fc; --border:#dee4ef; --border-strong:#c4cddd; --text:#333f5c; --text-secondary:#5b6882; --text-muted:#737e94; --accent:#e25c5c; --accent-ink:#b73e42; --accent-soft:#fbe9e9; }
 :root[data-palette="0807-dark"] { --canvas:#1d2331; --panel:#262e42; --panel-raised:#262e42; --panel-soft:#303a51; --border:#3a4460; --border-strong:#586580; --text:#e9edf6; --text-secondary:#c0cadc; --text-muted:#a7b1c8; --accent:#f0837c; --accent-ink:#ffc0b8; --accent-soft:#513b49; }
-:root[data-palette="0807-light"] .workspace-scroll { background-image:linear-gradient(#f6f8fcd9,#f6f8fce8),url("/matterhorn.png") !important; }
-:root[data-palette="0807-dark"] .workspace-scroll { background-image:linear-gradient(#1d2331c9,#1d2331e8),url("/matterhorn.png") !important; }
+:root[data-palette="0807-light"] .workspace-scroll { background-image:linear-gradient(#f6f8fcd9,#f6f8fce8),url("/matterhorn.jpg") !important; }
+:root[data-palette="0807-dark"] .workspace-scroll { background-image:linear-gradient(#1d2331c9,#1d2331e8),url("/matterhorn.jpg") !important; }
 .theme-preview-0807-light { background:#fff; } .theme-preview-0807-light::before { background:#f6f8fc; } .theme-preview-0807-light span { background:#e25c5c; }
 .theme-preview-0807-dark { background:#262e42; } .theme-preview-0807-dark::before { background:#1d2331; } .theme-preview-0807-dark span { background:#f0837c; }
 .brain-root text, .brain-node text { font-family:inherit; font-size:calc(16px * var(--interface-text-scale,1)); font-weight:600; }
@@ -1485,7 +1487,7 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 :root[data-palette="frog"] { --canvas:#111a10; --panel:#1a2618; --panel-raised:#1a2618; --panel-soft:#22301c; --border:#2f4229; --border-strong:#526d49; --text:#eaf3e2; --text-secondary:#c9ddc1; --text-muted:#a9c19e; --accent:#72c14e; --accent-ink:#a2e582; --accent-soft:#30452b; }
 :root[data-palette="nightjar"] { --canvas:#07080d; --panel:#10131c; --panel-raised:#10131c; --panel-soft:#0f1a2b; --border:#1e2a44; --border-strong:#3e577a; --text:#e6efff; --text-secondary:#becde5; --text-muted:#a0b0cc; --accent:#00a3e8; --accent-ink:#6cd8ff; --accent-soft:#123149; }
 :root[data-palette="onyx"] { --canvas:#050505; --panel:#0e0e0e; --panel-raised:#0e0e0e; --panel-soft:#141414; --border:#232323; --border-strong:#55534c; --text:#e9e6df; --text-secondary:#c9c6bf; --text-muted:#aaa79f; --accent:#d8cfbc; --accent-ink:#eee6d5; --accent-soft:#38352e; }
-:root:is([data-palette="sakura"],[data-palette="matcha"],[data-palette="ember"],[data-palette="gothic"],[data-palette="frog"],[data-palette="nightjar"],[data-palette="onyx"]) .mountain-visible .workspace-scroll { background-image:linear-gradient(color-mix(in srgb,var(--canvas) 84%,transparent),color-mix(in srgb,var(--canvas) 92%,transparent)),url("/matterhorn.png") !important; }
+:root:is([data-palette="sakura"],[data-palette="matcha"],[data-palette="ember"],[data-palette="gothic"],[data-palette="frog"],[data-palette="nightjar"],[data-palette="onyx"]) .mountain-visible .workspace-scroll { background-image:linear-gradient(color-mix(in srgb,var(--canvas) 84%,transparent),color-mix(in srgb,var(--canvas) 92%,transparent)),url("/matterhorn.jpg") !important; }
 .theme-preview-sakura { background:#fdeef4; } .theme-preview-sakura::before { background:#f4d3e0; } .theme-preview-sakura span { background:#cc2f6b; }
 .theme-preview-matcha { background:#f2f7e2; } .theme-preview-matcha::before { background:#dce8c2; } .theme-preview-matcha span { background:#47701f; }
 .theme-preview-ember { background:#2b231e; } .theme-preview-ember::before { background:#201a17; } .theme-preview-ember span { background:#f08c4a; }
@@ -3834,6 +3836,13 @@ button.whiteboard-file-head:hover, button.whiteboard-file-head:focus-visible { b
 .whiteboard-file-preview > p { margin: 0; padding: 8px 10px; overflow: hidden; color: var(--text-secondary); font-size: calc(11px * var(--interface-text-scale, 1)); line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
 .whiteboard-file-preview > img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
 .whiteboard-file-preview > svg { width: 100%; height: 100%; min-height: 0; padding: 6px; }
+/* A workbook on a card: its first cells, as a sheet reads — hairline rows,
+   the digits set in tabular figures, and no header of our own. */
+.whiteboard-file-sheet { display: grid; align-content: start; gap: 0; overflow: hidden; font-variant-numeric: tabular-nums; }
+.whiteboard-file-sheet-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+.whiteboard-file-sheet-row span { padding: 3px 6px; overflow: hidden; color: var(--text-secondary); font-size: calc(10px * var(--interface-text-scale, 1)); text-overflow: ellipsis; white-space: nowrap; }
+.whiteboard-file-sheet-row:first-child span { color: var(--text); font-weight: 650; background: color-mix(in srgb, var(--panel) 70%, transparent); }
+.whiteboard-file-sheet small { padding: 3px 6px; color: var(--text-muted); font-size: calc(9px * var(--interface-text-scale, 1)); }
 .whiteboard-file-big-icon { display: grid; place-items: center; color: var(--text-muted); opacity: .7; }
 .whiteboard-file-todo { display: grid; align-content: start; gap: 3px; padding: 8px 10px; overflow: hidden; font-size: calc(11px * var(--interface-text-scale, 1)); }
 .whiteboard-file-todo small { margin-bottom: 2px; color: var(--text-muted); font-size: calc(10px * var(--interface-text-scale, 1)); font-weight: 700; }
@@ -3960,6 +3969,14 @@ button.whiteboard-file-head { touch-action: none; }
 .quick-view-backdrop.is-closing { animation: quick-view-undim .38s ease-in both; pointer-events: none; }
 .quick-view { position: relative; display: flex; flex-direction: column; width: min(100%, 860px); height: min(100%, 680px); overflow: hidden; color: var(--text); border: 1px solid var(--border-strong, var(--border)); border-radius: 16px; outline: 0; background: var(--panel); box-shadow: 0 30px 90px #0b161f52, 0 0 0 1px #ffffff14 inset; transform-origin: 50% 50%; animation: quick-view-on .46s cubic-bezier(.2, .85, .25, 1) both; }
 .quick-view.is-image, .quick-view.is-video { width: min(100%, 1040px); height: min(100%, 760px); }
+/* A PDF or a workbook is read at the size of the room it is given: the window
+   takes what the screen offers, and the document fills it, so nothing is cut
+   off and nothing is shown too small to read. */
+.quick-view.is-pdf, .quick-view.is-sheet { width: 100%; height: 100%; max-width: none; border-radius: 14px; }
+.quick-view.is-pdf .quick-view-screen, .quick-view.is-sheet .quick-view-screen { overflow: hidden; }
+.quick-view.is-pdf .pdf-view, .quick-view.is-sheet .spreadsheet-view { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; border: 0; border-radius: 0; }
+.quick-view.is-pdf .pdf-stage { flex: 1 1 auto; height: auto; min-height: 0; max-height: none; }
+.quick-view.is-sheet .spreadsheet-grid-wrap { flex: 1 1 auto; min-height: 0; max-height: none; }
 .quick-view.is-other, .quick-view.is-audio, .quick-view.is-failed { width: min(100%, 460px); height: auto; min-height: 250px; }
 /* Switching off is switching on backwards: the picture closes to a bright line, the line to a dot. */
 .quick-view-backdrop.is-closing .quick-view { animation: quick-view-off .38s cubic-bezier(.75, 0, .8, .15) both; }
@@ -4246,6 +4263,25 @@ button.whiteboard-file-head { touch-action: none; }
 .comet-editor-prose table.comet-table th, .comet-editor-prose table.comet-table td { padding: 6px 10px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
 .comet-editor-prose table.comet-table th { background: var(--panel-soft); font-weight: 750; }
 .comet-editor-prose .tableWrapper { overflow-x: auto; }
+/* Column edges: the line the pointer can grab, and the one that follows it
+   while a column is being made wider or narrower. */
+.comet-editor-prose .ProseMirror table { table-layout: fixed; width: 100%; }
+.comet-editor-prose .column-resize-handle { position: absolute; top: 0; bottom: -2px; width: 3px; margin-left: -2px; background: var(--accent); border-radius: 2px; pointer-events: none; }
+.comet-editor-prose .resize-cursor { cursor: col-resize; }
+.comet-editor-prose .selectedCell::after { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--accent) 14%, transparent); pointer-events: none; }
+.comet-editor-prose table.comet-table td, .comet-editor-prose table.comet-table th { position: relative; }
+
+/* The table's own strip, shown while the caret is inside one. */
+.table-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--panel-soft) 60%, var(--panel)); }
+.table-bar-name { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-size: calc(11.5px * var(--interface-text-scale, 1)); font-weight: 750; }
+.table-bar-group { display: inline-flex; align-items: center; gap: 2px; padding-left: 10px; border-left: 1px solid var(--border); }
+.table-bar-label { margin-right: 4px; color: var(--text-muted); font-size: calc(10px * var(--interface-text-scale, 1)); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.table-bar button { display: inline-flex; align-items: center; gap: 4px; height: 26px; min-width: 26px; padding: 0 5px; color: var(--text-secondary); border: 0; border-radius: 7px; background: transparent; font-size: calc(11px * var(--interface-text-scale, 1)); font-weight: 650; cursor: pointer; }
+.table-bar button:hover:not(:disabled) { color: var(--text); background: var(--accent-soft); }
+.table-bar button:disabled { opacity: .4; }
+.table-bar button.is-danger:hover { color: #e5484d; background: color-mix(in srgb, #e5484d 14%, transparent); }
+.table-bar-x { font-size: 11px; font-weight: 800; margin-left: -1px; }
+.table-bar-hint { margin-left: auto; color: var(--text-muted); font-size: calc(10px * var(--interface-text-scale, 1)); }
 .comet-editor-prose td.selectedCell, .comet-editor-prose th.selectedCell { background: var(--accent-soft); }
 
 /* The `/` and `@` menus, and the bar that follows a selection. */
@@ -4269,7 +4305,13 @@ button.whiteboard-file-head { touch-action: none; }
 .bubble-turn .bubble-trigger-text { max-width: 98px; overflow: hidden; text-overflow: ellipsis; }
 .bubble-pop { position: absolute; top: calc(100% + 8px); left: 0; z-index: 12; min-width: 190px; padding: 5px; border: 1px solid var(--border); border-radius: 11px; background: var(--panel); box-shadow: 0 2px 8px #0002, 0 18px 40px #0004; animation: comet-trigger-in .12s ease-out; }
 .bubble-pop.to-right { left: auto; right: 0; }
-.bubble-pop-heading { padding: 7px 8px 3px; color: var(--text-muted); font-size: calc(9.5px * var(--interface-text-scale, 1)); font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+.bubble-pop-heading { padding: 7px 8px 3px; color: var(--text-muted); font-size: calc(10.5px * var(--interface-text-scale, 1)); font-weight: 650; }
+.bubble-pop-heading.is-group { margin-top: 4px; border-top: 1px solid var(--border); padding-top: 8px; }
+/* The drawn signs in the Turn into list, the same pictures as the `/` menu. */
+.bubble-pop-sign { display: grid; flex: 0 0 18px; place-items: center; width: 18px; height: 18px; color: var(--text-secondary); }
+.bubble-pop-sign svg { width: 16px; height: 16px; display: block; }
+.bubble-pop button.is-active .bubble-pop-sign { color: var(--accent-ink); }
+.bubble-turn-pop { max-height: min(320px, 52vh); overflow-y: auto; }
 .bubble-pop button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font-size: calc(12.5px * var(--interface-text-scale, 1)); font-weight: 550; text-align: left; white-space: nowrap; }
 .bubble-pop button:hover { background: var(--accent-soft); }
 .bubble-pop button.is-active { color: var(--accent-ink); font-weight: 700; }
@@ -4345,14 +4387,33 @@ button.whiteboard-file-head { touch-action: none; }
 .comet-trigger-foot kbd { font-family: inherit; background: var(--panel-soft); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; margin-right: 2px; }
 
 /* Ghost text in empty blocks (shared/ts/noteExtensions.ts): drawn, never saved. */
-.comet-ghost { color: var(--text-muted); opacity: .6; pointer-events: none; user-select: none; }
-.comet-ghost-off .comet-ghost { display: none; }
+/* Ghost text in an empty block (`cometGhostText` in shared/ts/noteExtensions.ts):
+   the block's own words, drawn on the block rather than put in the line, so
+   they take no room, never break into a column of single letters, keep the
+   block's size and alignment, and leave the caret at the start of the line. */
+.comet-ghost-block { position: relative; }
+.comet-ghost-block::before {
+  content: attr(data-ghost);
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  opacity: .55;
+  white-space: pre;
+  text-overflow: ellipsis;
+  text-align: inherit;
+  pointer-events: none;
+  user-select: none;
+}
+.comet-ghost-off .comet-ghost-block::before { content: none; }
 
 /* The controls at a block's left (shared/ts/blockHandle.ts): a plus for a new
    block below, and a short line that takes the block. They sit in the gutter
    the editor keeps on the left of the words, they are one calm grey until they
    are reached for, and they belong to the block being written in. */
-.ProseMirror.comet-block-gutter { padding-left: 48px; }
+.ProseMirror.comet-block-gutter { padding-left: 64px; }
 .comet-block-handle { position: absolute; left: 0; top: 0; z-index: 30; display: flex; align-items: center; gap: 1px; padding: 1px; border-radius: 9px; pointer-events: none; transition: background-color .12s ease, box-shadow .12s ease; }
 .comet-block-handle:hover { background: color-mix(in srgb, var(--panel) 92%, transparent); box-shadow: 0 1px 6px #1a2b381c; }
 .comet-block-handle-btn { position: relative; pointer-events: auto; width: 22px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--text-muted); line-height: 1; opacity: .8; transition: background-color .12s ease, color .12s ease, opacity .12s ease; }
@@ -4367,10 +4428,11 @@ button.whiteboard-file-head { touch-action: none; }
 .comet-block-menu-heading { padding: 8px 9px 3px; color: var(--text-muted); font-size: calc(9.5px * var(--interface-text-scale, 1)); font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
 .comet-block-menu-heading:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--border); padding-top: 9px; }
 .comet-block-menu-item { display: flex; align-items: center; gap: 9px; width: 100%; padding: 5px 7px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font-size: calc(12.5px * var(--interface-text-scale, 1)); font-weight: 550; text-align: left; }
-.comet-block-menu-glyph { flex: 0 0 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; background: var(--panel-soft); color: var(--text-secondary); font-size: calc(10.5px * var(--interface-text-scale, 1)); font-weight: 750; line-height: 1; }
+.comet-block-menu-glyph { flex: 0 0 22px; height: 22px; display: grid; place-items: center; color: var(--text-secondary); font-size: calc(10.5px * var(--interface-text-scale, 1)); font-weight: 750; line-height: 1; }
+.comet-block-menu-glyph svg { width: 16px; height: 16px; display: block; }
 .comet-block-menu-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .comet-block-menu-item:hover { background: var(--accent-soft); color: var(--accent-ink); }
-.comet-block-menu-item:hover .comet-block-menu-glyph { background: var(--panel); color: var(--accent-ink); }
+.comet-block-menu-item:hover .comet-block-menu-glyph { color: var(--accent-ink); }
 .comet-block-menu-item.is-danger { color: #e5484d; }
 .comet-block-menu-item.is-danger .comet-block-menu-glyph { color: #e5484d; background: color-mix(in srgb, #e5484d 12%, transparent); }
 @media (prefers-reduced-motion: reduce) { .comet-block-menu { animation: none; } .comet-block-handle-btn, .comet-block-handle { transition: none; } }
@@ -4396,20 +4458,12 @@ button.whiteboard-file-head { touch-action: none; }
    hairline tile instead of a filled chip, so the menu sits in Comet's own
    flat panel style rather than dressing up. */
 
-.rich-editor.is-reading .ProseMirror { padding-left: 48px; }
+.rich-editor.is-reading .ProseMirror { padding-left: 64px; }
 
 /* Subscription order: a quiet toggle between due-date order and your own,
    row dragging in the latter, and actions that are simply there. */
-.subscriptions-order-bar { display: flex; align-items: center; gap: 10px; margin: 16px 0 4px; }
-.subscriptions-order-toggle { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--panel-soft); }
-.subscriptions-order-toggle button { padding: 4px 11px; border-radius: 7px; color: var(--text-muted); font-size: 12px; font-weight: 650; }
-.subscriptions-order-toggle button.is-active { background: var(--panel); color: var(--text); box-shadow: 0 1px 4px #0002; }
-.subscriptions-order-hint { color: var(--text-muted); font-size: 12px; }
-.subscription-card[draggable="true"] { cursor: grab; }
-.subscription-card.is-dragging { opacity: .45; }
-.subscription-card.is-drop-before { box-shadow: inset 0 2px 0 var(--accent); }
-.subscription-card.is-drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
-.subscription-grip { display: grid; place-items: center; align-self: center; color: var(--text-muted); }
+/* One order, always: what is due next. Said once, quietly, above the list. */
+.subscriptions-order-note { margin: 16px 0 4px; color: var(--text-muted); font-size: calc(11px * var(--interface-text-scale, 1)); font-weight: 600; }
 .subscription-row-actions { display: flex; align-items: center; gap: 2px; margin-left: auto; }
 .subscription-row-actions .subscription-edit { position: static; opacity: .65; }
 .subscription-card:hover .subscription-row-actions .subscription-edit, .subscription-row-actions .subscription-edit:focus-visible { opacity: 1; }
@@ -4418,40 +4472,25 @@ button.whiteboard-file-head { touch-action: none; }
 .subscription-row-confirm { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 650; }
 @media (hover: none) { .subscription-row-actions .subscription-edit, .subscription-delete-row { opacity: 1; } }
 
-/* The ghost sits exactly where the first letter of the block would be: it is
-   part of the line rather than floating above it, so it can never stand to the
-   left of the words it stands in for, and it keeps no room of its own, so the
-   caret waits at the start of the empty line. */
-.comet-ghost { display: inline-block; width: 0; overflow: visible; white-space: nowrap; vertical-align: baseline; }
 
-/* The `/` menu (shared/ts/triggerMenus.ts): the blocks a line can become, in
-   one calm list. A quiet sign in a hairline tile, the name, and what the block
-   does or the keys that do the same — under group headings that separate the
-   everyday blocks from the rest, so a long list still reads at a glance. */
-.comet-trigger-menu { width: 336px; max-height: min(430px, 72vh); padding: 6px; border-radius: 13px; }
-.comet-trigger-group { display: flex; align-items: center; gap: 8px; padding: 10px 9px 4px; color: var(--text-muted); font-size: calc(9.5px * var(--interface-text-scale, 1)); font-weight: 750; letter-spacing: .09em; text-transform: uppercase; }
-.comet-trigger-group:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--border); padding-top: 11px; }
-.comet-trigger-item { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 1px; align-items: center; padding: 5px 8px; border-radius: 8px; }
-.comet-trigger-item.is-active { background: color-mix(in srgb, var(--accent-soft) 80%, transparent); }
-.comet-trigger-icon { grid-row: 1 / span 2; width: 28px; height: 28px; border-radius: 7px; background: var(--panel-soft); border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); color: var(--text-secondary); font-size: calc(11px * var(--interface-text-scale, 1)); font-weight: 750; }
-.comet-trigger-item.is-active .comet-trigger-icon { background: var(--panel); border-color: var(--accent); color: var(--accent-ink); }
-.comet-trigger-label { grid-column: 2; font-size: calc(12.5px * var(--interface-text-scale, 1)); font-weight: 600; }
-.comet-trigger-hint { grid-column: 2; margin: 0; justify-self: start; font-size: calc(10.5px * var(--interface-text-scale, 1)); color: var(--text-muted); }
+/* The `/` menu (shared/ts/triggerMenus.ts): what a line can become, in one
+   calm list. A drawn sign, the name, and what the block does or the keys that
+   do the same — under group headings that read as small captions in the same
+   case as the rest of the app, with a hairline between the groups. No tiles
+   behind the signs and no boxes around the keys: the menu is a panel like any
+   other in Comet, and the pictures carry it. */
+.comet-trigger-menu { width: 328px; max-height: min(430px, 72vh); padding: 6px; border-radius: 14px; }
+.comet-trigger-group { display: flex; align-items: center; gap: 8px; padding: 10px 9px 4px; color: var(--text-muted); font-size: calc(10.5px * var(--interface-text-scale, 1)); font-weight: 650; }
+.comet-trigger-group:not(:first-child) { margin-top: 3px; border-top: 1px solid var(--border); padding-top: 10px; }
+.comet-trigger-item { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 1px; align-items: center; padding: 6px 8px; border-radius: 8px; }
+.comet-trigger-item:hover { background: color-mix(in srgb, var(--panel-soft) 70%, transparent); }
+.comet-trigger-item.is-active { background: var(--accent-soft); }
+.comet-trigger-icon { grid-row: 1 / span 2; display: grid; place-items: center; width: 26px; height: 26px; color: var(--text-secondary); font-size: calc(12px * var(--interface-text-scale, 1)); font-weight: 700; line-height: 1; }
+.comet-trigger-icon.is-drawn svg { width: 17px; height: 17px; display: block; }
+.comet-trigger-item.is-active .comet-trigger-icon { color: var(--accent-ink); }
+.comet-trigger-label { grid-column: 2; overflow: hidden; color: var(--text); font-size: calc(12.5px * var(--interface-text-scale, 1)); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.comet-trigger-hint { grid-column: 2; margin: 0; justify-self: start; overflow: hidden; max-width: 100%; color: var(--text-muted); font-size: calc(10.5px * var(--interface-text-scale, 1)); text-overflow: ellipsis; white-space: nowrap; }
 .comet-trigger-label:last-child, .comet-trigger-label:has(+ .is-keys) { grid-row: 1 / span 2; }
-.comet-trigger-hint.is-keys { grid-column: 3; grid-row: 1 / span 2; justify-self: end; padding: 1px 5px; border-radius: 5px; background: var(--panel-soft); border: 1px solid var(--border); color: var(--text-muted); font-size: calc(9.5px * var(--interface-text-scale, 1)); }
-.comet-trigger-foot { gap: 12px; padding: 7px 9px 3px; margin-top: 5px; border-top: 1px solid var(--border); font-size: calc(9.5px * var(--interface-text-scale, 1)); }
-
-/* The caret that glides with the typing (utils/smoothCaret.ts), and the words
-   arriving (utils/typingMotion.ts): a letter takes a tenth of a second to come
-   to full strength, so fast typing reads as one motion. Both step aside for
-   anyone who asked motion to be reduced, and the words step aside for the
-   Soft typing switch as well. */
-.comet-smooth-caret { position: fixed; left: 0; top: 0; z-index: 90; width: 2px; border-radius: 1px; pointer-events: none; transition: transform 72ms cubic-bezier(.22, .61, .36, 1); will-change: transform; }
-.has-smooth-caret { caret-color: transparent; }
-@keyframes comet-typed-in { from { opacity: .4; } to { opacity: 1; } }
-.comet-typed { animation: comet-typed-in 120ms ease-out; }
-:root[data-soft-typing="off"] .comet-typed { animation: none; }
-@media (prefers-reduced-motion: reduce) {
-  .comet-smooth-caret { transition: none; }
-  .comet-typed { animation: none; }
-}
+.comet-trigger-hint.is-keys { grid-column: 3; grid-row: 1 / span 2; justify-self: end; padding: 0; border: 0; background: none; color: var(--text-muted); opacity: .8; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: calc(10px * var(--interface-text-scale, 1)); }
+.comet-trigger-foot { gap: 12px; padding: 8px 9px 3px; margin-top: 4px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: calc(9.5px * var(--interface-text-scale, 1)); }
+.comet-trigger-foot kbd { padding: 0 4px; }

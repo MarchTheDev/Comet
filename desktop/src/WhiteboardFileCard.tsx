@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { unzipSync } from "fflate";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { FileQuestion, Search } from "lucide-react";
 import { FileIcon } from "./FileIcon";
@@ -9,6 +10,7 @@ import { parseTodo } from "./utils/todo";
 import { displayEntryName, isMarkdown, normalizePath, noteTitle, relativePath, type Entry } from "./utils/vault";
 import { desktopAvailable, isSamplePath, readNote } from "./utils/vaultBridge";
 import { parseWhiteboard } from "./utils/whiteboard";
+import { parseSpreadsheet } from "../../shared/ts/spreadsheet";
 
 /** The name a file is shown by: a note without ".md", a board without its own ending. */
 export const fileCardName = (name: string) => (isMarkdown(name) ? noteTitle(name) : displayEntryName(name));
@@ -26,7 +28,8 @@ type Preview =
   | { kind: "text"; text: string }
   | { kind: "note"; text: string }
   | { kind: "todo"; done: number; total: number; first: { text: string; done: boolean }[] }
-  | { kind: "board"; width: number; height: number; boxes: { x: number; y: number; width: number; height: number; color: string; round: boolean }[] };
+  | { kind: "board"; width: number; height: number; boxes: { x: number; y: number; width: number; height: number; color: string; round: boolean }[] }
+  | { kind: "sheet"; rows: string[][]; more: boolean };
 
 /** The readable start of a note, without its Markdown marks. */
 export function notePreviewText(markdown: string): string {
@@ -50,6 +53,25 @@ async function loadPreview(vault: string, entry: Entry): Promise<Preview> {
   if (kind === "image") {
     if (isSamplePath(vault)) return { kind: "image", src: sampleVault.read(entry.path) };
     return desktopAvailable ? { kind: "image", src: convertFileSrc(entry.path) } : { kind: "none" };
+  }
+  // A workbook shows its own first cells, so a card made from one ("open a
+  // copy in Canvas") looks like the sheet rather than like a file icon.
+  if (kind === "spreadsheet") {
+    try {
+      const src = isSamplePath(vault) ? sampleVault.read(entry.path) : desktopAvailable ? convertFileSrc(entry.path) : "";
+      if (!src) return { kind: "none" };
+      const response = await fetch(src);
+      if (!response.ok) return { kind: "none" };
+      const data = new Uint8Array(await response.arrayBuffer());
+      if (data.byteLength > 8 * 1024 * 1024) return { kind: "none" };
+      const sheet = parseSpreadsheet(new Map(Object.entries(unzipSync(data))), entry.name).sheets[0];
+      if (!sheet || !sheet.width) return { kind: "none" };
+      const cols = Math.min(sheet.width, 5);
+      const rows = sheet.rows.slice(0, 7).map((row) => Array.from({ length: cols }, (_, col) => row[col]?.text ?? ""));
+      return { kind: "sheet", rows, more: sheet.height > rows.length || sheet.width > cols };
+    } catch {
+      return { kind: "none" };
+    }
   }
   if (kind !== "markdown" && kind !== "text" && kind !== "todo" && kind !== "whiteboard") return { kind: "none" };
   const content = await readNote(vault, entry.path);
@@ -149,6 +171,7 @@ export function WhiteboardFileBody({ vault, place, entry, view, onQuickView, onG
           : preview.kind === "text" ? <p>{preview.text}</p>
           : preview.kind === "todo" ? <div className="whiteboard-file-todo"><small>{preview.total ? `${preview.done} of ${preview.total} done` : "No to-dos yet"}</small>{preview.first.map((task, index) => <span key={index} className={task.done ? "is-done" : ""}>{task.text || "Untitled"}</span>)}</div>
           : preview.kind === "board" ? <svg viewBox={`-12 -12 ${preview.width + 24} ${preview.height + 24}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">{preview.boxes.map((box, index) => <rect key={index} x={box.x} y={box.y} width={box.width} height={box.height} rx={box.round ? Math.min(box.width, box.height) / 2 : 14} fill={box.color} fillOpacity=".28" stroke={box.color} strokeWidth="6" />)}</svg>
+          : preview.kind === "sheet" ? <div className="whiteboard-file-sheet">{preview.rows.map((row, index) => <div className="whiteboard-file-sheet-row" key={index}>{row.map((cell, col) => <span key={col}>{cell}</span>)}</div>)}{preview.more && <small>…</small>}</div>
           : preview.kind === "loading" ? null
           : <span className="whiteboard-file-big-icon"><FileIcon entry={entry} size={44} /></span>}
       </div>

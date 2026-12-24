@@ -15,7 +15,6 @@ export interface Settings {
   autoCoverArt: boolean;
   spellcheck: boolean;
   /** Letters settle in over a tenth of a second while typing, so fast writing reads as one motion. */
-  softTyping: boolean;
   reopenWorkspace: boolean;
   startInTray: boolean;
   closeToTray: boolean;
@@ -35,7 +34,6 @@ export const DEFAULT_SETTINGS: Settings = {
   todoArrowheads: false,
   autoCoverArt: true,
   spellcheck: true,
-  softTyping: true,
   reopenWorkspace: true,
   startInTray: false,
   closeToTray: false,
@@ -76,7 +74,6 @@ export function readSettings(store: SettingsStorage | undefined = storage()): Se
       todoArrowheads: typeof value.todoArrowheads === "boolean" ? value.todoArrowheads : DEFAULT_SETTINGS.todoArrowheads,
       autoCoverArt: typeof value.autoCoverArt === "boolean" ? value.autoCoverArt : DEFAULT_SETTINGS.autoCoverArt,
       spellcheck: typeof value.spellcheck === "boolean" ? value.spellcheck : DEFAULT_SETTINGS.spellcheck,
-      softTyping: typeof value.softTyping === "boolean" ? value.softTyping : DEFAULT_SETTINGS.softTyping,
       reopenWorkspace: typeof value.reopenWorkspace === "boolean" ? value.reopenWorkspace : DEFAULT_SETTINGS.reopenWorkspace,
       startInTray: typeof value.startInTray === "boolean" ? value.startInTray : DEFAULT_SETTINGS.startInTray,
       closeToTray: typeof value.closeToTray === "boolean" ? value.closeToTray : DEFAULT_SETTINGS.closeToTray,

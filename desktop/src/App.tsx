@@ -1,6 +1,6 @@
 import { HIGHLIGHT_PALETTE, PALETTE } from "./ColorMenu";
+import { TableBar } from "./TableBar";
 import { SelectionToolbar } from "./SelectionToolbar";
-import { CometTypingMotion, setTypingMotion } from "./utils/typingMotion";
 import { arranging, cancelLift, clearArrangement, dropZone, liftForDrag, nearestRestingRow, restRect, restingRow, settleArrangement, showArrangement, hideDragGhost } from "./utils/arrange";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type MouseEvent } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
@@ -552,13 +552,6 @@ function App() {
     setSettingsPersisted(saveSettings(settings));
   }, [settings]);
 
-  // Soft typing: the words settle in as they are written (utils/typingMotion.ts).
-  useEffect(() => {
-    document.documentElement.dataset.softTyping = settings.softTyping ? "on" : "off";
-    setTypingMotion(settings.softTyping);
-    return () => { delete document.documentElement.dataset.softTyping; };
-  }, [settings.softTyping]);
-
   useEffect(() => {
     document.documentElement.style.setProperty("--interface-text-scale", String(settings.textScale * 1.2 / 100));
     document.documentElement.style.zoom = String(settings.interfaceScale / 100);
@@ -646,7 +639,6 @@ function App() {
       getTemplates: () => templateItems(vaultRef.current, entriesRef.current),
     }),
     ...richTextExtensions,
-    CometTypingMotion,
     VideoEmbeds.configure({
       getScope: () => selectedRef.current || "__note__",
     }),
@@ -828,6 +820,7 @@ function App() {
       link: current?.isActive("link") ?? false,
       undo: current?.can().undo() ?? false,
       redo: current?.can().redo() ?? false,
+      inTable: current?.isActive("table") ?? false,
     }),
   });
 
@@ -1068,16 +1061,17 @@ function App() {
     return () => { active = false; };
   }, [lastSession, expandParents, persistSession, resetNavigation]);
 
-  const changeMode = useCallback((mode: ViewMode) => {
-    if (modeRef.current === "source" && mode !== "source") {
+  /** A markdown note has one view: the one you write in. This puts the
+   * editor back in it — from the source view of a plain-text file, say —
+   * without offering that view as a choice anywhere. */
+  const writeMode = useCallback(() => {
+    if (modeRef.current === "source") {
       editorRef.current?.commands.setContent(cleanNoteMarkdown(contentRef.current), { contentType: "markdown", emitUpdate: false });
     }
-    modeRef.current = mode;
-    setViewMode(mode);
-    editorRef.current?.setEditable(mode === "write", false);
-    editorRef.current?.view.dom.setAttribute("aria-readonly", String(mode !== "write"));
-    if (mode === "source") window.setTimeout(() => sourceRef.current?.focus(), 0);
-    if (mode === "write") window.setTimeout(() => editorRef.current?.commands.focus(), 0);
+    modeRef.current = "write";
+    setViewMode("write");
+    editorRef.current?.setEditable(true, false);
+    editorRef.current?.view.dom.setAttribute("aria-readonly", "false");
   }, []);
 
   const activateVault = useCallback(async (path: string, restore: boolean) => {
@@ -1309,7 +1303,7 @@ function App() {
       setExpanded((previous) => new Set([...previous, createDialog.folder, ...(createDialog.kind === "folder" ? [path] : [])]));
       setCreateDialog(null);
       if (createDialog.kind !== "folder") {
-        if (createDialog.kind === "note") changeMode("write");
+        if (createDialog.kind === "note") writeMode();
         await selectNote(path);
         window.setTimeout(() => editorRef.current?.commands.focus(), 0);
       } else {
@@ -1464,7 +1458,7 @@ function App() {
       setPathCreateDialog(null);
       if (pathCreateDialog.target === "folder") await showFolder(pathCreateDialog.path);
       else {
-        changeMode("write");
+        writeMode();
         await selectNote(pathCreateDialog.path);
         window.setTimeout(() => editorRef.current?.commands.focus(), 0);
       }
@@ -1789,7 +1783,7 @@ function App() {
       await refresh(vaultRef.current);
       setExpanded((previous) => new Set([...previous, captureFolder]));
       setCaptureOpen(false);
-      if (captureType !== "link") changeMode("write");
+      if (captureType !== "link") writeMode();
       await selectNote(path);
       setNotice(`Captured to ${captureFolder === vaultRef.current ? "workspace" : fileName(captureFolder)}.`);
     } catch (error) {
@@ -2043,18 +2037,14 @@ function App() {
     const vault = vaultRef.current;
     const place = relativePath(node.path, vault);
     if (!isWorkspaceFilePath(place)) { setNotice("That file can't go on a canvas inside this workspace."); return; }
-    const heading = newWhiteboardItem("text", 40, 40);
-    heading.text = `## ${noteTitle(displayEntryName(node.name))}`;
-    const card = newWhiteboardItem("file", 40, 130);
+    // The file itself, as what is in it — no heading above it repeating the
+    // name the card already carries, and no line joining the two.
+    const card = newWhiteboardItem("file", 40, 40);
     card.text = place;
     card.view = "preview";
     card.width = FILE_PREVIEW_SIZE.width;
     card.height = FILE_PREVIEW_SIZE.height;
-    const board: WhiteboardDocument = {
-      ...newWhiteboard(),
-      items: [heading, card],
-      connections: [{ from: heading.id, to: card.id, color: "#9c9fe1" }],
-    };
+    const board: WhiteboardDocument = { ...newWhiteboard(), items: [card], connections: [] };
     try {
       await flushAll().catch(() => undefined);
       const taken = new Set(entriesRef.current.map((entry) => normalizePath(entry.path).toLowerCase()));
@@ -2935,9 +2925,6 @@ function App() {
                 </div>
                 <div className="note-topbar-right">
                   <div className={`save-indicator ${saveState}`} role="status">{saveState === "error" ? <AlertCircle size={14} /> : saveState === "saving" ? <LoaderCircle size={14} className="spin" /> : <CheckCircle2 size={14} />}<span>{saveLabel}</span>{saveState === "error" && <button type="button" onClick={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))}>Retry</button>}</div>
-                  {isMarkdown(selectedPath) && <div className="view-tabs" role="tablist" aria-label="Note view">
-                    {(["write", "source", "read"] as const).map((mode) => <button key={mode} role="tab" type="button" aria-selected={viewMode === mode} disabled={loading} className={viewMode === mode ? "active" : ""} onClick={() => changeMode(mode)}>{mode === "source" ? "Markdown" : mode === "write" ? "Write" : "Read"}</button>)}
-                  </div>}
                   <button className={`icon-button note-topbar-act ${itemMeta(metadata, selectedPath).pinned ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).pinned ? "Unpin note" : "Pin note"} title={itemMeta(metadata, selectedPath).pinned ? "Unpin note" : "Pin note"} onClick={() => toggleProperty(selectedPath, "pinned")}><Pin size={15} /></button>
                   <button className={`icon-button note-topbar-act ${itemMeta(metadata, selectedPath).favorite ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).favorite ? "Remove note from favorites" : "Add note to favorites"} title={itemMeta(metadata, selectedPath).favorite ? "Remove from favorites" : "Add to favorites"} onClick={() => toggleProperty(selectedPath, "favorite")}><Star size={15} /></button>
                   <button className="icon-button note-topbar-act" type="button" aria-label="Edit note tags" title="Tags" onClick={() => openTags(selectedPath)}><Tag size={15} /></button>
@@ -2946,6 +2933,7 @@ function App() {
                   <button className="icon-button note-topbar-act document-more" type="button" aria-label={`More options for ${selectedName}`} title="Note options" onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={17} /></button>
                 </div>
               </div>
+              {formatting.inTable && viewMode === "write" && <TableBar editor={editor} disabled={loading} />}
               <div className="document-body">
                 {loading ? <div className="document-loading"><LoaderCircle size={18} className="spin" /> Opening your note…</div> : viewMode === "source" ? <textarea ref={sourceRef} readOnly={quitPending} className="source-editor" aria-label={isMarkdown(selectedPath) ? "Markdown source" : "Text editor"} spellCheck={settings.spellcheck} value={isMarkdown(selectedPath) ? toLineView(content) : content} placeholder={isMarkdown(selectedPath) ? "Start writing in Markdown…" : "Start writing…"} onChange={(event) => {
                   // The view leaves out the empty line Markdown needs between two blocks; the file keeps it.
@@ -2956,7 +2944,6 @@ function App() {
                   queueSave(selectedRef.current, next);
                 }} /> : <div className={viewMode === "read" ? "rich-editor is-reading" : "rich-editor"} onClick={handleNoteRichClick} onContextMenu={handleNoteRichContextMenu}>
                   <EditorContent editor={editor} />
-                  {!content && viewMode === "read" && <p className="empty-note">This note is empty. Switch to Write to get started.</p>}
                 </div>}
               </div>
               <div className="document-footer"><div><span>{words} {words === 1 ? "word" : "words"}</span><span className="footer-dot" /> <span>{isMarkdown(selectedPath) ? "Markdown" : "Plain text"}</span></div><span>{isSample ? (sampleVault.isPersisted() ? (desktopAvailable ? "Sample saved in this app" : "Sample saved in this browser") : "Temporary sample") : "Saved locally"}</span></div>

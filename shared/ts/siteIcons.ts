@@ -248,6 +248,14 @@ const SITES: Array<[string[], string]> = [
   [["tim"], "tim.it"], [["iliad"], "iliad.it"], [["fastweb"], "fastweb.it"], [["enel"], "enel.it"], [["eni", "plenitude"], "eniplenitude.com"],
   [["trenitalia"], "trenitalia.com"], [["italo"], "italotreno.it"], [["flixbus"], "flixbus.com"], [["temu"], "temu.com"],
   [["zwift"], "zwift.com"], [["calm"], "calm.com"], [["bumble"], "bumble.com"], [["wolt"], "wolt.com"], [["pcloud"], "pcloud.com"],
+  // Debrid and seedbox services: no mark of their own in Comet, and no
+  // favicon either — but their hosts are known, and the icon services above
+  // draw marks for them (TorBox among them), so they get their own sign now.
+  [["torbox", "tor box"], "torbox.app"], [["real debrid", "realdebrid"], "real-debrid.com"],
+  [["all debrid", "alldebrid"], "alldebrid.com"], [["put io", "putio"], "put.io"],
+  [["premiumize"], "premiumize.me"], [["easynews"], "easynews.com"],
+  [["windtre", "wind tre", "very mobile"], "windtre.it"], [["poste italiane", "postepay", "poste"], "poste.it"],
+  [["ho mobile", "homobile"], "ho-mobile.it"], [["fastweb nexx"], "fastweb.it"],
 ];
 /** Where a subscription's own icon can be asked for: the address given, or the known home of a named service. */
 export function siteForName(name: string, website = ""): string {

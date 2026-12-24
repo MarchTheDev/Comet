@@ -5,6 +5,8 @@ import { FileIcon } from "./FileIcon";
 import { fileCardName } from "./WhiteboardFileCard";
 import { fileKind, fileKindLabel, isTextFile } from "./utils/fileTypes";
 import { NoteQuickEdit } from "./NoteReadOnly";
+import { PdfView } from "./PdfView";
+import { SpreadsheetView } from "./SpreadsheetView";
 import { sampleVault } from "./utils/sampleVault";
 import { parseTodo } from "./utils/todo";
 import { relativePath, type Entry } from "./utils/vault";
@@ -22,6 +24,8 @@ type Loaded =
   | { kind: "text"; markdown: boolean }
   | { kind: "todo"; tasks: { text: string; done: boolean }[] }
   | { kind: "media"; media: "image" | "audio" | "video"; src: string }
+  /** A document the board can lay out itself: a PDF, or a workbook of them. */
+  | { kind: "document"; document: "pdf" | "sheet"; src: string }
   | { kind: "other" };
 
 /** How long the window takes to switch off, in milliseconds. Matches the CSS (`quick-view-off`). */
@@ -57,6 +61,13 @@ export function WhiteboardQuickView({ vault, entry, onClose, onOpen, onSaved }: 
       if (kind === "image" || kind === "audio" || kind === "video") {
         const src = workspaceMediaSource(vault, entry);
         return src ? ({ kind: "media", media: kind, src } as Loaded) : ({ kind: "other" } as Loaded);
+      }
+      // A PDF or a workbook is laid out here, at the size of the window: these
+      // used to be "this kind of file opens in its own view", which left the
+      // one kind of file worth reading big to be read somewhere else.
+      if (kind === "pdf" || kind === "spreadsheet") {
+        const src = workspaceMediaSource(vault, entry);
+        return src ? ({ kind: "document", document: kind === "pdf" ? "pdf" : "sheet", src } as Loaded) : ({ kind: "other" } as Loaded);
       }
       if (kind === "todo") {
         const board = parseTodo(await readNote(vault, entry.path));
@@ -133,7 +144,7 @@ export function WhiteboardQuickView({ vault, entry, onClose, onOpen, onSaved }: 
   const canEdit = loaded.kind === "text";
   return (
     <div className={`quick-view-backdrop${closing ? " is-closing" : ""}`} onPointerDown={(event) => { if (event.target === event.currentTarget) leave(onClose); }}>
-      <div ref={windowRef} className={`quick-view ${loaded.kind === "media" ? `is-${loaded.media}` : `is-${loaded.kind}`}`} role="dialog" aria-modal="true" aria-label={`Quick view of ${name}`} tabIndex={-1}>
+      <div ref={windowRef} className={`quick-view ${loaded.kind === "media" ? `is-${loaded.media}` : loaded.kind === "document" ? `is-${loaded.document}` : `is-${loaded.kind}`}`} role="dialog" aria-modal="true" aria-label={`Quick view of ${name}`} tabIndex={-1}>
         <header className="quick-view-bar">
           <span className={`whiteboard-file-icon ${kind}`}><FileIcon entry={entry} size={17} /></span>
           <span className="quick-view-names"><strong>{name}</strong><small>{folder ? `${folder} · ` : ""}{fileKindLabel(entry.path)}</small></span>
@@ -159,6 +170,8 @@ export function WhiteboardQuickView({ vault, entry, onClose, onOpen, onSaved }: 
                 {loaded.tasks.map((task, index) => <span key={index} className={task.done ? "is-done" : ""}>{task.text || "Untitled"}</span>)}
               </div>
             )
+            : loaded.kind === "document" && loaded.document === "pdf" ? <PdfView url={loaded.src} sample={isSamplePath(vault)} onOpenExternal={onOpen} />
+            : loaded.kind === "document" ? <SpreadsheetView url={loaded.src} path={entry.path} sample={isSamplePath(vault)} onOpenExternal={onOpen} />
             : loaded.kind === "media" && loaded.media === "image" ? <img src={loaded.src} alt={name} draggable={false} />
             : loaded.kind === "media" && loaded.media === "video" ? <video src={loaded.src} controls autoPlay={false} />
             : loaded.kind === "media" ? <div className="quick-view-note is-stacked"><FileIcon entry={entry} size={46} /><audio src={loaded.src} controls /></div>

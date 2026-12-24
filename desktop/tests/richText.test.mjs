@@ -116,12 +116,14 @@ editor.destroy(); reopened.destroy(); reopenedHighlight.destroy(); combined.dest
 
   // The "Start writing…" ghost is the blank page's invitation: it is drawn
   // on the first block only, not on every empty line left mid-note.
+  // It is drawn on the block itself (`data-ghost` + ::before in the app's
+  // stylesheet), never put into the line, so it cannot break into letters.
   const blankNote = makeBlockEditor('');
-  const blankGhosts = [...blankNote.view.dom.querySelectorAll('.comet-ghost')];
-  check('a blank note shows its ghost hint once', blankGhosts.length === 1 && blankGhosts[0].textContent.includes('Start writing'));
+  const blankGhosts = [...blankNote.view.dom.querySelectorAll('.comet-ghost-block')];
+  check('a blank note shows its ghost hint once', blankGhosts.length === 1 && (blankGhosts[0].getAttribute('data-ghost') ?? '').includes('Start writing') && blankGhosts[0].textContent === '');
   blankNote.destroy();
   const midEmpty = makeBlockEditor('first\n\n\n\nlast');
-  check('an empty line in the middle of a note shows no ghost', midEmpty.view.dom.querySelectorAll('.comet-ghost').length === 0);
+  check('an empty line in the middle of a note shows no ghost', midEmpty.view.dom.querySelectorAll('.comet-ghost-block').length === 0);
   midEmpty.destroy();
 }
 

@@ -45,7 +45,7 @@ export type WhiteboardFileView = "icon" | "preview";
 export const FILE_ICON_SIZE = { width: 160, height: 128 };
 /** From this width on, the strip on top of a file shown as an icon has room for the word FILE, like any other box. */
 export const FILE_LABEL_ROOM = 200;
-export const FILE_PREVIEW_SIZE = { width: 280, height: 220 };
+export const FILE_PREVIEW_SIZE = { width: 400, height: 320 };
 export const FILE_PICTURE_SIZE = { width: 420, height: 340 };
 
 /** The height of a card's top strip, and the room left around a picture inside it. */

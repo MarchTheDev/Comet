@@ -1,43 +1,96 @@
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Columns3, Rows3, Table2, Trash2 } from "lucide-react";
 import type { Editor } from "@tiptap/core";
 
 /**
- * The strip a note shows while the caret is inside a table.
+ * The controls of a table, on the table.
  *
- * A table on a desk is edited where it stands, so its controls are here and
- * not in a menu: a row above, a row below, a column to either side, and the
- * three ways of taking one away. Columns can also be dragged wider with the
- * edge between two of them, which is the other half of "changing its sizes".
+ * A table on a desk is edited where it stands, so its controls sit against the
+ * corner of the table itself and not in a strip at the top of the page: the
+ * table you are working on and the presses that change it are in one place,
+ * and a long page between the two is how the controls were being missed.
  *
- * Everything is done through the editor's own table commands, and every press
- * keeps the selection where it was: the caret stays in the cell it was in so
- * a run of presses builds the table the writer is looking at.
+ * Everything goes through the editor's own table commands, and every press
+ * keeps the caret where it was, so a run of presses builds the table the
+ * writer is looking at.
  */
-export function TableBar({ editor, disabled = false }: { editor: Editor | null; disabled?: boolean }) {
-  const blocked = disabled || !editor;
-  const run = (change: (editor: Editor) => void) => {
-    if (!editor) return;
-    change(editor);
-  };
-  return (
-    <div className="table-bar" role="toolbar" aria-label="Table">
-      <span className="table-bar-name"><Table2 size={15} aria-hidden="true" /> Table</span>
-      <span className="table-bar-group">
-        <span className="table-bar-label">Row</span>
-        <button type="button" title="Insert a row above" aria-label="Insert a row above" disabled={blocked} onClick={() => run((current) => void current.chain().focus().addRowBefore().run())}><ArrowUp size={15} /></button>
-        <button type="button" title="Insert a row below" aria-label="Insert a row below" disabled={blocked} onClick={() => run((current) => void current.chain().focus().addRowAfter().run())}><ArrowDown size={15} /></button>
-        <button type="button" title="Delete this row" aria-label="Delete this row" disabled={blocked} onClick={() => run((current) => void current.chain().focus().deleteRow().run())}><Rows3 size={15} /><span className="table-bar-x">−</span></button>
-      </span>
-      <span className="table-bar-group">
-        <span className="table-bar-label">Column</span>
-        <button type="button" title="Insert a column to the left" aria-label="Insert a column to the left" disabled={blocked} onClick={() => run((current) => void current.chain().focus().addColumnBefore().run())}><ArrowLeft size={15} /></button>
-        <button type="button" title="Insert a column to the right" aria-label="Insert a column to the right" disabled={blocked} onClick={() => run((current) => void current.chain().focus().addColumnAfter().run())}><ArrowRight size={15} /></button>
-        <button type="button" title="Delete this column" aria-label="Delete this column" disabled={blocked} onClick={() => run((current) => void current.chain().focus().deleteColumn().run())}><Columns3 size={15} /><span className="table-bar-x">−</span></button>
-      </span>
-      <span className="table-bar-group">
-        <button type="button" className="is-danger" title="Delete the whole table" aria-label="Delete the whole table" disabled={blocked} onClick={() => run((current) => void current.chain().focus().deleteTable().run())}><Trash2 size={15} /> Delete table</button>
-      </span>
-      <span className="table-bar-hint">Drag a column's edge to make it wider</span>
+
+/** The table the caret is in, as a box on screen. */
+function tableBox(editor: Editor): DOMRect | null {
+  try {
+    const { from } = editor.state.selection;
+    const at = editor.view.domAtPos(from);
+    let node: Node | null = at.node;
+    if (node.nodeType === 3) node = node.parentNode;
+    let element = node instanceof HTMLElement ? node : null;
+    while (element && element.tagName !== "TABLE") element = element.parentElement;
+    if (!element) return null;
+    return element.getBoundingClientRect();
+  } catch {
+    return null;
+  }
+}
+
+export function TableBar({ editor, active = false }: { editor: Editor | null; active?: boolean }) {
+  const [spot, setSpot] = useState<{ left: number; top: number } | null>(null);
+
+  useEffect(() => {
+    if (!editor || !active) {
+      setSpot(null);
+      return;
+    }
+    const measure = () => {
+      const box = tableBox(editor);
+      if (!box || (!box.width && !box.height)) {
+        setSpot(null);
+        return;
+      }
+      const scale = Number(document.documentElement.style.zoom) || 1;
+      // Against the table's top-right corner, kept inside the window.
+      const left = Math.min(Math.max(8, box.right / scale), window.innerWidth - 8);
+      const top = Math.max(6, box.top / scale - 4);
+      setSpot({ left, top });
+    };
+    measure();
+    // The note scrolls, the window resizes, the caret moves: the controls
+    // follow the table rather than the page.
+    document.addEventListener("scroll", measure, true);
+    window.addEventListener("resize", measure);
+    const timer = window.setInterval(measure, 400);
+    return () => {
+      document.removeEventListener("scroll", measure, true);
+      window.removeEventListener("resize", measure);
+      window.clearInterval(timer);
+    };
+  }, [editor, active]);
+
+  if (!editor || !active || !spot) return null;
+
+  const run = (change: (current: Editor) => void) => () => change(editor);
+
+  const panel = (
+    <div
+      className="table-bar"
+      role="toolbar"
+      aria-label="Table"
+      style={{ left: spot.left, top: spot.top }}
+      onMouseDown={(event) => event.preventDefault()}
+    >
+      <span className="table-bar-name" aria-hidden="true"><Table2 size={14} /></span>
+      <button type="button" title="Insert a row above" aria-label="Insert a row above" onClick={run((current) => void current.chain().focus().addRowBefore().run())}><ArrowUp size={14} /><Rows3 size={11} className="table-bar-mark" /></button>
+      <button type="button" title="Insert a row below" aria-label="Insert a row below" onClick={run((current) => void current.chain().focus().addRowAfter().run())}><ArrowDown size={14} /><Rows3 size={11} className="table-bar-mark" /></button>
+      <button type="button" title="Insert a column to the left" aria-label="Insert a column to the left" onClick={run((current) => void current.chain().focus().addColumnBefore().run())}><ArrowLeft size={14} /><Columns3 size={11} className="table-bar-mark" /></button>
+      <button type="button" title="Insert a column to the right" aria-label="Insert a column to the right" onClick={run((current) => void current.chain().focus().addColumnAfter().run())}><ArrowRight size={14} /><Columns3 size={11} className="table-bar-mark" /></button>
+      <span className="table-bar-split" aria-hidden="true" />
+      <button type="button" title="Delete this row" aria-label="Delete this row" onClick={run((current) => void current.chain().focus().deleteRow().run())}><Rows3 size={14} /><span className="table-bar-x">−</span></button>
+      <button type="button" title="Delete this column" aria-label="Delete this column" onClick={run((current) => void current.chain().focus().deleteColumn().run())}><Columns3 size={14} /><span className="table-bar-x">−</span></button>
+      <span className="table-bar-split" aria-hidden="true" />
+      <button type="button" className="is-danger" title="Delete the whole table" aria-label="Delete the whole table" onClick={run((current) => void current.chain().focus().deleteTable().run())}><Trash2 size={14} /></button>
     </div>
   );
+
+  // Drawn on the page, over the table: a table inside a scroller cannot clip
+  // its own controls, and the corner stays put while the note scrolls under it.
+  return typeof document === "undefined" ? panel : createPortal(panel, document.body);
 }

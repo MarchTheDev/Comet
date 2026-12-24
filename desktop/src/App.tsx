@@ -71,7 +71,7 @@ import {
 } from "./utils/noteExtensions";
 import { richTextExtensions } from "./utils/richText";
 import { CometTriggerMenus } from "../../shared/ts/triggerMenus";
-import { TEMPLATE_FOLDER, templateItems } from "./utils/templates";
+import { TEMPLATE_FOLDER, isTemplatePath, templateItems } from "./utils/templates";
 import { noteRelativeHref, workspaceMentionItems } from "./utils/triggerItems";
 import { isStandaloneTextInput, UndoHistory, undoRedoKey } from "./utils/undoHistory";
 import { itemMeta, orderItems as sortWorkspaceItems, readWorkspaceMeta, saveWorkspaceMeta, updateItem, renameMeta, removeMeta, reorderChildren, reorderChildrenGroup, type WorkspaceMeta } from "./utils/workspaceMeta";
@@ -417,11 +417,19 @@ function App() {
   });
 
   const orderItems = useCallback(<T extends Entry>(items: T[], parent: string) => sortWorkspaceItems(items, metadata, parent), [metadata]);
+  // Templates are the Templates box's notes: they are on disk, they sync and
+  // they edit like any note, but the workspace lists them only when the
+  // Templates folder is the place being looked at.
+  const lookingAtTemplates = workspaceView === "folder" && isTemplatePath(vaultPath, folderPath);
+  const listedEntries = useMemo(
+    () => (lookingAtTemplates ? entries : entries.filter((entry) => !isTemplatePath(vaultPath, entry.path))),
+    [entries, vaultPath, lookingAtTemplates],
+  );
   const tree = useMemo(() => {
     const sort = (items: TreeNode[], parent: string): TreeNode[] => orderItems(items, parent).map((item) => ({ ...item, children: sort(item.children, item.path) }));
-    return sort(buildTree(entries, vaultPath), vaultPath);
-  }, [entries, vaultPath, orderItems]);
-  const notes = useMemo(() => entries.filter((entry) => entry.kind === "file"), [entries]);
+    return sort(buildTree(listedEntries, vaultPath), vaultPath);
+  }, [listedEntries, vaultPath, orderItems]);
+  const notes = useMemo(() => listedEntries.filter((entry) => entry.kind === "file"), [listedEntries]);
   const noteCount = notes.length;
   const words = useMemo(() => countWords(content), [content]);
   const isSample = isSamplePath(vaultPath);
@@ -433,7 +441,7 @@ function App() {
   const currentLocation = workspaceView === "note" || workspaceView === "file" || workspaceView === "todo" || workspaceView === "whiteboard" ? selectedPath : workspaceView === "folder" ? folderPath : vaultPath;
   const displayedPath = displayWorkspacePath(currentLocation, vaultPath);
   const pathPlan = useMemo(() => planWorkspacePath(pathDraft, vaultPath, entries), [pathDraft, vaultPath, entries]);
-  const folderEntries = useMemo(() => orderItems(entries.filter((entry) => parentPath(entry.path) === folderPath), folderPath), [entries, folderPath, orderItems]);
+  const folderEntries = useMemo(() => orderItems(listedEntries.filter((entry) => parentPath(entry.path) === folderPath), folderPath), [listedEntries, folderPath, orderItems]);
   const folderParent = parentPath(folderPath);
   const folderParentIsRoot = normalizePath(folderParent) === normalizePath(vaultPath);
   const workspaceDestination = workspaceView === "folder" ? folderPath : (workspaceView === "note" || workspaceView === "file" || workspaceView === "todo" || workspaceView === "whiteboard") && selectedPath ? parentPath(selectedPath) || vaultPath : vaultPath;
@@ -441,12 +449,12 @@ function App() {
     workspaceView === "folder"
       ? folderEntries
       : workspaceView === "folders"
-        ? orderItems(entries.filter((entry) => entry.kind === "folder"), vaultPath)
+        ? orderItems(listedEntries.filter((entry) => entry.kind === "folder"), vaultPath)
         : workspaceView === "pinned"
-          ? orderItems(entries.filter((entry) => itemMeta(metadata, entry.path).pinned), vaultPath)
+          ? orderItems(listedEntries.filter((entry) => itemMeta(metadata, entry.path).pinned), vaultPath)
           : workspaceView === "favorites"
-            ? orderItems(entries.filter((entry) => itemMeta(metadata, entry.path).favorite), vaultPath)
-            : orderItems(entries, vaultPath);
+            ? orderItems(listedEntries.filter((entry) => itemMeta(metadata, entry.path).favorite), vaultPath)
+            : orderItems(listedEntries, vaultPath);
 
   type AppHistoryEntry = { undo: () => Promise<void> | void; redo: () => Promise<void> | void };
   const appUndoRef = useRef<AppHistoryEntry[]>([]);
@@ -2039,23 +2047,23 @@ function App() {
     if (!isWorkspaceFilePath(place)) { setNotice("That file can't go on a canvas inside this workspace."); return; }
     // The file itself, as what is in it — no heading above it repeating the
     // name the card already carries, and no line joining the two.
-    const card = newWhiteboardItem("file", 40, 40);
+    // The file sits in the canvas with room around it: the canvas is the
+    // place to write about the file, so the file cannot be the whole page.
+    const card = newWhiteboardItem("file", 140, 110);
     card.text = place;
     card.view = "preview";
-    card.width = FILE_PREVIEW_SIZE.width;
-    card.height = FILE_PREVIEW_SIZE.height;
+    card.width = Math.round(FILE_PREVIEW_SIZE.width * 1.2);
+    card.height = Math.round(FILE_PREVIEW_SIZE.height * 1.2);
     const board: WhiteboardDocument = { ...newWhiteboard(), items: [card], connections: [] };
     try {
       await flushAll().catch(() => undefined);
       const taken = new Set(entriesRef.current.map((entry) => normalizePath(entry.path).toLowerCase()));
       const folder = parentPath(node.path) || vault;
       const stem = `${noteTitle(displayEntryName(node.name))} canvas`;
-      let name = `${stem}.canva`;
-      let path = joinPath(folder, name);
-      for (let n = 2; taken.has(normalizePath(path).toLowerCase()); n += 1) {
-        name = `${stem} ${n}.canva`;
-        path = joinPath(folder, name);
-      }
+      const path = joinPath(folder, `${stem}.canva`);
+      // A file has one canvas, not a pile of copies: pressing this again
+      // opens the canvas the file already has.
+      if (taken.has(normalizePath(path).toLowerCase())) { await selectNote(path); return; }
       await createNote(vault, path, serializeWhiteboard(board));
       await refresh(vault);
       await selectNote(path);
@@ -2933,7 +2941,7 @@ function App() {
                   <button className="icon-button note-topbar-act document-more" type="button" aria-label={`More options for ${selectedName}`} title="Note options" onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={17} /></button>
                 </div>
               </div>
-              {formatting.inTable && viewMode === "write" && <TableBar editor={editor} disabled={loading} />}
+              {viewMode === "write" && <TableBar editor={editor} active={formatting.inTable && !loading} />}
               <div className="document-body">
                 {loading ? <div className="document-loading"><LoaderCircle size={18} className="spin" /> Opening your note…</div> : viewMode === "source" ? <textarea ref={sourceRef} readOnly={quitPending} className="source-editor" aria-label={isMarkdown(selectedPath) ? "Markdown source" : "Text editor"} spellCheck={settings.spellcheck} value={isMarkdown(selectedPath) ? toLineView(content) : content} placeholder={isMarkdown(selectedPath) ? "Start writing in Markdown…" : "Start writing…"} onChange={(event) => {
                   // The view leaves out the empty line Markdown needs between two blocks; the file keeps it.
@@ -3021,7 +3029,7 @@ function App() {
           <button role="menuitem" type="button" onClick={() => openTags(contextMenu.node!.path)}><Tag size={16} /> Edit tags</button>
           {contextMenu.node.kind === "file" && <button role="menuitem" type="button" onClick={() => void duplicateEntry(contextMenu.node!)}><Copy size={16} /> Duplicate</button>}
           {contextMenu.node.kind === "file" && <button role="menuitem" type="button" onClick={() => { const path = contextMenu.node!.path; setContextMenu(null); void navigator.clipboard?.writeText(path).then(() => setNotice("Path copied.")).catch(() => setNotice("Couldn't copy the path.")); }}><Link2 size={16} /> Copy path</button>}
-          {contextMenu.node.kind === "file" && fileKind(contextMenu.node.path) !== "whiteboard" && <button role="menuitem" type="button" onClick={() => void openInCanvas(contextMenu.node!)}><Square size={16} /> Open a copy in Canvas</button>}
+          {contextMenu.node.kind === "file" && fileKind(contextMenu.node.path) !== "whiteboard" && <button role="menuitem" type="button" onClick={() => void openInCanvas(contextMenu.node!)}><Square size={16} /> Open in Canvas</button>}
           <button role="menuitem" type="button" onClick={() => { setMoveDialog(contextMenu.node!); setMoveFolder(parentPath(contextMenu.node!.path) || vaultPath); setContextMenu(null); }}><FolderOpen size={16} /> Move to…</button>
           <button role="menuitem" type="button" onClick={() => openRename(contextMenu.node!)}><Pencil size={16} /> Rename</button>
           <button role="menuitem" type="button" className="danger" onClick={() => openDelete(contextMenu.node!)}><Trash2 size={16} /> Delete</button>

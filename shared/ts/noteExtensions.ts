@@ -1322,6 +1322,10 @@ function onlyLineBreaks(node: ProseMirrorNode): boolean {
 
 function ghostDecorations(doc: ProseMirrorNode): DecorationSet {
   const decorations: Decoration[] = [];
+  // An invitation belongs to a blank page. Once a second block exists the
+  // note has been started, and pressing Enter on a blank line must not leave
+  // the words sitting above the line being written in.
+  if (doc.childCount !== 1) return DecorationSet.create(doc, decorations);
   let firstTextblockSeen = false;
   doc.descendants((node, pos, parent) => {
     if (!node.isTextblock) return undefined;
@@ -1376,7 +1380,11 @@ export const noteTableExtensions = [
   // Columns can be dragged wider or narrower, which is what "changing the
   // table's sizes" means at a desk; the rest of the table's own controls live
   // in the strip the note shows while the caret is in one.
-  TableKit.configure({ table: { resizable: true, handleWidth: 7, cellMinWidth: 48, HTMLAttributes: { class: "comet-table" } } }),
+  // A table keeps its own widths while the note is written. Asking the
+  // editor to lay columns out by a stored width left a table that had just
+  // been made with no width at all to measure from: a table on screen and
+  // nothing in it. It is an ordinary table again, sized by its cells.
+  TableKit.configure({ table: { cellMinWidth: 48, HTMLAttributes: { class: "comet-table" } } }),
 ];
 
 export const noteBlockExtensions = [

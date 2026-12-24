@@ -9,6 +9,7 @@ import { calculatorInput, evaluateCalculation } from '../src/utils/toolsMath.ts'
 import { fileUrlToPath, findSystemPaths, findWorkspacePathCandidates, pathToFileUrl, systemPath, systemPathHref } from '../src/utils/systemPaths.ts';
 import { formatInlineLink, insertInlineLink, normalizeLinkInput, parseInlineLinks, safeLinkTarget } from '../src/utils/inlineLinks.ts';
 import { parseReplaced, roomLimit, roomTaken } from '../../shared/ts/lanSync.ts';
+import { snapBox } from '../../shared/ts/todoGeometry.ts';
 
 let failures = 0, checks = 0;
 function check(name, ok) { checks++; if (ok) console.log(`  ok   ${name}`); else { failures++; console.log(`  FAIL ${name}`); } }
@@ -214,12 +215,44 @@ console.log('\nwhat a sync puts aside');
   check('a canvas is called a canvas everywhere it is seen', !board.includes('YOUR WHITEBOARD') && !board.includes('aria-label="Whiteboard') && !board.includes('>Clear board<') && !app.includes('whiteboard limits'));
   const bar = read('src/SelectionToolbar.tsx');
   check('the selection bar centres on the first line of the words', app.includes('getClientRects()') && app.includes('firstTop') && app.includes('(rect.left + rect.right) / 2'));
-  check('the selection bar keeps turn-into and the font-size steps, in its own file', bar.includes('bubble-pop') && bar.includes('FONT_STEPS') && bar.includes('setHeading({ level: 1 })'));
+  check('the selection bar keeps turn-into and the font-size steps, in its own file', bar.includes('bubble-pop') && bar.includes('FONT_STEPS') && bar.includes('setHeading({ level })'));
+  check('the smaller headings are one row that opens beside the list, as in AFFiNE', bar.includes('label: "Headings 4–6"') && bar.includes('submenu: [') && bar.includes('bubble-pop-sub'));
   check('canvas path clicks are routed by the canvas, not the web opener', board.includes('openOnClick: false') && board.includes('if (systemTarget) { showSystemPath(systemTarget); return; }') && embeds.includes('openOnClick?: boolean'));
   check('canvas to-do text dresses bare computer paths as links', todoText.includes('dressSystemPlaces') && todoText.includes('data-system-path={piece.systemPath}'));
-  check('the block handle retries its setup past a card animation', handle.includes('tryStart') && handle.includes('hasTransformedAncestor'));
-  check('slash headings past the fourth are grouped, and the keys win over a resting mouse', menus.includes('group: "Headings 4–6"') && menus.includes('mouseTravelled') && menus.includes('indexSource'));
+  check('the block controls live on the page, so nothing can sit over their presses', handle.includes('style.position = "fixed"') && handle.includes('doc.body.appendChild(widget)') && !handle.includes('host.appendChild(widget)'));
+  check('slash headings past the fourth open beside the menu, and the keys win over a resting mouse', menus.includes('label: "Headings 4–6"') && menus.includes('submenu: HEADING_ITEMS') && menus.includes('showFlyout') && menus.includes('mouseTravelled') && menus.includes('indexSource'));
+  check('the media list is gone from the slash menu, and Image and the date are not', !menus.includes('id: "media"') && menus.includes('id: "image"') && menus.includes('id: "date"'));
   check('every block menu draws its signs instead of typing them', menus.includes('blockIcon(iconForItemId') && handle.includes('blockIcon(iconForLabel') && bar.includes('blockIcon(iconForLabel'));
+}
+
+console.log('\nround three: the canvas, the table, the templates');
+{
+  const board = read('src/Whiteboard.tsx'), css = read('src/index.css'), app = read('src/App.tsx');
+  const notes = read('../shared/ts/noteExtensions.ts'), bar = read('src/TableBar.tsx');
+  const templates = read('src/utils/templates.ts');
+
+  // A box dragged near a neighbour sits on its line, and the line is drawn.
+  const other = { x: 100, y: 100, width: 200, height: 100 };
+  const pulled = snapBox({ x: 103, y: 197, width: 200, height: 100 }, [other]);
+  check('a box near a neighbour lines up with it', pulled.x === 100 && pulled.y === 200);
+  check('and the lines it lined up with are drawn', pulled.guides.length === 2 && pulled.guides.some((g) => g.axis === 'x' && g.at === 100));
+  const left = snapBox({ x: 400, y: 400, width: 200, height: 100 }, [other]);
+  check('a box far from everything is left where it was put', left.x === 400 && left.y === 400 && left.guides.length === 0);
+  check('the canvas draws the guiding line while a box is dragged', board.includes('snapBox') && board.includes('todo-guide'));
+  check('a connection can be turned around, from its own controls', board.includes('todo-link-flip') && css.includes('.todo-link-flip'));
+  check('a canvas about a file says so, and leads back to it', board.includes('canvas-back') && css.includes('.canvas-back'));
+  check('a file has one canvas, not a pile of copies', app.includes('A file has one canvas') && app.includes('Open in Canvas'));
+
+  // The table a note makes a moment ago is a table on screen.
+  check('a new table is visible: laid out by its cells, not by a stored width', !notes.includes('resizable: true') && css.includes('table-layout: auto') && css.includes('min-width: 100%'));
+  check('the table controls sit on the table, not in a strip above the page', bar.includes('createPortal') && bar.includes('getBoundingClientRect') && css.includes('.table-bar { position: fixed'));
+
+  // Templates are the Templates box's notes.
+  check('a template is not a file on the workspace shelf', templates.includes('isTemplatePath') && app.includes('listedEntries') && app.includes('!isTemplatePath(vaultPath, entry.path)'));
+
+  // Nothing on the page being written moves on its own.
+  check('the note does not animate as it is written', css.includes('.note-card *, .note-card *::before, .note-card *::after { animation: none !important; }'));
+  check('a file waits a little below its own name', css.includes('.media-workspace > .spreadsheet-view') && css.includes('padding-top: 14px'));
 }
 
 globalThis.__cometFailures = (globalThis.__cometFailures ?? 0) + failures;

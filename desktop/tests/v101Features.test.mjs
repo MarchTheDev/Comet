@@ -106,15 +106,16 @@ check(
     !appSource.includes('if (modeRef.current !== "read") return false;'),
 );
 check(
-  'whiteboard resize corners have no visible corner dots and window title uses shrink-wrap auto-sizer',
-  !css.includes('.whiteboard-resize::after') &&
+  'whiteboard corners are found by a ring on hover, not dots, and window title uses shrink-wrap auto-sizer',
+  !css.includes('linear-gradient(135deg,transparent 45%') &&
+    /\.todo-card:hover \.whiteboard-resize::after/.test(css) &&
     css.includes('.whiteboard-item-header .whiteboard-title-wrap') &&
     css.includes('content: attr(data-sizer)'),
 );
 check(
   'sidebar YOUR FILES heading is clickable and routes to the folders-only overview',
   appSource.includes('showOverview("folders")') &&
-    appSource.includes('entries.filter((entry) => entry.kind === "folder")'),
+    appSource.includes('listedEntries.filter((entry) => entry.kind === "folder")'),
 );
 
 // Set up JSDOM for TipTap + React component interaction checks

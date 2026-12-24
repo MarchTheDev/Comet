@@ -46,6 +46,9 @@ export interface TriggerMenuOptions {
 
 interface MenuItem extends MentionItem {
   keywords?: string;
+  /** Items that open beside this one, the way AFFiNE folds the smaller
+   * headings into one row that opens to the side. */
+  submenu?: MenuItem[];
   /** A one-sign drawing of the thing, shown in a tile at the item's left. */
   glyph?: string;
   /** The heading this item sits under in the `/` menu: Text, Lists, Blocks. */
@@ -95,34 +98,34 @@ export function openSlashMenuAt(tr: Transaction, pos: number): Transaction {
   return tr.setMeta(pluginKey, { openSlash: pos });
 }
 
+const HEADING_ITEMS: MenuItem[] = [
+  { id: "heading4", label: "Heading 4", hint: "Smallest heading", group: "Text", keys: "####", keywords: "h4" },
+  { id: "heading5", label: "Heading 5", hint: "Smaller heading", group: "Text", keys: "#####", keywords: "h5" },
+  { id: "heading6", label: "Heading 6", hint: "Smallest of all", group: "Text", keys: "######", keywords: "h6" },
+];
+
 const SLASH_ITEMS: MenuItem[] = [
-  { id: "text", label: "Text", hint: "Plain paragraph", glyph: "¶", group: "Text", keywords: "paragraph plain p" },
-  { id: "heading1", label: "Heading 1", hint: "Large heading", glyph: "H1", group: "Text", keys: "#", keywords: "h1 title big" },
-  { id: "heading2", label: "Heading 2", hint: "Medium heading", glyph: "H2", group: "Text", keys: "##", keywords: "h2 subtitle" },
-  { id: "heading3", label: "Heading 3", hint: "Small heading", glyph: "H3", group: "Text", keys: "###", keywords: "h3" },
-  { id: "heading4", label: "Heading 4", hint: "Smallest heading", glyph: "H4", group: "Headings 4–6", keys: "####", keywords: "h4" },
-  // Headings past the fourth sit in their own group, the way AFFiNE
-  // folds them: the everyday sizes stay in reach, the rest are together.
-  { id: "heading5", label: "Heading 5", hint: "Smaller heading", glyph: "H5", group: "Headings 4–6", keys: "#####", keywords: "h5" },
-  { id: "heading6", label: "Heading 6", hint: "Smallest of all", glyph: "H6", group: "Headings 4–6", keys: "######", keywords: "h6" },
-  { id: "bullets", label: "Bulleted list", hint: "A list of points", glyph: "•", group: "Lists", keys: "-", keywords: "bullet ul dots points" },
-  { id: "numbered", label: "Numbered list", hint: "A list in order", glyph: "1.", group: "Lists", keys: "1.", keywords: "numbered ordered ol numbers" },
-  { id: "task", label: "To-do list", hint: "Tickable tasks", glyph: "☑", group: "Lists", keys: "[]", keywords: "task todo checkbox checklist check" },
-  { id: "quote", label: "Quote", hint: "A block quote", glyph: "❝", group: "Blocks", keys: ">", keywords: "quote blockquote cite" },
-  { id: "callout", label: "Callout", hint: "A note set apart", glyph: "!", group: "Blocks", keywords: "callout note alert info" },
-  { id: "code", label: "Code block", hint: "Lines of code", glyph: "</>", group: "Blocks", keys: "```", keywords: "code pre snippet" },
-  { id: "equation", label: "Equation", hint: "A maths block, kept as a math code block", glyph: "∑", group: "Blocks", keywords: "equation math latex formula" },
-  { id: "table", label: "Table", hint: "Rows and columns", glyph: "▦", group: "Blocks", keywords: "table grid rows columns spreadsheet" },
-  { id: "divider", label: "Divider", hint: "A horizontal rule", glyph: "―", group: "Blocks", keys: "---", keywords: "divider rule hr separator line" },
-  { id: "toc", label: "Table of contents", hint: "The note's headings, as lines", glyph: "☰", group: "Blocks", keywords: "toc contents headings index outline" },
-  { id: "link", label: "Link", hint: "A link to anywhere — then choose its address", glyph: "↗", group: "Media", keywords: "link url hyperlink address anchor" },
-  { id: "image", label: "Image", hint: "A picture from a web address", glyph: "▣", group: "Media", keywords: "image picture photo img" },
-  { id: "audio", label: "Audio", hint: "A sound from a web address", glyph: "♪", group: "Media", keywords: "audio sound music mp3" },
-  { id: "file", label: "File", hint: "A file of this computer, as a link — then give its path", glyph: "⧉", group: "Media", keywords: "file attachment document download" },
-  { id: "embed", label: "Embed video", hint: "A video page, shown where it stands", glyph: "▷", group: "Media", keywords: "embed video youtube watch" },
-  { id: "bookmark", label: "Bookmark", hint: "A web address kept as its own line", glyph: "⚑", group: "Media", keywords: "bookmark web link card save" },
-  { id: "notelink", label: "Link to a note", hint: "Then pick the note, as with @", glyph: "▤", group: "Media", keywords: "note page link mention internal wikilink" },
-  { id: "date", label: "Today's date", hint: "The day, written out", glyph: "◷", group: "Media", keywords: "date today day calendar" },
+  { id: "text", label: "Text", hint: "Plain paragraph", group: "Text", keywords: "paragraph plain p" },
+  { id: "heading1", label: "Heading 1", hint: "Large heading", group: "Text", keys: "#", keywords: "h1 title big" },
+  { id: "heading2", label: "Heading 2", hint: "Medium heading", group: "Text", keys: "##", keywords: "h2 subtitle" },
+  { id: "heading3", label: "Heading 3", hint: "Small heading", group: "Text", keys: "###", keywords: "h3" },
+  // The smaller three fold into one row that opens beside it, as AFFiNE
+  // does: the sizes written every day stay in reach, the rest are one step
+  // away and out of the way.
+  { id: "headings46", label: "Headings 4–6", hint: "Smaller headings", group: "Text", keywords: "h4 h5 h6 small headings", submenu: HEADING_ITEMS },
+  { id: "bullets", label: "Bulleted list", hint: "A list of points", group: "Lists", keys: "-", keywords: "bullet ul dots points" },
+  { id: "numbered", label: "Numbered list", hint: "A list in order", group: "Lists", keys: "1.", keywords: "numbered ordered ol numbers" },
+  { id: "task", label: "To-do list", hint: "Tickable tasks", group: "Lists", keys: "[]", keywords: "task todo checkbox checklist check" },
+  { id: "quote", label: "Quote", hint: "A block quote", group: "Blocks", keys: ">", keywords: "quote blockquote cite" },
+  { id: "callout", label: "Callout", hint: "A note set apart", group: "Blocks", keywords: "callout note alert info" },
+  { id: "code", label: "Code block", hint: "Lines of code", group: "Blocks", keys: "```", keywords: "code pre snippet" },
+  { id: "equation", label: "Equation", hint: "A maths block, kept as a math code block", group: "Blocks", keywords: "equation math latex formula" },
+  { id: "table", label: "Table", hint: "Rows and columns", group: "Blocks", keywords: "table grid rows columns spreadsheet" },
+  { id: "divider", label: "Divider", hint: "A horizontal rule", group: "Blocks", keys: "---", keywords: "divider rule hr separator line" },
+  { id: "toc", label: "Table of contents", hint: "The note's headings, as a list", group: "Blocks", keywords: "toc contents headings index outline" },
+  // The media list is gone; these two are the ones a note is written with.
+  { id: "image", label: "Image", hint: "A picture from a web address", group: "Blocks", keywords: "image picture photo img media" },
+  { id: "date", label: "Today's date", hint: "The day, written out", group: "Blocks", keywords: "date today day calendar media" },
 ];
 
 /** A day written out the way the reader's own locale writes it. */
@@ -283,6 +286,9 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
 
   switch (item.id) {
     case "text":
+      return done(active.from);
+    // A row that only opens the smaller headings: nothing to apply.
+    case "headings46":
       return done(active.from);
     case "heading1":
     case "heading2":
@@ -503,9 +509,16 @@ function mentionGlyph(item: MenuItem): string {
   return "▤";
 }
 
+/** The menu on screen, so a key press can open the side menu of a row. There
+ * is one at a time: a menu belongs to the editor being written in. */
+let activePopup: TriggerPopup | null = null;
+
 class TriggerPopup {
   private dom: HTMLDivElement | null = null;
   private signature = "";
+  /** The side menu of a row that has one, and which row it belongs to. */
+  private flyout: HTMLDivElement | null = null;
+  private flyoutIndex = -1;
   private view: EditorView;
   /** Where the pointer rested when the arrow keys last moved the
    * highlight, and whether it has truly travelled since. Hovering syncs
@@ -549,6 +562,8 @@ class TriggerPopup {
           if (dx * dx + dy * dy > 36) this.mouseTravelled = true;
         }
       });
+      // Leaving the whole menu takes the side menu with it.
+      dom.addEventListener("mouseleave", () => this.closeFlyout());
       this.ownerDocument().body.appendChild(dom);
       this.dom = dom;
       this.signature = "";
@@ -558,6 +573,7 @@ class TriggerPopup {
       this.mouseTravelled = false;
     }
     const signature = `${active.kind}:${active.from}:${active.query}:${active.index}:${active.items.map((i) => i.id).join(",")}`;
+    this.dom.classList.toggle("is-slash", active.kind === "slash");
     if (signature !== this.signature) {
       this.signature = signature;
       this.render(active);
@@ -572,6 +588,7 @@ class TriggerPopup {
   private render(active: ActiveTrigger) {
     const dom = this.dom;
     if (!dom) return;
+    this.closeFlyout();
     dom.replaceChildren();
     // One clean list, after the way AFFiNE draws it: a small sign at the
     // left, the name, and the shortcut or a hint of what it does at the
@@ -622,17 +639,95 @@ class TriggerPopup {
         note.textContent = side;
         button.appendChild(note);
       }
+      if (item.submenu?.length) {
+        button.classList.add("has-submenu");
+        const chevron = this.ownerDocument().createElement("span");
+        chevron.className = "comet-trigger-chevron";
+        chevron.setAttribute("aria-hidden", "true");
+        chevron.textContent = "›";
+        button.appendChild(chevron);
+        // The pointer opens it where it stands; a click opens it too, and
+        // nothing is chosen until one of its own rows is pressed.
+        button.addEventListener("mouseenter", () => this.showFlyout(active, index));
+        button.addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); this.showFlyout(active, index); });
+      } else {
+        button.addEventListener("mouseenter", () => this.closeFlyout());
+      }
       dom.appendChild(button);
     });
-    if (active.kind === "slash") {
-      const foot = this.ownerDocument().createElement("div");
-      foot.className = "comet-trigger-foot";
-      foot.innerHTML = "<span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> select</span><span><kbd>esc</kbd> dismiss</span>";
-      dom.appendChild(foot);
-    }
     // Guarded: a list that is not laid out (a document without a screen) has
     // nothing to scroll.
     dom.querySelector<HTMLElement>(".comet-trigger-item.is-active")?.scrollIntoView?.({ block: "nearest" });
+  }
+
+  /** The side menu of a row, opened beside it. */
+  showFlyout(active: ActiveTrigger, index: number): void {
+    const item = active.items[index];
+    const dom = this.dom;
+    if (!item?.submenu?.length || !dom) return;
+    if (this.flyout && this.flyoutIndex === index) return;
+    this.closeFlyout();
+    const doc = this.ownerDocument();
+    const current = triggerState(this.view.state)?.active;
+    if (!current) return;
+    const flyout = doc.createElement("div");
+    flyout.className = "comet-trigger-submenu";
+    flyout.setAttribute("role", "menu");
+    flyout.setAttribute("aria-label", item.label);
+    for (const child of item.submenu) {
+      const button = doc.createElement("button");
+      button.type = "button";
+      button.className = "comet-trigger-item";
+      button.setAttribute("role", "menuitem");
+      const icon = doc.createElement("span");
+      icon.className = "comet-trigger-icon is-drawn";
+      icon.innerHTML = blockIcon(iconForItemId(child.id));
+      const label = doc.createElement("span");
+      label.className = "comet-trigger-label";
+      label.textContent = child.label;
+      button.append(icon, label);
+      if (child.keys) {
+        const keys = doc.createElement("span");
+        keys.className = "comet-trigger-hint is-keys";
+        keys.textContent = child.keys;
+        button.appendChild(keys);
+      }
+      button.addEventListener("mousedown", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        this.closeFlyout();
+        chooseItem(this.view, current, child);
+      });
+      flyout.appendChild(button);
+    }
+    dom.appendChild(flyout);
+    // Beside the row, or on the other side when there is no room on this one.
+    const row = dom.querySelector<HTMLElement>(`[data-index="${index}"]`);
+    const scale = Number(doc.documentElement.style.zoom) || 1;
+    const view = doc.defaultView;
+    const room = (view?.innerWidth ?? 1024) - dom.getBoundingClientRect().right;
+    flyout.style.top = `${Math.max(4, (row?.offsetTop ?? 0) - 6)}px`;
+    if (room < 190 * scale) {
+      flyout.classList.add("to-left");
+      flyout.style.left = "auto";
+      flyout.style.right = "100%";
+    } else {
+      flyout.style.left = "calc(100% - 4px)";
+      flyout.style.right = "auto";
+    }
+    this.flyout = flyout;
+    this.flyoutIndex = index;
+  }
+
+  /** Whether a side menu is open for this row. */
+  hasFlyout(index: number): boolean {
+    return Boolean(this.flyout) && this.flyoutIndex === index;
+  }
+
+  closeFlyout(): void {
+    this.flyout?.remove();
+    this.flyout = null;
+    this.flyoutIndex = -1;
   }
 
   private place(active: ActiveTrigger) {
@@ -661,6 +756,7 @@ class TriggerPopup {
   }
 
   destroy() {
+    this.closeFlyout();
     this.dom?.remove();
     this.dom = null;
     this.signature = "";
@@ -740,10 +836,16 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
               view.dispatch(view.state.tr.setMeta(pluginKey, { index: next, source: "keys" as const }));
               return true;
             }
-            if (event.key === "Enter" || event.key === "Tab") {
+            if (event.key === "ArrowRight" || event.key === "Enter" || event.key === "Tab") {
               const item = current.items[current.index];
               if (!item) return false;
               event.preventDefault();
+              // A row with a side menu opens it; nothing is chosen until one
+              // of its own rows is pressed.
+              if (item.submenu?.length && event.key !== "Tab") {
+                activePopup?.showFlyout(current, current.index);
+                return true;
+              }
               return chooseItem(view, current, item);
             }
             if (event.key === "Escape") {
@@ -756,6 +858,7 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
         },
         view(view) {
           const popup = new TriggerPopup(view);
+          activePopup = popup;
           // Leaving the editor (clicking into the sidebar, another card) takes
           // the menu away: an open menu over a note nobody is typing in is
           // only in the way. Choosing an item keeps the focus, since the
@@ -769,6 +872,7 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
             update: () => popup.update(triggerState(view.state)?.active ?? null),
             destroy: () => {
               view.dom.removeEventListener("blur", onBlur);
+              if (activePopup === popup) activePopup = null;
               popup.destroy();
             },
           };

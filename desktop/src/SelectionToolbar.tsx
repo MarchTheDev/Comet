@@ -7,6 +7,7 @@ import {
   Bold,
   Check,
   ChevronDown,
+  ChevronRight,
   Code2,
   Copy,
   Eraser,
@@ -88,19 +89,29 @@ function blockName(formatting: SelectionFormatting | null): string {
   return "Text";
 }
 
-/** What a selection can become. Each row carries the same drawn sign as the
- * block menu and the `/` menu (`shared/ts/blockIcons.ts`), and the sizes the
- * sixth heading and the everyday ones sit apart the way the `/` menu groups
- * them: the three everyday headings first, the other three under their own
- * caption. */
-const TURN_INTO: { label: string; gap?: string; run: (editor: Editor) => void }[] = [
+/** A row of the Turn into list: a block it can become, a caption above a
+ * group of them, or a row that opens the smaller headings beside it, the way
+ * AFFiNE folds them. */
+type TurnRow =
+  | { label: string; gap?: string; run: (editor: Editor) => void; submenu?: never }
+  | { label: string; gap?: string; submenu: { label: string; run: (editor: Editor) => void }[]; run?: never };
+
+const headingRun = (level: 1 | 2 | 3 | 4 | 5 | 6) => (editor: Editor) => void editor.chain().focus().setHeading({ level }).run();
+
+const TURN_INTO: TurnRow[] = [
   { label: "Text", run: (editor) => void editor.chain().focus().setParagraph().run() },
-  { label: "Heading 1", run: (editor) => void editor.chain().focus().setHeading({ level: 1 }).run() },
-  { label: "Heading 2", run: (editor) => void editor.chain().focus().setHeading({ level: 2 }).run() },
-  { label: "Heading 3", run: (editor) => void editor.chain().focus().setHeading({ level: 3 }).run() },
-  { label: "Heading 4", gap: "Headings 4–6", run: (editor) => void editor.chain().focus().setHeading({ level: 4 }).run() },
-  { label: "Heading 5", run: (editor) => void editor.chain().focus().setHeading({ level: 5 }).run() },
-  { label: "Heading 6", run: (editor) => void editor.chain().focus().setHeading({ level: 6 }).run() },
+  { label: "Heading 1", run: headingRun(1) },
+  { label: "Heading 2", run: headingRun(2) },
+  { label: "Heading 3", run: headingRun(3) },
+  // The smaller three open beside the list: the everyday sizes stay in reach.
+  {
+    label: "Headings 4–6",
+    submenu: [
+      { label: "Heading 4", run: headingRun(4) },
+      { label: "Heading 5", run: headingRun(5) },
+      { label: "Heading 6", run: headingRun(6) },
+    ],
+  },
   { label: "Bulleted list", gap: "Lists", run: (editor) => void editor.chain().focus().toggleBulletList().run() },
   { label: "Numbered list", run: (editor) => void editor.chain().focus().toggleOrderedList().run() },
   { label: "To-do list", run: (editor) => void editor.chain().focus().toggleTaskList().run() },
@@ -141,6 +152,8 @@ function BarButton({
 
 export function SelectionToolbar({ editor, formatting, disabled, onAddLink, onCopy, palette, highlightPalette }: Props) {
   const [open, setOpen] = useState<OpenMenu>(null);
+  // The smaller headings, open beside the Turn into list.
+  const [subOpen, setSubOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   // A new selection is a new question: menus left open from the last one close.
   const signature = formatting ? Object.values(formatting).join("|") : "";
@@ -194,23 +207,66 @@ export function SelectionToolbar({ editor, formatting, disabled, onAddLink, onCo
         {open === "turn" && (
           <div className="bubble-pop bubble-turn-pop" role="menu" aria-label="Turn into">
             <div className="bubble-pop-heading">Turn into</div>
-            {TURN_INTO.map(({ label, gap, run }) => (
-              <Fragment key={label}>
-                {gap && <div className="bubble-pop-heading is-group">{gap}</div>}
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={label === blockName(formatting) ? "is-active" : ""}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    if (editor) run(editor);
-                    setOpen(null);
-                  }}
-                >
-                  <span className="bubble-pop-sign" aria-hidden="true" dangerouslySetInnerHTML={{ __html: blockIcon(iconForLabel(label)) }} />
-                  <span>{label}</span>
-                  {label === blockName(formatting) && <Check size={14} className="bubble-pop-check" />}
-                </button>
+            {TURN_INTO.map((row) => (
+              <Fragment key={row.label}>
+                {row.gap && <div className="bubble-pop-heading is-group">{row.gap}</div>}
+                {row.submenu ? (
+                  // A row with more than fits: the smaller headings open
+                  // beside the list, under the pointer that asked for them.
+                  <div className="bubble-pop-row" onMouseLeave={() => setSubOpen(false)}>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      aria-haspopup="menu"
+                      aria-expanded={subOpen}
+                      className={row.submenu.some((child) => child.label === blockName(formatting)) ? "is-active" : ""}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onMouseEnter={() => setSubOpen(true)}
+                      onClick={() => setSubOpen(true)}
+                    >
+                      <span className="bubble-pop-sign" aria-hidden="true" dangerouslySetInnerHTML={{ __html: blockIcon(iconForLabel(row.label)) }} />
+                      <span>{row.label}</span>
+                      <ChevronRight size={14} className="bubble-pop-check" />
+                    </button>
+                    {subOpen && (
+                      <div className="bubble-pop-sub" role="menu" aria-label={row.label}>
+                        {row.submenu.map((child) => (
+                          <button
+                            key={child.label}
+                            type="button"
+                            role="menuitem"
+                            className={child.label === blockName(formatting) ? "is-active" : ""}
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => {
+                              if (editor) child.run(editor);
+                              setSubOpen(false);
+                              setOpen(null);
+                            }}
+                          >
+                            <span className="bubble-pop-sign" aria-hidden="true" dangerouslySetInnerHTML={{ __html: blockIcon(iconForLabel(child.label)) }} />
+                            <span>{child.label}</span>
+                            {child.label === blockName(formatting) && <Check size={14} className="bubble-pop-check" />}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={row.label === blockName(formatting) ? "is-active" : ""}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      if (editor) row.run(editor);
+                      setOpen(null);
+                    }}
+                  >
+                    <span className="bubble-pop-sign" aria-hidden="true" dangerouslySetInnerHTML={{ __html: blockIcon(iconForLabel(row.label)) }} />
+                    <span>{row.label}</span>
+                    {row.label === blockName(formatting) && <Check size={14} className="bubble-pop-check" />}
+                  </button>
+                )}
               </Fragment>
             ))}
           </div>

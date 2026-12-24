@@ -20,6 +20,7 @@ import {
   List,
   ListChecks,
   ArrowUpRight,
+  ArrowLeftRight,
   FileText,
   ListOrdered,
   LoaderCircle,
@@ -84,7 +85,7 @@ import TipTapImage from "@tiptap/extension-image";
 import { richTextExtensions } from "./utils/richText";
 import type { SaveState } from "./utils/saveQueue";
 import { TODO_MAX_COORD, todoId } from "./utils/todo";
-import { connectionGeometry, type Point } from "./utils/todoGeometry";
+import { connectionGeometry, snapBox, type CardRect, type Point, type SnapGuide } from "./utils/todoGeometry";
 import { routeConnection } from "./utils/connectionRoute";
 import { beginListReorder, movedInList } from "./utils/arrange";
 import { WhiteboardFileBody, WhiteboardFilePicker, findWorkspaceFile } from "./WhiteboardFileCard";
@@ -1124,6 +1125,8 @@ export function Whiteboard({
   const historyRef = useRef(new UndoHistory<WhiteboardDocument>(100, 500));
   const [zoom, setZoom] = useState(1);
   const [positions, setPositions] = useState<Record<string, Point>>({});
+  /** The lines the box being dragged has lined itself up with. */
+  const [guides, setGuides] = useState<SnapGuide[]>([]);
   const [sizes, setSizes] = useState<Record<string, { width: number; height: number }>>({});
   const [drawing, setDrawing] = useState<{ from: string; end: Point } | null>(null);
   const [selected, setSelected] = useState("");
@@ -1690,10 +1693,19 @@ export function Whiteboard({
       if (e.pointerId !== id) return;
       if (Math.hypot(e.clientX - sx, e.clientY - sy) < 3 && !moved) return;
       moved = true;
-      next = {
+      // A box dropped near a neighbour's edge sits on it: the picture is
+      // being tidied, and a line the eye can see is a tidier canvas than a
+      // freehand two pixels out.
+      const dragged: CardRect = {
         x: clamp(item.x + (e.clientX - sx) / scale),
         y: clamp(item.y + (e.clientY - sy) / scale),
+        width: item.width,
+        height: item.height,
       };
+      const neighbours = latest.current.items.filter((other) => other.id !== item.id).map((other) => ({ ...rect(other) }));
+      const snapped = snapBox(dragged, neighbours);
+      next = { x: snapped.x, y: snapped.y };
+      setGuides(snapped.guides);
       setPositions({ [item.id]: next });
     };
     const cleanup = () => {
@@ -1705,6 +1717,7 @@ export function Whiteboard({
     const end = (e: PointerEvent) => {
       if (e.pointerId !== id) return;
       cleanup();
+      setGuides([]);
       if (moved) update(item.id, next);
       else onClick?.();
       setPositions({});
@@ -1712,6 +1725,7 @@ export function Whiteboard({
     const cancel = (e: PointerEvent) => {
       if (e.pointerId === id) {
         cleanup();
+        setGuides([]);
         setPositions({});
       }
     };
@@ -1826,6 +1840,11 @@ export function Whiteboard({
   };
 
   const byId = new Map(board.items.map((item) => [item.id, item]));
+  // The file this canvas is about, when it is about one: a canvas holding a
+  // single file card is that file's canvas, and says so at the top of the
+  // page — the way back out of a sub-canvas.
+  const subjectPath = board.items.length === 1 && board.items[0].type === "file" ? board.items[0].text : "";
+  const subjectName = subjectPath ? subjectPath.split("/").pop()?.replace(/\.[^.]+$/, "") ?? subjectPath : "";
   // A connection goes around the cards between its two ends, not behind them.
   const liveRects = board.items.map((item) => ({ id: item.id, box: rect(item) }));
   const routeAround = (from: WhiteboardItem, to: WhiteboardItem) =>
@@ -1929,6 +1948,13 @@ export function Whiteboard({
             </button>
           </h2>
           <p>A canvas for your ideas.</p>
+          {subjectPath && (
+            // A canvas made from a file is that file's canvas: the way back
+            // to the file is here, where it was left.
+            <button type="button" className="canvas-back" title="Open the file this canvas is about" onClick={() => onOpenFile?.(subjectPath)}>
+              <ArrowUpRight size={12} /> {subjectName}
+            </button>
+          )}
         </div>
         <span className="todo-header-spacer" />
         <div className={`save-indicator ${saveState}`} role="status">
@@ -2400,6 +2426,25 @@ export function Whiteboard({
                   />
                   <button
                     type="button"
+                    className="todo-link-flip"
+                    title="Turn this connection around"
+                    aria-label="Turn this connection around"
+                    onClick={() => {
+                      // The same two boxes, joined the other way: which box
+                      // the line leaves from is half of what it says.
+                      commit({
+                        ...latest.current,
+                        connections: latest.current.connections.map((item) =>
+                          item.from === edge.from && item.to === edge.to ? { ...item, from: edge.to, to: edge.from } : item,
+                        ),
+                      });
+                      setSelected(JSON.stringify([edge.to, edge.from]));
+                    }}
+                  >
+                    <ArrowLeftRight size={14} />
+                  </button>
+                  <button
+                    type="button"
                     className="todo-link-remove"
                     aria-label="Remove canvas connection"
                     onClick={() => {
@@ -2434,6 +2479,16 @@ export function Whiteboard({
                 );
               })()}
 
+            {/* The lines a box has lined itself up with, while it is being
+                dragged: the reason the box stopped where it did. */}
+            {guides.map((guide) => (
+              <div
+                key={`${guide.axis}-${guide.at}`}
+                className={`todo-guide is-${guide.axis}`}
+                style={guide.axis === "x" ? { left: guide.at } : { top: guide.at }}
+                aria-hidden="true"
+              />
+            ))}
             {board.items.map((item) => {
               const p = point(item);
               const itemSize = size(item);

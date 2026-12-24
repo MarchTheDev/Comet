@@ -18,3 +18,46 @@ export function connectionGeometry(a: CardRect, b: CardRect): ConnectionGeometry
   const c2 = horizontal ? { x: to.x - sign * curve, y: to.y } : { x: to.x, y: to.y - sign * curve };
   return { from, to, horizontal, c1, c2, sign, path: `M ${from.x} ${from.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${to.x} ${to.y}` };
 }
+
+/** A line a box has lined itself up with, drawn while it is being dragged. */
+export interface SnapGuide { axis: "x" | "y"; at: number }
+
+/** The three lines across a box, and the three down it: its two edges and
+ * its middle, which are the lines a person lines boxes up by. */
+function linesAcross(box: CardRect): number[] {
+  return [box.x, box.x + box.width / 2, box.x + box.width];
+}
+function linesDown(box: CardRect): number[] {
+  return [box.y, box.y + box.height / 2, box.y + box.height];
+}
+
+/**
+ * Move a box a little so that its edges or its middle sit on another box's.
+ *
+ * Dragging a card near a neighbour is how a canvas is tidied, and a tidy
+ * canvas is one where the cards share a line. Under `tolerance` pixels the
+ * box is pulled onto the nearest shared line, and that line is returned so it
+ * can be drawn and the writer can see why the box stopped there.
+ */
+export function snapBox(box: CardRect, others: readonly CardRect[], tolerance = 6): { x: number; y: number; guides: SnapGuide[] } {
+  let bestX: { delta: number; at: number } | null = null;
+  let bestY: { delta: number; at: number } | null = null;
+  for (const other of others) {
+    for (const line of linesAcross(box)) {
+      for (const target of linesAcross(other)) {
+        const delta = target - line;
+        if (Math.abs(delta) <= tolerance && (!bestX || Math.abs(delta) < Math.abs(bestX.delta))) bestX = { delta, at: target };
+      }
+    }
+    for (const line of linesDown(box)) {
+      for (const target of linesDown(other)) {
+        const delta = target - line;
+        if (Math.abs(delta) <= tolerance && (!bestY || Math.abs(delta) < Math.abs(bestY.delta))) bestY = { delta, at: target };
+      }
+    }
+  }
+  const guides: SnapGuide[] = [];
+  if (bestX) guides.push({ axis: "x", at: bestX.at });
+  if (bestY) guides.push({ axis: "y", at: bestY.at });
+  return { x: box.x + (bestX?.delta ?? 0), y: box.y + (bestY?.delta ?? 0), guides };
+}

@@ -83,8 +83,12 @@ console.log('\nlinks to places on this computer, in a canvas as in a note');
 console.log('\nthe block controls');
 {
   const editor = makeEditor('first block\n\nsecond block', [CometTriggerMenus]);
-  const widget = editor.view.dom.parentElement.querySelector('.comet-block-handle');
-  check('the controls are drawn beside the note', Boolean(widget));
+  // The controls are drawn on the page itself, not inside the note: a note
+  // inside a scroller could clip them, and a neighbour could sit over them
+  // and take the presses — which is what "not clickable" was.
+  const widget = document.querySelector('.comet-block-handle');
+  check('the controls are drawn on the page, at fixed coordinates', Boolean(widget) && widget.style.position === 'fixed');
+  check('nothing in the note sits over them', !editor.view.dom.parentElement.querySelector('.comet-block-handle'));
   const line = widget?.querySelector('.comet-block-grip');
   const plus = widget?.querySelector('.comet-block-plus');
   check('the handle is one upright line, and the plus adds a block', Boolean(line) && Boolean(plus) && line.innerHTML.includes('M12 5v14'));
@@ -119,6 +123,14 @@ console.log('\na menu opened without a typed slash');
   check('and no slash is left in the note', !editor.getMarkdown().includes('/'));
   editor.destroy();
   document.querySelector('.comet-trigger-menu')?.remove();
+}
+
+console.log('\nthe invitation belongs to a blank page');
+{
+  const editor = makeEditor('a line');
+  editor.chain().focus('end').splitBlock().run();
+  check('Enter on a line starts a second line and takes the words away with it', editor.state.doc.childCount === 2 && !editor.view.dom.querySelector('.comet-ghost-block'));
+  editor.destroy();
 }
 
 console.log('\nthe words an empty block shows');

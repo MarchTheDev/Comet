@@ -308,13 +308,23 @@ class BlockHandleView {
   private pointerInside = false;
   private ready = false;
   private frame = 0;
+  /** Where the pointer is: over the note (re-aim the controls), over the
+   * controls themselves (hold them still), or away from both (hide). The
+   * controls live on the page rather than in the note, so this one listener
+   * on the document answers all three — a listener on the note alone lost
+   * the pointer the moment it reached for the buttons. */
   private onMove = (event: MouseEvent) => {
     if (!this.view.editable) return;
-    this.pointerInside = true;
-    // Moving onto the controls themselves must not re-aim them: the pointer
-    // has left the text, and the block nearest those coordinates is not
-    // necessarily this one — that was the handle jumping away mid-reach.
-    if (this.widget && event.target instanceof Element && this.widget.contains(event.target)) { this.queuePlace(); return; }
+    const target = event.target instanceof Node ? event.target : null;
+    if (this.widget && target && this.widget.contains(target)) {
+      this.pointerInside = true;
+      this.queuePlace();
+      return;
+    }
+    const host = this.hostEl?.getBoundingClientRect();
+    const overNote = Boolean(host && event.clientX >= host.left - 4 && event.clientX <= host.right + 4 && event.clientY >= host.top - 4 && event.clientY <= host.bottom + 4);
+    this.pointerInside = overNote;
+    if (!overNote) { this.hoverPos = null; this.queuePlace(); return; }
     try {
       const pos = this.view.posAtCoords({ left: event.clientX, top: event.clientY });
       this.hoverPos = pos ? Math.max(0, Math.min(pos.pos, this.view.state.doc.content.size)) : null;
@@ -334,11 +344,6 @@ class BlockHandleView {
     this.pointerInside = true;
     this.queuePlace();
   };
-  private onLeave = () => {
-    this.pointerInside = false;
-    this.hoverPos = null;
-    this.queuePlace();
-  };
   private onFocus = () => this.queuePlace();
   private onBlur = () => this.queuePlace();
   private onDocMouseDown = (event: MouseEvent) => {
@@ -349,37 +354,32 @@ class BlockHandleView {
   private onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape") this.closeMenu();
   };
-  private onScrollOrResize = () => this.closeMenu();
+  private onScrollOrResize = () => {
+    this.closeMenu();
+    // The controls are placed on the page, not in the note: when the note
+    // (or the window) moves under them, they follow the block they belong to.
+    this.queuePlace();
+  };
 
   constructor(private view: EditorView) {
     this.ready = this.tryStart();
   }
 
-  /** Whether any ancestor is transformed right now (a canvas surface, or a
-   * note card still animating in): coordinates cannot be placed honestly
-   * through a transform, so the widget waits until there is none. */
-  private hasTransformedAncestor(): boolean {
-    const doc = this.view.dom.ownerDocument;
-    let ancestor: Element | null = this.view.dom;
-    while (ancestor && ancestor !== doc.body) {
-      const style = doc.defaultView?.getComputedStyle(ancestor);
-      if (style && style.transform && style.transform !== "none") return true;
-      ancestor = ancestor.parentElement;
-    }
-    return false;
-  }
-
   private tryStart(): boolean {
     const view = this.view;
     const doc = view.dom.ownerDocument;
-    if (this.hasTransformedAncestor()) return false;
+    // The controls are put on the page itself and placed with fixed
+    // coordinates: inside the note they could be clipped by a scroller, drawn
+    // under a neighbour, or kept from the pointer by a stacking context — and
+    // presses that never arrive are exactly what "not clickable" looks like.
     const host = view.dom.parentElement;
     if (!host) return false;
-    const hostStyle = doc.defaultView?.getComputedStyle(host);
-    if (hostStyle && hostStyle.position === "static") host.style.position = "relative";
 
     const widget = doc.createElement("div");
     widget.className = "comet-block-handle";
+    widget.style.position = "fixed";
+    widget.style.left = "0";
+    widget.style.top = "0";
     widget.style.visibility = "hidden";
     widget.setAttribute("aria-hidden", "false");
     const plus = doc.createElement("button");
@@ -447,13 +447,12 @@ class BlockHandleView {
       this.openMenu(grip);
     });
     widget.append(plus, grip);
-    host.appendChild(widget);
+    doc.body.appendChild(widget);
     this.widget = widget;
 
     this.syncGutter();
     this.hostEl = host;
-    host.addEventListener("mousemove", this.onMove);
-    host.addEventListener("mouseleave", this.onLeave);
+    doc.addEventListener("mousemove", this.onMove);
     host.addEventListener("mouseenter", this.onEnter);
     host.addEventListener("mousedown", this.onDown);
     view.dom.addEventListener("focus", this.onFocus);
@@ -512,15 +511,13 @@ class BlockHandleView {
     } catch {
       coords = null;
     }
-    const host = widget.parentElement;
-    if (!coords || !host) { hide(); return; }
+    if (!coords) { hide(); return; }
     const doc = this.view.dom.ownerDocument;
     // A rectangle on screen is in scaled pixels when the app scale zooms the
     // page; the widget is placed in the page's own pixels.
     const scale = Number(doc.documentElement.style.zoom) || 1;
-    const rect = host.getBoundingClientRect();
-    const x = (coords.left - rect.left) / scale + host.scrollLeft;
-    const y = (coords.top - rect.top) / scale + host.scrollTop;
+    const x = coords.left / scale;
+    const y = coords.top / scale;
     const lineHeight = (coords.bottom - coords.top) / scale;
     const width = widget.offsetWidth || 48;
     const height = widget.offsetHeight || 26;
@@ -601,10 +598,11 @@ class BlockHandleView {
     const win = doc.defaultView;
     if (this.frame && win) win.cancelAnimationFrame(this.frame);
     this.frame = 0;
-    this.hostEl?.removeEventListener("mousemove", this.onMove);
-    this.hostEl?.removeEventListener("mouseleave", this.onLeave);
+    doc.removeEventListener("mousemove", this.onMove);
     this.hostEl?.removeEventListener("mouseenter", this.onEnter);
     this.hostEl?.removeEventListener("mousedown", this.onDown);
+    this.widget?.remove();
+    this.widget = null;
     this.view.dom.removeEventListener("focus", this.onFocus);
     this.view.dom.removeEventListener("blur", this.onBlur);
     doc.removeEventListener("mouseup", this.onUp, true);
@@ -614,8 +612,6 @@ class BlockHandleView {
     doc.removeEventListener("scroll", this.onScrollOrResize, true);
     this.closeMenu();
     this.view.dom.classList.remove("comet-block-gutter");
-    this.widget?.remove();
-    this.widget = null;
   }
 }
 

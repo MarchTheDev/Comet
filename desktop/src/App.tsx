@@ -17,6 +17,7 @@ import {
   ListChecks, LoaderCircle, Maximize2, Minimize2,
   MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Rss,
   Search, Settings2, Sparkles, Square, Star, Pin, Tag, Upload, WalletCards, Wrench, Underline, Strikethrough, Highlighter, Trash2, Undo2, Redo2, X, AlignLeft, AlignCenter, AlignRight, AlignJustify, type LucideIcon,
+  RemoveFormatting,
 } from "lucide-react";
 import type { EditorProps } from "@tiptap/pm/view";
 import Image from "@tiptap/extension-image";
@@ -69,6 +70,7 @@ import {
 } from "./utils/noteExtensions";
 import { richTextExtensions } from "./utils/richText";
 import { CometTriggerMenus } from "../../shared/ts/triggerMenus";
+import { TEMPLATE_FOLDER, templateItems } from "./utils/templates";
 import { noteRelativeHref, workspaceMentionItems } from "./utils/triggerItems";
 import { isStandaloneTextInput, UndoHistory, undoRedoKey } from "./utils/undoHistory";
 import { itemMeta, orderItems as sortWorkspaceItems, readWorkspaceMeta, saveWorkspaceMeta, updateItem, renameMeta, removeMeta, reorderChildren, reorderChildrenGroup, type WorkspaceMeta } from "./utils/workspaceMeta";
@@ -633,6 +635,7 @@ function App() {
     // extensions) in whiteboard cards too.
     CometTriggerMenus.configure({
       getMentions: () => workspaceMentionItems(entriesRef.current, metaRef.current, selectedRef.current, vaultRef.current),
+      getTemplates: () => templateItems(vaultRef.current, entriesRef.current),
     }),
     ...richTextExtensions,
     VideoEmbeds.configure({
@@ -829,7 +832,7 @@ function App() {
     const show = () => {
       if (editor.isDestroyed || !editor.isEditable || loadingRef.current) { setBubble(null); return; }
       const { from, to, empty } = editor.state.selection;
-      if (empty) { setBubble(null); return; }
+      if (empty || "node" in editor.state.selection) { setBubble(null); return; }
       try {
         const scale = Number(document.documentElement.style.zoom) || 1;
         // Centred over the selection's own box, middle-top of the words —
@@ -2848,6 +2851,11 @@ function App() {
             <button className={workspaceView === "subscriptions" ? "nav-item active" : "nav-item"} type="button" aria-current={workspaceView === "subscriptions" ? "page" : undefined} onClick={() => void showOverview("subscriptions")}><WalletCards size={17} /><span>Subscriptions</span><ChevronRight size={14} className="settings-nav-arrow" /></button>
             <button className={workspaceView === "rss" ? "nav-item active" : "nav-item"} type="button" aria-current={workspaceView === "rss" ? "page" : undefined} onClick={() => void showOverview("rss")}><Rss size={17} /><span>RSS</span><ChevronRight size={14} className="settings-nav-arrow" /></button>
             <button className={workspaceView === "tools" ? "nav-item active" : "nav-item"} type="button" aria-current={workspaceView === "tools" ? "page" : undefined} onClick={() => void showOverview("tools")}><Wrench size={17} /><span>Tools</span><ChevronRight size={14} className="settings-nav-arrow" /></button>
+            <button className="nav-item" type="button" onClick={async () => {
+              const folder = joinPath(vaultRef.current, TEMPLATE_FOLDER);
+              try { await createFolder(vaultRef.current, folder); await refresh(vaultRef.current); } catch { /* it is already there */ }
+              void showFolder(folder);
+            }}><FilePlus2 size={17} /><span>Templates</span><ChevronRight size={14} className="settings-nav-arrow" /></button>
             <button className="nav-item" type="button" onClick={() => openTags()}><Tag size={17} /><span>Manage tags</span><ChevronRight size={14} className="settings-nav-arrow" /></button>
           </nav>
           <div className="sidebar-section-heading">
@@ -3027,7 +3035,7 @@ function App() {
           style={{
             left: (() => { const scale = Number(document.documentElement.style.zoom) || 1; const vw = window.innerWidth / scale; return Math.max(bubbleHalf + 8, Math.min(bubble.x, vw - bubbleHalf - 8)); })(),
             top: bubble.y,
-            transform: bubble.below ? "translate(-50%, 22px)" : "translate(-50%, calc(-100% - 10px))",
+            translate: bubble.below ? "-50% 22px" : "-50% calc(-100% - 10px)",
           }}
           onMouseDown={(event) => event.preventDefault()}>
           <span className="bubble-turn-wrap">
@@ -3082,6 +3090,8 @@ function App() {
           ))}
           <span className="format-divider" />
           <ToolButton label={formatting?.link ? "Edit link" : "Add link"} icon={Link2} active={formatting?.link} disabled={!editor || loading} onClick={openLink} />
+          <ToolButton label="Copy text" icon={Copy} disabled={!editor || loading} onClick={() => { if (editor) void navigator.clipboard?.writeText(editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, "\n")); }} />
+          <ToolButton label="Clear formatting" icon={RemoveFormatting} disabled={!editor || loading} onClick={() => editor?.chain().focus().unsetAllMarks().run()} />
           <ToolButton label="Inline code" icon={Code2} active={formatting?.code} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleCode().run()} />
           <ToolButton label="Clear formatting" icon={Eraser} disabled={!editor || loading} onClick={() => editor?.chain().focus().clearNodes().unsetAllMarks().run()} />
         </div>

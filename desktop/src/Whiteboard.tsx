@@ -79,6 +79,7 @@ import {
   splitHardBreaksBeforeListToggle,
 } from "./utils/noteExtensions";
 import { CometTriggerMenus } from "../../shared/ts/triggerMenus";
+import { templateItems } from "./utils/templates";
 import TipTapImage from "@tiptap/extension-image";
 import { richTextExtensions } from "./utils/richText";
 import type { SaveState } from "./utils/saveQueue";
@@ -392,7 +393,9 @@ function WhiteboardRichText({
         cometLinkExtension,
         ...noteBlockExtensions,
         // The same `/` blocks (and `@` dates) as a note, inside a canvas text box.
-        CometTriggerMenus,
+        CometTriggerMenus.configure({
+          getTemplates: () => templateItems(workspaceRef.current.vault, workspaceRef.current.entries),
+        }),
         ...richTextExtensions,
         TipTapImage.configure({ allowBase64: true }),
         VideoEmbeds.configure({ getScope: () => scopeRef.current }),
@@ -1484,6 +1487,12 @@ export function Whiteboard({
       }
       const text = event.clipboardData?.getData("text/plain") ?? "";
       const urls = extractLinksFromText(text);
+      const path = urls.length ? null : systemPath(text);
+      if (path) {
+        event.preventDefault();
+        add("text", /\s/.test(path) ? `"${path}"` : path);
+        return;
+      }
       if (!urls.length) return;
       event.preventDefault();
       add(

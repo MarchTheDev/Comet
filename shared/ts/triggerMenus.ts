@@ -39,6 +39,8 @@ export interface MentionItem {
 export interface TriggerMenuOptions {
   /** The `@` items this editor can offer beyond dates: the host's notes, tags and the like. */
   getMentions?: () => MentionItem[];
+  /** The host's templates, listed at the end of the `/` menu; `load` gives the Markdown. */
+  getTemplates?: () => { label: string; load: () => Promise<string> }[];
 }
 
 interface MenuItem extends MentionItem {
@@ -49,6 +51,8 @@ interface MenuItem extends MentionItem {
   group?: string;
   /** The Markdown shortcut that does the same thing, shown at the right. */
   keys?: string;
+  /** Runs after the typed `/word` is removed, in place of a built-in block action. */
+  run?: () => void;
 }
 
 interface ActiveTrigger {
@@ -136,15 +140,15 @@ function mentionsFor(query: string, supplied: MentionItem[]): MenuItem[] {
   return (needle ? [...docs, ...when] : [...when, ...docs]).slice(0, 8);
 }
 
-function slashFor(query: string, hasTable: boolean): MenuItem[] {
+function slashFor(query: string, hasTable: boolean, extra: MenuItem[]): MenuItem[] {
   const needle = query.trim().toLowerCase();
-  return SLASH_ITEMS.filter((item) => item.id !== "table" || hasTable)
+  return [...SLASH_ITEMS, ...extra].filter((item) => item.id !== "table" || hasTable)
     .filter((item) => !needle || `${item.label} ${item.hint ?? ""} ${item.keywords ?? ""}`.toLowerCase().includes(needle));
 }
 
 const TRIGGER = /(^|[\s([{])([/@])([^\n]*)$/u;
 
-function findTrigger(state: EditorState, getMentions?: () => MentionItem[]): ActiveTrigger | null {
+function findTrigger(state: EditorState, getMentions?: () => MentionItem[], getTemplates?: () => MenuItem[]): ActiveTrigger | null {
   const { selection } = state;
   if (!selection.empty) return null;
   const $head = selection.$head;
@@ -162,7 +166,7 @@ function findTrigger(state: EditorState, getMentions?: () => MentionItem[]): Act
   const from = blockStart + triggerAt;
   const to = $head.pos;
   if (marker === "/") {
-    const items = slashFor(query, Boolean(state.schema.nodes.table));
+    const items = slashFor(query, Boolean(state.schema.nodes.table), getTemplates?.() ?? []);
     if (!items.length) return null;
     return { kind: "slash", from, to, query, items, index: 0 };
   }
@@ -209,6 +213,11 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
 
   // A block item: take the typed `/word` away, then turn what is left of the line.
   tr.delete(active.from, active.to);
+  if (item.run) {
+    done(active.from);
+    item.run();
+    return true;
+  }
   const blockEnd = $from.end() - length;
   const paragraphType = schema.nodes.paragraph;
   const afterBlock = blockEnd + 1;
@@ -606,10 +615,23 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
   // After the typing guards, before anything else reads the same keys.
   priority: 950,
   addOptions() {
-    return { getMentions: undefined };
+    return { getMentions: undefined, getTemplates: undefined };
   },
   addProseMirrorPlugins() {
     const getMentions = this.options.getMentions;
+    const editor = this.editor;
+    const listTemplates = this.options.getTemplates;
+    const getTemplates = (): MenuItem[] => (listTemplates?.() ?? []).map((template) => ({
+      id: `template:${template.label}`,
+      label: template.label,
+      hint: "Insert this template",
+      keywords: "template",
+      glyph: "▤",
+      group: "Templates",
+      run: () => void template.load().then((markdown) => {
+        if (!editor.isDestroyed) editor.commands.insertContent(markdown, { contentType: "markdown" });
+      }),
+    }));
     return [
       new Plugin<TriggerState>({
         key: pluginKey,
@@ -618,10 +640,10 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
           apply(tr: Transaction, prev: TriggerState, _oldState: EditorState, newState: EditorState) {
             const meta = tr.getMeta(pluginKey) as { index?: number; source?: "keys" | "hover"; dismissedFrom?: number | null } | undefined;
             if (meta && typeof meta === "object" && "dismissedFrom" in meta) {
-              if (meta.dismissedFrom === null) return { active: findTrigger(newState, getMentions), dismissedFrom: null };
+              if (meta.dismissedFrom === null) return { active: findTrigger(newState, getMentions, getTemplates), dismissedFrom: null };
               return { active: null, dismissedFrom: meta.dismissedFrom ?? null };
             }
-            const active = findTrigger(newState, getMentions);
+            const active = findTrigger(newState, getMentions, getTemplates);
             if (prev.dismissedFrom !== null) {
               if (!active) return { active: null, dismissedFrom: null };
               if (active.from === prev.dismissedFrom) return { active: null, dismissedFrom: prev.dismissedFrom };

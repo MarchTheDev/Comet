@@ -4392,3 +4392,29 @@ button.whiteboard-file-head { touch-action: none; }
 .subscription-delete-row:hover { color: #e5484d; background: #e5484d1f; opacity: 1; }
 .subscription-row-confirm { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 650; }
 @media (hover: none) { .subscription-row-actions .subscription-edit, .subscription-delete-row { opacity: 1; } }
+
+/* The ghost takes no room, so the caret stays at the start of an empty line. */
+.comet-ghost { position: absolute; white-space: nowrap; }
+
+/* Selection bar: `translate` composes with the entrance animation's `transform`, so it stays centred;
+   it wraps instead of scrolling, so its "Turn into" menu is no longer clipped. */
+.selection-bubble { width: max-content; flex-wrap: wrap; justify-content: center; overflow: visible; }
+
+/* `/` menu: a tile, the name and what it does under it, the shortcut at the right. */
+.comet-trigger-menu { width: 340px; max-height: min(440px, 70vh); }
+.comet-trigger-group { padding: 12px 10px 5px; letter-spacing: .04em; text-transform: none; font-size: calc(11.5px * var(--interface-text-scale, 1)); }
+.comet-trigger-group:not(:first-child) { margin-top: 6px; border-top: 1px solid var(--border); }
+.comet-trigger-item { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 1px; padding: 6px 8px; }
+.comet-trigger-icon { grid-row: 1 / span 2; width: 38px; height: 38px; font-size: 15px; }
+.comet-trigger-label { grid-column: 2; }
+.comet-trigger-hint { grid-column: 2; margin: 0; justify-self: start; }
+.comet-trigger-label:last-child, .comet-trigger-label:has(+ .is-keys) { grid-row: 1 / span 2; }
+.comet-trigger-hint.is-keys { grid-column: 3; grid-row: 1 / span 2; justify-self: end; }
+
+/* Block controls: quiet until reached for, like AFFiNE's. */
+.comet-block-handle-btn { width: 22px; height: 24px; background: transparent; border-color: transparent; box-shadow: none; opacity: .65; }
+.comet-block-handle-btn:hover { background: var(--accent-soft); border-color: transparent; }
+.comet-block-menu { max-height: 70vh; overflow-y: auto; }
+
+.comet-smooth-caret { position: fixed; left: 0; top: 0; z-index: 90; width: 2px; border-radius: 1px; pointer-events: none; transition: transform 80ms cubic-bezier(.23, 1, .32, 1); }
+.has-smooth-caret { caret-color: transparent; }

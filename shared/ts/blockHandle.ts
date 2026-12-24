@@ -26,7 +26,7 @@
  */
 import { Extension } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 
 const blockHandleKey = new PluginKey("cometBlockHandle");
@@ -176,6 +176,22 @@ const duplicateBlock: BlockAction = (view, block) => {
   view.focus();
 };
 
+/** Swap a block with its neighbour above (-1) or below (1). */
+const moveBlock = (dir: 1 | -1): BlockAction => (view, block) => {
+  const { doc } = view.state;
+  const neighbour = dir < 0 ? doc.resolve(block.from).nodeBefore : doc.resolve(block.to).nodeAfter;
+  if (!neighbour) return;
+  const at = dir < 0 ? block.from - neighbour.nodeSize : block.from + neighbour.nodeSize;
+  const tr = view.state.tr.delete(block.from, block.to).insert(at, block.node);
+  tr.setSelection(TextSelection.near(tr.doc.resolve(at + 1)));
+  view.dispatch(tr.scrollIntoView());
+  view.focus();
+};
+
+const copyBlock: BlockAction = (_view, block) => {
+  void navigator.clipboard?.writeText(block.node.textBetween(0, block.node.content.size, "\n"));
+};
+
 const deleteBlock: BlockAction = (view, block) => {
   const { state } = view;
   const paragraph = state.schema.nodes.paragraph;
@@ -218,6 +234,10 @@ function menuFor(block: TopBlock): MenuEntry[] {
     entries.push({ label: "Quote", run: turnIntoQuote });
     entries.push({ label: "Code block", run: turnIntoCode });
   }
+  entries.push({ label: "Actions", heading: true });
+  entries.push({ label: "Move up", run: moveBlock(-1) });
+  entries.push({ label: "Move down", run: moveBlock(1) });
+  entries.push({ label: "Copy text", run: copyBlock });
   entries.push({ label: "Duplicate block", run: duplicateBlock });
   entries.push({ label: "Delete block", danger: true, run: deleteBlock });
   return entries;
@@ -315,9 +335,23 @@ class BlockHandleView {
     grip.type = "button";
     grip.className = "comet-block-handle-btn comet-block-grip";
     grip.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="5" r="1.7"/><circle cx="15" cy="5" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="19" r="1.7"/><circle cx="15" cy="19" r="1.7"/></svg>';
-    grip.title = "Block options";
+    grip.title = "Drag to move, click for options";
+    grip.draggable = true;
+    grip.addEventListener("dragstart", (event) => {
+      const block = this.currentBlock();
+      if (!block || !event.dataTransfer) return;
+      this.closeMenu();
+      const selection = NodeSelection.create(this.view.state.doc, block.from);
+      this.view.dispatch(this.view.state.tr.setSelection(selection));
+      // The editor's own drop handling moves the block; its drop cursor shows where.
+      this.view.dragging = { slice: selection.content(), move: true };
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", block.node.textContent);
+      const dom = this.view.nodeDOM(block.from);
+      if (dom instanceof HTMLElement) event.dataTransfer.setDragImage(dom, 0, 0);
+    });
+    grip.addEventListener("dragend", () => { this.pressing = false; this.view.dragging = null; this.place(); });
     grip.setAttribute("aria-label", "Block options");
-    grip.addEventListener("mousedown", (event) => event.preventDefault());
     grip.addEventListener("click", () => this.openMenu(grip));
     widget.append(plus, grip);
     host.appendChild(widget);

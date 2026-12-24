@@ -240,8 +240,8 @@ console.log('\nround three: the canvas, the table, the templates');
   check('a box far from everything is left where it was put', left.x === 400 && left.y === 400 && left.guides.length === 0);
   check('the canvas draws the guiding line while a box is dragged', board.includes('snapBox') && board.includes('todo-guide'));
   check('a connection can be turned around, from its own controls', board.includes('todo-link-flip') && css.includes('.todo-link-flip'));
-  check('a canvas about a file says so, and leads back to it', board.includes('canvas-back') && css.includes('.canvas-back'));
-  check('a file has one canvas, not a pile of copies', app.includes('A file has one canvas') && app.includes('Open in Canvas'));
+  check('an edgeless about a note says so, and leads back to it', board.includes('canvas-back') && css.includes('.canvas-back'));
+  check('a note has one edgeless, opened as a switch and not a copy', app.includes('The note\'s own edgeless surface') && app.includes('openEdgeless') && app.includes('.edgeless') && !app.includes('Open in Canvas'));
 
   // The table a note makes a moment ago is a table on screen.
   check('a new table is visible: laid out by its cells, not by a stored width', !notes.includes('resizable: true') && css.includes('table-layout: auto') && css.includes('min-width: 100%'));

@@ -100,13 +100,14 @@ console.log('\nthe block controls');
   const selected = editor.state.selection;
   check('pressing the line selects the whole block', !selected.empty && selected.from === 1 && selected.to === editor.state.doc.firstChild.content.size + 1);
 
-  // The plus writes no slash of its own and opens the block menu in the new line.
+  // The plus makes a line and nothing else: no menu, and nothing written
+  // into the note to summon one.
   const before = editor.state.doc.childCount;
   editor.commands.focus('end');
   plus?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
   check('the plus adds a block of its own', editor.state.doc.childCount === before + 1);
   check('and leaves nothing typed in it', editor.state.doc.lastChild.textContent === '');
-  check('the block menu is already open there, without a "/" in the note', Boolean(document.querySelector('.comet-trigger-menu')) && !editor.getMarkdown().includes('/'));
+  check('the plus opens no menu, and writes no "/" into the note', !document.querySelector('.comet-trigger-menu') && !editor.getMarkdown().includes('/'));
   editor.destroy();
   document.querySelector('.comet-trigger-menu')?.remove();
 }

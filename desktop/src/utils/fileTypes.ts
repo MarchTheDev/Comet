@@ -27,7 +27,8 @@ export function fileKind(path: string): FileKind {
   if (extension === "epub") return "ebook";
   if (extension === "url") return "link";
   if (extension === "comet-todo") return "todo";
-  if (extension === "canva" || extension === "comet-whiteboard") return "whiteboard";
+  // `.edgeless` is the name now; the two older endings still open.
+  if (extension === "edgeless" || extension === "canva" || extension === "comet-whiteboard") return "whiteboard";
   if (SPREADSHEET_EXTENSIONS.has(extension)) return "spreadsheet";
   if (ARCHIVE_EXTENSIONS.has(extension)) return "archive";
   return "other";
@@ -50,7 +51,7 @@ export function fileKindLabel(path: string): string {
   if (kind === "ebook") return "EPUB book";
   if (kind === "link") return "Web link";
   if (kind === "todo") return "To-do board";
-  if (kind === "whiteboard") return "Canvas";
+  if (kind === "whiteboard") return "Edgeless";
   if (kind === "archive") return `Compressed folder (${extensionOf(path).toUpperCase()})`;
   const extension = extensionOf(path);
   return extension ? `${extension.toUpperCase()} file` : "File";

@@ -117,6 +117,9 @@ const TURN_INTO: TurnRow[] = [
   { label: "To-do list", run: (editor) => void editor.chain().focus().toggleTaskList().run() },
   { label: "Quote", gap: "Blocks", run: (editor) => void editor.chain().focus().toggleBlockquote().run() },
   { label: "Code block", run: (editor) => void editor.chain().focus().toggleCodeBlock().run() },
+  // The table was only in the `/` menu; a selection can become one too.
+  { label: "Table", run: (editor) => void editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+  { label: "Mind map", run: (editor) => void editor.chain().focus().insertMindMap().run() },
 ];
 
 /** A press in the bar: drawn as an icon, named for the pointer and for a

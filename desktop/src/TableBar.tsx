@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Columns3, Rows3, Table2, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Columns3, PanelTop, Rows3, Table2, Trash2 } from "lucide-react";
 import type { Editor } from "@tiptap/core";
 
 /**
@@ -86,6 +86,17 @@ export function TableBar({ editor, active = false }: { editor: Editor | null; ac
       <button type="button" title="Delete this row" aria-label="Delete this row" onClick={run((current) => void current.chain().focus().deleteRow().run())}><Rows3 size={14} /><span className="table-bar-x">−</span></button>
       <button type="button" title="Delete this column" aria-label="Delete this column" onClick={run((current) => void current.chain().focus().deleteColumn().run())}><Columns3 size={14} /><span className="table-bar-x">−</span></button>
       <span className="table-bar-split" aria-hidden="true" />
+      {/* AFFiNE's tables keep a header row you can turn on and off. */}
+      <button
+        type="button"
+        className={editor.isActive("tableHeader") ? "is-on" : ""}
+        title="Header row"
+        aria-label="Toggle the header row"
+        aria-pressed={editor.isActive("tableHeader")}
+        onClick={run((current) => void current.chain().focus().toggleHeaderRow().run())}
+      >
+        <PanelTop size={14} />
+      </button>
       <button type="button" className="is-danger" title="Delete the whole table" aria-label="Delete the whole table" onClick={run((current) => void current.chain().focus().deleteTable().run())}><Trash2 size={14} /></button>
     </div>
   );

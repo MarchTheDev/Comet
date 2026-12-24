@@ -30,7 +30,6 @@ import { Extension } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
-import { openSlashMenuAt } from "./triggerMenus";
 import { blockIcon, iconForLabel } from "./blockIcons";
 
 const blockHandleKey = new PluginKey("cometBlockHandle");
@@ -62,12 +61,13 @@ function caretAt(view: EditorView, pos: number): void {
 }
 
 /**
- * `+`: a fresh block below this one, with the block menu already open in it.
+ * `+`: a fresh block below this one, with the caret waiting in it.
  *
- * Nothing is written into the note to summon the menu — no `/` left behind
- * by a menu dismissed without a choice — and the new block is a paragraph
- * even under a list, a quote or a table, where the next Enter would
- * otherwise continue whatever came before.
+ * One press, one thing: the plus makes a line. It does not open a menu, and
+ * nothing is written into the note to summon one — the menu has its own ways
+ * in (a typed `/`, or a press on the line beside the block). The new block is
+ * a paragraph even under a list, a quote or a table, where the next Enter
+ * would otherwise continue whatever came before.
  */
 function addBlockBelow(view: EditorView, block: TopBlock): void {
   const { state } = view;
@@ -85,7 +85,6 @@ function addBlockBelow(view: EditorView, block: TopBlock): void {
     caret = block.to + 1;
   }
   tr.setSelection(TextSelection.create(tr.doc, clampPos(tr.doc, caret)));
-  openSlashMenuAt(tr, caret);
   view.dispatch(tr.scrollIntoView());
   view.focus();
 }
@@ -325,6 +324,12 @@ class BlockHandleView {
     const overNote = Boolean(host && event.clientX >= host.left - 4 && event.clientX <= host.right + 4 && event.clientY >= host.top - 4 && event.clientY <= host.bottom + 4);
     this.pointerInside = overNote;
     if (!overNote) { this.hoverPos = null; this.queuePlace(); return; }
+    // Reach for the pair, and it holds still: the pointer is in the empty
+    // gutter beside the words, where the nearest block is not always the one
+    // the eye is on — re-aiming there is what made the pair jump away from
+    // the finger that was about to press it.
+    const textLeft = this.view.dom.getBoundingClientRect().left;
+    if (event.clientX < textLeft - 2) { this.queuePlace(); return; }
     try {
       const pos = this.view.posAtCoords({ left: event.clientX, top: event.clientY });
       this.hoverPos = pos ? Math.max(0, Math.min(pos.pos, this.view.state.doc.content.size)) : null;
@@ -526,7 +531,7 @@ class BlockHandleView {
     // Right-aligned to the words of the block, and centred on its first line,
     // so the pair sits beside the text instead of drifting above it, with a
     // finger's width of air between the two.
-    widget.style.transform = `translate(${Math.max(2, x - width - 12)}px, ${Math.max(0, y + (lineHeight - height) / 2)}px)`;
+    widget.style.transform = `translate(${Math.max(2, x - width - 6)}px, ${Math.max(0, y + (lineHeight - height) / 2)}px)`;
   }
 
   private openMenu(anchor: HTMLElement): void {

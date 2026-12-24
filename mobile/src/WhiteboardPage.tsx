@@ -38,7 +38,7 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
   const bounds = useMemo(() => (board ? boardBounds(board) : null), [board]);
   const { view, zoom, now: zoomNow, room, zoomTo, fit, least } = useZoomView(bounds, board !== null);
 
-  if (!board) return <div className="scroll"><Empty title="This canvas can't be read" text="Its file isn't a canvas Comet knows. Nothing in it was changed." /></div>;
+  if (!board) return <div className="scroll"><Empty title="This edgeless can't be read" text="Its file isn't a surface Comet knows. Nothing in it was changed." /></div>;
 
   const put = (next: WhiteboardDocument, soon = false) => { if (next === board) return; setBoard(next); onChange(serializeWhiteboard(next), soon); };
   const item = chosen ? board.items.find((found) => found.id === chosen) ?? null : null;
@@ -126,11 +126,11 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
             })}
           </div>
         </div>
-        {board.items.length === 0 && board.strokes.length === 0 ? <div className="board-empty"><Empty title="Nothing on this canvas yet" text="Add a card of text or of to-dos with the + button." /></div> : null}
+        {board.items.length === 0 && board.strokes.length === 0 ? <div className="board-empty"><Empty title="Nothing on this surface yet" text="Add a card of text or of to-dos with the + button." /></div> : null}
       </div>
-      <div className="board-zoom" role="group" aria-label="Size of the canvas">
+      <div className="board-zoom" role="group" aria-label="Size of the surface">
         <button type="button" aria-label="Smaller" disabled={zoom <= least} onClick={() => zoomTo(zoomNow.current / 1.25)}>−</button>
-        <button type="button" aria-label="Show the whole canvas" onClick={fit}>{Math.round(zoom * 100)}%</button>
+        <button type="button" aria-label="Show the whole surface" onClick={fit}>{Math.round(zoom * 100)}%</button>
         <button type="button" aria-label="Larger" disabled={zoom >= ZOOM_MOST} onClick={() => zoomTo(zoomNow.current * 1.25)}>+</button>
       </div>
       {item ? (
@@ -143,7 +143,7 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
         </div>
       ) : <Fab label="Add to the board" onClick={() => setSheet("add")}>{Icon.plus()}</Fab>}
       <footer className="note-foot"><span>{board.items.length === 1 ? "1 card" : `${board.items.length} cards`}</span><span className={failed ? "is-failed" : undefined} role="status">{state}</span></footer>
-      {sheet === "add" ? <ChoiceSheet title="Add to the canvas" onClose={() => setSheet(null)} choices={[{ label: "Text", icon: Icon.note(), run: () => add("text") }, { label: "To-do list", icon: Art.todo(), run: () => add("todo") }]} /> : null}
+      {sheet === "add" ? <ChoiceSheet title="Add to the surface" onClose={() => setSheet(null)} choices={[{ label: "Text", icon: Icon.note(), run: () => add("text") }, { label: "To-do list", icon: Art.todo(), run: () => add("todo") }]} /> : null}
       {sheet === "colour" && item ? (
         <Sheet title="Colour" onClose={() => setSheet(null)}>
           <div className="swatches">{["#9c9fe1", ...TEXT_COLOURS.filter((colour) => colour !== "#9c9fe1")].map((colour) => <button key={colour} type="button" className={item.color.toLowerCase() === colour ? "swatch is-on" : "swatch"} style={{ background: colour }} aria-label={`Colour ${colour}`} aria-pressed={item.color.toLowerCase() === colour} onClick={() => { put(withItem(board, item.id, { color: colour }), true); setSheet(null); }} />)}</div>

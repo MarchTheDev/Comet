@@ -26,18 +26,19 @@ views, plus tags, pins and favorites.
 
 **Search:** Filenames, note contents and tags from one window (`Ctrl/Cmd + K`).
 
-**Boards:** To-do boards and whiteboards that open beside your notes and save
-straight into the folder.
+**Boards:** To-do boards and edgeless surfaces that open beside your notes and
+save straight into the folder.
 
 **Read:** Images, a keyboard-driven audio and video player, PDFs,
 spreadsheets (`.xlsx`, `.xlsm` and `.ods`, with formulas shown beside their
 values), and EPUB books in a built-in reader.
 
-**Write:** Notes carry tables, to-do lists and equations, and two menus that
-appear as you type: `/` for blocks (headings, lists, quotes, tables, code,
-dividers) and `@` for linking other notes, tags and dates. Any file can be
-sent to a canvas as a card — “Open a copy in Canvas” — so a note can be read
-as a page and seen as part of a board.
+**Write:** Notes carry tables, to-do lists, equations and mind maps, and two
+menus that appear as you type: `/` for blocks (headings, lists, quotes, tables,
+mind maps, code, dividers) and `@` for linking other notes, tags and dates. A
+note has its own edgeless surface (`.edgeless`), opened from its top bar
+without making a copy: the note sits in the middle and what you write around it
+— notes, mind maps, shapes, arrows, pictures, files — lives there.
 
 **Calendar:** A calendar for each workspace with events, notes and `.ics`
 export, kept on this device.

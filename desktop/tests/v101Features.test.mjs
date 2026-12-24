@@ -553,7 +553,7 @@ function typeTextWithInputRules(editor, text) {
     });
 
   await act(async () => root.render(React.createElement(WhiteboardHarness)));
-  const stage = document.querySelector('[aria-label="Canvas"]');
+  const stage = document.querySelector('[aria-label="Edgeless surface"]');
   stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 700, right: 1000, bottom: 700 });
   Object.defineProperty(stage, 'clientWidth', { value: 1000, configurable: true });
   Object.defineProperty(stage, 'clientHeight', { value: 700, configurable: true });
@@ -562,7 +562,7 @@ function typeTextWithInputRules(editor, text) {
     [...document.querySelectorAll('.whiteboard-toolbar button')].find((b) => b.textContent.trim() === label);
 
   // Add a Text card
-  await click(toolbarButton('Text'));
+  await click(toolbarButton('Note'));
   const textCard = document.querySelector('.whiteboard-text');
   const textTitleWrap = textCard.querySelector('.whiteboard-title-wrap');
   const textTitleInput = textCard.querySelector('.whiteboard-title-input');
@@ -1018,7 +1018,7 @@ function typeTextWithInputRules(editor, text) {
     'displayEntryName hides .url and preserveRenamedExtension keeps .url / .md / board extensions when renaming titles',
     displayEntryName('YouTube - dQw4w9WgXcQ.url') === 'YouTube - dQw4w9WgXcQ' &&
       preserveRenamedExtension('YouTube - dQw4w9WgXcQ.url', 'Episode 1.2 Highlights') === 'Episode 1.2 Highlights.url' &&
-      preserveRenamedExtension('Old board.comet-whiteboard', 'New name') === 'New name.canva' && preserveRenamedExtension('Board.canva', 'Renamed') === 'Renamed.canva' &&
+      preserveRenamedExtension('Old board.comet-whiteboard', 'New name') === 'New name.edgeless' && preserveRenamedExtension('Board.canva', 'Renamed') === 'Renamed.edgeless' &&
       fileKind(preserveRenamedExtension('YouTube - dQw4w9WgXcQ.url', 'Episode 1.2 Highlights')) === 'link' &&
       preserveRenamedExtension('Welcome.md', 'Project Roadmap') === 'Project Roadmap.md' &&
       preserveRenamedExtension('Tasks.comet-todo', 'Sprint 2.0') === 'Sprint 2.0.comet-todo',
@@ -1082,7 +1082,7 @@ function typeTextWithInputRules(editor, text) {
   const wbBtn = (txt) =>
     [...document.querySelectorAll('.whiteboard-toolbar button')].find((b) => b.textContent.trim() === txt);
 
-  await act(async () => wbBtn('Text').click());
+  await act(async () => wbBtn('Note').click());
   const wbTextCard = document.querySelector('.whiteboard-text');
   const wbTextToolbar = wbTextCard?.querySelector('.whiteboard-text-toolbar');
   await act(async () => wbBtn('Link').click());

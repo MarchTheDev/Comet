@@ -112,7 +112,7 @@ console.log('\nstruck text in to-dos');
   check('and takes the marks away again', off.text === 'buy milk');
   check('Ctrl+Shift+S and Cmd+Shift+X are the shortcut', isStrikeShortcut({ key: 'S', ctrlKey: true, metaKey: false, shiftKey: true, altKey: false }) && isStrikeShortcut({ key: 'x', ctrlKey: false, metaKey: true, shiftKey: true, altKey: false }) && !isStrikeShortcut({ key: 's', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false }));
   check('messages name a board without its file ending', displayEntryName('Plan.comet-whiteboard') === 'Plan' && displayEntryName('List.comet-todo') === 'List');
-  check('canvases are canvases under either ending', fileKind('Board.canva') === 'whiteboard' && fileKind('Board.comet-whiteboard') === 'whiteboard' && fileKindLabel('Board.canva') === 'Canvas' && displayEntryName('Board.canva') === 'Board');
+  check('an edgeless opens under any of its three endings, and is named Edgeless', fileKind('Board.edgeless') === 'whiteboard' && fileKind('Board.canva') === 'whiteboard' && fileKind('Board.comet-whiteboard') === 'whiteboard' && fileKindLabel('Board.edgeless') === 'Edgeless' && displayEntryName('Board.edgeless') === 'Board');
 }
 
 // ---------------------------------------------------------------------------

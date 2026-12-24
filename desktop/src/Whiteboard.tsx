@@ -26,6 +26,7 @@ import {
   LoaderCircle,
   Maximize2,
   Minimize2,
+  Network,
   Minus,
   PaintBucket,
   PanelTop,
@@ -77,6 +78,7 @@ import { cleanNoteMarkdown } from "../../shared/ts/markdown";
 import {
   cometLinkExtension,
   noteBlockExtensions,
+  CometMindMap,
   splitHardBreaksBeforeListToggle,
 } from "./utils/noteExtensions";
 import { CometTriggerMenus } from "../../shared/ts/triggerMenus";
@@ -392,7 +394,7 @@ function WhiteboardRichText({
           link: false,
         }),
         cometLinkExtension,
-        ...noteBlockExtensions,
+        ...noteBlockExtensions, CometMindMap,
         // The same `/` blocks (and `@` dates) as a note, inside a canvas text box.
         CometTriggerMenus.configure({
           getTemplates: () => templateItems(workspaceRef.current.vault, workspaceRef.current.entries),
@@ -1153,6 +1155,8 @@ export function Whiteboard({
   const [shapeOpen, setShapeOpen] = useState(false);
   const [shapeTool, setShapeTool] = useState<WhiteboardShape | null>(null);
   const [pen, setPen] = useState(false);
+  /** The arrow tool: the next two cards pressed are joined. */
+  const [arrowTool, setArrowTool] = useState(false);
   const [penColor, setPenColor] = useState("#9c9fe1");
   const [penWidth, setPenWidth] = useState(4);
   const [draftShape, setDraftShape] = useState<{ shape: WhiteboardShape; start: Point; end: Point } | null>(null);
@@ -1289,7 +1293,7 @@ export function Whiteboard({
   const commit = (next: WhiteboardDocument, coalesceKey = "", skipHistory = false) => {
     const previous = latest.current;
     if (!onChange(next)) {
-      setError("This change exceeds the canvas's save limit. Your previous content is intact.");
+      setError("This change exceeds the surface's save limit. Your previous content is intact.");
       return false;
     }
     if (!skipHistory && previous !== next) historyRef.current.record(previous, coalesceKey);
@@ -1406,8 +1410,13 @@ export function Whiteboard({
     }, 60);
   };
 
+  /**
+   * `mindmap` is not a kind of card of its own: it is a text card whose first
+   * block is a mind map, so a map on the surface is written and moved like
+   * every other card.
+   */
   const add = (
-    type: WhiteboardItemType,
+    type: WhiteboardItemType | "mindmap",
     image = "",
     shape: WhiteboardShape = "rectangle",
     initialLinks: WhiteboardLinkEntry[] = [],
@@ -1416,7 +1425,13 @@ export function Whiteboard({
     setPen(false);
     setShapeOpen(false);
     setShapeTool(null);
-    const prototype = { ...newWhiteboardItem(type, 0, 0, image, shape), ...(initialSize ?? {}) };
+    const mindmap = type === "mindmap";
+    const prototype = { ...newWhiteboardItem(mindmap ? "text" : type, 0, 0, image, shape), ...(initialSize ?? {}) };
+    if (mindmap) {
+      prototype.text = `\`\`\`mindmap\nCentral idea\n  First branch\n  Second branch\n\`\`\``;
+      prototype.width = Math.max(prototype.width, 420);
+      prototype.height = Math.max(prototype.height, 300);
+    }
     const spot = findOpenWhiteboardSpot(
       latest.current.items,
       { width: prototype.width, height: prototype.height },
@@ -1432,7 +1447,7 @@ export function Whiteboard({
     if (commit({ ...latest.current, items: nextItems })) {
       bringToFront(created.id, nextItems);
       reveal(created);
-      if (type === "text" || type === "link") {
+      if (type === "text" || type === "link" || mindmap) {
         setPendingCardFocusId(created.id);
       }
     }
@@ -1677,6 +1692,8 @@ export function Whiteboard({
 
   const move = (event: ReactPointerEvent, item: WhiteboardItem, onClick?: () => void) => {
     if (event.button !== 0) return;
+    // With the arrow tool in hand, a card is the start of a connection.
+    if (arrowTool) { setArrowTool(false); connect(event, item); return; }
     event.preventDefault();
     event.stopPropagation();
     cleanupDrag.current?.();
@@ -1905,6 +1922,8 @@ export function Whiteboard({
   toolKeys.current = (key) => {
     switch (key) {
       case "t": add("text"); return true;
+      case "m": add("mindmap"); return true;
+      case "a": setArrowTool((value) => !value); setPen(false); setShapeOpen(false); setShapeTool(null); return true;
       case "d": add("todo"); return true;
       case "l": add("link"); return true;
       case "f": if (!vault) return false; setPickingFile(true); return true;
@@ -1940,18 +1959,18 @@ export function Whiteboard({
           <Square size={20} />
         </div>
         <div>
-          <span className="section-eyebrow">YOUR CANVAS</span>
+          <span className="section-eyebrow">YOUR EDGELESS</span>
           <h2 id="whiteboard-title">
             <button type="button" className="rename-title" title="Click to rename" onClick={onRename}>
               {name}
               <Pencil size={13} />
             </button>
           </h2>
-          <p>A canvas for your ideas.</p>
+          <p>An endless surface for your ideas.</p>
           {subjectPath && (
             // A canvas made from a file is that file's canvas: the way back
             // to the file is here, where it was left.
-            <button type="button" className="canvas-back" title="Open the file this canvas is about" onClick={() => onOpenFile?.(subjectPath)}>
+            <button type="button" className="canvas-back" title="Open the note this surface is about" onClick={() => onOpenFile?.(subjectPath)}>
               <ArrowUpRight size={12} /> {subjectName}
             </button>
           )}
@@ -1976,7 +1995,7 @@ export function Whiteboard({
         </div>
       </div>
 
-      <div className="whiteboard-toolbar" role="toolbar" aria-label="Canvas tools">
+      <div className="whiteboard-toolbar" role="toolbar" aria-label="Edgeless tools">
         {/* Full screen only, and only when saving failed: the board has the whole screen, without its name. */}
         <div className={`whiteboard-dock whiteboard-dock-title${saveState === "error" ? " has-problem" : ""}`}>
           <span className={`whiteboard-save-dot ${saveState}`} role="status" title={saveText} aria-label={saveText} />
@@ -1988,8 +2007,11 @@ export function Whiteboard({
         </div>
 
         <div className="whiteboard-dock whiteboard-dock-tools">
-          <button type="button" title="Add a text box (T)" onClick={() => add("text")}>
-            <Type size={16} /> <span className="tool-label">Text</span>
+          <button type="button" title="Add a note (T)" onClick={() => add("text")}>
+            <Type size={16} /> <span className="tool-label">Note</span>
+          </button>
+          <button type="button" title="Add a mind map (M)" onClick={() => add("mindmap")}>
+            <Network size={16} /> <span className="tool-label">Mind map</span>
           </button>
           <button type="button" title="Add a to-do list (D)" onClick={() => add("todo")}>
             <ListChecks size={16} /> <span className="tool-label">To-do</span>
@@ -2038,6 +2060,7 @@ export function Whiteboard({
                     onClick={() => {
                       setShapeTool(value);
                       setPen(false);
+                      setArrowTool(false);
                       setShapeOpen(false);
                     }}
                   >
@@ -2049,11 +2072,26 @@ export function Whiteboard({
           </div>
           <button
             type="button"
+            className={arrowTool ? "active" : ""}
+            aria-pressed={arrowTool}
+            title="Join two notes with an arrow (A)"
+            onClick={() => {
+              setArrowTool((value) => !value);
+              setPen(false);
+              setShapeOpen(false);
+              setShapeTool(null);
+            }}
+          >
+            <ArrowUpRight size={16} /> <span className="tool-label">Arrow</span>
+          </button>
+          <button
+            type="button"
             className={pen ? "active" : ""}
             aria-pressed={pen}
-            title="Draw on the canvas (P)"
+            title="Draw on the surface (P)"
             onClick={() => {
               setPen((value) => !value);
+              setArrowTool(false);
               setShapeOpen(false);
               setShapeTool(null);
             }}
@@ -2104,15 +2142,15 @@ export function Whiteboard({
             className="board-clear-button is-icon"
             disabled={!board.items.length && !board.connections.length && !board.strokes.length}
             onClick={() => setClearOpen(true)}
-            title="Clear canvas contents"
+            title="Clear the surface"
           >
-            <Trash2 size={15} /> <span className="tool-label">Clear canvas</span>
+            <Trash2 size={15} /> <span className="tool-label">Clear</span>
           </button>
           <span className="whiteboard-tool-sep" aria-hidden="true" />
           <button
             type="button"
             className="is-icon"
-            aria-label="Zoom canvas out"
+            aria-label="Zoom out"
             title="Zoom out (-)"
             onClick={() => setZoom((z) => Math.max(0.4, z - 0.1))}
           >
@@ -2130,7 +2168,7 @@ export function Whiteboard({
           <button
             type="button"
             className="is-icon"
-            aria-label="Zoom canvas in"
+            aria-label="Zoom in"
             title="Zoom in (+)"
             onClick={() => setZoom((z) => Math.min(2, z + 0.1))}
           >
@@ -2177,7 +2215,7 @@ export function Whiteboard({
       )}
       {clearOpen && (
         <ClearBoardDialog
-          kind="canvas"
+          kind="edgeless"
           onCancel={() => setClearOpen(false)}
           onConfirm={() => {
             if (!commit({ ...latest.current, items: [], connections: [], strokes: [] }, "", true)) {
@@ -2224,7 +2262,7 @@ export function Whiteboard({
       <div
         className={`todo-canvas whiteboard-stage${pen || shapeTool ? " pen-mode" : ""}`}
         ref={stage}
-        aria-label="Canvas"
+        aria-label="Edgeless surface"
         onScroll={growRoom}
         onDragOver={(event) => {
           // A file dragged in from the sidebar becomes a card that links to it.
@@ -2352,7 +2390,7 @@ export function Whiteboard({
               className="todo-connections-svg"
               width={dimensions.width}
               height={dimensions.height}
-              aria-label="Canvas connections and drawing"
+              aria-label="Edgeless connections and drawing"
             >
               {[...board.strokes, ...(draftStroke ? [draftStroke] : [])].map((stroke) => (
                 <path
@@ -2379,7 +2417,7 @@ export function Whiteboard({
                       className="todo-link-hit"
                       role="button"
                       tabIndex={0}
-                      aria-label="Select canvas connection"
+                      aria-label="Select a connection"
                       onClick={() => setSelected(key)}
                       onKeyDown={(event) => {
                         if (event.key === "Enter" || event.key === " ") {
@@ -2446,7 +2484,7 @@ export function Whiteboard({
                   <button
                     type="button"
                     className="todo-link-remove"
-                    aria-label="Remove canvas connection"
+                    aria-label="Remove this connection"
                     onClick={() => {
                       commit({
                         ...latest.current,
@@ -2658,7 +2696,7 @@ export function Whiteboard({
                   </div>
 
                   {item.type === "image" ? (
-                    <img src={item.image} alt={item.text || "Canvas image"} />
+                    <img src={item.image} alt={item.text || "Picture on the surface"} />
                   ) : item.type === "todo" ? (
                     <div className="whiteboard-item-content whiteboard-todo-body">
                       <div className="whiteboard-todo-list">
@@ -2667,7 +2705,7 @@ export function Whiteboard({
                           <input
                             type="checkbox"
                             checked={item.done}
-                            aria-label="Complete canvas to-do"
+                            aria-label="Complete this to-do"
                             onChange={(event) => update(item.id, { done: event.target.checked })}
                           />
                           <WhiteboardTodoText
@@ -2857,7 +2895,7 @@ export function Whiteboard({
             {!board.items.length && !board.strokes.length && (
               <div className="todo-canvas-empty">
                 <Square size={26} />
-                <strong>A blank canvas</strong>
+                <strong>A blank surface</strong>
                 <span>Add an item or choose the pen to draw.</span>
               </div>
             )}

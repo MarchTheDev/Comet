@@ -121,6 +121,8 @@ const SLASH_ITEMS: MenuItem[] = [
   { id: "code", label: "Code block", hint: "Lines of code", group: "Blocks", keys: "```", keywords: "code pre snippet" },
   { id: "equation", label: "Equation", hint: "A maths block, kept as a math code block", group: "Blocks", keywords: "equation math latex formula" },
   { id: "table", label: "Table", hint: "Rows and columns", group: "Blocks", keywords: "table grid rows columns spreadsheet" },
+  // AFFiNE's mind map, written as an outline and drawn as a map.
+  { id: "mindmap", label: "Mind map", hint: "An outline, drawn as a map", group: "Blocks", keywords: "mindmap mind map tree outline diagram brainstorm" },
   { id: "divider", label: "Divider", hint: "A horizontal rule", group: "Blocks", keys: "---", keywords: "divider rule hr separator line" },
   { id: "toc", label: "Table of contents", hint: "The note's headings, as a list", group: "Blocks", keywords: "toc contents headings index outline" },
   // The media list is gone; these two are the ones a note is written with.
@@ -351,6 +353,18 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
       tr.insert(afterBlock, Fragment.fromArray([rule.create(), paragraphType.create()]));
       return done(afterBlock + 2);
     }
+    case "mindmap": {
+      const map = schema.nodes.mindMap;
+      if (!map || !paragraphType) return done(active.from);
+      const words = "Central idea\\n  First branch\\n  Second branch";
+      const node = map.create(null, schema.text(words));
+      if (blockEnd === blockStart) {
+        tr.replaceWith(blockStart - 1, blockEnd + 1, Fragment.fromArray([node, paragraphType.create()]));
+        return done(blockStart + 2);
+      }
+      tr.insert(afterBlock, Fragment.fromArray([node, paragraphType.create()]));
+      return done(afterBlock + 3);
+    }
     case "table": {
       const table = schema.nodes.table;
       const row = schema.nodes.tableRow;
@@ -519,6 +533,7 @@ class TriggerPopup {
   /** The side menu of a row that has one, and which row it belongs to. */
   private flyout: HTMLDivElement | null = null;
   private flyoutIndex = -1;
+  private flyoutTimer = 0;
   private view: EditorView;
   /** Where the pointer rested when the arrow keys last moved the
    * highlight, and whether it has truly travelled since. Hovering syncs
@@ -562,8 +577,10 @@ class TriggerPopup {
           if (dx * dx + dy * dy > 36) this.mouseTravelled = true;
         }
       });
-      // Leaving the whole menu takes the side menu with it.
-      dom.addEventListener("mouseleave", () => this.closeFlyout());
+      // Leaving the whole menu takes the side menu with it — but only after a
+      // moment, so the pointer has time to cross the gap between the row and
+      // the panel beside it.
+      dom.addEventListener("mouseleave", () => this.closeFlyoutSoon());
       this.ownerDocument().body.appendChild(dom);
       this.dom = dom;
       this.signature = "";
@@ -660,16 +677,28 @@ class TriggerPopup {
     dom.querySelector<HTMLElement>(".comet-trigger-item.is-active")?.scrollIntoView?.({ block: "nearest" });
   }
 
-  /** The side menu of a row, opened beside it. */
+  /**
+   * The side menu of a row, opened beside the menu itself.
+   *
+   * It is a panel of its own on the page, not a child of the menu: a menu
+   * that scrolls would clip it, and a menu drawn a moment ago is not always
+   * the thing on top, so a child could sit under the rows that summoned it
+   * and take no presses at all. Beside it, above everything, it is pressable.
+   */
   showFlyout(active: ActiveTrigger, index: number): void {
     const item = active.items[index];
     const dom = this.dom;
     if (!item?.submenu?.length || !dom) return;
     if (this.flyout && this.flyoutIndex === index) return;
     this.closeFlyout();
-    const doc = this.ownerDocument();
     const current = triggerState(this.view.state)?.active;
     if (!current) return;
+    const doc = this.ownerDocument();
+    const row = dom.querySelector<HTMLElement>(`[data-index="${index}"]`);
+    const menuBox = dom.getBoundingClientRect();
+    const rowBox = row?.getBoundingClientRect() ?? menuBox;
+    const scale = Number(doc.documentElement.style.zoom) || 1;
+    const view = doc.defaultView;
     const flyout = doc.createElement("div");
     flyout.className = "comet-trigger-submenu";
     flyout.setAttribute("role", "menu");
@@ -700,23 +729,38 @@ class TriggerPopup {
       });
       flyout.appendChild(button);
     }
-    dom.appendChild(flyout);
-    // Beside the row, or on the other side when there is no room on this one.
-    const row = dom.querySelector<HTMLElement>(`[data-index="${index}"]`);
-    const scale = Number(doc.documentElement.style.zoom) || 1;
-    const view = doc.defaultView;
-    const room = (view?.innerWidth ?? 1024) - dom.getBoundingClientRect().right;
-    flyout.style.top = `${Math.max(4, (row?.offsetTop ?? 0) - 6)}px`;
-    if (room < 190 * scale) {
-      flyout.classList.add("to-left");
-      flyout.style.left = "auto";
-      flyout.style.right = "100%";
-    } else {
-      flyout.style.left = "calc(100% - 4px)";
-      flyout.style.right = "auto";
-    }
+    flyout.addEventListener("mouseenter", () => this.holdFlyout());
+    flyout.addEventListener("mouseleave", () => this.closeFlyoutSoon());
+    doc.body.appendChild(flyout);
+    const width = flyout.getBoundingClientRect().width || 200;
+    const room = (view?.innerWidth ?? 1024) / scale - menuBox.right / scale;
+    const toLeft = room < width + 16;
+    flyout.style.top = `${Math.max(8, rowBox.top / scale - 6)}px`;
+    flyout.style.left = toLeft
+      ? `${Math.max(8, menuBox.left / scale - width - 4)}px`
+      : `${menuBox.right / scale - 4}px`;
     this.flyout = flyout;
     this.flyoutIndex = index;
+  }
+
+  /** Keep the side menu while the pointer is on it. */
+  private holdFlyout(): void {
+    if (this.flyoutTimer) {
+      this.ownerDocument().defaultView?.clearTimeout(this.flyoutTimer);
+      this.flyoutTimer = 0;
+    }
+  }
+
+  /** Take the side menu away once the pointer has had time to reach it. */
+  private closeFlyoutSoon(): void {
+    if (!this.flyout) return;
+    this.holdFlyout();
+    const win = this.ownerDocument().defaultView;
+    if (!win) { this.closeFlyout(); return; }
+    this.flyoutTimer = win.setTimeout(() => {
+      this.flyoutTimer = 0;
+      this.closeFlyout();
+    }, 140);
   }
 
   /** Whether a side menu is open for this row. */
@@ -725,6 +769,7 @@ class TriggerPopup {
   }
 
   closeFlyout(): void {
+    this.holdFlyout();
     this.flyout?.remove();
     this.flyout = null;
     this.flyoutIndex = -1;

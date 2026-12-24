@@ -158,6 +158,11 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .mode-hint { display: flex; align-items: center; gap: 7px; color: #96a8b1; font-size: calc(11px * var(--interface-text-scale, 1)); }
 .document-body { min-height: 380px; padding: 48px clamp(30px, 7.5vw, 108px) 62px; }
 .rich-editor { position: relative; max-width: 760px; min-height: 250px; margin: 0 auto; }
+/* The gutter the block controls sit in is always there — while writing and
+   while reading, whether the controls have been drawn yet or not — so the
+   words never shift sideways when they appear, and the ghost text of an empty
+   note stands exactly where its first letter will. */
+.rich-editor .ProseMirror { padding-left: 48px; }
 .comet-editor-prose { min-height: 250px; color: #657681; outline: 0; font-size: calc(14px * var(--interface-text-scale, 1)); font-weight: 450; line-height: 1.9; overflow-wrap: anywhere; }
 .comet-editor-prose:focus-visible { outline: 0; }
 .comet-editor-prose h1, .comet-editor-prose h2, .comet-editor-prose h3, .comet-editor-prose h4 { color: #344c5b; font-weight: 750; letter-spacing: -.04em; line-height: 1.3; }
@@ -4245,22 +4250,34 @@ button.whiteboard-file-head { touch-action: none; }
 
 /* The `/` and `@` menus, and the bar that follows a selection. */
 @keyframes comet-trigger-in { from { opacity: 0; transform: translateY(4px) scale(.985); } }
-.selection-bubble { position: fixed; z-index: 110; display: flex; align-items: center; gap: 2px; padding: 5px 7px; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, var(--panel) 96%, transparent); box-shadow: 0 10px 30px #0004; backdrop-filter: blur(8px); animation: comet-trigger-in .12s ease-out; }
-.selection-bubble .format-button { width: 32px; height: 32px; }
+/* The bar that follows a selection: one calm row of presses, grouped by what
+   they do, with what is not pressed every day behind a menu. It sits over the
+   words it acts on — never wider than the window it floats in. */
+.selection-bubble { position: fixed; z-index: 110; display: flex; align-items: center; width: max-content; max-width: min(760px, calc(100vw - 16px)); overflow: visible; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, var(--panel) 96%, transparent); box-shadow: 0 2px 6px #0002, 0 14px 34px #0004; backdrop-filter: blur(10px); animation: comet-trigger-in .12s ease-out; }
+.selection-bubble::-webkit-scrollbar { display: none; }
+.bubble-row { display: flex; align-items: center; gap: 1px; }
+.selection-bubble .format-button, .selection-bubble .color-menu-trigger { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 7px; }
+.selection-bubble .format-divider { flex: 0 0 1px; height: 18px; margin: 0 4px; background: var(--border); }
 .bubble-colour-mark { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1; }
 .bubble-colour-letter { font-size: 13px; font-weight: 750; padding-bottom: 1px; border-bottom: 3px solid #263f4f; }
 .bubble-colour-bar { width: 14px; height: 3px; border-radius: 2px; }
-.bubble-font-a { font-weight: 800; line-height: 1; color: var(--text); }
-.bubble-font-a.is-small { font-size: 10px; }
-.bubble-font-a.is-large { font-size: 16px; }
-.bubble-turn-wrap { position: relative; display: flex; flex: 0 0 auto; }
-.bubble-turn-btn { display: flex; align-items: center; gap: 3px; height: 32px; padding: 0 7px; border-radius: 8px; color: var(--text); font-size: calc(12px * var(--interface-text-scale, 1)); font-weight: 650; white-space: nowrap; }
-.bubble-turn-btn:hover { background: var(--accent-soft); }
-.bubble-turn-pop { position: absolute; top: calc(100% + 7px); left: 0; z-index: 6; min-width: 172px; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); box-shadow: 0 2px 8px #0002, 0 16px 40px #0004; animation: comet-trigger-in .12s ease-out; }
-.bubble-turn-pop button { display: flex; width: 100%; padding: 6px 8px; border-radius: 8px; color: var(--text); font-size: calc(12.5px * var(--interface-text-scale, 1)); font-weight: 550; text-align: left; white-space: nowrap; }
-.bubble-turn-pop button:hover { background: var(--accent-soft); }
-.bubble-turn-pop button.is-active { background: var(--accent-soft); font-weight: 700; }
-.format-keys-hint { align-self: center; padding: 0 7px; color: var(--text-muted); font-size: calc(10.5px * var(--interface-text-scale, 1)); white-space: nowrap; }
+.bubble-menu-wrap { position: relative; display: flex; flex: 0 0 auto; }
+.bubble-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 30px; padding: 0 7px; border: 0; border-radius: 7px; background: transparent; color: var(--text-secondary); font-size: calc(12px * var(--interface-text-scale, 1)); font-weight: 650; white-space: nowrap; }
+.bubble-trigger.is-icon { width: 30px; padding: 0; }
+.bubble-trigger:hover:not(:disabled), .bubble-trigger[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+.bubble-trigger:disabled { opacity: .35; }
+.bubble-turn .bubble-trigger-text { max-width: 98px; overflow: hidden; text-overflow: ellipsis; }
+.bubble-pop { position: absolute; top: calc(100% + 8px); left: 0; z-index: 12; min-width: 190px; padding: 5px; border: 1px solid var(--border); border-radius: 11px; background: var(--panel); box-shadow: 0 2px 8px #0002, 0 18px 40px #0004; animation: comet-trigger-in .12s ease-out; }
+.bubble-pop.to-right { left: auto; right: 0; }
+.bubble-pop-heading { padding: 7px 8px 3px; color: var(--text-muted); font-size: calc(9.5px * var(--interface-text-scale, 1)); font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+.bubble-pop button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font-size: calc(12.5px * var(--interface-text-scale, 1)); font-weight: 550; text-align: left; white-space: nowrap; }
+.bubble-pop button:hover { background: var(--accent-soft); }
+.bubble-pop button.is-active { color: var(--accent-ink); font-weight: 700; }
+.bubble-pop button.is-danger { color: #e5484d; }
+.bubble-pop-check { margin-left: auto; color: var(--accent-ink); }
+.bubble-pop-a { display: grid; flex: 0 0 16px; place-items: center; font-weight: 800; line-height: 1; }
+.bubble-pop-a.is-small { font-size: 10px; }
+.bubble-pop-a.is-large { font-size: 16px; }
 
 /* One drag overlay for the sidebar ("Your files") and the groups: the target
    itself is tinted and ringed from the inside, the insertion lines stay thin,
@@ -4295,9 +4312,6 @@ button.whiteboard-file-head { touch-action: none; }
    the rows they belong to. */
 .system-path { text-decoration-style: solid; text-decoration-thickness: 1px; }
 .system-path:hover { background: var(--accent-soft); border-radius: 3px; }
-.selection-bubble { max-width: min(724px, calc(100vw - 16px)); overflow-x: auto; scrollbar-width: none; }
-.selection-bubble::-webkit-scrollbar { display: none; }
-.selection-bubble .format-button, .selection-bubble .color-menu-trigger { flex: 0 0 auto; }
 .selection-bubble .color-menu-trigger { width: 32px; height: 32px; }
 .selection-bubble .toolbar-select .app-select-trigger { min-width: 106px; height: 32px; padding: 0 8px; font-size: calc(12.5px * var(--interface-text-scale, 1)); }
 .selection-bubble .size-select .app-select-trigger { min-width: 68px; }
@@ -4334,21 +4348,32 @@ button.whiteboard-file-head { touch-action: none; }
 .comet-ghost { color: var(--text-muted); opacity: .6; pointer-events: none; user-select: none; }
 .comet-ghost-off .comet-ghost { display: none; }
 
-/* The block handle at a block's left: `+` for a new block, the grip for the
-   block's own menu. The editor keeps a 48px gutter while editable. */
+/* The controls at a block's left (shared/ts/blockHandle.ts): a plus for a new
+   block below, and a short line that takes the block. They sit in the gutter
+   the editor keeps on the left of the words, they are one calm grey until they
+   are reached for, and they belong to the block being written in. */
 .ProseMirror.comet-block-gutter { padding-left: 48px; }
-.comet-block-handle { position: absolute; left: 0; top: 0; z-index: 30; display: flex; align-items: center; gap: 2px; pointer-events: none; transition: opacity .12s ease; }
-.comet-block-handle-btn { pointer-events: auto; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); box-shadow: 0 1px 4px #0002; color: var(--text-muted); line-height: 1; opacity: .88; transition: background-color .12s ease, color .12s ease, border-color .12s ease, opacity .12s ease; }
-.comet-block-handle-btn svg { width: 15px; height: 15px; display: block; }
-.comet-block-handle-btn:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--text); opacity: 1; }
+.comet-block-handle { position: absolute; left: 0; top: 0; z-index: 30; display: flex; align-items: center; gap: 1px; padding: 1px; border-radius: 9px; pointer-events: none; transition: background-color .12s ease, box-shadow .12s ease; }
+.comet-block-handle:hover { background: color-mix(in srgb, var(--panel) 92%, transparent); box-shadow: 0 1px 6px #1a2b381c; }
+.comet-block-handle-btn { position: relative; pointer-events: auto; width: 22px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--text-muted); line-height: 1; opacity: .8; transition: background-color .12s ease, color .12s ease, opacity .12s ease; }
+/* A little more room than the mark draws: the press is what was hard to hit. */
+.comet-block-handle-btn::after { content: ""; position: absolute; inset: -3px; border-radius: 8px; }
+.comet-block-handle-btn svg { width: 16px; height: 16px; display: block; }
+.comet-block-handle-btn:hover { background: var(--accent-soft); color: var(--accent-ink); opacity: 1; }
+.comet-block-handle-btn:active { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .comet-block-grip { cursor: grab; }
 .comet-block-grip:active { cursor: grabbing; }
-.comet-block-menu { position: fixed; z-index: 130; width: 212px; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); box-shadow: 0 12px 36px #0005; animation: comet-trigger-in .12s ease-out; }
-.comet-block-menu-heading { padding: 7px 8px 3px; color: var(--text-muted); font-size: calc(10px * var(--interface-text-scale, 1)); font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
-.comet-block-menu-item { display: block; width: 100%; padding: 7px 8px; border-radius: 8px; color: var(--text); font-size: calc(12.5px * var(--interface-text-scale, 1)); text-align: left; }
-.comet-block-menu-item:hover { background: var(--accent-soft); }
+.comet-block-menu { position: fixed; z-index: 130; min-width: 224px; max-height: 70vh; overflow-y: auto; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); box-shadow: 0 2px 8px #0002, 0 18px 44px #0004; animation: comet-trigger-in .12s ease-out; }
+.comet-block-menu-heading { padding: 8px 9px 3px; color: var(--text-muted); font-size: calc(9.5px * var(--interface-text-scale, 1)); font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+.comet-block-menu-heading:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--border); padding-top: 9px; }
+.comet-block-menu-item { display: flex; align-items: center; gap: 9px; width: 100%; padding: 5px 7px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font-size: calc(12.5px * var(--interface-text-scale, 1)); font-weight: 550; text-align: left; }
+.comet-block-menu-glyph { flex: 0 0 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; background: var(--panel-soft); color: var(--text-secondary); font-size: calc(10.5px * var(--interface-text-scale, 1)); font-weight: 750; line-height: 1; }
+.comet-block-menu-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comet-block-menu-item:hover { background: var(--accent-soft); color: var(--accent-ink); }
+.comet-block-menu-item:hover .comet-block-menu-glyph { background: var(--panel); color: var(--accent-ink); }
 .comet-block-menu-item.is-danger { color: #e5484d; }
-@media (prefers-reduced-motion: reduce) { .comet-block-menu { animation: none; } .comet-block-handle-btn { transition: none; } }
+.comet-block-menu-item.is-danger .comet-block-menu-glyph { color: #e5484d; background: color-mix(in srgb, #e5484d 12%, transparent); }
+@media (prefers-reduced-motion: reduce) { .comet-block-menu { animation: none; } .comet-block-handle-btn, .comet-block-handle { transition: none; } }
 
 /* The note's top bar, kept minimal the way AFFiNE keeps its own: back and
    forward, the title, then on the right only the save state, the view
@@ -4393,28 +4418,40 @@ button.whiteboard-file-head { touch-action: none; }
 .subscription-row-confirm { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 650; }
 @media (hover: none) { .subscription-row-actions .subscription-edit, .subscription-delete-row { opacity: 1; } }
 
-/* The ghost takes no room, so the caret stays at the start of an empty line. */
-.comet-ghost { position: absolute; white-space: nowrap; }
+/* The ghost sits exactly where the first letter of the block would be: it is
+   part of the line rather than floating above it, so it can never stand to the
+   left of the words it stands in for, and it keeps no room of its own, so the
+   caret waits at the start of the empty line. */
+.comet-ghost { display: inline-block; width: 0; overflow: visible; white-space: nowrap; vertical-align: baseline; }
 
-/* Selection bar: `translate` composes with the entrance animation's `transform`, so it stays centred;
-   it wraps instead of scrolling, so its "Turn into" menu is no longer clipped. */
-.selection-bubble { width: max-content; flex-wrap: wrap; justify-content: center; overflow: visible; }
-
-/* `/` menu: a tile, the name and what it does under it, the shortcut at the right. */
-.comet-trigger-menu { width: 340px; max-height: min(440px, 70vh); }
-.comet-trigger-group { padding: 12px 10px 5px; letter-spacing: .04em; text-transform: none; font-size: calc(11.5px * var(--interface-text-scale, 1)); }
-.comet-trigger-group:not(:first-child) { margin-top: 6px; border-top: 1px solid var(--border); }
-.comet-trigger-item { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 1px; padding: 6px 8px; }
-.comet-trigger-icon { grid-row: 1 / span 2; width: 38px; height: 38px; font-size: 15px; }
-.comet-trigger-label { grid-column: 2; }
-.comet-trigger-hint { grid-column: 2; margin: 0; justify-self: start; }
+/* The `/` menu (shared/ts/triggerMenus.ts): the blocks a line can become, in
+   one calm list. A quiet sign in a hairline tile, the name, and what the block
+   does or the keys that do the same — under group headings that separate the
+   everyday blocks from the rest, so a long list still reads at a glance. */
+.comet-trigger-menu { width: 336px; max-height: min(430px, 72vh); padding: 6px; border-radius: 13px; }
+.comet-trigger-group { display: flex; align-items: center; gap: 8px; padding: 10px 9px 4px; color: var(--text-muted); font-size: calc(9.5px * var(--interface-text-scale, 1)); font-weight: 750; letter-spacing: .09em; text-transform: uppercase; }
+.comet-trigger-group:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--border); padding-top: 11px; }
+.comet-trigger-item { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 1px; align-items: center; padding: 5px 8px; border-radius: 8px; }
+.comet-trigger-item.is-active { background: color-mix(in srgb, var(--accent-soft) 80%, transparent); }
+.comet-trigger-icon { grid-row: 1 / span 2; width: 28px; height: 28px; border-radius: 7px; background: var(--panel-soft); border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); color: var(--text-secondary); font-size: calc(11px * var(--interface-text-scale, 1)); font-weight: 750; }
+.comet-trigger-item.is-active .comet-trigger-icon { background: var(--panel); border-color: var(--accent); color: var(--accent-ink); }
+.comet-trigger-label { grid-column: 2; font-size: calc(12.5px * var(--interface-text-scale, 1)); font-weight: 600; }
+.comet-trigger-hint { grid-column: 2; margin: 0; justify-self: start; font-size: calc(10.5px * var(--interface-text-scale, 1)); color: var(--text-muted); }
 .comet-trigger-label:last-child, .comet-trigger-label:has(+ .is-keys) { grid-row: 1 / span 2; }
-.comet-trigger-hint.is-keys { grid-column: 3; grid-row: 1 / span 2; justify-self: end; }
+.comet-trigger-hint.is-keys { grid-column: 3; grid-row: 1 / span 2; justify-self: end; padding: 1px 5px; border-radius: 5px; background: var(--panel-soft); border: 1px solid var(--border); color: var(--text-muted); font-size: calc(9.5px * var(--interface-text-scale, 1)); }
+.comet-trigger-foot { gap: 12px; padding: 7px 9px 3px; margin-top: 5px; border-top: 1px solid var(--border); font-size: calc(9.5px * var(--interface-text-scale, 1)); }
 
-/* Block controls: quiet until reached for, like AFFiNE's. */
-.comet-block-handle-btn { width: 22px; height: 24px; background: transparent; border-color: transparent; box-shadow: none; opacity: .65; }
-.comet-block-handle-btn:hover { background: var(--accent-soft); border-color: transparent; }
-.comet-block-menu { max-height: 70vh; overflow-y: auto; }
-
-.comet-smooth-caret { position: fixed; left: 0; top: 0; z-index: 90; width: 2px; border-radius: 1px; pointer-events: none; transition: transform 80ms cubic-bezier(.23, 1, .32, 1); }
+/* The caret that glides with the typing (utils/smoothCaret.ts), and the words
+   arriving (utils/typingMotion.ts): a letter takes a tenth of a second to come
+   to full strength, so fast typing reads as one motion. Both step aside for
+   anyone who asked motion to be reduced, and the words step aside for the
+   Soft typing switch as well. */
+.comet-smooth-caret { position: fixed; left: 0; top: 0; z-index: 90; width: 2px; border-radius: 1px; pointer-events: none; transition: transform 72ms cubic-bezier(.22, .61, .36, 1); will-change: transform; }
 .has-smooth-caret { caret-color: transparent; }
+@keyframes comet-typed-in { from { opacity: .4; } to { opacity: 1; } }
+.comet-typed { animation: comet-typed-in 120ms ease-out; }
+:root[data-soft-typing="off"] .comet-typed { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .comet-smooth-caret { transition: none; }
+  .comet-typed { animation: none; }
+}

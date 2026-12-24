@@ -28,6 +28,7 @@ import { Extension } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
+import { openSlashMenuAt } from "./triggerMenus";
 
 const blockHandleKey = new PluginKey("cometBlockHandle");
 
@@ -57,7 +58,14 @@ function caretAt(view: EditorView, pos: number): void {
   view.dispatch(tr);
 }
 
-/** `+`: a fresh block below this one, with the slash menu already open in it. */
+/**
+ * `+`: a fresh block below this one, with the block menu already open in it.
+ *
+ * Nothing is written into the note to summon the menu — no `/` left behind
+ * by a menu dismissed without a choice — and the new block is a paragraph
+ * even under a list, a quote or a table, where the next Enter would
+ * otherwise continue whatever came before.
+ */
 function addBlockBelow(view: EditorView, block: TopBlock): void {
   const { state } = view;
   const paragraph = state.schema.nodes.paragraph;
@@ -66,16 +74,44 @@ function addBlockBelow(view: EditorView, block: TopBlock): void {
   let caret: number;
   if (block.node.isTextblock && block.node.content.size === 0 && !block.node.type.spec.code) {
     // Already an empty line: the new block is this one.
-    tr.insertText("/", block.from + 1);
-    caret = block.from + 2;
+    caret = block.from + 1;
   } else {
+    // Below the whole block, which for a list or a quote is below its last
+    // line, not inside it.
     tr.insert(block.to, paragraph.create());
-    tr.insertText("/", block.to + 1);
-    caret = block.to + 2;
+    caret = block.to + 1;
   }
   tr.setSelection(TextSelection.create(tr.doc, clampPos(tr.doc, caret)));
-  view.dispatch(tr);
+  openSlashMenuAt(tr, caret);
+  view.dispatch(tr.scrollIntoView());
   view.focus();
+}
+
+/**
+ * The little line beside a block: select the block itself, so the formatting
+ * bar appears over it and everything in it can be restyled at once. This is
+ * what "select the whole block" means here — the words of the block are
+ * selected, so the same bar that follows a hand-made selection follows this.
+ */
+function selectWholeBlock(view: EditorView, block: TopBlock): void {
+  const { state } = view;
+  const tr = state.tr;
+  if (block.node.isTextblock && block.node.content.size > 0) {
+    tr.setSelection(TextSelection.create(tr.doc, block.from + 1, block.to - 1));
+  } else {
+    tr.setSelection(NodeSelection.create(tr.doc, block.from));
+  }
+  view.dispatch(tr.scrollIntoView());
+  view.focus();
+}
+
+/** Whether the block is already selected — a second press on the line then
+ * means the block's own menu, where "Turn into" and "Delete" live. */
+function blockIsSelected(view: EditorView, block: TopBlock): boolean {
+  const { selection } = view.state;
+  if (selection instanceof NodeSelection) return selection.from === block.from;
+  if (selection.empty) return false;
+  return selection.from <= block.from + 1 && selection.to >= block.to - 1;
 }
 
 type BlockAction = (view: EditorView, block: TopBlock) => void;
@@ -243,16 +279,45 @@ function menuFor(block: TopBlock): MenuEntry[] {
   return entries;
 }
 
+/** A one-sign mark for a block menu row: the block it turns the line into, or
+ * the action it takes. Text, not an image, so it takes its colour and size
+ * from the menu around it. */
+function blockGlyph(label: string): string {
+  const named: Record<string, string> = {
+    Text: "¶",
+    "Heading 1": "H1",
+    "Heading 2": "H2",
+    "Heading 3": "H3",
+    "Heading 4": "H4",
+    "Bulleted list": "•",
+    "Numbered list": "1.",
+    "To-do list": "☑",
+    Quote: "❝",
+    "Code block": "</>",
+    "Move up": "↑",
+    "Move down": "↓",
+    "Copy text": "⧉",
+    "Duplicate block": "❐",
+    "Delete block": "✕",
+  };
+  return named[label] ?? "¶";
+}
+
 class BlockHandleView {
   private widget: HTMLDivElement | null = null;
   private menu: HTMLDivElement | null = null;
   private hostEl: HTMLElement | null = null;
   private hoverPos: number | null = null;
   private pressing = false;
+  /** Whether the pointer is somewhere in the editor: the controls are for
+   * the place being written in, so they keep away from a note merely on
+   * screen. */
+  private pointerInside = false;
   private ready = false;
   private frame = 0;
   private onMove = (event: MouseEvent) => {
     if (!this.view.editable) return;
+    this.pointerInside = true;
     // Moving onto the controls themselves must not re-aim them: the pointer
     // has left the text, and the block nearest those coordinates is not
     // necessarily this one — that was the handle jumping away mid-reach.
@@ -272,10 +337,17 @@ class BlockHandleView {
     if (this.pressing) { this.pressing = false; this.place(); }
   };
   private onResize = () => this.queuePlace();
+  private onEnter = () => {
+    this.pointerInside = true;
+    this.queuePlace();
+  };
   private onLeave = () => {
+    this.pointerInside = false;
     this.hoverPos = null;
     this.queuePlace();
   };
+  private onFocus = () => this.queuePlace();
+  private onBlur = () => this.queuePlace();
   private onDocMouseDown = (event: MouseEvent) => {
     if (!this.menu) return;
     const target = event.target instanceof Element ? event.target : null;
@@ -319,13 +391,15 @@ class BlockHandleView {
     widget.setAttribute("aria-hidden", "false");
     const plus = doc.createElement("button");
     plus.type = "button";
-    plus.className = "comet-block-handle-btn";
+    plus.className = "comet-block-handle-btn comet-block-plus";
     // Drawn, not typed: a text "+" or dotted grip renders at whatever size
     // the platform fancies, and too small and faint is how these controls
-    // became invisible. Two honest little drawings, sized by CSS.
-    plus.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
-    plus.title = "New block below";
-    plus.setAttribute("aria-label", "New block below");
+    // became invisible. The plus is two crossed strokes; the handle beside it
+    // is one short line with rounded ends — the quietest mark that still says
+    // "this is the block", and the one asked for.
+    plus.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg>';
+    plus.title = "Insert a block below";
+    plus.setAttribute("aria-label", "Insert a block below");
     plus.addEventListener("mousedown", (event) => event.preventDefault());
     plus.addEventListener("click", () => {
       const block = this.currentBlock();
@@ -334,12 +408,14 @@ class BlockHandleView {
     const grip = doc.createElement("button");
     grip.type = "button";
     grip.className = "comet-block-handle-btn comet-block-grip";
-    grip.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="5" r="1.7"/><circle cx="15" cy="5" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="19" r="1.7"/><circle cx="15" cy="19" r="1.7"/></svg>';
-    grip.title = "Drag to move, click for options";
+    grip.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg>';
+    grip.title = "Select this block · drag to move · press again for options";
     grip.draggable = true;
+    let dragged = false;
     grip.addEventListener("dragstart", (event) => {
       const block = this.currentBlock();
       if (!block || !event.dataTransfer) return;
+      dragged = true;
       this.closeMenu();
       const selection = NodeSelection.create(this.view.state.doc, block.from);
       this.view.dispatch(this.view.state.tr.setSelection(selection));
@@ -351,8 +427,21 @@ class BlockHandleView {
       if (dom instanceof HTMLElement) event.dataTransfer.setDragImage(dom, 0, 0);
     });
     grip.addEventListener("dragend", () => { this.pressing = false; this.view.dragging = null; this.place(); });
-    grip.setAttribute("aria-label", "Block options");
-    grip.addEventListener("click", () => this.openMenu(grip));
+    grip.setAttribute("aria-label", "Select the block, or drag it");
+    grip.addEventListener("click", () => {
+      // A drag that ended where it began is a drag, not a press.
+      if (dragged) { dragged = false; return; }
+      const block = this.currentBlock();
+      if (!block) return;
+      if (blockIsSelected(this.view, block)) this.openMenu(grip);
+      else { this.closeMenu(); selectWholeBlock(this.view, block); }
+    });
+    // The block's own menu is the right-hand answer everywhere else, so it
+    // is here too: turn into, move, duplicate, delete.
+    grip.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      this.openMenu(grip);
+    });
     widget.append(plus, grip);
     host.appendChild(widget);
     this.widget = widget;
@@ -361,7 +450,10 @@ class BlockHandleView {
     this.hostEl = host;
     host.addEventListener("mousemove", this.onMove);
     host.addEventListener("mouseleave", this.onLeave);
+    host.addEventListener("mouseenter", this.onEnter);
     host.addEventListener("mousedown", this.onDown);
+    view.dom.addEventListener("focus", this.onFocus);
+    view.dom.addEventListener("blur", this.onBlur);
     doc.addEventListener("mouseup", this.onUp, true);
     doc.defaultView?.addEventListener("resize", this.onResize);
     doc.addEventListener("mousedown", this.onDocMouseDown, true);
@@ -394,8 +486,15 @@ class BlockHandleView {
   private place(): void {
     const widget = this.widget;
     if (!widget) return;
-    const hide = () => { widget.style.display = "none"; widget.style.visibility = "hidden"; };
+    const hide = () => {
+      widget.style.display = "none";
+      widget.style.visibility = "hidden";
+    };
     if (!this.view.editable) { hide(); return; }
+    // The controls belong to the block being written in: they come with the
+    // pointer and stay while the note has the caret, and they are not drawn
+    // over a note that is only being looked at.
+    if (!this.pointerInside && !this.view.hasFocus()) { hide(); return; }
     // While the button is held (placing the caret, starting a selection)
     // the controls hold still where they are instead of vanishing and
     // popping back — that blink beside the first line is what made a
@@ -403,7 +502,7 @@ class BlockHandleView {
     if (this.pressing) return;
     const block = this.currentBlock();
     if (!block) { hide(); return; }
-    let coords: { left: number; top: number } | null = null;
+    let coords: { left: number; top: number; bottom: number } | null = null;
     try {
       coords = this.view.coordsAtPos(block.from);
     } catch {
@@ -411,12 +510,21 @@ class BlockHandleView {
     }
     const host = widget.parentElement;
     if (!coords || !host) { hide(); return; }
+    const doc = this.view.dom.ownerDocument;
+    // A rectangle on screen is in scaled pixels when the app scale zooms the
+    // page; the widget is placed in the page's own pixels.
+    const scale = Number(doc.documentElement.style.zoom) || 1;
     const rect = host.getBoundingClientRect();
-    const x = coords.left - rect.left + host.scrollLeft;
-    const y = coords.top - rect.top + host.scrollTop;
+    const x = (coords.left - rect.left) / scale + host.scrollLeft;
+    const y = (coords.top - rect.top) / scale + host.scrollTop;
+    const lineHeight = (coords.bottom - coords.top) / scale;
+    const width = widget.offsetWidth || 48;
+    const height = widget.offsetHeight || 26;
     widget.style.display = "flex";
     widget.style.visibility = "visible";
-    widget.style.transform = `translate(${Math.max(2, x - 48)}px, ${Math.max(0, y - 1)}px)`;
+    // Right-aligned to the words of the block, and centred on its first line,
+    // so the pair sits beside the text instead of drifting above it.
+    widget.style.transform = `translate(${Math.max(2, x - width - 8)}px, ${Math.max(0, y + (lineHeight - height) / 2)}px)`;
   }
 
   private openMenu(anchor: HTMLElement): void {
@@ -438,7 +546,14 @@ class BlockHandleView {
       const button = doc.createElement("button");
       button.type = "button";
       button.className = entry.danger ? "comet-block-menu-item is-danger" : "comet-block-menu-item";
-      button.textContent = entry.label;
+      const glyph = doc.createElement("span");
+      glyph.className = "comet-block-menu-glyph";
+      glyph.textContent = blockGlyph(entry.label);
+      glyph.setAttribute("aria-hidden", "true");
+      const words = doc.createElement("span");
+      words.className = "comet-block-menu-label";
+      words.textContent = entry.label;
+      button.append(glyph, words);
       button.setAttribute("role", "menuitem");
       button.addEventListener("mousedown", (event) => event.preventDefault());
       button.addEventListener("click", () => {
@@ -483,7 +598,10 @@ class BlockHandleView {
     this.frame = 0;
     this.hostEl?.removeEventListener("mousemove", this.onMove);
     this.hostEl?.removeEventListener("mouseleave", this.onLeave);
+    this.hostEl?.removeEventListener("mouseenter", this.onEnter);
     this.hostEl?.removeEventListener("mousedown", this.onDown);
+    this.view.dom.removeEventListener("focus", this.onFocus);
+    this.view.dom.removeEventListener("blur", this.onBlur);
     doc.removeEventListener("mouseup", this.onUp, true);
     win?.removeEventListener("resize", this.onResize);
     doc.removeEventListener("mousedown", this.onDocMouseDown, true);

@@ -1,0 +1,353 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  AlignCenter,
+  AlignJustify,
+  AlignLeft,
+  AlignRight,
+  Bold,
+  Check,
+  ChevronDown,
+  Code2,
+  Copy,
+  Eraser,
+  Highlighter,
+  Italic,
+  Link2,
+  MoreHorizontal,
+  Strikethrough,
+  Underline,
+} from "lucide-react";
+import type { Editor } from "@tiptap/core";
+import { ColorMenu } from "./ColorMenu";
+
+/**
+ * The bar that follows a selection, built the way AFFiNE's is: one calm row,
+ * grouped by what it does, everything that is not an everyday press behind a
+ * menu. Turn into a block, the four marks, colour and highlight, alignment,
+ * the link, and one `…` for the rest — so the bar is short enough to sit over
+ * the words without covering them.
+ *
+ * Alignment lives in a menu now instead of four buttons in the row: the four
+ * arrows were the widest thing in the bar and the least pressed. The justify
+ * press is the same command as before (`cometTextAlign`), which sets
+ * `text-align: justify` on the block; the note keeps it, because an aligned
+ * block is written as the one piece of HTML Markdown understands.
+ */
+
+export interface SelectionFormatting {
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  strike: boolean;
+  code: boolean;
+  codeBlock: boolean;
+  headingLevel: number;
+  textAlign: string;
+  highlight: boolean;
+  highlightColor: string;
+  textColor: string;
+  fontSize: string;
+  orderedList: boolean;
+  bulletList: boolean;
+  taskList: boolean;
+  quote: boolean;
+  link: boolean;
+}
+
+interface Props {
+  editor: Editor | null;
+  formatting: SelectionFormatting | null;
+  disabled?: boolean;
+  onAddLink: () => void;
+  onCopy: () => void;
+  palette: readonly string[];
+  highlightPalette: readonly string[];
+}
+
+type OpenMenu = "turn" | "align" | "more" | null;
+
+const FONT_STEPS = ["10px", "12px", "14px", "16px", "18px", "20px", "24px", "28px", "32px"];
+
+const ALIGNMENTS = [
+  { value: "left", label: "Align left", Icon: AlignLeft },
+  { value: "center", label: "Align center", Icon: AlignCenter },
+  { value: "right", label: "Align right", Icon: AlignRight },
+  { value: "justify", label: "Justify", Icon: AlignJustify },
+] as const;
+
+/** What the selection currently is, said in one word for the turn-into button. */
+function blockName(formatting: SelectionFormatting | null): string {
+  if (!formatting) return "Text";
+  if (formatting.headingLevel > 0) return `Heading ${formatting.headingLevel}`;
+  if (formatting.codeBlock) return "Code block";
+  if (formatting.quote) return "Quote";
+  if (formatting.bulletList) return "Bulleted list";
+  if (formatting.orderedList) return "Numbered list";
+  if (formatting.taskList) return "To-do list";
+  return "Text";
+}
+
+const TURN_INTO: { label: string; run: (editor: Editor) => void }[] = [
+  { label: "Text", run: (editor) => void editor.chain().focus().setParagraph().run() },
+  { label: "Heading 1", run: (editor) => void editor.chain().focus().setHeading({ level: 1 }).run() },
+  { label: "Heading 2", run: (editor) => void editor.chain().focus().setHeading({ level: 2 }).run() },
+  { label: "Heading 3", run: (editor) => void editor.chain().focus().setHeading({ level: 3 }).run() },
+  { label: "Heading 4", run: (editor) => void editor.chain().focus().setHeading({ level: 4 }).run() },
+  { label: "Bulleted list", run: (editor) => void editor.chain().focus().toggleBulletList().run() },
+  { label: "Numbered list", run: (editor) => void editor.chain().focus().toggleOrderedList().run() },
+  { label: "To-do list", run: (editor) => void editor.chain().focus().toggleTaskList().run() },
+  { label: "Quote", run: (editor) => void editor.chain().focus().toggleBlockquote().run() },
+  { label: "Code block", run: (editor) => void editor.chain().focus().toggleCodeBlock().run() },
+];
+
+/** A press in the bar: drawn as an icon, named for the pointer and for a
+ * reader, and never taking the selection away while it is pressed. */
+function BarButton({
+  label,
+  active,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  active?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      className={`format-button${active ? " active" : ""}`}
+      type="button"
+      title={label}
+      aria-label={label}
+      aria-pressed={active === undefined ? undefined : active}
+      disabled={disabled}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function SelectionToolbar({ editor, formatting, disabled, onAddLink, onCopy, palette, highlightPalette }: Props) {
+  const [open, setOpen] = useState<OpenMenu>(null);
+  const root = useRef<HTMLDivElement>(null);
+  // A new selection is a new question: menus left open from the last one close.
+  const signature = formatting ? Object.values(formatting).join("|") : "";
+  useEffect(() => setOpen(null), [signature]);
+  useEffect(() => {
+    if (!open) return;
+    const away = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(null);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(null);
+    };
+    document.addEventListener("pointerdown", away, true);
+    document.addEventListener("keydown", escape, true);
+    return () => {
+      document.removeEventListener("pointerdown", away, true);
+      document.removeEventListener("keydown", escape, true);
+    };
+  }, [open]);
+
+  const blocked = disabled || !editor;
+  const align = ALIGNMENTS.find((option) => option.value === (formatting?.textAlign ?? "left")) ?? ALIGNMENTS[0];
+  const AlignIcon = align.Icon;
+  const stepFont = (direction: 1 | -1) => {
+    if (!editor) return;
+    const current = formatting?.fontSize ?? "";
+    const at = FONT_STEPS.indexOf(current);
+    const next = at < 0
+      ? (direction > 0 ? "16px" : "12px")
+      : FONT_STEPS[Math.min(FONT_STEPS.length - 1, Math.max(0, at + direction))];
+    if (next === current) return;
+    void editor.chain().focus().setFontSize(next).run();
+  };
+
+  return (
+    <div className="bubble-row" ref={root}>
+      <div className="bubble-menu-wrap">
+        <button
+          className="bubble-trigger bubble-turn"
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={open === "turn"}
+          title="Turn into"
+          disabled={blocked}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setOpen((value) => (value === "turn" ? null : "turn"))}
+        >
+          <span className="bubble-trigger-text">{blockName(formatting)}</span>
+          <ChevronDown size={13} />
+        </button>
+        {open === "turn" && (
+          <div className="bubble-pop" role="menu" aria-label="Turn into">
+            <div className="bubble-pop-heading">Turn into</div>
+            {TURN_INTO.map(({ label, run }) => (
+              <button
+                key={label}
+                type="button"
+                role="menuitem"
+                className={label === blockName(formatting) ? "is-active" : ""}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  if (editor) run(editor);
+                  setOpen(null);
+                }}
+              >
+                <span>{label}</span>
+                {label === blockName(formatting) && <Check size={14} className="bubble-pop-check" />}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <span className="format-divider" />
+      <BarButton label="Bold" active={formatting?.bold} disabled={blocked} onClick={() => void editor?.chain().focus().toggleBold().run()}>
+        <Bold size={16} />
+      </BarButton>
+      <BarButton label="Italic" active={formatting?.italic} disabled={blocked} onClick={() => void editor?.chain().focus().toggleItalic().run()}>
+        <Italic size={16} />
+      </BarButton>
+      <BarButton label="Underline" active={formatting?.underline} disabled={blocked} onClick={() => void editor?.chain().focus().toggleUnderline().run()}>
+        <Underline size={16} />
+      </BarButton>
+      <BarButton label="Strikethrough" active={formatting?.strike} disabled={blocked} onClick={() => void editor?.chain().focus().toggleStrike().run()}>
+        <Strikethrough size={16} />
+      </BarButton>
+
+      <span className="format-divider" />
+      <ColorMenu
+        label="Text color"
+        color={formatting?.textColor ?? "#263f4f"}
+        palette={palette}
+        preserveSelection
+        onReset={() => void editor?.chain().focus().unsetColor().run()}
+        onChange={(color) => void editor?.chain().focus().setColor(color).run()}
+        trigger={
+          <span className="bubble-colour-mark">
+            <span className="bubble-colour-letter" style={{ borderBottomColor: formatting?.textColor ?? "#263f4f" }}>A</span>
+          </span>
+        }
+      />
+      <ColorMenu
+        label="Highlight color"
+        color={formatting?.highlightColor || "#f2df8d"}
+        palette={highlightPalette}
+        preserveSelection
+        onReset={() => void editor?.chain().focus().unsetHighlight().run()}
+        onChange={(color) => void editor?.chain().focus().setHighlight({ color }).run()}
+        trigger={
+          <span className="bubble-colour-mark">
+            <Highlighter size={15} />
+            <span className="bubble-colour-bar" style={{ background: formatting?.highlightColor || "#f2df8d" }} />
+          </span>
+        }
+      />
+
+      <span className="format-divider" />
+      <div className="bubble-menu-wrap">
+        <button
+          className="bubble-trigger is-icon"
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={open === "align"}
+          title={`Alignment: ${align.label.replace("Align ", "")}`}
+          aria-label={`Alignment: ${align.label.replace("Align ", "")}`}
+          disabled={blocked}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setOpen((value) => (value === "align" ? null : "align"))}
+        >
+          <AlignIcon size={16} />
+        </button>
+        {open === "align" && (
+          <div className="bubble-pop" role="menu" aria-label="Alignment">
+            <div className="bubble-pop-heading">Alignment</div>
+            {ALIGNMENTS.map(({ value, label, Icon }) => (
+              <button
+                key={value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={(formatting?.textAlign ?? "left") === value}
+                className={(formatting?.textAlign ?? "left") === value ? "is-active" : ""}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  void editor?.chain().focus().setTextAlign(value).run();
+                  setOpen(null);
+                }}
+              >
+                <Icon size={15} />
+                <span>{label}</span>
+                {(formatting?.textAlign ?? "left") === value && <Check size={14} className="bubble-pop-check" />}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <span className="format-divider" />
+      <BarButton label={formatting?.link ? "Edit link" : "Add link"} active={formatting?.link} disabled={blocked} onClick={onAddLink}>
+        <Link2 size={16} />
+      </BarButton>
+
+      <div className="bubble-menu-wrap">
+        <button
+          className="bubble-trigger is-icon"
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={open === "more"}
+          title="More"
+          aria-label="More formatting"
+          disabled={blocked}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setOpen((value) => (value === "more" ? null : "more"))}
+        >
+          <MoreHorizontal size={16} />
+        </button>
+        {open === "more" && (
+          <div className="bubble-pop to-right" role="menu" aria-label="More formatting">
+            <div className="bubble-pop-heading">Text</div>
+            <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => { stepFont(1); setOpen(null); }}>
+              <span className="bubble-pop-a is-large">A</span>
+              <span>Larger text</span>
+            </button>
+            <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => { stepFont(-1); setOpen(null); }}>
+              <span className="bubble-pop-a is-small">A</span>
+              <span>Smaller text</span>
+            </button>
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={formatting?.code ?? false}
+              className={formatting?.code ? "is-active" : ""}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => { void editor?.chain().focus().toggleCode().run(); setOpen(null); }}
+            >
+              <Code2 size={15} />
+              <span>Inline code</span>
+            </button>
+            <div className="bubble-pop-heading">The selection</div>
+            <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => { onCopy(); setOpen(null); }}>
+              <Copy size={15} />
+              <span>Copy text</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="is-danger"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => { void editor?.chain().focus().clearNodes().unsetAllMarks().run(); setOpen(null); }}
+            >
+              <Eraser size={15} />
+              <span>Clear formatting</span>
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

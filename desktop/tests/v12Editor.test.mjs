@@ -1,0 +1,136 @@
+import { JSDOM } from 'jsdom';
+import { Editor } from '@tiptap/core';
+import StarterKit from '@tiptap/starter-kit';
+import { Markdown } from '@tiptap/markdown';
+import { cometLinkExtension, noteBlockExtensions } from '../src/utils/noteExtensions.ts';
+import { richTextExtensions } from '../src/utils/richText.ts';
+import { CometTriggerMenus, openSlashMenuAt } from '../../shared/ts/triggerMenus.ts';
+import { CometTypingMotion } from '../src/utils/typingMotion.ts';
+import { parseInlineLinks, safeLinkTarget } from '../src/utils/inlineLinks.ts';
+
+let failures = 0;
+function check(name, ok) {
+  if (ok) console.log(`  ok   ${name}`);
+  else { failures += 1; console.log(`  FAIL ${name}`); }
+}
+
+const dom = new JSDOM('<!doctype html><html><body><div id="host"></div></body></html>', { pretendToBeVisual: true });
+globalThis.window = dom.window;
+globalThis.document = dom.window.document;
+globalThis.Node = dom.window.Node;
+globalThis.HTMLElement = dom.window.HTMLElement;
+globalThis.Element = dom.window.Element;
+globalThis.MouseEvent = dom.window.MouseEvent;
+globalThis.DOMRect = dom.window.DOMRect;
+globalThis.Range = dom.window.Range;
+globalThis.MutationObserver = dom.window.MutationObserver;
+globalThis.getComputedStyle = dom.window.getComputedStyle;
+globalThis.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window);
+globalThis.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window);
+Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true });
+
+function makeEditor(content, extra = []) {
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  return new Editor({
+    element: host,
+    extensions: [
+      StarterKit.configure({ paragraph: false, heading: false, codeBlock: false, bulletList: false, orderedList: false, link: false }),
+      cometLinkExtension,
+      ...noteBlockExtensions,
+      ...richTextExtensions,
+      Markdown,
+      ...extra,
+    ],
+    content,
+    contentType: 'markdown',
+  });
+}
+
+console.log('\nalignment that stays put in the file');
+{
+  const editor = makeEditor('one **bold** and [a link](https://x.dev)\n\nsecond line\nthird line');
+  editor.commands.selectAll();
+  check('justify is applied to the blocks the selection touches', editor.chain().focus().setTextAlign('justify').run() && editor.getAttributes('paragraph').textAlign === 'justify');
+  const file = editor.getMarkdown();
+  check('an aligned block is written as the HTML every reader understands', file.includes('<p style="text-align:justify">'));
+  editor.commands.setContent(file, { contentType: 'markdown', emitUpdate: false });
+  const html = editor.getHTML();
+  check('bold and links inside an aligned block survive being reopened', html.includes('<strong>bold</strong>') && html.includes('href="https://x.dev"'));
+  check('the line breaks of an aligned block survive being reopened', (html.match(/<br>/g) ?? []).length === 1);
+  check('the alignment itself survives being reopened', editor.getAttributes('paragraph').textAlign === 'justify' || html.includes('text-align: justify'));
+  editor.commands.setTextAlign('left');
+  check('left again is plain Markdown, with no tag around it', !editor.getMarkdown().includes('<p style'));
+  editor.destroy();
+}
+
+console.log('\nlinks to places on this computer, in a canvas as in a note');
+{
+  const [windows] = parseInlineLinks('[PATH](C:/user/download)');
+  check('a Markdown link to a PC path is a link, not a handful of words', windows?.kind === 'link' && windows.text === 'PATH');
+  check('its address is the checked file: address of that place', windows?.href === 'file:///C:/user/download');
+  const [backslashes] = parseInlineLinks('[Docs](C:\\Users\\me\\Docs)');
+  check('backslashes are understood too', backslashes?.kind === 'link' && backslashes.href === 'file:///C:/Users/me/Docs');
+  const [home] = parseInlineLinks('[home](~/Documents)');
+  check('a home-relative place is a link', home?.kind === 'link' && home.href === 'file:///~/Documents');
+  const [local] = parseInlineLinks('[nix](/home/me/notes)');
+  check('an absolute place on Linux is a link', local?.kind === 'link' && local.href === 'file:///home/me/notes');
+  const [web] = parseInlineLinks('[web](https://example.com)');
+  check('web addresses keep their own address', web?.href === 'https://example.com/');
+  check('a refused address brings nothing to press', parseInlineLinks('[plain](not a link)').every((segment) => segment.kind === 'text'));
+  check('the same checked address is made from a typed path', safeLinkTarget('C:/user/download') === 'file:///C:/user/download');
+}
+
+console.log('\nthe block controls');
+{
+  const editor = makeEditor('first block\n\nsecond block', [CometTriggerMenus]);
+  const widget = editor.view.dom.parentElement.querySelector('.comet-block-handle');
+  check('the controls are drawn beside the note', Boolean(widget));
+  const line = widget?.querySelector('.comet-block-grip');
+  const plus = widget?.querySelector('.comet-block-plus');
+  check('the handle is one simple line, and the plus adds a block', Boolean(line) && Boolean(plus) && line.innerHTML.includes('M6 12h12'));
+
+  // The line takes the whole block: the words of it are selected, so the
+  // formatting bar has something to work on.
+  editor.commands.focus('start');
+  line?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  const selected = editor.state.selection;
+  check('pressing the line selects the whole block', !selected.empty && selected.from === 1 && selected.to === editor.state.doc.firstChild.content.size + 1);
+
+  // The plus writes no slash of its own and opens the block menu in the new line.
+  const before = editor.state.doc.childCount;
+  editor.commands.focus('end');
+  plus?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  check('the plus adds a block of its own', editor.state.doc.childCount === before + 1);
+  check('and leaves nothing typed in it', editor.state.doc.lastChild.textContent === '');
+  check('the block menu is already open there, without a "/" in the note', Boolean(document.querySelector('.comet-trigger-menu')) && !editor.getMarkdown().includes('/'));
+  editor.destroy();
+  document.querySelector('.comet-trigger-menu')?.remove();
+}
+
+console.log('\na menu opened without a typed slash');
+{
+  const editor = makeEditor('a line', [CometTriggerMenus]);
+  editor.commands.focus('end');
+  editor.view.dispatch(openSlashMenuAt(editor.state.tr, editor.state.selection.head));
+  check('the menu appears where the button asked for it', Boolean(document.querySelector('.comet-trigger-menu')));
+  const choice = [...document.querySelectorAll('.comet-trigger-item')].find((item) => item.textContent.includes('Bulleted list'));
+  choice?.dispatchEvent(new dom.window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  check('choosing turns the line into that block', editor.getMarkdown().trim().startsWith('- a line'));
+  check('and no slash is left in the note', !editor.getMarkdown().includes('/'));
+  editor.destroy();
+  document.querySelector('.comet-trigger-menu')?.remove();
+}
+
+console.log('\ntyping that settles');
+{
+  const editor = makeEditor('', [CometTypingMotion]);
+  editor.commands.focus('end');
+  editor.commands.insertContent('a');
+  check('the letter just typed is the one being set', editor.view.dom.querySelector('.comet-typed')?.textContent === 'a');
+  editor.commands.insertContent(' pasted words, many at once');
+  check('a paste is not treated as typing', !editor.view.dom.querySelector('.comet-typed'));
+  editor.destroy();
+}
+
+globalThis.__cometFailures = (globalThis.__cometFailures ?? 0) + failures;

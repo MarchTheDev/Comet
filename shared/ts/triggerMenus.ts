@@ -72,9 +72,27 @@ interface ActiveTrigger {
 interface TriggerState {
   active: ActiveTrigger | null;
   dismissedFrom: number | null;
+  /**
+   * A menu opened without a typed marker: the block handle's `+` puts the
+   * caret in a fresh empty block and asks for the `/` menu there. Nothing
+   * is written into the note — the `/` a trigger usually leaves behind — so
+   * a menu dismissed without a choice leaves an honestly empty line.
+   */
+  opened: { from: number } | null;
 }
 
 const pluginKey = new PluginKey<TriggerState>("cometTriggerMenus");
+
+/**
+ * Ask for the `/` menu at `pos` without typing anything there.
+ *
+ * The block handle uses it: with `tr` it joins the same transaction that
+ * puts the caret in the new block, so the menu is already there by the time
+ * the note is drawn.
+ */
+export function openSlashMenuAt(tr: Transaction, pos: number): Transaction {
+  return tr.setMeta(pluginKey, { openSlash: pos });
+}
 
 const SLASH_ITEMS: MenuItem[] = [
   { id: "text", label: "Text", hint: "Plain paragraph", glyph: "¶", group: "Text", keywords: "paragraph plain p" },
@@ -175,6 +193,32 @@ function findTrigger(state: EditorState, getMentions?: () => MentionItem[], getT
   return { kind: "mention", from, to, query, items, index: 0 };
 }
 
+/**
+ * The `/` menu opened by a button rather than by a typed `/`.
+ *
+ * It lives as long as the caret stays in the block it was opened in, and it
+ * filters on whatever is typed after that place — so the menu behaves the
+ * same as one summoned by typing, without leaving a `/` in the note. Moving
+ * away, writing a line break, or choosing closes it.
+ */
+function openedTrigger(state: EditorState, opened: { from: number }, getTemplates?: () => MenuItem[]): ActiveTrigger | null {
+  const { selection } = state;
+  if (!selection.empty) return null;
+  const $head = selection.$head;
+  if (!$head.parent.isTextblock || $head.parent.type.spec.code) return null;
+  if ($head.marks().some((mark) => mark.type.name === "code")) return null;
+  const blockStart = $head.start();
+  const { from } = opened;
+  if (from < blockStart || from > $head.pos) return null;
+  const typed = state.doc.textBetween(from, $head.pos, "\n", "\ufffc");
+  // A line break ends the invitation: the writer has moved on.
+  if (/\n/.test(typed) || typed.length > 60) return null;
+  const query = typed.trim();
+  const items = slashFor(query, Boolean(state.schema.nodes.table), getTemplates?.() ?? []);
+  if (!items.length) return null;
+  return { kind: "slash", from, to: $head.pos, query, items, index: 0 };
+}
+
 // --- choosing an item -----------------------------------------------------------
 
 function insideList(state: EditorState, pos: number, listName: string): boolean {
@@ -188,7 +232,9 @@ function insideList(state: EditorState, pos: number, listName: string): boolean 
 function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): boolean {
   const { state } = view;
   const schema = state.schema;
-  if (active.from < 0 || active.to > state.doc.content.size || active.from >= active.to) return false;
+  // A menu opened by a button has nothing typed in front of it: `from` and
+  // `to` are the same place, and choosing simply acts on the empty block.
+  if (active.from < 0 || active.to > state.doc.content.size || active.from > active.to) return false;
   const $from = state.doc.resolve(active.from);
   if (!$from.parent.isTextblock) return false;
   const blockStart = $from.start();
@@ -569,7 +615,9 @@ class TriggerPopup {
       foot.innerHTML = "<span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> select</span><span><kbd>esc</kbd> dismiss</span>";
       dom.appendChild(foot);
     }
-    dom.querySelector(".comet-trigger-item.is-active")?.scrollIntoView({ block: "nearest" });
+    // Guarded: a list that is not laid out (a document without a screen) has
+    // nothing to scroll.
+    dom.querySelector<HTMLElement>(".comet-trigger-item.is-active")?.scrollIntoView?.({ block: "nearest" });
   }
 
   private place(active: ActiveTrigger) {
@@ -636,26 +684,33 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
       new Plugin<TriggerState>({
         key: pluginKey,
         state: {
-          init: (): TriggerState => ({ active: null, dismissedFrom: null }),
+          init: (): TriggerState => ({ active: null, dismissedFrom: null, opened: null }),
           apply(tr: Transaction, prev: TriggerState, _oldState: EditorState, newState: EditorState) {
-            const meta = tr.getMeta(pluginKey) as { index?: number; source?: "keys" | "hover"; dismissedFrom?: number | null } | undefined;
+            const meta = tr.getMeta(pluginKey) as { index?: number; source?: "keys" | "hover"; dismissedFrom?: number | null; openSlash?: number } | undefined;
             if (meta && typeof meta === "object" && "dismissedFrom" in meta) {
-              if (meta.dismissedFrom === null) return { active: findTrigger(newState, getMentions, getTemplates), dismissedFrom: null };
-              return { active: null, dismissedFrom: meta.dismissedFrom ?? null };
+              if (meta.dismissedFrom === null) return { active: findTrigger(newState, getMentions, getTemplates), dismissedFrom: null, opened: null };
+              return { active: null, dismissedFrom: meta.dismissedFrom ?? null, opened: null };
             }
-            const active = findTrigger(newState, getMentions, getTemplates);
+            if (meta && typeof meta === "object" && typeof meta.openSlash === "number") {
+              const opened = { from: meta.openSlash };
+              return { active: openedTrigger(newState, opened, getTemplates), dismissedFrom: null, opened };
+            }
+            // A menu opened by a button stays while the caret stays with it.
+            const kept = prev.opened ? openedTrigger(newState, prev.opened, getTemplates) : null;
+            const opened = kept ? prev.opened : null;
+            const active = kept ?? findTrigger(newState, getMentions, getTemplates);
             if (prev.dismissedFrom !== null) {
-              if (!active) return { active: null, dismissedFrom: null };
-              if (active.from === prev.dismissedFrom) return { active: null, dismissedFrom: prev.dismissedFrom };
-              return { active, dismissedFrom: null };
+              if (!active) return { active: null, dismissedFrom: null, opened: null };
+              if (active.from === prev.dismissedFrom) return { active: null, dismissedFrom: prev.dismissedFrom, opened };
+              return { active, dismissedFrom: null, opened };
             }
             if (meta && typeof meta.index === "number" && prev.active && active && prev.active.from === active.from) {
-              return { active: { ...active, index: Math.max(0, Math.min(meta.index, active.items.length - 1)), indexSource: meta.source ?? "hover" }, dismissedFrom: null };
+              return { active: { ...active, index: Math.max(0, Math.min(meta.index, active.items.length - 1)), indexSource: meta.source ?? "hover" }, dismissedFrom: null, opened };
             }
             if (active && prev.active && prev.active.from === active.from && prev.active.kind === active.kind) {
-              return { active: { ...active, index: Math.min(prev.active.index, active.items.length - 1) }, dismissedFrom: null };
+              return { active: { ...active, index: Math.min(prev.active.index, active.items.length - 1) }, dismissedFrom: null, opened };
             }
-            return { active, dismissedFrom: null };
+            return { active, dismissedFrom: null, opened };
           },
         },
         props: {
@@ -686,9 +741,21 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
         },
         view(view) {
           const popup = new TriggerPopup(view);
+          // Leaving the editor (clicking into the sidebar, another card) takes
+          // the menu away: an open menu over a note nobody is typing in is
+          // only in the way. Choosing an item keeps the focus, since the
+          // menu's own presses are prevented.
+          const onBlur = () => {
+            const current = triggerState(view.state)?.active;
+            if (current) view.dispatch(view.state.tr.setMeta(pluginKey, { dismissedFrom: current.from }));
+          };
+          view.dom.addEventListener("blur", onBlur);
           return {
             update: () => popup.update(triggerState(view.state)?.active ?? null),
-            destroy: () => popup.destroy(),
+            destroy: () => {
+              view.dom.removeEventListener("blur", onBlur);
+              popup.destroy();
+            },
           };
         },
       }),

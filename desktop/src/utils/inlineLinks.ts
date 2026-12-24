@@ -3,7 +3,16 @@ import { fileUrlToPath, findSystemPaths, pathToFileUrl, systemPath, systemPathHr
 
 /** Where a link may lead: an ordinary web address, or a folder or file of this computer (as a `file:` address). */
 export function safeLinkTarget(value: string): string | null {
-  return /^file:/i.test(value.trim()) ? systemPathHref(value) : safeWebUrl(value);
+  const text = value.trim();
+  if (/^file:/i.test(text)) return systemPathHref(text);
+  // A place on this computer written as it is (`C:/Users/me`, `~/Notes`,
+  // `/home/me`): the same address a typed path gets, so both spellings of a
+  // link behave the same when it is pressed.
+  if (/^(?:[A-Za-z]:[\\/]|%[^%\s]+%[\\/]|~\/|\/)/.test(text)) {
+    const place = systemPathHref(text);
+    if (place) return place;
+  }
+  return safeWebUrl(text);
 }
 
 /**
@@ -37,10 +46,18 @@ export interface InlineLinkSegment {
 
 export type InlineSegment = InlineTextSegment | InlineLinkSegment;
 
+// Where an address inside `[words](here)` may begin: the web, a `file:`
+// address, or a place on this computer written as it is typed (`C:/Users/me`,
+// `~/Notes`, `/home/me`) — a canvas holds links to files just as a note does.
+const ADDRESS_START = String.raw`(?:https?:\/\/|file:\/\/\/|[A-Za-z]:[\\/]|%[\w()]+%[\\/]|~\/|\/(?:Users|home|Volumes|mnt|media|tmp|var|etc|opt|usr|srv|root)(?:\/|$))`;
+
 // A Markdown link whose address may hold one level of balanced brackets, or a
 // bare address. `\b` keeps "awww.example" and "xhttps://" from matching.
-const TOKEN =
-  /\[([^[\]\n]+)\]\(((?:https?:\/\/|file:\/\/\/)(?:[^\s()]|\([^\s()]*\))+)\)|\b(?:https?:\/\/|www\.)[^\s<>"]+/gi;
+const TOKEN = new RegExp(
+  String.raw`\[([^[\]\n]+)\]\((${ADDRESS_START}(?:[^\s()]|\([^\s()]*\))+)\)` + "|" +
+    String.raw`\b(?:https?:\/\/|www\.)[^\s<>"]+`,
+  "gi",
+);
 
 const CLOSERS: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
 const count = (value: string, char: string) => value.split(char).length - 1;

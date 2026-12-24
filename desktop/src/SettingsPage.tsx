@@ -107,6 +107,10 @@ export function SettingsPage({ settings, persisted, isSample, modifier, desktop,
             <span className="setting-copy"><strong>Spell check</strong><small>Highlight spelling mistakes while you write.</small></span>
             <input className="setting-toggle" type="checkbox" aria-label="Spell check" checked={settings.spellcheck} onChange={(event) => onChange({ spellcheck: event.target.checked })} />
           </label>
+          <label className="setting-row">
+            <span className="setting-copy"><strong>Soft typing</strong><small>Letters settle into place as you write, and the caret glides along with them.</small></span>
+            <input className="setting-toggle" type="checkbox" aria-label="Soft typing" checked={settings.softTyping} onChange={(event) => onChange({ softTyping: event.target.checked })} />
+          </label>
         </section>
 
         <section className="settings-card" aria-labelledby="subscription-settings-title">

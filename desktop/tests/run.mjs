@@ -51,6 +51,7 @@ const checks = [
   'tests/v11Round7.test.mjs',
   'tests/rss.test.mjs',
   'tests/v12Features.test.mjs',
+  'tests/v12Editor.test.mjs',
 ];
 // `ONLY=tests/x.test.mjs npm test` runs one file.
 const only = process.env.ONLY;

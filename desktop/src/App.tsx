@@ -1,4 +1,6 @@
-import { ColorMenu, HIGHLIGHT_PALETTE, PALETTE } from "./ColorMenu";
+import { HIGHLIGHT_PALETTE, PALETTE } from "./ColorMenu";
+import { SelectionToolbar } from "./SelectionToolbar";
+import { CometTypingMotion, setTypingMotion } from "./utils/typingMotion";
 import { arranging, cancelLift, clearArrangement, dropZone, liftForDrag, nearestRestingRow, restRect, restingRow, settleArrangement, showArrangement, hideDragGhost } from "./utils/arrange";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type MouseEvent } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
@@ -11,13 +13,12 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import {
-  AlertCircle, ArrowLeft, ArrowRight, Bold, BookOpen, CalendarDays, CheckCircle2,
-  ChevronDown, ChevronRight, Code2, Copy, Eraser, Eye, FilePlus2, FileText,
-  FolderOpen, FolderPlus, GitBranch, GripVertical, Network, Image as ImageIcon, Italic, Link2,
+  AlertCircle, ArrowLeft, ArrowRight, BookOpen, CalendarDays, CheckCircle2,
+  ChevronDown, ChevronRight, Copy, Eye, FilePlus2, FileText,
+  FolderOpen, FolderPlus, GitBranch, GripVertical, Network, Image as ImageIcon, Link2,
   ListChecks, LoaderCircle, Maximize2, Minimize2,
   MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Rss,
-  Search, Settings2, Sparkles, Square, Star, Pin, Tag, Upload, WalletCards, Wrench, Underline, Strikethrough, Highlighter, Trash2, Undo2, Redo2, X, AlignLeft, AlignCenter, AlignRight, AlignJustify, type LucideIcon,
-  RemoveFormatting,
+  Search, Settings2, Sparkles, Square, Star, Pin, Tag, Upload, WalletCards, Wrench, Trash2, Undo2, Redo2, X,
 } from "lucide-react";
 import type { EditorProps } from "@tiptap/pm/view";
 import Image from "@tiptap/extension-image";
@@ -551,6 +552,13 @@ function App() {
     setSettingsPersisted(saveSettings(settings));
   }, [settings]);
 
+  // Soft typing: the words settle in as they are written (utils/typingMotion.ts).
+  useEffect(() => {
+    document.documentElement.dataset.softTyping = settings.softTyping ? "on" : "off";
+    setTypingMotion(settings.softTyping);
+    return () => { delete document.documentElement.dataset.softTyping; };
+  }, [settings.softTyping]);
+
   useEffect(() => {
     document.documentElement.style.setProperty("--interface-text-scale", String(settings.textScale * 1.2 / 100));
     document.documentElement.style.zoom = String(settings.interfaceScale / 100);
@@ -638,6 +646,7 @@ function App() {
       getTemplates: () => templateItems(vaultRef.current, entriesRef.current),
     }),
     ...richTextExtensions,
+    CometTypingMotion,
     VideoEmbeds.configure({
       getScope: () => selectedRef.current || "__note__",
     }),
@@ -842,10 +851,25 @@ function App() {
         // mouse happened to be dropped. The live DOM range's box is the
         // words themselves, first line top included.
         const domSelection = editor.view.dom.ownerDocument.getSelection();
-        const rect = domSelection && domSelection.rangeCount ? domSelection.getRangeAt(0).getBoundingClientRect() : null;
-        if (rect && (rect.width > 0 || rect.height > 0)) {
+        const range = domSelection && domSelection.rangeCount ? domSelection.getRangeAt(0) : null;
+        // The words of the first line the selection touches, not the box
+        // around the whole selection: Select all once stretched that box to
+        // the width of the editor, and the bar went off to the middle of the
+        // page while the text sat at its left.
+        const rects = range ? Array.from(range.getClientRects()).filter((box) => box.width > 0 || box.height > 0) : [];
+        const firstTop = rects.length ? Math.min(...rects.map((box) => box.top)) : 0;
+        const line = rects.filter((box) => Math.abs(box.top - firstTop) <= 2);
+        const rect = line.length
+          ? line.reduce((all, box) => ({
+              left: Math.min(all.left, box.left),
+              right: Math.max(all.right, box.right),
+              top: Math.min(all.top, box.top),
+              bottom: Math.max(all.bottom, box.bottom),
+            }), { left: Infinity, right: -Infinity, top: firstTop, bottom: firstTop })
+          : range?.getBoundingClientRect() ?? null;
+        if (rect && (rect.right > rect.left || rect.bottom > rect.top)) {
           setBubble({
-            x: (rect.left + rect.width / 2) / scale,
+            x: (rect.left + rect.right) / 2 / scale,
             y: rect.top / scale,
             below: rect.top < 140 * scale,
           });
@@ -901,19 +925,6 @@ function App() {
   // whenever the selection sat left of centre.
   const bubbleRef = useRef<HTMLDivElement>(null);
   const [bubbleHalf, setBubbleHalf] = useState(200);
-  // The bubble's "Turn into" menu and its font-size steps, the way AFFiNE's
-  // text bar carries both: the block kind the selection sits in, and text
-  // a step larger or smaller than the size it has.
-  const [bubbleTurnOpen, setBubbleTurnOpen] = useState(false);
-  useEffect(() => { if (!bubble) setBubbleTurnOpen(false); }, [bubble]);
-  const FONT_STEPS = ["10px", "12px", "14px", "16px", "18px", "20px", "24px", "28px", "32px"];
-  const stepBubbleFont = (dir: 1 | -1) => {
-    const current = formatting?.fontSize ?? "";
-    const at = FONT_STEPS.indexOf(current);
-    const next = at < 0 ? (dir > 0 ? "16px" : "12px") : FONT_STEPS[Math.min(FONT_STEPS.length - 1, Math.max(0, at + dir))];
-    if (next === current) return;
-    editor?.chain().focus().setFontSize(next).run();
-  };
   useLayoutEffect(() => {
     const el = bubbleRef.current;
     if (!el || !bubble) return;
@@ -3038,62 +3049,15 @@ function App() {
             translate: bubble.below ? "-50% 22px" : "-50% calc(-100% - 10px)",
           }}
           onMouseDown={(event) => event.preventDefault()}>
-          <span className="bubble-turn-wrap">
-            <button className="bubble-turn-btn" type="button" aria-haspopup="menu" aria-expanded={bubbleTurnOpen} aria-label="Turn into" title="Turn into" disabled={!editor || loading}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => setBubbleTurnOpen((open) => !open)}>
-              {formatting && formatting.headingLevel > 0 ? `Heading ${formatting.headingLevel}` : formatting?.codeBlock ? "Code block" : formatting?.quote ? "Quote" : formatting?.bulletList ? "Bulleted list" : formatting?.orderedList ? "Numbered list" : formatting?.taskList ? "To-do list" : "Text"}
-              <ChevronDown size={13} />
-            </button>
-            {bubbleTurnOpen && (
-              <div className="bubble-turn-pop" role="menu" aria-label="Turn into">
-                {([
-                  ["Text", () => editor?.chain().focus().setParagraph().run()],
-                  ["Heading 1", () => editor?.chain().focus().toggleHeading({ level: 1 }).run()],
-                  ["Heading 2", () => editor?.chain().focus().toggleHeading({ level: 2 }).run()],
-                  ["Heading 3", () => editor?.chain().focus().toggleHeading({ level: 3 }).run()],
-                  ["Heading 4", () => editor?.chain().focus().toggleHeading({ level: 4 }).run()],
-                  ["Bulleted list", () => editor?.chain().focus().toggleBulletList().run()],
-                  ["Numbered list", () => editor?.chain().focus().toggleOrderedList().run()],
-                  ["To-do list", () => editor?.chain().focus().toggleTaskList().run()],
-                  ["Quote", () => editor?.chain().focus().toggleBlockquote().run()],
-                  ["Code block", () => editor?.chain().focus().toggleCodeBlock().run()],
-                ] as const).map(([label, run]) => (
-                  <button key={label} type="button" role="menuitem" className={(label === "Text" && !formatting?.headingLevel && !formatting?.codeBlock && !formatting?.quote && !formatting?.bulletList && !formatting?.orderedList && !formatting?.taskList) || label === `Heading ${formatting?.headingLevel}` || (label === "Code block" && formatting?.codeBlock) || (label === "Quote" && formatting?.quote) || (label === "Bulleted list" && formatting?.bulletList) || (label === "Numbered list" && formatting?.orderedList) || (label === "To-do list" && formatting?.taskList) ? "is-active" : ""}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => { run(); setBubbleTurnOpen(false); }}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </span>
-          <span className="format-divider" />
-          <ToolButton label="Bold" icon={Bold} active={formatting?.bold} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleBold().run()} />
-          <ToolButton label="Italic" icon={Italic} active={formatting?.italic} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleItalic().run()} />
-          <ToolButton label="Underline" icon={Underline} active={formatting?.underline} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleUnderline().run()} />
-          <ToolButton label="Strikethrough" icon={Strikethrough} active={formatting?.strike} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleStrike().run()} />
-          <span className="format-divider" />
-          <ColorMenu label="Text color" color={formatting?.textColor ?? "#263f4f"} palette={PALETTE} preserveSelection onReset={() => editor?.chain().focus().unsetColor().run()} onChange={(color) => editor?.chain().focus().setColor(color).run()} trigger={<span className="bubble-colour-mark"><span className="bubble-colour-letter" style={{ borderBottomColor: formatting?.textColor ?? "#263f4f" }}>A</span></span>} />
-          <ColorMenu label="Highlight color" color={formatting?.highlightColor || "#f2df8d"} palette={HIGHLIGHT_PALETTE} preserveSelection onReset={() => editor?.chain().focus().unsetHighlight().run()} onChange={(color) => editor?.chain().focus().setHighlight({ color }).run()} trigger={<span className="bubble-colour-mark"><Highlighter size={15} /><span className="bubble-colour-bar" style={{ background: formatting?.highlightColor || "#f2df8d" }} /></span>} />
-          <button className="format-button" type="button" title="Smaller text" aria-label="Smaller text" disabled={!editor || loading}
-            onMouseDown={(event) => event.preventDefault()} onClick={() => stepBubbleFont(-1)}>
-            <span className="bubble-font-a is-small">A</span>
-          </button>
-          <button className="format-button" type="button" title="Larger text" aria-label="Larger text" disabled={!editor || loading}
-            onMouseDown={(event) => event.preventDefault()} onClick={() => stepBubbleFont(1)}>
-            <span className="bubble-font-a is-large">A</span>
-          </button>
-          <span className="format-divider" />
-          {([["Align left", AlignLeft, "left"], ["Align center", AlignCenter, "center"], ["Align right", AlignRight, "right"], ["Justify", AlignJustify, "justify"]] as const).map(([label, Icon, value]) => (
-            <ToolButton key={value} label={label} icon={Icon} active={(formatting?.textAlign ?? "left") === value} disabled={!editor || loading} onClick={() => editor?.chain().focus().setTextAlign(value).run()} />
-          ))}
-          <span className="format-divider" />
-          <ToolButton label={formatting?.link ? "Edit link" : "Add link"} icon={Link2} active={formatting?.link} disabled={!editor || loading} onClick={openLink} />
-          <ToolButton label="Copy text" icon={Copy} disabled={!editor || loading} onClick={() => { if (editor) void navigator.clipboard?.writeText(editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, "\n")); }} />
-          <ToolButton label="Clear formatting" icon={RemoveFormatting} disabled={!editor || loading} onClick={() => editor?.chain().focus().unsetAllMarks().run()} />
-          <ToolButton label="Inline code" icon={Code2} active={formatting?.code} disabled={!editor || loading} onClick={() => editor?.chain().focus().toggleCode().run()} />
-          <ToolButton label="Clear formatting" icon={Eraser} disabled={!editor || loading} onClick={() => editor?.chain().focus().clearNodes().unsetAllMarks().run()} />
+          <SelectionToolbar
+            editor={editor}
+            formatting={formatting}
+            disabled={!editor || loading}
+            onAddLink={openLink}
+            onCopy={() => { if (editor) void navigator.clipboard?.writeText(editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, "\n")); }}
+            palette={PALETTE}
+            highlightPalette={HIGHLIGHT_PALETTE}
+          />
         </div>
       )}
 
@@ -3434,17 +3398,6 @@ function App() {
   );
 }
 
-interface ToolButtonProps {
-  label: string;
-  icon: LucideIcon;
-  active?: boolean;
-  disabled?: boolean;
-  onClick: () => void;
-}
-
-function ToolButton({ label, icon: Icon, active, disabled, onClick }: ToolButtonProps) {
-  return <button className={active ? "format-button active" : "format-button"} type="button" title={label} aria-label={label} aria-pressed={active === undefined ? undefined : active} disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={onClick}><Icon size={17} /></button>;
-}
 
 interface TreeNodeViewProps {
   node: TreeNode;

@@ -708,6 +708,92 @@ function textAlignValue(value: unknown): TextAlignAttr | null {
   return value === "left" || value === "center" || value === "right" || value === "justify" ? value : null;
 }
 
+const SAFE_ALIGN_STYLE = /^(?:#[0-9a-f]{3,8}|[a-z]+|rgba?\([0-9.,%\s]+\))$/i;
+
+/** What the Markdown writer hands a node: the node as plain JSON, not as a
+ * ProseMirror node, so its marks are whatever the file format read. */
+interface MarkdownChild {
+  type: string;
+  text?: string;
+  marks?: { type: string; attrs?: Record<string, unknown> }[];
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** A run of text with its marks written as the tags they are: `<strong>`,
+ * `<a href>`, `<mark style>`. Says so when it meets a mark it cannot write. */
+function inlineHtml(text: string, marks: MarkdownChild["marks"], unknown: { value: boolean }): string {
+  let html = escapeHtml(text);
+  const open: string[] = [];
+  const close: string[] = [];
+  for (const mark of marks ?? []) {
+    const attrs = mark.attrs ?? {};
+    switch (mark.type) {
+      case "bold": open.push("<strong>"); close.unshift("</strong>"); break;
+      case "italic": open.push("<em>"); close.unshift("</em>"); break;
+      case "underline": open.push("<u>"); close.unshift("</u>"); break;
+      case "strike": open.push("<s>"); close.unshift("</s>"); break;
+      case "code": open.push("<code>"); close.unshift("</code>"); break;
+      case "link": {
+        const href = escapeHtml(String(attrs.href ?? "")).replace(/"/g, "&quot;");
+        if (!href) break;
+        open.push(`<a href="${href}">`);
+        close.unshift("</a>");
+        break;
+      }
+      case "highlight": {
+        const colour = typeof attrs.color === "string" && SAFE_ALIGN_STYLE.test(attrs.color) ? attrs.color : "";
+        open.push(colour ? `<mark style="background-color:${colour}">` : "<mark>");
+        close.unshift("</mark>");
+        break;
+      }
+      case "textStyle": {
+        const colour = typeof attrs.color === "string" && SAFE_ALIGN_STYLE.test(attrs.color) ? attrs.color : "";
+        const size = typeof attrs.fontSize === "string" && /^(?:\d{1,4}(?:\.\d{1,3})?|\.\d{1,3})(?:px|pt|em|rem|%)$/i.test(attrs.fontSize) ? attrs.fontSize : "";
+        const style = [colour && `color: ${colour}`, size && `font-size: ${size}`].filter(Boolean).join("; ");
+        if (!style) break;
+        open.push(`<span style="${style}">`);
+        close.unshift("</span>");
+        break;
+      }
+      default:
+        // A mark this file has no tag for: the block is written as ordinary
+        // Markdown instead, marks and all.
+        unknown.value = true;
+        return html;
+    }
+  }
+  return `${open.join("")}${html}${close.join("")}`;
+}
+
+/**
+ * The content of a block that carries an alignment, written as HTML.
+ *
+ * Markdown has no way to align a block, so an aligned one is kept in the one
+ * piece of HTML every reader understands — and inside an HTML block a reader
+ * takes what is written literally: `**bold**` would come back as two stars and
+ * a word. So the words of such a block are written as the tags they are, which
+ * is also what makes them read correctly in anything else that opens the file.
+ * A block holding a mark this does not know is left as ordinary Markdown: the
+ * mark matters more than the alignment.
+ */
+function alignedHtml(node: { content?: unknown }, fallback: () => string): string | null {
+  const content: MarkdownChild[] = Array.isArray(node.content) ? (node.content as MarkdownChild[]) : [];
+  const unknown = { value: false };
+  const parts: string[] = [];
+  for (const child of content) {
+    if (unknown.value) break;
+    if (child.type === "hardBreak") { parts.push("<br>"); continue; }
+    if (child.type !== "text" || typeof child.text !== "string") { unknown.value = true; break; }
+    parts.push(inlineHtml(child.text, child.marks, unknown));
+  }
+  // A line break reaches this as a newline inside the words; inside the tag
+  // it has to be written as one, or a reader of HTML runs the lines together.
+  return unknown.value ? fallback() : parts.join("").replace(/\n/g, "<br>");
+}
+
 const textAlignAttribute = {
   default: null as TextAlignAttr | null,
   parseHTML: (element: HTMLElement): TextAlignAttr | null => {
@@ -777,7 +863,9 @@ const CometParagraph = Paragraph.extend({
     const rendered = h.renderChildren(content);
     if (NBSP_ONLY_PARAGRAPH.test(rendered)) return "";
     const align = textAlignValue(node.attrs?.textAlign);
-    return align && align !== "left" ? `<p style="text-align:${align}">${rendered}</p>` : rendered;
+    if (!align || align === "left") return rendered;
+    const inner = alignedHtml(node, () => rendered.replace(/ *\n/g, "<br>"));
+    return `<p style="text-align:${align}">${inner ?? rendered}</p>`;
   },
 });
 
@@ -816,7 +904,9 @@ const CometHeading = Heading.extend({
     if (!content.length) return "";
     const rendered = h.renderChildren(content);
     const align = textAlignValue(node.attrs?.textAlign);
-    return align && align !== "left" ? `<h${level} style="text-align:${align}">${rendered}</h${level}>` : `${"#".repeat(level)} ${rendered}`;
+    if (!align || align === "left") return `${"#".repeat(level)} ${rendered}`;
+    const inner = alignedHtml(node, () => rendered.replace(/ *\n/g, "<br>"));
+    return `<h${level} style="text-align:${align}">${inner ?? rendered}</h${level}>`;
   },
 });
 

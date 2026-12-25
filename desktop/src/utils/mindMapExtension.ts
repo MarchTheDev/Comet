@@ -15,7 +15,7 @@ import { Node, type Editor } from "@tiptap/core";
 import type { CommandProps, MarkdownParseHelpers, MarkdownRendererHelpers, NodeViewRendererProps } from "@tiptap/core";
 import type { JSONContent } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
-import { addOutlineLine, layoutMindMap, mindMapWords, parseOutline, MIND_MAP_LANGUAGE, MIND_MAP_START } from "../../../shared/ts/mindMap";
+import { addOutlineLine, layoutMindMap, mindMapWords, parseOutline, MIND_MAP_LANGUAGE, MIND_MAP_START, type MindMapBranch } from "../../../shared/ts/mindMap";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -46,6 +46,13 @@ class MindMapView {
   private map: HTMLElement;
   private outline: HTMLElement;
   private pos: number;
+  /** Where each card's words start in the outline, by the card's own name:
+   * pressing a card puts the caret on its line, so the map is edited where it
+   * is read instead of at the end of the block. */
+  private lineAt = new Map<string, number>();
+  /** The outline is the map's source, so it is a press away and not a third
+   * of the block by default. */
+  private wordsOpen = false;
 
   constructor(node: { textContent: string }, editor: Editor, getPos: () => number | undefined) {
     this.pos = getPos() ?? 0;
@@ -74,6 +81,26 @@ class MindMapView {
       return button;
     };
     head.append(add("+ Branch", false), add("+ Child", true));
+    const words = document.createElement("button");
+    words.type = "button";
+    words.className = "comet-mindmap-add comet-mindmap-words";
+    words.textContent = "Words";
+    words.title = "Show or hide the outline the map is drawn from";
+    words.setAttribute("aria-pressed", "false");
+    words.addEventListener("mousedown", (event) => event.preventDefault());
+    words.addEventListener("click", () => {
+      this.wordsOpen = !this.wordsOpen;
+      words.setAttribute("aria-pressed", String(this.wordsOpen));
+      words.classList.toggle("is-on", this.wordsOpen);
+      this.outline.hidden = !this.wordsOpen;
+      if (this.wordsOpen) {
+        const at = this.pos + 1 + Math.min(this.lineAt.get("0") ?? 0, wordsOf(node).length);
+        const view = editor.view;
+        view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, Math.min(at, view.state.doc.content.size))));
+        view.focus();
+      }
+    });
+    head.appendChild(words);
     this.dom.appendChild(head);
 
     this.map = document.createElement("div");
@@ -86,12 +113,23 @@ class MindMapView {
     this.map.append(this.svg, this.cards);
     this.dom.appendChild(this.map);
 
-    // A press on the picture puts the caret in the outline, where the words are.
+    // A press on a branch puts the caret on that branch's line and takes the
+    // words of it, so a branch is renamed by typing over it — on the map, the
+    // way AFFiNE's mind map is written.
     this.map.addEventListener("mousedown", (event) => {
+      const target = event.target instanceof Element ? event.target.closest("[data-mindmap-card]") : null;
+      if (!target) return;
       event.preventDefault();
+      const id = (target as HTMLElement).dataset.mindmapCard ?? "0";
+      const wordsText = wordsOf(node);
+      const start = Math.min(this.lineAt.get(id) ?? 0, wordsText.length);
+      const end = wordsText.indexOf("\n", start) === -1 ? wordsText.length : wordsText.indexOf("\n", start);
       const view = editor.view;
-      const at = this.pos + 1 + Math.max(0, wordsOf(node).length);
-      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, Math.min(at, view.state.doc.content.size))));
+      const from = Math.min(this.pos + 1 + start, view.state.doc.content.size);
+      const to = Math.min(this.pos + 1 + Math.max(start, end), view.state.doc.content.size);
+      this.outline.hidden = false;
+      this.wordsOpen = true;
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, Math.max(from, to))));
       view.focus();
     });
 
@@ -118,6 +156,16 @@ class MindMapView {
       path.setAttribute("d", link.path);
       return path;
     }));
+    // Every card in the order the outline writes them: the first line, then
+    // its branches, depth first — the same walk the picture makes.
+    this.lineAt.clear();
+    let at = 0;
+    const walk = (branch: MindMapBranch, id: string) => {
+      this.lineAt.set(id, at);
+      at += branch.text.length + 1;
+      branch.children.forEach((child, index) => walk(child, `${id}.${index}`));
+    };
+    walk(root, "0");
     this.cards.replaceChildren(...layout.cards.map((card) => {
       const item = document.createElement("div");
       item.className = card.depth === 0 ? "comet-mindmap-card is-root" : "comet-mindmap-card";
@@ -126,10 +174,14 @@ class MindMapView {
       item.style.width = `${card.width}px`;
       item.textContent = card.text;
       item.dataset.depth = String(card.depth);
+      item.dataset.mindmapCard = card.id;
+      item.title = "Press to write this branch";
       return item;
     }));
     this.map.setAttribute("aria-label", `Mind map: ${mindMapWords(root)}`);
-    this.outline.hidden = !words.trim();
+    // With nothing written there is nothing to hide: the empty map shows the
+    // line to write the first branch in.
+    this.outline.hidden = words.trim() ? !this.wordsOpen : false;
   }
 
   update(node: { textContent: string; type: unknown }) {

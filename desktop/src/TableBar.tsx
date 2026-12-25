@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Columns3, PanelTop, Rows3, Table2, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Columns3, Merge, PanelLeft, PanelTop, Rows3, SplitSquareHorizontal, Table2, Trash2 } from "lucide-react";
 import type { Editor } from "@tiptap/core";
 
 /**
@@ -97,6 +97,21 @@ export function TableBar({ editor, active = false }: { editor: Editor | null; ac
       >
         <PanelTop size={14} />
       </button>
+      {/* The first column can be a heading column, as in AFFiNE, and the two
+          marks beside it join a run of cells or take one apart again. */}
+      <button
+        type="button"
+        className={editor.isActive("tableHeader") ? "is-on" : ""}
+        title="Header column"
+        aria-label="Toggle the header column"
+        onClick={run((current) => void current.chain().focus().toggleHeaderColumn().run())}
+      >
+        <PanelLeft size={14} />
+      </button>
+      <span className="table-bar-split" aria-hidden="true" />
+      <button type="button" title="Join the cells across" aria-label="Merge the selected cells" disabled={!editor.can().mergeCells()} onClick={run((current) => void current.chain().focus().mergeCells().run())}><Merge size={14} /></button>
+      <button type="button" title="Take the cell apart" aria-label="Split this cell" disabled={!editor.can().splitCell()} onClick={run((current) => void current.chain().focus().splitCell().run())}><SplitSquareHorizontal size={14} /></button>
+      <span className="table-bar-split" aria-hidden="true" />
       <button type="button" className="is-danger" title="Delete the whole table" aria-label="Delete the whole table" onClick={run((current) => void current.chain().focus().deleteTable().run())}><Trash2 size={14} /></button>
     </div>
   );

@@ -36,9 +36,11 @@ values), and EPUB books in a built-in reader.
 **Write:** Notes carry tables, to-do lists, equations and mind maps, and two
 menus that appear as you type: `/` for blocks (headings, lists, quotes, tables,
 mind maps, code, dividers) and `@` for linking other notes, tags and dates. A
-note has its own edgeless surface (`.edgeless`), opened from its top bar
-without making a copy: the note sits in the middle and what you write around it
-— notes, mind maps, shapes, arrows, pictures, files — lives there.
+note has its own edgeless surface, opened from its top bar without making a
+copy: the note sits in the middle and what you write around it — notes, mind
+maps, shapes, arrows, pictures, files — lives there. The surface is the note's
+second view rather than a second file, so it is kept in the workspace's own
+`.comet` folder and never appears among your files.
 
 **Calendar:** A calendar for each workspace with events, notes and `.ics`
 export, kept on this device.

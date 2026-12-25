@@ -308,28 +308,20 @@ class BlockHandleView {
   private ready = false;
   private frame = 0;
   /** Where the pointer is: over the note (re-aim the controls), over the
-   * controls themselves (hold them still), or away from both (hide). The
-   * controls live on the page rather than in the note, so this one listener
-   * on the document answers all three — a listener on the note alone lost
-   * the pointer the moment it reached for the buttons. */
+   * controls themselves (hold them still), or away from both (hide). One
+   * listener on the note's box answers all three: the controls are inside
+   * that box, so reaching for them is not leaving it. */
   private onMove = (event: MouseEvent) => {
     if (!this.view.editable) return;
+    this.pointerInside = true;
     const target = event.target instanceof Node ? event.target : null;
-    if (this.widget && target && this.widget.contains(target)) {
-      this.pointerInside = true;
-      this.queuePlace();
-      return;
-    }
-    const host = this.hostEl?.getBoundingClientRect();
-    const overNote = Boolean(host && event.clientX >= host.left - 4 && event.clientX <= host.right + 4 && event.clientY >= host.top - 4 && event.clientY <= host.bottom + 4);
-    this.pointerInside = overNote;
-    if (!overNote) { this.hoverPos = null; this.queuePlace(); return; }
+    if (this.widget && target && this.widget.contains(target)) { this.queuePlace(); return; }
     // Reach for the pair, and it holds still: the pointer is in the empty
     // gutter beside the words, where the nearest block is not always the one
     // the eye is on — re-aiming there is what made the pair jump away from
     // the finger that was about to press it.
-    const textLeft = this.view.dom.getBoundingClientRect().left;
-    if (event.clientX < textLeft - 2) { this.queuePlace(); return; }
+    const words = this.view.dom.getBoundingClientRect();
+    if (event.clientX < words.left - 2) { this.queuePlace(); return; }
     try {
       const pos = this.view.posAtCoords({ left: event.clientX, top: event.clientY });
       this.hoverPos = pos ? Math.max(0, Math.min(pos.pos, this.view.state.doc.content.size)) : null;
@@ -347,6 +339,10 @@ class BlockHandleView {
   private onResize = () => this.queuePlace();
   private onEnter = () => {
     this.pointerInside = true;
+    this.queuePlace();
+  };
+  private onLeave = () => {
+    this.pointerInside = false;
     this.queuePlace();
   };
   private onFocus = () => this.queuePlace();
@@ -373,19 +369,24 @@ class BlockHandleView {
   private tryStart(): boolean {
     const view = this.view;
     const doc = view.dom.ownerDocument;
-    // The controls are put on the page itself and placed with fixed
-    // coordinates: inside the note they could be clipped by a scroller, drawn
-    // under a neighbour, or kept from the pointer by a stacking context — and
-    // presses that never arrive are exactly what "not clickable" looks like.
+    // The controls are a child of the note's own box — the same box the words
+    // are in — and they are placed with the block's own offsets inside it.
+    // Nothing is measured on screen, so no zoom, no scroll and no transform
+    // can put them anywhere but beside the block, and a press on them is a
+    // press on an element that is simply there, in the flow of the page.
     const host = view.dom.parentElement;
     if (!host) return false;
+    const hostStyle = doc.defaultView?.getComputedStyle(host);
+    if (hostStyle && hostStyle.position === "static") host.style.position = "relative";
 
     const widget = doc.createElement("div");
     widget.className = "comet-block-handle";
-    widget.style.position = "fixed";
     widget.style.left = "0";
     widget.style.top = "0";
-    widget.style.visibility = "hidden";
+    // Invisible but present: it takes the pointer the moment it is aimed at a
+    // block, and it never takes a press while it is away.
+    widget.style.opacity = "0";
+    widget.style.pointerEvents = "none";
     widget.setAttribute("aria-hidden", "false");
     const plus = doc.createElement("button");
     plus.type = "button";
@@ -452,13 +453,17 @@ class BlockHandleView {
       this.openMenu(grip);
     });
     widget.append(plus, grip);
-    doc.body.appendChild(widget);
+    host.appendChild(widget);
     this.widget = widget;
 
     this.syncGutter();
     this.hostEl = host;
-    doc.addEventListener("mousemove", this.onMove);
+    // The note's own box hears where the pointer is; the controls are inside
+    // it, so reaching for them is not leaving it.
+    host.addEventListener("mousemove", this.onMove);
     host.addEventListener("mouseenter", this.onEnter);
+    host.addEventListener("mousemove", this.onEnter);
+    host.addEventListener("mouseleave", this.onLeave);
     host.addEventListener("mousedown", this.onDown);
     view.dom.addEventListener("focus", this.onFocus);
     view.dom.addEventListener("blur", this.onBlur);
@@ -493,45 +498,41 @@ class BlockHandleView {
 
   private place(): void {
     const widget = this.widget;
-    if (!widget) return;
+    const host = this.hostEl;
+    if (!widget || !host) return;
     const hide = () => {
-      widget.style.display = "none";
-      widget.style.visibility = "hidden";
+      widget.style.opacity = "0";
+      widget.style.pointerEvents = "none";
     };
     if (!this.view.editable) { hide(); return; }
     // The controls belong to the block being written in: they come with the
     // pointer and stay while the note has the caret, and they are not drawn
     // over a note that is only being looked at.
     if (!this.pointerInside && !this.view.hasFocus()) { hide(); return; }
-    // While the button is held (placing the caret, starting a selection)
-    // the controls hold still where they are instead of vanishing and
-    // popping back — that blink beside the first line is what made a
-    // blank note feel glitchy to click into.
     if (this.pressing) return;
     const block = this.currentBlock();
     if (!block) { hide(); return; }
-    let coords: { left: number; top: number; bottom: number } | null = null;
-    try {
-      coords = this.view.coordsAtPos(block.from);
-    } catch {
-      coords = null;
+    const element = this.view.nodeDOM(block.from);
+    if (!(element instanceof HTMLElement)) { hide(); return; }
+    // How far the block is inside the note's box, summed over the boxes
+    // between the two: the page's own pixels, whatever the zoom and the
+    // scroll happen to be.
+    let top = 0;
+    let left = 0;
+    let node: HTMLElement | null = element;
+    while (node && node !== host) {
+      top += node.offsetTop;
+      left += node.offsetLeft;
+      const parent = node.offsetParent as HTMLElement | null;
+      node = parent && parent !== node ? parent : node.parentElement;
     }
-    if (!coords) { hide(); return; }
-    const doc = this.view.dom.ownerDocument;
-    // A rectangle on screen is in scaled pixels when the app scale zooms the
-    // page; the widget is placed in the page's own pixels.
-    const scale = Number(doc.documentElement.style.zoom) || 1;
-    const x = coords.left / scale;
-    const y = coords.top / scale;
-    const lineHeight = (coords.bottom - coords.top) / scale;
-    const width = widget.offsetWidth || 48;
-    const height = widget.offsetHeight || 26;
-    widget.style.display = "flex";
-    widget.style.visibility = "visible";
-    // Right-aligned to the words of the block, and centred on its first line,
-    // so the pair sits beside the text instead of drifting above it, with a
-    // finger's width of air between the two.
-    widget.style.transform = `translate(${Math.max(2, x - width - 6)}px, ${Math.max(0, y + (lineHeight - height) / 2)}px)`;
+    widget.style.opacity = "1";
+    widget.style.pointerEvents = "auto";
+    // Right-aligned to the words of the block, on its first line, with a
+    // finger's width of air between the two: measured, so the pair never
+    // creeps over the first letter however wide the presses are drawn.
+    const width = widget.offsetWidth || 52;
+    widget.style.transform = `translate(${Math.max(2, left - width - 6)}px, ${top + 2}px)`;
   }
 
   private openMenu(anchor: HTMLElement): void {
@@ -603,8 +604,9 @@ class BlockHandleView {
     const win = doc.defaultView;
     if (this.frame && win) win.cancelAnimationFrame(this.frame);
     this.frame = 0;
-    doc.removeEventListener("mousemove", this.onMove);
+    this.hostEl?.removeEventListener("mousemove", this.onMove);
     this.hostEl?.removeEventListener("mouseenter", this.onEnter);
+    this.hostEl?.removeEventListener("mouseleave", this.onLeave);
     this.hostEl?.removeEventListener("mousedown", this.onDown);
     this.widget?.remove();
     this.widget = null;

@@ -219,7 +219,7 @@ console.log('\nwhat a sync puts aside');
   check('the smaller headings are one row that opens beside the list, as in AFFiNE', bar.includes('label: "Headings 4–6"') && bar.includes('submenu: [') && bar.includes('bubble-pop-sub'));
   check('canvas path clicks are routed by the canvas, not the web opener', board.includes('openOnClick: false') && board.includes('if (systemTarget) { showSystemPath(systemTarget); return; }') && embeds.includes('openOnClick?: boolean'));
   check('canvas to-do text dresses bare computer paths as links', todoText.includes('dressSystemPlaces') && todoText.includes('data-system-path={piece.systemPath}'));
-  check('the block controls live on the page, so nothing can sit over their presses', handle.includes('style.position = "fixed"') && handle.includes('doc.body.appendChild(widget)') && !handle.includes('host.appendChild(widget)'));
+  check('the block controls sit in the editor\'s own box, so they move with the words', handle.includes('host.appendChild(widget)') && handle.includes('host.style.position = "relative"') && handle.includes('px, ${top + 2}px)'));
   check('slash headings past the fourth open beside the menu, and the keys win over a resting mouse', menus.includes('label: "Headings 4–6"') && menus.includes('submenu: HEADING_ITEMS') && menus.includes('showFlyout') && menus.includes('mouseTravelled') && menus.includes('indexSource'));
   check('the media list is gone from the slash menu, and Image and the date are not', !menus.includes('id: "media"') && menus.includes('id: "image"') && menus.includes('id: "date"'));
   check('every block menu draws its signs instead of typing them', menus.includes('blockIcon(iconForItemId') && handle.includes('blockIcon(iconForLabel') && bar.includes('blockIcon(iconForLabel'));
@@ -252,7 +252,7 @@ console.log('\nround three: the canvas, the table, the templates');
 
   // Nothing on the page being written moves on its own.
   check('the note does not animate as it is written', css.includes('.note-card *, .note-card *::before, .note-card *::after { animation: none !important; }'));
-  check('a file waits a little below its own name', css.includes('.media-workspace > .spreadsheet-view') && css.includes('padding-top: 14px'));
+  check('a file waits a little below its own name', /\.media-card > \.spreadsheet-view\s*\{[^}]*margin-top:\s*14px/.test(css) && /\.media-heading\s*\{[^}]*margin-bottom:\s*18px/.test(css));
 }
 
 globalThis.__cometFailures = (globalThis.__cometFailures ?? 0) + failures;

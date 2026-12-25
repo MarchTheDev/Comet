@@ -83,12 +83,12 @@ console.log('\nlinks to places on this computer, in a canvas as in a note');
 console.log('\nthe block controls');
 {
   const editor = makeEditor('first block\n\nsecond block', [CometTriggerMenus]);
-  // The controls are drawn on the page itself, not inside the note: a note
-  // inside a scroller could clip them, and a neighbour could sit over them
-  // and take the presses — which is what "not clickable" was.
+  // The controls are drawn in the editor's own box, laid out against it: the
+  // scroll and the zoom are the box's, so the pair moves with the words it
+  // belongs to instead of being pinned to the page by numbers that go stale.
   const widget = document.querySelector('.comet-block-handle');
-  check('the controls are drawn on the page, at fixed coordinates', Boolean(widget) && widget.style.position === 'fixed');
-  check('nothing in the note sits over them', !editor.view.dom.parentElement.querySelector('.comet-block-handle'));
+  check('the controls are laid out inside the editor\'s own box', Boolean(widget) && widget.parentElement === editor.view.dom.parentElement);
+  check('and never inside the editable, where ProseMirror would have to reason about them', !editor.view.dom.querySelector('.comet-block-handle'));
   const line = widget?.querySelector('.comet-block-grip');
   const plus = widget?.querySelector('.comet-block-plus');
   check('the handle is one upright line, and the plus adds a block', Boolean(line) && Boolean(plus) && line.innerHTML.includes('M12 5v14'));

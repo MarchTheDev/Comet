@@ -16,6 +16,8 @@ import {
   Link2,
   MoreHorizontal,
   Strikethrough,
+  Table2,
+  Network,
   Underline,
 } from "lucide-react";
 import type { Editor } from "@tiptap/core";
@@ -319,6 +321,15 @@ export function SelectionToolbar({ editor, formatting, disabled, onAddLink, onCo
         }
       />
 
+      <span className="format-divider" />
+      {/* Two blocks that are made, not switched to: a table and a mind map,
+          there in the bar so nobody has to open a list to find them. */}
+      <BarButton label="Insert a table" disabled={blocked} onClick={() => void editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>
+        <Table2 size={15} />
+      </BarButton>
+      <BarButton label="Insert a mind map" disabled={blocked} onClick={() => void editor?.chain().focus().insertMindMap().run()}>
+        <Network size={15} />
+      </BarButton>
       <span className="format-divider" />
       <div className="bubble-menu-wrap">
         <button

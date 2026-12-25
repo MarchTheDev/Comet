@@ -767,11 +767,13 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 .media-workspace { position: relative; max-width: 1240px; margin: 0 auto; padding-top: 22px; }
 /* The name of the file is on the bar above; the file itself waits a little
    below it instead of starting on the same line as its own title. */
-/* A file sits a comfortable distance under the name on the bar above: the
-   spreadsheet especially, where the sheet's own toolbar began to look like a
+/* A file sits a comfortable distance under the name above it: the name lives
+   in the card's own heading (`.media-heading`), and the file under it used to
+   begin on the very next line — the spreadsheet's toolbar then read as a
    second title pressed against the first. */
-.media-workspace > .spreadsheet-view, .media-workspace > .pdf-view, .media-workspace > .epub-view, .media-workspace > .archive-view, .media-workspace > .image-stage, .media-workspace > .video-stage, .media-workspace > .media-unsupported { margin-top: 18px; }
-.media-workspace > .spreadsheet-view { margin-top: 26px; }
+.media-heading { margin-bottom: 18px; }
+.media-card > .spreadsheet-view, .media-card > .pdf-view, .media-card > .epub-view, .media-card > .archive-view, .media-card > .media-unsupported { margin-top: 6px; }
+.media-card > .spreadsheet-view { margin-top: 14px; }
 .media-card { min-height: 450px; padding: 30px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); box-shadow: var(--shadow); }
 .media-top-actions { position: absolute; z-index: 1; top: 27px; right: 26px; display: flex; gap: 5px; }
 .media-heading { display: flex; align-items: center; gap: 13px; min-width: 0; padding-right: 145px; }
@@ -4303,22 +4305,66 @@ button.whiteboard-file-head { touch-action: none; }
 .spreadsheet-note { margin: 0 12px 12px; color: var(--text-muted); font-size: calc(10.5px * var(--interface-text-scale, 1)); }
 .pdf-loading.is-static { position: static; display: inline-block; background: transparent; color: var(--text-secondary); }
 
-/* Tables a note holds, saved as GitHub-flavoured Markdown. */
-.comet-editor-prose table.comet-table { width: 100%; margin: 14px 0 20px; border-collapse: collapse; font-size: .94em; }
-.comet-editor-prose table.comet-table th, .comet-editor-prose table.comet-table td { padding: 6px 10px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
-.comet-editor-prose table.comet-table th { background: var(--panel-soft); font-weight: 750; }
-/* The cell being written in, and the line and column it belongs to: the
-   table says where the caret is, the way AFFiNE's does. */
-.comet-editor-prose table.comet-table td:hover, .comet-editor-prose table.comet-table th:hover { background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
-.comet-editor-prose table.comet-table td:focus-within, .comet-editor-prose table.comet-table th:focus-within { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 62%, transparent); }
-.comet-editor-prose .tableWrapper { overflow-x: auto; }
-/* A table made a moment ago is a table: its cells are laid out by their own
-   content, with a floor so a single empty cell still has a size on screen. */
-.comet-editor-prose table.comet-table { table-layout: auto; min-width: 100%; border: 1px solid var(--border); border-radius: 8px; }
-.comet-editor-prose table.comet-table td, .comet-editor-prose table.comet-table th { min-width: 64px; min-height: 30px; }
-.comet-editor-prose table.comet-table td:empty::after, .comet-editor-prose table.comet-table th:empty::after { content: ""; display: inline-block; height: 1.2em; }
-/* Column edges: the line the pointer can grab, and the one that follows it
-   while a column is being made wider or narrower. */
+/* Tables a note holds, saved as GitHub-flavoured Markdown, drawn the way
+   AFFiNE draws one: a quiet grid of hair lines, a header row a shade darker
+   than the page, cells with room to breathe, and the corner rounded so the
+   table reads as one thing rather than as a loose set of boxes. */
+.comet-editor-prose .tableWrapper { position: relative; overflow-x: auto; margin: 16px 0 22px; border-radius: 9px; }
+.comet-editor-prose table.comet-table {
+  width: 100%;
+  table-layout: auto;
+  min-width: 100%;
+  margin: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
+  border-radius: 9px;
+  overflow: hidden;
+  font-size: calc(.93em * 1);
+  line-height: 1.45;
+}
+.comet-editor-prose table.comet-table th,
+.comet-editor-prose table.comet-table td {
+  position: relative;
+  min-width: 72px;
+  min-height: 34px;
+  padding: 7px 11px;
+  border-right: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
+  text-align: left;
+  vertical-align: middle;
+}
+.comet-editor-prose table.comet-table tr > :last-child { border-right: 0; }
+.comet-editor-prose table.comet-table tbody tr:last-child > * { border-bottom: 0; }
+/* The header row: a shade of the page, not a band of colour. */
+.comet-editor-prose table.comet-table th {
+  background: color-mix(in srgb, var(--panel-soft) 70%, transparent);
+  color: var(--text-secondary);
+  font-weight: 650;
+  letter-spacing: .002em;
+}
+/* A header column is the same shade, turned on its side. */
+.comet-editor-prose table.comet-table th:first-child:not(:only-child) { color: var(--text-secondary); }
+/* The cell being written in, and the one under the pointer: the table says
+   where the caret is without drawing a frame around a single letter. */
+.comet-editor-prose table.comet-table td:hover,
+.comet-editor-prose table.comet-table th:hover { background: color-mix(in srgb, var(--accent-soft) 42%, transparent); }
+.comet-editor-prose table.comet-table th:hover { background: color-mix(in srgb, var(--panel-soft) 100%, transparent); }
+.comet-editor-prose table.comet-table td:focus-within,
+.comet-editor-prose table.comet-table th:focus-within { background: color-mix(in srgb, var(--accent-soft) 60%, transparent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 58%, transparent); }
+/* A cell picked out by the editor itself (a run of cells being joined). */
+.comet-editor-prose table.comet-table .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  pointer-events: none;
+}
+/* An empty cell keeps the height of a written one. */
+.comet-editor-prose table.comet-table td:empty::after,
+.comet-editor-prose table.comet-table th:empty::after { content: ""; display: inline-block; height: 1.35em; }
+.comet-editor-prose table.comet-table > * > tr > * > p { margin: 0; }
+.comet-editor-prose table.comet-table > * > tr > * > p + p { margin-top: .45em; }
 .comet-editor-prose .column-resize-handle { position: absolute; top: 0; bottom: -2px; width: 3px; margin-left: -2px; background: var(--accent); border-radius: 2px; pointer-events: none; }
 .comet-editor-prose .resize-cursor { cursor: col-resize; }
 .comet-editor-prose .selectedCell::after { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--accent) 14%, transparent); pointer-events: none; }
@@ -4368,7 +4414,7 @@ button.whiteboard-file-head { touch-action: none; }
 .bubble-pop-sign { display: grid; flex: 0 0 18px; place-items: center; width: 18px; height: 18px; color: var(--text-secondary); }
 .bubble-pop-sign svg { width: 16px; height: 16px; display: block; }
 .bubble-pop button.is-active .bubble-pop-sign { color: var(--accent-ink); }
-.bubble-turn-pop { max-height: min(320px, 52vh); overflow-y: auto; overflow-x: visible; }
+.bubble-turn-pop { max-height: min(440px, 68vh); overflow-y: auto; overflow-x: visible; }
 /* A row that opens the smaller headings beside the list. */
 .bubble-pop-row { position: relative; }
 .bubble-pop-row > button { width: 100%; }
@@ -4432,23 +4478,7 @@ button.whiteboard-file-head { touch-action: none; }
 .tree-row.drop-before::before, .tree-row.drop-after::after { left: calc(10px + var(--row-indent, 0px)) !important; right: 10px !important; }
 .tree-scroll { overflow-x: hidden; }
 
-/* The `/` and `@` menus, AFFiNE-style: one modern column — a soft tile
-   sign, the name, and the Markdown shortcut as a quiet key chip at the
-   right — under small-caps group headings, with the driving keys spelled
-   out in a footer. */
-.comet-trigger-menu { position: fixed; z-index: 3000; width: 324px; max-width: calc(100vw - 16px); max-height: 392px; overflow-y: auto; padding: 6px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); box-shadow: 0 2px 8px #0002, 0 18px 44px #0004; animation: comet-trigger-in .12s ease-out; }
-.comet-trigger-group { padding: 9px 10px 3px; color: var(--text-muted); font-size: calc(9.5px * var(--interface-text-scale, 1)); font-weight: 750; letter-spacing: .09em; text-transform: uppercase; }
-.comet-trigger-group:first-child { padding-top: 4px; }
-.comet-trigger-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border-radius: 9px; color: var(--text); text-align: left; }
-.comet-trigger-item:hover { background: color-mix(in srgb, var(--panel-soft) 55%, transparent); }
-.comet-trigger-item.is-active { background: var(--accent-soft); }
-.comet-trigger-icon { flex: 0 0 30px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: var(--panel-soft); border: 1px solid color-mix(in srgb, var(--border) 65%, transparent); color: var(--accent-ink); font-size: calc(12px * var(--interface-text-scale, 1)); font-weight: 750; line-height: 1; }
-.comet-trigger-item.is-active .comet-trigger-icon { background: var(--panel); border-color: var(--accent); }
-.comet-trigger-label { flex: 1 1 auto; min-width: 0; overflow: hidden; font-size: calc(13px * var(--interface-text-scale, 1)); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.comet-trigger-hint { flex: 0 1 auto; margin-left: auto; overflow: hidden; color: var(--text-muted); font-size: calc(11px * var(--interface-text-scale, 1)); text-overflow: ellipsis; white-space: nowrap; }
-.comet-trigger-hint.is-keys { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: calc(10px * var(--interface-text-scale, 1)); background: var(--panel-soft); border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px; }
-.comet-trigger-foot { display: flex; gap: 14px; padding: 8px 10px 3px; margin-top: 5px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: calc(10px * var(--interface-text-scale, 1)); }
-.comet-trigger-foot kbd { font-family: inherit; background: var(--panel-soft); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; margin-right: 2px; }
+
 
 /* Ghost text in empty blocks (shared/ts/noteExtensions.ts): drawn, never saved. */
 /* Ghost text in an empty block (`cometGhostText` in shared/ts/noteExtensions.ts):
@@ -4478,14 +4508,14 @@ button.whiteboard-file-head { touch-action: none; }
    the editor keeps on the left of the words, they are one calm grey until they
    are reached for, and they belong to the block being written in. */
 .ProseMirror.comet-block-gutter { padding-left: 64px; }
-/* The pair sits on the page itself, at fixed coordinates, above everything:
-   inside the note a scroller or a neighbour could keep the presses from
-   reaching it, and a pair that cannot be pressed is a pair that isn't there. */
-.comet-block-handle { position: fixed; left: 0; top: 0; z-index: 900; display: flex; align-items: center; gap: 1px; padding: 1px; border-radius: 9px; pointer-events: auto; transition: background-color .12s ease, box-shadow .12s ease; will-change: transform; }
+/* The pair lives inside the note's own box, in the empty line of the gutter,
+   and is moved by its block's offsets: no measurement on screen, so no zoom,
+   scroll or transform can put it anywhere but beside the words. */
+.comet-block-handle { position: absolute; left: 0; top: 0; z-index: 6; display: flex; align-items: center; gap: 1px; padding: 1px; border-radius: 9px; transition: background-color .12s ease, box-shadow .12s ease, opacity .1s ease; }
 .comet-block-handle:hover { background: color-mix(in srgb, var(--panel) 92%, transparent); box-shadow: 0 1px 6px #1a2b381c; }
-.comet-block-handle-btn { position: relative; pointer-events: auto; touch-action: manipulation; width: 23px; height: 25px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--text-muted); line-height: 1; opacity: .8; transition: background-color .12s ease, color .12s ease, opacity .12s ease; }
+.comet-block-handle-btn { position: relative; width: 24px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--text-muted); line-height: 1; opacity: .8; transition: background-color .12s ease, color .12s ease, opacity .12s ease; }
 /* A little more room than the mark draws: the press is what was hard to hit. */
-.comet-block-handle-btn::after { content: ""; position: absolute; inset: -3px; border-radius: 8px; }
+.comet-block-handle-btn::after { content: ""; position: absolute; inset: -4px; border-radius: 9px; }
 .comet-block-handle-btn svg { width: 16px; height: 16px; display: block; }
 .comet-block-handle-btn:hover { background: var(--accent-soft); color: var(--accent-ink); opacity: 1; }
 .comet-block-handle-btn:active { background: color-mix(in srgb, var(--accent) 16%, transparent); }
@@ -4563,16 +4593,18 @@ button.whiteboard-file-head { touch-action: none; }
 pre.comet-mindmap-outline-only { margin: 14px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--panel-soft); font-size: .9em; }
 
 /* The `/` menu (shared/ts/triggerMenus.ts): what a line can become. It is
-   drawn the way the menu behind the line beside a block is drawn — one panel,
-   a caption per group, a drawn sign, a name and the keys that do the same —
-   because both answer the same question: what should this line be? */
-.comet-trigger-menu { width: 268px; max-height: min(392px, 66vh); overflow-y: auto; overscroll-behavior: contain; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); box-shadow: 0 2px 8px #0002, 0 18px 44px #0004; animation: comet-trigger-in .12s ease-out; }
-.comet-trigger-group { padding: 8px 9px 3px; color: var(--text-muted); font-size: calc(9.5px * var(--interface-text-scale, 1)); font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
-.comet-trigger-group:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--border); padding-top: 9px; }
-.comet-trigger-item { display: flex; align-items: center; gap: 9px; width: 100%; padding: 5px 7px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font-size: calc(12.5px * var(--interface-text-scale, 1)); font-weight: 550; text-align: left; }
-.comet-trigger-item:hover { background: var(--accent-soft); color: var(--accent-ink); }
-.comet-trigger-item.is-active { background: var(--accent-soft); color: var(--accent-ink); }
-.comet-trigger-icon { flex: 0 0 22px; display: grid; place-items: center; height: 22px; color: var(--text-secondary); font-size: calc(10.5px * var(--interface-text-scale, 1)); font-weight: 750; line-height: 1; }
+   drawn row for row like the Turn into list in the bar over a selection — one
+   panel, a caption per group, a bare drawn sign, a name and the keys — because
+   both answer the same question: what should this line be? */
+.comet-trigger-menu { position: fixed; z-index: 3000; width: 244px; max-width: calc(100vw - 16px); max-height: min(392px, 66vh); overflow-y: auto; overscroll-behavior: contain; padding: 5px; border: 1px solid var(--border); border-radius: 11px; background: var(--panel); box-shadow: 0 2px 8px #0002, 0 18px 40px #0004; animation: comet-trigger-in .12s ease-out; }
+.comet-trigger-group { padding: 7px 8px 3px; color: var(--text-muted); font-size: calc(10.5px * var(--interface-text-scale, 1)); font-weight: 650; }
+.comet-trigger-group:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--border); padding-top: 8px; }
+.comet-trigger-item { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font-size: calc(12.5px * var(--interface-text-scale, 1)); font-weight: 550; text-align: left; }
+.comet-trigger-item:hover { background: var(--accent-soft); }
+.comet-trigger-item.is-active { color: var(--accent-ink); font-weight: 700; background: var(--accent-soft); }
+/* A bare drawn sign, with no chip or plate behind it: the same pictures, the
+   same quiet mark as the Turn into list. */
+.comet-trigger-icon { display: grid; flex: 0 0 18px; place-items: center; width: 18px; height: 18px; color: var(--text-secondary); font-size: calc(10.5px * var(--interface-text-scale, 1)); font-weight: 750; line-height: 1; }
 .comet-trigger-icon.is-drawn svg { width: 16px; height: 16px; display: block; }
 .comet-trigger-item:hover .comet-trigger-icon, .comet-trigger-item.is-active .comet-trigger-icon { color: var(--accent-ink); }
 .comet-trigger-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -4581,9 +4613,146 @@ pre.comet-mindmap-outline-only { margin: 14px 0; padding: 10px 12px; border: 1px
    to the `@` menu, where it says what a mention would insert. */
 .comet-trigger-menu.is-slash .comet-trigger-hint:not(.is-keys) { display: none; }
 .comet-trigger-hint.is-keys { flex: 0 0 auto; margin-left: auto; color: var(--text-muted); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: calc(10px * var(--interface-text-scale, 1)); }
-.comet-trigger-chevron { flex: 0 0 auto; color: var(--text-muted); font-size: 14px; line-height: 1; }
+.comet-trigger-chevron { flex: 0 0 auto; color: var(--text-muted); font-size: 13px; line-height: 1; }
 .comet-trigger-item.has-submenu:hover .comet-trigger-chevron { color: var(--accent-ink); }
 /* The side menu of a row with more than fits: a panel of its own on the page,
    beside the menu and over everything — as a child of a menu that scrolls it
    was clipped, and a clipped menu cannot be pressed. */
-.comet-trigger-submenu { position: fixed; z-index: 3200; min-width: 186px; max-height: min(320px, 60vh); overflow-y: auto; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); box-shadow: 0 2px 8px #0002, 0 18px 44px #0005; animation: comet-trigger-in .1s ease-out; }
+.comet-trigger-submenu { position: fixed; z-index: 3200; min-width: 158px; max-height: min(320px, 60vh); overflow-y: auto; padding: 5px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); box-shadow: 0 2px 8px #0002, 0 16px 36px #0004; animation: comet-trigger-in .1s ease-out; }
+
+/* A mind map in a note (shared/ts/mindMapNode.ts): the picture on top, drawn
+   from the outline under it, and the outline itself where the words live. */
+.comet-mindmap { margin: 16px 0 20px; padding: 12px 14px 12px; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, var(--panel-soft) 70%, var(--panel)); }
+.comet-mindmap-head { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+.comet-mindmap-title { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: calc(9.5px * var(--interface-text-scale, 1)); font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+.comet-mindmap-title svg { width: 14px; height: 14px; }
+.comet-mindmap-add { margin-left: 4px; padding: 3px 8px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 999px; background: var(--panel); font-size: calc(10.5px * var(--interface-text-scale, 1)); font-weight: 650; cursor: pointer; }
+.comet-mindmap-add:first-of-type { margin-left: auto; }
+.comet-mindmap-add:hover { color: var(--accent-ink); border-color: var(--accent); background: var(--accent-soft); }
+.comet-mindmap-map { position: relative; min-height: 96px; margin: 0 -4px; overflow: auto; }
+.comet-mindmap-links { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; }
+.comet-mindmap-links path { fill: none; stroke: color-mix(in srgb, var(--accent) 52%, var(--border)); stroke-width: 1.6; }
+.comet-mindmap-cards { position: absolute; inset: 0; }
+.comet-mindmap-card { position: absolute; display: flex; align-items: center; height: 34px; padding: 0 11px; overflow: hidden; color: var(--text); border: 1px solid var(--border); border-radius: 9px; background: var(--panel); box-shadow: 0 1px 2px #0a1a2410; font-size: calc(12.5px * var(--interface-text-scale, 1)); font-weight: 550; white-space: nowrap; text-overflow: ellipsis; }
+.comet-mindmap-card.is-root { color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 65%, transparent); background: var(--accent-soft); font-weight: 700; }
+.comet-mindmap-outline { margin: 12px 0 0; padding: 8px 10px; overflow-x: auto; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--panel) 80%, transparent); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: calc(11.5px * var(--interface-text-scale, 1)); line-height: 1.55; white-space: pre-wrap; }
+.comet-mindmap-outline code { padding: 0; color: inherit; background: none; font: inherit; }
+.comet-mindmap-outline[hidden] { display: none; }
+/* The block a reader sees when the picture cannot be drawn (a phone, a
+   plain Markdown view): the fence, in place, unchanged. */
+pre.comet-mindmap-outline-only { margin: 14px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--panel-soft); font-size: .9em; }
+
+/* --- The edgeless surface, drawn the way AFFiNE draws one -----------------
+   A card on an infinite plane is a sheet of paper lying on it: white, a hair
+   of an edge, a shadow that says it is above the plane and nothing more. The
+   name of the card is written quietly above its body — sentence case, the
+   same weight as the words in it — and the presses that move, colour, copy or
+   put it away wait for the pointer instead of framing every card all the time.
+   This section is the last word on those rules: what follows older overrides
+   in the file. */
+.whiteboard-item {
+  border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 1px 2px #0a1a240f, 0 10px 30px -18px #0a1a2455;
+  transition: box-shadow .14s ease, border-color .14s ease;
+}
+.whiteboard-item:hover { border-color: color-mix(in srgb, var(--border) 100%, transparent); box-shadow: 0 1px 3px #0a1a2414, 0 14px 34px -18px #0a1a2466; }
+.whiteboard-item:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), 0 14px 34px -18px #0a1a2466; }
+/* A shape is drawn, not framed: the press-strip appears only when reached for. */
+.whiteboard-item.whiteboard-shape { border: 0; background: transparent; box-shadow: none; }
+
+.whiteboard-item-header {
+  height: 30px;
+  padding: 0 4px 0 6px;
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+  background: transparent;
+  color: var(--text-muted);
+}
+.whiteboard-item-header button {
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity .12s ease, background-color .12s ease, color .12s ease;
+}
+.whiteboard-item:hover > .whiteboard-item-header button,
+.whiteboard-item:focus-within > .whiteboard-item-header button,
+.whiteboard-item-header button:focus-visible,
+.whiteboard-item-header.is-deleting button { opacity: 1; }
+.whiteboard-item-header button:hover { color: var(--accent-ink); background: var(--accent-soft); }
+.whiteboard-item-header .whiteboard-title-input {
+  height: 22px;
+  padding: 1px 6px;
+  color: var(--text-muted);
+  font-size: calc(11.5px * var(--interface-text-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.whiteboard-item:focus-within .whiteboard-item-header .whiteboard-title-input,
+.whiteboard-item-header .whiteboard-title-input:focus { color: var(--text); }
+.whiteboard-item-header .whiteboard-title-input::placeholder {
+  font-size: calc(11.5px * var(--interface-text-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.whiteboard-item-content { padding: 4px 12px 12px; }
+.whiteboard-item-content.whiteboard-text-body { padding: 0 0 8px; }
+
+/* The dock at the bottom of the plane: one rounded slab, quiet by default,
+   with a named press for each thing that can be made. */
+.whiteboard-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px;
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  box-shadow: 0 2px 6px #0a1a2414, 0 18px 40px -20px #0a1a2470;
+  backdrop-filter: saturate(1.2) blur(10px);
+}
+
+/* --- The mind map, drawn the way AFFiNE draws one ------------------------
+   Branches are written on the map: a card is a press away from the words it
+   holds, and the outline under it — the Markdown the note keeps — is opened
+   by the Words press rather than sitting under every map. */
+.comet-mindmap {
+  margin: 18px 0 22px;
+  padding: 12px 14px 14px;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--panel) 92%, var(--panel-soft));
+}
+.comet-mindmap-head { gap: 4px; margin-bottom: 12px; }
+.comet-mindmap-add { padding: 3px 9px; border-radius: 7px; font-weight: 600; }
+.comet-mindmap-add.is-on { color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: var(--accent-soft); }
+.comet-mindmap-map { min-height: 120px; margin: 0; padding: 6px 4px; }
+.comet-mindmap-links path { stroke: color-mix(in srgb, var(--accent) 42%, var(--border)); stroke-width: 1.5; }
+.comet-mindmap-card {
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: 0 1px 2px #0a1a240f;
+  font-size: calc(12.5px * var(--interface-text-scale, 1));
+  font-weight: 550;
+  cursor: text;
+  transition: border-color .12s ease, box-shadow .12s ease, background-color .12s ease;
+}
+.comet-mindmap-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); box-shadow: 0 2px 8px #0a1a2418; }
+.comet-mindmap-card.is-root {
+  height: 36px;
+  padding: 0 14px;
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent-soft) 70%, var(--panel));
+  color: var(--accent-ink);
+  font-size: calc(13px * var(--interface-text-scale, 1));
+  font-weight: 650;
+}
+.comet-mindmap-outline { margin-top: 12px; border-radius: 9px; }

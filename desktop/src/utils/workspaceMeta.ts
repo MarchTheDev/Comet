@@ -62,6 +62,12 @@ export function itemMeta(meta: WorkspaceMeta, path: string): ItemMeta {
   return meta.items[normalizePath(path)] ?? emptyItem();
 }
 
+/** A pin made before pins and favorites became one list, or made on the phone, counts as a favorite. */
+export function isFavorite(meta: WorkspaceMeta, path: string): boolean {
+  const item = itemMeta(meta, path);
+  return item.favorite || item.pinned;
+}
+
 export function updateItem(meta: WorkspaceMeta, path: string, patch: Partial<ItemMeta>): WorkspaceMeta {
   const key = normalizePath(path);
   return { ...meta, items: { ...meta.items, [key]: { ...itemMeta(meta, key), ...patch } } };

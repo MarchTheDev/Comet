@@ -75,13 +75,8 @@ globalThis.PointerEvent = dom.window.PointerEvent;
 // 1. Sidebar placement & full-screen viewport lock
 const appSrc = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const cssSrc = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
-const calNavIdx = appSrc.indexOf('showOverview("calendar")');
-const rssNavIdx = appSrc.indexOf('showOverview("rss")');
-const toolsNavIdx = appSrc.indexOf('showOverview("tools")');
-check(
-  'RSS navigation item is placed directly below Calendar in the primary sidebar',
-  calNavIdx > 0 && rssNavIdx > calNavIdx && toolsNavIdx > rssNavIdx,
-);
+const sidebarSrc = readFileSync(new URL('../src/utils/settings.ts', import.meta.url), 'utf8');
+check('RSS is in the sidebar, between Calendar and Tools', /calendar: "Calendar",.*rss: "RSS", tools: "Tools"/.test(sidebarSrc) && appSrc.includes('viewItem("RSS", Rss, "rss")'));
 check(
   'RSS view locks outer workspace-scroll overflow on desktop/full-screen so only inner panes scroll',
   appSrc.includes('workspaceView === "rss" ? " rss-viewport" : ""') &&

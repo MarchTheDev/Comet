@@ -8,7 +8,6 @@ export const SHORTCUT_ACTIONS = {
   newFolder: "New folder",
   sidebar: "Toggle sidebar",
   save: "Save now",
-  pin: "Pin or unpin current item",
   favorite: "Favorite or unfavorite current item",
   tags: "Manage tags",
   back: "Go back",
@@ -20,7 +19,7 @@ export const DEFAULT_SHORTCUTS: Shortcuts = {
   undo: "Mod+Z", redo: "Mod+Shift+Z",
   search: "Mod+K", path: "Mod+L", capture: "Mod+Shift+K", newFile: "Mod+N",
   newFolder: "Mod+Shift+N", sidebar: "Mod+\\", save: "Mod+S",
-  pin: "Mod+Shift+P", favorite: "Mod+Shift+F", tags: "Mod+Shift+T",
+  favorite: "Mod+Shift+F", tags: "Mod+Shift+T",
   back: "Alt+ArrowLeft", forward: "Alt+ArrowRight",
 };
 

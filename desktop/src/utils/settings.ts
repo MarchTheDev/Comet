@@ -5,7 +5,24 @@ import { DEFAULT_SHORTCUTS, readShortcuts, type Shortcuts } from "./shortcuts";
 export type ThemePreference = "dark" | "light" | "system" | "emerald" | "rubellite" | "navy" | "0807-light" | "0807-dark" | "sakura" | "matcha" | "ember" | "gothic" | "frog" | "nightjar" | "onyx";
 export type EditorFontSize = 14 | 16 | 18;
 
+/** What the sidebar can show between All files and the folders, in the order it starts with. */
+export const SIDEBAR_ITEMS = { favorites: "Favorites", calendar: "Calendar", subscriptions: "Subscriptions", rss: "RSS", tools: "Tools", templates: "Templates", tags: "Manage tags" } as const;
+export type SidebarItemId = keyof typeof SIDEBAR_ITEMS;
+export interface SidebarItem { id: SidebarItemId; shown: boolean }
+
+/** Unknown entries are dropped, and entries the saved list doesn't have yet are added at the end. */
+export function readSidebar(value: unknown): SidebarItem[] {
+  const items: SidebarItem[] = [];
+  const add = (id: unknown, shown: boolean) => {
+    if (typeof id === "string" && Object.keys(SIDEBAR_ITEMS).includes(id) && !items.some((item) => item.id === id)) items.push({ id: id as SidebarItemId, shown });
+  };
+  if (Array.isArray(value)) for (const item of value) add(item?.id, item?.shown !== false);
+  for (const id of Object.keys(SIDEBAR_ITEMS)) add(id, true);
+  return items;
+}
+
 export interface Settings {
+  sidebar: SidebarItem[];
   theme: ThemePreference;
   shortcuts: Shortcuts;
   editorFontSize: EditorFontSize;
@@ -27,6 +44,7 @@ export interface Settings {
 export const SETTINGS_KEY = "comet:settings:v1";
 export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
+  sidebar: readSidebar(null),
   shortcuts: { ...DEFAULT_SHORTCUTS },
   editorFontSize: 16,
   interfaceScale: 100,
@@ -67,6 +85,7 @@ export function readSettings(store: SettingsStorage | undefined = storage()): Se
       : oldTextScale === 100 ? 100 : Math.max(65, Math.min(140, Math.round(oldTextScale / 1.2 / 5) * 5));
     return {
       theme: (["light", "system", "dark", "emerald", "rubellite", "navy", "0807-light", "0807-dark", "sakura", "matcha", "ember", "gothic", "frog", "nightjar", "onyx"] as unknown[]).includes(value.theme) ? value.theme as ThemePreference : DEFAULT_SETTINGS.theme,
+      sidebar: readSidebar(value.sidebar),
       shortcuts: readShortcuts(value.shortcuts),
       editorFontSize: value.editorFontSize === 14 || value.editorFontSize === 16 || value.editorFontSize === 18 ? value.editorFontSize : DEFAULT_SETTINGS.editorFontSize,
       interfaceScale: typeof value.interfaceScale === "number" && Number.isFinite(value.interfaceScale) && value.interfaceScale >= 75 && value.interfaceScale <= 150 ? value.interfaceScale : DEFAULT_SETTINGS.interfaceScale,

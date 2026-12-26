@@ -1,7 +1,7 @@
 import { AppSelect } from "./AppSelect";
 import { useEffect, useRef, useState } from "react";
 import { disable as disableAutostart, enable as enableAutostart, isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
-import { ArrowLeft, Check, FolderOpen, Gem, Keyboard, Monitor, Moon, RotateCcw, Sun } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Check, FolderOpen, Gem, Keyboard, Monitor, Moon, RotateCcw, Sun } from "lucide-react";
 import { keyboardShortcut, shortcutLabel, SHORTCUT_ACTIONS, type ShortcutAction } from "./utils/shortcuts";
 import { UpdatesSettings } from "./UpdatesSettings";
 import { SyncSettings, type SyncBridge } from "./SyncSettings";
@@ -11,7 +11,7 @@ import {
   type UpdateInstallStep,
   type UpdatePreferences,
 } from "./utils/updates";
-import { DEFAULT_SETTINGS, type Settings, type ThemePreference } from "./utils/settings";
+import { DEFAULT_SETTINGS, SIDEBAR_ITEMS, type Settings, type ThemePreference } from "./utils/settings";
 
 export type SettingsSection = "general" | "sync" | "updates";
 
@@ -92,6 +92,8 @@ export function SettingsPage({ settings, persisted, isSample, modifier, desktop,
           <ScaleSetting label="App scale" description="Resize the whole interface." min={75} max={150} value={settings.interfaceScale} onCommit={(interfaceScale) => onChange({ interfaceScale })} />
           <ScaleSetting label="Interface text scale" description="Make labels and other text easier to read." min={65} max={140} value={settings.textScale} onCommit={(textScale) => onChange({ textScale })} />
         </section>
+
+        <SidebarSettings settings={settings} onChange={onChange} />
 
         <DesktopSettings desktop={desktop} trayAvailable={trayAvailable} settings={settings} onChange={onChange} />
 
@@ -176,6 +178,24 @@ function ScaleSetting({ label, description, min, max, value, onCommit }: { label
       onChange={(event) => { const next = Number(event.target.value); latest.current = next; setDraft(next); if (!dragging.current) onCommit(next); }} />
     <output>{draft}%</output>
   </label>;
+}
+
+function SidebarSettings({ settings, onChange }: Pick<SettingsPageProps, "settings" | "onChange">) {
+  const items = settings.sidebar;
+  const move = (index: number, by: -1 | 1) => {
+    const next = [...items];
+    [next[index], next[index + by]] = [next[index + by], next[index]];
+    onChange({ sidebar: next });
+  };
+  return <section className="settings-card" aria-labelledby="sidebar-settings-title">
+    <div className="settings-card-heading"><div><h2 id="sidebar-settings-title">Sidebar</h2><p>Keep what you use, in the order you like. All files, Trash and Settings always stay.</p></div></div>
+    {items.map((item, index) => <div className="setting-row sidebar-setting" key={item.id}>
+      <button type="button" className="icon-button" aria-label={`Move ${SIDEBAR_ITEMS[item.id]} up`} title="Move up" disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp size={15} /></button>
+      <button type="button" className="icon-button" aria-label={`Move ${SIDEBAR_ITEMS[item.id]} down`} title="Move down" disabled={index === items.length - 1} onClick={() => move(index, 1)}><ArrowDown size={15} /></button>
+      <span className="setting-copy"><strong>{SIDEBAR_ITEMS[item.id]}</strong></span>
+      <input className="setting-toggle" type="checkbox" aria-label={`Show ${SIDEBAR_ITEMS[item.id]} in the sidebar`} checked={item.shown} onChange={(event) => onChange({ sidebar: items.map((other) => other === item ? { ...item, shown: event.target.checked } : other) })} />
+    </div>)}
+  </section>;
 }
 
 function DesktopSettings({ desktop, trayAvailable, settings, onChange }: Pick<SettingsPageProps, "desktop" | "trayAvailable" | "settings" | "onChange">) {

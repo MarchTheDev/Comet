@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GitBranch, Maximize2, Minimize2, Minus, Network, Plus, RotateCcw } from "lucide-react";
 import { dataBus } from "./utils/dataBus";
 import { FileIcon } from "./FileIcon";
@@ -13,7 +13,7 @@ import { useFullScreen } from "./utils/useFullScreen";
 /** How long a branch takes to fold away before it is removed. */
 const FOLD_MS = 200;
 
-interface Common { vault: string; name: string; onOpen: (entry: Entry) => void; selectedPaths: Set<string>; onActivate: (event: React.MouseEvent, entry: Entry, order: string[]) => void; onClearSelection: () => void; onContext?: (event: React.MouseEvent, entry: Entry) => void }
+interface Common { viewSwitch?: ReactNode; vault: string; name: string; onOpen: (entry: Entry) => void; selectedPaths: Set<string>; onActivate: (event: React.MouseEvent, entry: Entry, order: string[]) => void; onClearSelection: () => void; onContext?: (event: React.MouseEvent, entry: Entry) => void }
 
 interface TreeMapProps extends Common {
   tree: TreeNode[];
@@ -27,7 +27,7 @@ interface TreeMapProps extends Common {
 }
 
 /** A branching workspace map with safe, shared vault drag-and-drop. */
-export function TreeExplore({ tree, name, vault, selectedPaths, onActivate, onContext, dropIndicator, dropGroup, onDragStart, onDragOverNode, onDropNode, onDragOverRoot, onDropRoot }: TreeMapProps) {
+export function TreeExplore({ viewSwitch, tree, name, vault, selectedPaths, onActivate, onContext, dropIndicator, dropGroup, onDragStart, onDragOverNode, onDropNode, onDragOverRoot, onDropRoot }: TreeMapProps) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [rootOpen, setRootOpen] = useState(false);
   const [height, setHeight] = useState(340);
@@ -98,7 +98,7 @@ export function TreeExplore({ tree, name, vault, selectedPaths, onActivate, onCo
   })}</ul>;
   const fullScreenButton = <button type="button" className={`full-screen-btn${fullScreen ? " active" : ""}`} aria-pressed={fullScreen} aria-label={fullScreen ? "Leave full screen" : "Full screen"} title={fullScreen ? "Leave full screen (Esc)" : "Full screen"} onClick={toggleFullScreen}>{fullScreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}{fullScreen ? "Exit full screen" : "Full screen"}</button>;
   return <section className={`explore-card tree-map-card can-full-screen${fullScreen ? " is-full-screen" : ""}`} aria-labelledby="tree-title"><div className="explore-heading"><span className="explore-heading-icon"><GitBranch size={20} /></span><div><span className="section-eyebrow">EXPLORE YOUR SPACE</span><h2 id="tree-title">Tree view</h2><p>Open a branch to explore. Drag an item onto a folder to move it, or between siblings to reorder.</p></div>
-      <div className="explore-fold-actions" role="group" aria-label="Open or close every folder"><button type="button" disabled={allOpen} onClick={expandAll} title="Open every folder"><ChevronsUpDown size={14} />Expand all</button><button type="button" disabled={allClosed} onClick={collapseAll} title="Close every folder"><ChevronsDownUp size={14} />Collapse all</button>{fullScreenButton}</div></div>
+      <div className="explore-fold-actions" role="group" aria-label="Open or close every folder"><button type="button" disabled={allOpen} onClick={expandAll} title="Open every folder"><ChevronsUpDown size={14} />Expand all</button><button type="button" disabled={allClosed} onClick={collapseAll} title="Close every folder"><ChevronsDownUp size={14} />Collapse all</button>{fullScreenButton}</div>{viewSwitch}</div>
     <div className={`tree-map${dropGroup === vault ? " drop-group" : ""}`} data-map-root={vault} style={fullScreen ? undefined : { height }} onDragOver={onDragOverRoot} onDrop={onDropRoot}>
       <div className="tree-map-content" ref={content}><button type="button" className="tree-map-node tree-map-root" data-map-path={vault} aria-expanded={rootOpen} onClick={toggleRoot}><span className="tree-map-dot root" /><span className="tree-map-name">{name}</span><small>{tree.length} items</small>{rootOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button>{rootOpen && (tree.length ? branch(tree, "") : <p className={`tree-map-empty${closing.has("") ? " is-closing" : ""}`}>Your workspace is empty.</p>)}</div>
     </div>
@@ -107,7 +107,7 @@ export function TreeExplore({ tree, name, vault, selectedPaths, onActivate, onCo
 
 type Point = { x: number; y: number };
 interface Positioned extends Point { entry: Entry }
-export function BrainExplore({ vault, name, entries, onOpen, onActivate, onContext, selectedPaths, onClearSelection }: Common & { entries: Entry[] }) {
+export function BrainExplore({ viewSwitch, vault, name, entries, onOpen, onActivate, onContext, selectedPaths, onClearSelection }: Common & { entries: Entry[] }) {
   const [contents, setContents] = useState<Record<string, string>>({});
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(() => new Set());
   const [loading, setLoading] = useState(true);
@@ -379,7 +379,7 @@ export function BrainExplore({ vault, name, entries, onOpen, onActivate, onConte
     const cancel = (e: PointerEvent) => { if (e.pointerId === pointer) { cleanup(); if (node && moved) setPositions(positions); else if (!node && moved) setPan(initialPan); } };
     dragCleanup.current = () => cleanup(false); window.addEventListener("pointermove", move); window.addEventListener("pointerup", end); window.addEventListener("pointercancel", cancel);
   };
-  return <section className={`explore-card brain-card can-full-screen${fullScreen ? " is-full-screen" : ""}`} aria-labelledby="brain-title"><div className="explore-heading"><span className="explore-heading-icon"><Network size={20} /></span><div><span className="section-eyebrow">EXPLORE YOUR SPACE</span><h2 id="brain-title">Brain view</h2><p>Click a folder to reveal its contents. Drag nodes or the background to arrange the graph; right-click a node for more actions.</p></div></div>
+  return <section className={`explore-card brain-card can-full-screen${fullScreen ? " is-full-screen" : ""}`} aria-labelledby="brain-title"><div className="explore-heading"><span className="explore-heading-icon"><Network size={20} /></span><div><span className="section-eyebrow">EXPLORE YOUR SPACE</span><h2 id="brain-title">Brain view</h2><p>Click a folder to reveal its contents. Drag nodes or the background to arrange the graph; right-click a node for more actions.</p></div>{viewSwitch}</div>
     <div className="brain-controls"><label><span className="sr-only">Filter graph</span><input aria-label="Filter graph" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a node…" /></label><button type="button" aria-pressed={filter === "notes"} onClick={() => setFilter((value) => value === "all" ? "notes" : "all")}>Notes only</button><button type="button" className="brain-fold" disabled={!folderKeys.length || allFoldersOpen} onClick={expandAllFolders} title="Open every folder"><ChevronsUpDown size={14} />Expand all</button><button type="button" className="brain-fold" disabled={expandedFolders.size === 0 || folding.size > 0} onClick={collapseAllFolders} title="Close every folder"><ChevronsDownUp size={14} />Collapse all</button><span className="brain-spacer" /><button type="button" onClick={() => { setResetLayout(true); setLayoutError(""); }}>Reset layout</button><button type="button" aria-label="Reset graph view" title="Reset view" onClick={() => { setZoom(window.innerWidth <= 600 ? 1.3 : 1); setPan({ x: 0, y: 0 }); }}><RotateCcw size={14} /></button><button type="button" aria-label="Zoom graph out" onClick={() => setZoom((value) => Math.max(.6, Math.round((value - .2) * 10) / 10))}><Minus size={15} /></button><span>{Math.round(zoom * 100)}%</span><button type="button" aria-label="Zoom graph in" onClick={() => setZoom((value) => Math.min(2, Math.round((value + .2) * 10) / 10))}><Plus size={15} /></button><button type="button" className={`full-screen-btn${fullScreen ? " active" : ""}`} aria-pressed={fullScreen} aria-label={fullScreen ? "Leave full screen" : "Full screen"} title={fullScreen ? "Leave full screen (Esc)" : "Full screen"} onClick={toggleFullScreen}>{fullScreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button></div>
     {resetLayout && <div className="brain-reset-confirm" role="group" aria-label="Reset saved graph layout"><span>Reset all saved node positions? Your files won't change.</span><button type="button" onClick={() => setResetLayout(false)}>Cancel</button><button type="button" onClick={() => { try { graphHistory.current.record({ persisted: { ...(persistedPositions.current ?? {}) }, positions: { ...positionsRef.current } }); saveGraphLayout(vault, {}); persistedPositions.current = {}; setPositions({}); setExpandedFolders(new Set()); setResetLayout(false); } catch { setLayoutError("Couldn't reset the saved graph positions on this device."); } }}>Reset positions</button>{layoutError && <span role="alert">{layoutError}</span>}</div>}
     <div className={`brain-stage${dragging ? " dragging" : ""}`}><svg ref={svg} viewBox="0 0 1200 1040" preserveAspectRatio="xMidYMid meet" role="group" aria-label={`Workspace graph for ${name}`} onPointerDown={(event) => startDrag(event)}>

@@ -64,8 +64,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .sidebar-search input::placeholder { color: #a5b0b7; }
 .sidebar-search input:focus-visible { outline: 0; }
 .sidebar-search button { display: grid; place-items: center; padding: 0; color: #93a2aa; border: 0; background: transparent; }
-.primary-nav { display: grid; gap: 3px; padding: 18px 0 10px; }
-.nav-item { display: flex; align-items: center; width: 100%; height: 36px; gap: 11px; padding: 0 10px; color: #657985; border: 0; border-radius: 8px; background: transparent; font-size: calc(12px * var(--interface-text-scale, 1)); font-weight: 650; text-align: left; }
+.primary-nav { display: grid; gap: 1px; padding: 18px 0 10px; }
+.nav-item { display: flex; align-items: center; width: 100%; height: 34px; gap: 11px; padding: 0 10px; color: #657985; border: 0; border-radius: 8px; background: transparent; font-size: calc(12px * var(--interface-text-scale, 1)); font-weight: 650; text-align: left; }
 .nav-item span { flex: 1; }
 .nav-item small { color: #aab6bd; font-size: calc(10px * var(--interface-text-scale, 1)); font-weight: 650; }
 .nav-item:hover { background: #f7fafb; color: #54778c; }
@@ -96,14 +96,14 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .search-result-name { display: flex; align-items: center; gap: 7px; overflow: hidden; font-size: calc(11.5px * var(--interface-text-scale, 1)); font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
 .search-result-name svg { flex-shrink: 0; color: #91a9b7; }
 .search-result-snippet { display: -webkit-box; overflow: hidden; color: #98a5ac; font-size: calc(10.5px * var(--interface-text-scale, 1)); line-height: 1.5; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.sidebar-bottom { flex-shrink: 0; padding-top: 10px; }
+.sidebar-bottom { display: flex; flex-shrink: 0; gap: 4px; padding: 10px 0 12px; }
+.sidebar-bottom .nav-item { gap: 8px; padding: 0 9px; }
 .privacy-card { display: grid; grid-template-columns: 26px 1fr; gap: 3px 9px; padding: 13px 11px; border: 1px solid #e5eef2; border-radius: 10px; background: #f5f9fa; }
 .privacy-icon { display: grid; place-items: center; width: 26px; height: 26px; color: #7195a7; border-radius: 8px; background: #e7f0f3; }
 .privacy-card strong { display: block; padding-top: 1px; color: #536e7d; font-size: calc(10.5px * var(--interface-text-scale, 1)); font-weight: 750; }
 .privacy-card p { margin: 4px 0 0; color: #728792; font-size: calc(10px * var(--interface-text-scale, 1)); line-height: 1.5; }
 .privacy-card > button { display: flex; grid-column: 2; align-items: center; gap: 5px; justify-self: start; margin-top: 5px; padding: 0; color: #61869b; border: 0; background: transparent; font-size: calc(10px * var(--interface-text-scale, 1)); font-weight: 800; }
 .privacy-card > button:hover { color: #315f79; }
-.sidebar-footer { display: flex; justify-content: space-between; padding: 16px 2px 19px; color: #b4c0c6; font-size: calc(9px * var(--interface-text-scale, 1)); font-weight: 600; }
 
 .main-area { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .app-topbar { display: flex; flex: 0 0 67px; align-items: center; justify-content: space-between; min-width: 0; gap: 16px; padding: 0 30px; border-bottom: 1px solid #e9edef; background: #fff; }
@@ -410,8 +410,6 @@ button.path-feedback:hover { border-color: var(--border-strong); background: var
 .tree-disclosure { width: 20px; height: 26px; margin: 0 3px 0 -3px; padding: 0; border: 0; border-radius: 5px; background: transparent; }
 button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accent-soft); }
 .tree-item { padding-left: 0; }
-.settings-nav { margin: 0 0 10px; }
-.settings-nav-arrow { color: var(--text-muted); }
 .without-cover .note-card, .without-cover .overview-card { margin-top: 0; }
 .comet-editor-prose { font-size: var(--editor-font-size, 16px); }
 .source-editor { font-size: calc(var(--editor-font-size, 16px) - 1px); }
@@ -532,7 +530,6 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 :root[data-theme="dark"] .privacy-card strong { color: #c3dce4; }
 :root[data-theme="dark"] .privacy-card p { color: #9cb3bc; }
 :root[data-theme="dark"] .privacy-card > button { color: #afd2dd; }
-:root[data-theme="dark"] .sidebar-footer { color: #647d88; }
 :root[data-theme="dark"] .app-topbar { border-color: #27343d; background: #141d24; }
 :root[data-theme="dark"] .topbar-divider { background: #2b3a43; }
 :root[data-theme="dark"] .sample-badge { color: #a3c2cb; border-color: #30444b; background: #203139; }
@@ -1741,8 +1738,11 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 .tools-detail-heading h1:focus { outline: none; }
 :root[data-theme="light"] .tool-input-wrap input[type="date"] { color-scheme: light; }
 :root[data-theme="dark"] .tool-input-wrap input[type="date"] { color-scheme: dark; }
-/* Keep the file tree and Settings reachable in short windows or at large app scales. */
-.primary-nav { min-height: 88px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+/* Keep the file tree and Settings reachable in short windows or at large app scales: the
+   list of places gives way only once the files are down to a few rows. */
+.tree-scroll { flex-basis: 0; min-height: 110px; }
+.tree-map-card .explore-heading { align-items: center; }
+.primary-nav { flex-shrink: 1; min-height: 88px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 /* Base the toolkit layout on the space it actually has, including sidebar width
    and the user's app/text scaling, not just the physical viewport. */
 .tools-page { container-type: inline-size; }
@@ -4233,7 +4233,6 @@ button.whiteboard-file-head { touch-action: none; }
 @media (prefers-reduced-motion: reduce) { .sync-card .is-spinning { animation:none; } }
 @media (max-width:560px) { .sync-input { width:100%; } .sync-card .setting-row { flex-wrap:wrap; } .sync-code { font-size:calc(21px * var(--interface-text-scale,1)); letter-spacing:.08em; } }
 /* The line at the foot of the side bar (where the files are, and the version) takes the theme's own quiet colour. */
-:root[data-palette]:not([data-palette=""]) .sidebar-footer { color: var(--text-muted); }
 :root[data-palette]:not([data-palette=""]) .workspace-picker-copy small { color: var(--text-muted); }
 /* A path to a folder or file of this computer, in a note or on a whiteboard: it opens in the file manager. */
 .system-path { color: var(--accent-ink, #3c697f); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-decoration-style: dotted; text-underline-offset: 3px; cursor: pointer; }
@@ -4771,3 +4770,7 @@ pre.comet-mindmap-outline-only { margin: 14px 0; padding: 10px 12px; border: 1px
 .trash-copy strong { color: var(--text); font-size: calc(12px * var(--interface-text-scale, 1)); }
 .trash-copy small { color: var(--text-muted); font-size: calc(10.5px * var(--interface-text-scale, 1)); }
 .trash-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; color: var(--text-secondary); font-size: calc(11px * var(--interface-text-scale, 1)); }
+
+/* Sidebar settings */
+.sidebar-setting { justify-content: flex-start; gap: 4px; min-height: 0; padding-top: 6px; padding-bottom: 6px; }
+.sidebar-setting .setting-copy { flex: 1; margin-left: 8px; }

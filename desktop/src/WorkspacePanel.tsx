@@ -1,9 +1,9 @@
-import { Folder, Grid2X2, List, MoreHorizontal, Pin, Plus, SlidersHorizontal, Star } from "lucide-react";
+import { Folder, GitBranch, Grid2X2, List, MoreHorizontal, Network, Plus, SlidersHorizontal, Star } from "lucide-react";
 import { FileIcon } from "./FileIcon";
 import type { CSSProperties, DragEvent, MouseEvent } from "react";
 import { dropZone } from "./utils/arrange";
 import { fileKind, fileKindLabel } from "./utils/fileTypes";
-import { itemMeta, type WorkspaceMeta } from "./utils/workspaceMeta";
+import { isFavorite, itemMeta, type WorkspaceMeta } from "./utils/workspaceMeta";
 import { displayEntryName, isPathInside, normalizePath, noteTitle, parentPath, relativePath, type Entry } from "./utils/vault";
 
 export type WorkspaceLayout = "list" | "gallery";
@@ -37,6 +37,21 @@ export function workspacePlacement(
   return { path: target.path, position: dropZone(ratio, size, target.kind === "folder", held && held.path === target.path ? held.position : null) };
 }
 
+export type FilesView = WorkspaceLayout | "tree" | "brain";
+const FILES_VIEWS: { view: FilesView; label: string; icon: typeof List }[] = [
+  { view: "list", label: "List view", icon: List },
+  { view: "gallery", label: "Gallery view", icon: Grid2X2 },
+  { view: "tree", label: "Tree view", icon: GitBranch },
+  { view: "brain", label: "Brain view", icon: Network },
+];
+
+/** The ways to look at files. Tree and Brain show the whole workspace, so only All files offers them. */
+export function FilesViewSwitch({ view, onView, whole }: { view: FilesView; onView: (view: FilesView) => void; whole: boolean }) {
+  return <div className="layout-toggle" role="group" aria-label="Workspace view">
+    {FILES_VIEWS.slice(0, whole ? 4 : 2).map(({ view: value, label, icon: Icon }) => <button key={value} type="button" aria-label={label} title={label} aria-pressed={view === value} onClick={() => onView(value)}><Icon size={16} /></button>)}
+  </div>;
+}
+
 interface Props {
   title: string;
   description: string;
@@ -46,7 +61,9 @@ interface Props {
   metadata: WorkspaceMeta;
   layout: WorkspaceLayout;
   iconSize: number;
-  onLayout: (layout: WorkspaceLayout) => void;
+  onView: (view: FilesView) => void;
+  /** All files, rather than one folder or the favorites. */
+  whole: boolean;
   onIconSize: (size: number) => void;
   onOpen: (event: MouseEvent, entry: Entry) => void;
   selectedPaths: Set<string>;
@@ -73,7 +90,8 @@ export function WorkspacePanel({
   metadata,
   layout,
   iconSize,
-  onLayout,
+  onView,
+  whole,
   onIconSize,
   onOpen,
   selectedPaths,
@@ -133,24 +151,7 @@ export function WorkspacePanel({
             onChange={(event) => onIconSize(Number(event.target.value))}
           />
         </label>
-        <div className="layout-toggle" role="group" aria-label="Workspace view">
-          <button
-            type="button"
-            aria-label="List view"
-            aria-pressed={layout === "list"}
-            onClick={() => onLayout("list")}
-          >
-            <List size={16} />
-          </button>
-          <button
-            type="button"
-            aria-label="Gallery view"
-            aria-pressed={layout === "gallery"}
-            onClick={() => onLayout("gallery")}
-          >
-            <Grid2X2 size={16} />
-          </button>
-        </div>
+        <FilesViewSwitch view={layout} onView={onView} whole={whole} />
       </div>
       {entries.length ? (
         <div
@@ -236,8 +237,7 @@ export function WorkspacePanel({
                     )}
                   </span>
                   <span className="entry-badges">
-                    {details.pinned && <Pin size={13} aria-label="Pinned" />}
-                    {details.favorite && <Star size={14} aria-label="Favorite" />}
+                    {isFavorite(metadata, entry.path) && <Star size={14} aria-label="Favorite" />}
                   </span>
                 </button>
                 <button

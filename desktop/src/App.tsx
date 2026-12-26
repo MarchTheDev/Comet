@@ -3,7 +3,7 @@ import { TableBar } from "./TableBar";
 import { SelectionToolbar } from "./SelectionToolbar";
 import { firstVisibleLine } from "./utils/selectionLine";
 import { arranging, cancelLift, clearArrangement, dropZone, liftForDrag, nearestRestingRow, restRect, restingRow, settleArrangement, showArrangement, hideDragGhost } from "./utils/arrange";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type MouseEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { flushSync } from "react-dom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -16,10 +16,10 @@ import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import {
   AlertCircle, ArrowLeft, ArrowRight, BookOpen, CalendarDays, CheckCircle2,
   ChevronDown, ChevronRight, Copy, Eye, FilePlus2, FileText,
-  FolderOpen, FolderPlus, GitBranch, GripVertical, Network, Image as ImageIcon, Link2,
+  FolderOpen, FolderPlus, GripVertical, Image as ImageIcon, Link2,
   ListChecks, LoaderCircle, Maximize2, Minimize2,
   MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Rss,
-  Search, Settings2, Sparkles, Shapes, Square, Star, Pin, Tag, Upload, WalletCards, Wrench, Trash2, Undo2, Redo2, X,
+  Search, Settings2, Sparkles, Shapes, Square, Star, Tag, Upload, WalletCards, Wrench, Trash2, Undo2, Redo2, X,
 } from "lucide-react";
 import type { EditorProps } from "@tiptap/pm/view";
 import { noteImage } from "./utils/noteImage";
@@ -50,7 +50,7 @@ import { deleteShortcutPaths } from "./utils/deleteShortcut";
 import { BrainExplore, TreeExplore } from "./ExploreViews";
 import { SettingsPage, type SettingsSection } from "./SettingsPage";
 import { conflictCopyPath, sameSyncPath, timeZoneMinutes, touchedBy } from "../../shared/ts/lanSync";
-import { WorkspacePanel, workspacePlacement, type WorkspaceDropIndicator, type WorkspaceLayout } from "./WorkspacePanel";
+import { FilesViewSwitch, WorkspacePanel, workspacePlacement, type FilesView, type WorkspaceDropIndicator, type WorkspaceLayout } from "./WorkspacePanel";
 import { FileIcon } from "./FileIcon";
 import { FolderTreePicker, MovePicker } from "./MovePicker";
 import { UploadProgress, type UploadInfo } from "./UploadProgress";
@@ -79,7 +79,7 @@ import { clearOldTrash, listTrash, moveToTrash, restoreFromTrash, restoredMarks,
 import { TrashView } from "./TrashView";
 import { noteRelativeHref, workspaceMentionItems } from "./utils/triggerItems";
 import { isStandaloneTextInput, UndoHistory, undoRedoKey } from "./utils/undoHistory";
-import { itemMeta, orderItems as sortWorkspaceItems, readWorkspaceMeta, saveWorkspaceMeta, updateItem, renameMeta, removeMeta, reorderChildren, reorderChildrenGroup, type WorkspaceMeta } from "./utils/workspaceMeta";
+import { isFavorite, itemMeta, orderItems as sortWorkspaceItems, readWorkspaceMeta, saveWorkspaceMeta, updateItem, renameMeta, removeMeta, reorderChildren, reorderChildrenGroup, type WorkspaceMeta } from "./utils/workspaceMeta";
 import { identityFor, readWorkspaceIdentities, saveWorkspaceIdentities } from "./utils/workspaceIdentity";
 import { readVaultList, reorderVaults, saveVaultList, vaultLabel } from "./utils/vaultList";
 import { folderOfFile, samePath, workspaceOfFile } from "./utils/openedFiles";
@@ -87,7 +87,7 @@ import { cleanNoteMarkdown, countWords } from "../../shared/ts/markdown";
 import { displayWorkspacePath, planWorkspacePath, type PathPlan } from "./utils/pathNavigation";
 import { selectRange, selectionRoots } from "./utils/selection";
 import { keyboardShortcut, shortcutLabel } from "./utils/shortcuts";
-import { readSettings, saveSettings, type Settings } from "./utils/settings";
+import { readSettings, saveSettings, type Settings, type SidebarItemId } from "./utils/settings";
 import { dataBus } from "./utils/dataBus";
 import { kindsOfPaths } from "./utils/workspaceData";
 import { onWorkspaceDataWritten, workspaceData } from "./utils/workspaceDataLive";
@@ -126,7 +126,7 @@ import {
 } from "./utils/vaultBridge";
 
 type ViewMode = "write" | "source" | "read";
-type WorkspaceView = "note" | "file" | "todo" | "whiteboard" | "all" | "folders" | "folder" | "pinned" | "favorites" | "tree" | "brain" | "calendar" | "subscriptions" | "rss" | "tools" | "trash" | "settings";
+type WorkspaceView = "note" | "file" | "todo" | "whiteboard" | "all" | "folders" | "folder" | "favorites" | "tree" | "brain" | "calendar" | "subscriptions" | "rss" | "tools" | "trash" | "settings";
 type NavigationPoint = { vault: string; view: WorkspaceView; path: string; tool?: ToolId | null };
 type NavigationHistory = { items: NavigationPoint[]; index: number };
 type CaptureType = "text" | "link" | "image" | "file";
@@ -465,10 +465,8 @@ function App() {
       ? folderEntries
       : workspaceView === "folders"
         ? orderItems(listedEntries.filter((entry) => entry.kind === "folder"), vaultPath)
-        : workspaceView === "pinned"
-          ? orderItems(listedEntries.filter((entry) => itemMeta(metadata, entry.path).pinned), vaultPath)
-          : workspaceView === "favorites"
-            ? orderItems(listedEntries.filter((entry) => itemMeta(metadata, entry.path).favorite), vaultPath)
+        : workspaceView === "favorites"
+            ? orderItems(listedEntries.filter((entry) => isFavorite(metadata, entry.path)), vaultPath)
             : orderItems(listedEntries, vaultPath);
 
   type AppHistoryEntry = { undo: () => Promise<void> | void; redo: () => Promise<void> | void };
@@ -1289,7 +1287,7 @@ function App() {
     }
   };
 
-  const showOverview = useCallback(async (view: "all" | "folders" | "pinned" | "favorites" | "tree" | "brain" | "calendar" | "subscriptions" | "rss" | "tools" | "trash", record = true, tool: ToolId | null = null): Promise<boolean> => {
+  const showOverview = useCallback(async (view: "all" | "folders" | "favorites" | "tree" | "brain" | "calendar" | "subscriptions" | "rss" | "tools" | "trash", record = true, tool: ToolId | null = null): Promise<boolean> => {
     const request = ++loadRequest.current;
     try {
       await flushAll();
@@ -1311,6 +1309,13 @@ function App() {
       return false;
     }
   }, [flushAll, recordNavigation]);
+
+  /** Which way of looking at All files was used last, so the sidebar comes back to it. */
+  const [filesView, setFilesView] = useState<FilesView>(layout);
+  const showFiles = async (view: FilesView) => {
+    if (view === "list" || view === "gallery") setLayout(view);
+    if (await showOverview(view === "tree" || view === "brain" ? view : "all")) setFilesView(view);
+  };
 
   const showFolder = useCallback(async (path: string, record = true): Promise<boolean> => {
     const request = ++loadRequest.current;
@@ -2034,8 +2039,8 @@ function App() {
       else await invoke("reveal_vault_entry", { vault, path });
     } catch (error) { setNotice(`Couldn't show the path in your file explorer: ${errorMessage(error)}`); }
   };
-  const toggleProperty = (path: string, property: "pinned" | "favorite") => {
-    commitMeta((current) => updateItem(current, path, { [property]: !itemMeta(current, path)[property] }));
+  const toggleFavorite = (path: string) => {
+    commitMeta((current) => updateItem(current, path, isFavorite(current, path) ? { favorite: false, pinned: false } : { favorite: true }));
     setContextMenu(null);
   };
   const openTags = (path: string | null = null) => { setTagTarget(path); setTagDialogOpen(true); setContextMenu(null); };
@@ -2612,7 +2617,7 @@ function App() {
       }
       const target = event.target instanceof Element ? event.target : null;
       if (modalOpen || document.querySelector('[aria-modal="true"]') || restoring || event.repeat || target?.closest(".shortcut-edit.recording")) return;
-      const overviewSelection = selectionRef.current.size > 0 && ["all", "folders", "folder", "pinned", "favorites", "tree", "brain"].includes(workspaceView);
+      const overviewSelection = selectionRef.current.size > 0 && ["all", "folders", "folder", "favorites", "tree", "brain"].includes(workspaceView);
       const armed = deleteShortcutArmed.current && (target !== document.body || currentLocation === selectionAnchor.current || overviewSelection);
       const paths = deleteShortcutPaths(event, selectionRef.current, selectionAnchor.current, selectionAnchorOpened.current, armed);
       const items = paths.map((path) => entries.find((entry) => entry.path === path)).filter((entry): entry is Entry => Boolean(entry));
@@ -2660,7 +2665,7 @@ function App() {
       else if (action === "back") void navigateHistory(-1);
       else if (action === "forward") void navigateHistory(1);
       else if (action === "tags") openTags(currentLocation !== vaultRef.current ? currentLocation : null);
-      else if ((action === "pin" || action === "favorite") && currentLocation && currentLocation !== vaultRef.current) toggleProperty(currentLocation, action === "pin" ? "pinned" : "favorite");
+      else if (action === "favorite" && currentLocation && currentLocation !== vaultRef.current) toggleFavorite(currentLocation);
     };
     const onPageHide = () => { void flushPending().catch(() => undefined); };
     window.addEventListener("keydown", onKey); window.addEventListener("pagehide", onPageHide);
@@ -2773,6 +2778,22 @@ function App() {
 
   const saveLabel = saveState === "error" ? "Save failed" : saveState === "saving" ? "Saving…" : saveState === "unsaved" ? "Unsaved changes" : "Saved";
 
+  const navItem = (label: string, Icon: typeof BookOpen, active: boolean, onClick: () => void, extra: ReactNode = null) => <button key={label} className={active ? "nav-item active" : "nav-item"} type="button" aria-current={active ? "page" : undefined} onClick={onClick}><Icon size={17} /><span>{label}</span>{typeof extra === "number" ? <small>{extra}</small> : extra}</button>;
+  const viewItem = (label: string, Icon: typeof BookOpen, view: "favorites" | "calendar" | "subscriptions" | "rss" | "tools", extra?: ReactNode) => navItem(label, Icon, workspaceView === view, () => void showOverview(view), extra);
+  const templateFolder = joinPath(vaultPath, TEMPLATE_FOLDER);
+  const sidebarNav: Record<SidebarItemId, () => ReactNode> = {
+    favorites: () => viewItem("Favorites", Star, "favorites", entries.filter((entry) => isFavorite(metadata, entry.path)).length),
+    calendar: () => viewItem("Calendar", CalendarDays, "calendar"),
+    subscriptions: () => viewItem("Subscriptions", WalletCards, "subscriptions"),
+    rss: () => viewItem("RSS", Rss, "rss"),
+    tools: () => viewItem("Tools", Wrench, "tools"),
+    templates: () => navItem("Templates", FilePlus2, workspaceView === "folder" && normalizePath(folderPath) === normalizePath(templateFolder), async () => {
+      try { await createFolder(vaultPath, templateFolder); await refresh(vaultPath); } catch { /* it is already there */ }
+      void showFolder(templateFolder);
+    }),
+    tags: () => navItem("Manage tags", Tag, false, () => openTags()),
+  };
+
   return (
     <div className={`comet-root mountain-visible${focusMode ? " focus-mode" : ""}${selection.size ? " has-selection" : ""}${customTitleBar ? " has-title-bar" : ""}`} style={{ "--editor-font-size": `${settings.editorFontSize}px` } as CSSProperties} onPointerDownCapture={(event) => { if (!(event.target as Element).closest(".tree-item, .workspace-entry-open, .tree-map-node[data-tree-path], .brain-node[data-graph-path]")) deleteShortcutArmed.current = false; }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); showDropIndicator(null); dragSourceRef.current = ""; }} onDragEnd={() => { showDropIndicator(null); dragSourceRef.current = ""; }} onClick={(event) => { if (contextMenu) setContextMenu(null); if (linkContextMenu) setLinkContextMenu(null); if (vaultMenuOpen && !(event.target as Element).closest(".workspace-switcher")) setVaultMenuOpen(false); }}>
       {customTitleBar && <div className="full-screen-window-controls"><WindowControls show /></div>}
@@ -2807,21 +2828,8 @@ function App() {
 
           <button className="sidebar-search" type="button" onClick={focusSearch} aria-label="Search files and tags"><Search size={16} /><span>Search anything</span><kbd>{shortcutLabel(settings.shortcuts.search, modifier === "⌘")}</kbd></button>
           <nav className="primary-nav" aria-label="Library">
-            <button className={workspaceView === "all" ? "nav-item active" : "nav-item"} type="button" aria-current={workspaceView === "all" ? "page" : undefined} onClick={() => void showOverview("all")}><BookOpen size={17} /><span>All files</span><small>{noteCount}</small></button>
-            <button className={workspaceView === "pinned" ? "nav-item active" : "nav-item"} type="button" aria-current={workspaceView === "pinned" ? "page" : undefined} onClick={() => void showOverview("pinned")}><Pin size={17} /><span>Pinned</span><small>{entries.filter((entry) => itemMeta(metadata, entry.path).pinned).length}</small></button>
-            <button className={workspaceView === "favorites" ? "nav-item active" : "nav-item"} type="button" aria-current={workspaceView === "favorites" ? "page" : undefined} onClick={() => void showOverview("favorites")}><Star size={17} /><span>Favorites</span><small>{entries.filter((entry) => itemMeta(metadata, entry.path).favorite).length}</small></button>
-            <button className={workspaceView === "tree" ? "nav-item active" : "nav-item"} type="button" aria-current={workspaceView === "tree" ? "page" : undefined} onClick={() => void showOverview("tree")}><GitBranch size={17} /><span>Tree view</span><ChevronRight size={14} className="settings-nav-arrow" /></button>
-            <button className={workspaceView === "brain" ? "nav-item active" : "nav-item"} type="button" aria-current={workspaceView === "brain" ? "page" : undefined} onClick={() => void showOverview("brain")}><Network size={17} /><span>Brain view</span><ChevronRight size={14} className="settings-nav-arrow" /></button>
-            <button className={workspaceView === "calendar" ? "nav-item active" : "nav-item"} type="button" aria-current={workspaceView === "calendar" ? "page" : undefined} onClick={() => void showOverview("calendar")}><CalendarDays size={17} /><span>Calendar</span><ChevronRight size={14} className="settings-nav-arrow" /></button>
-            <button className={workspaceView === "subscriptions" ? "nav-item active" : "nav-item"} type="button" aria-current={workspaceView === "subscriptions" ? "page" : undefined} onClick={() => void showOverview("subscriptions")}><WalletCards size={17} /><span>Subscriptions</span><ChevronRight size={14} className="settings-nav-arrow" /></button>
-            <button className={workspaceView === "rss" ? "nav-item active" : "nav-item"} type="button" aria-current={workspaceView === "rss" ? "page" : undefined} onClick={() => void showOverview("rss")}><Rss size={17} /><span>RSS</span><ChevronRight size={14} className="settings-nav-arrow" /></button>
-            <button className={workspaceView === "tools" ? "nav-item active" : "nav-item"} type="button" aria-current={workspaceView === "tools" ? "page" : undefined} onClick={() => void showOverview("tools")}><Wrench size={17} /><span>Tools</span><ChevronRight size={14} className="settings-nav-arrow" /></button>
-            <button className="nav-item" type="button" onClick={async () => {
-              const folder = joinPath(vaultRef.current, TEMPLATE_FOLDER);
-              try { await createFolder(vaultRef.current, folder); await refresh(vaultRef.current); } catch { /* it is already there */ }
-              void showFolder(folder);
-            }}><FilePlus2 size={17} /><span>Templates</span><ChevronRight size={14} className="settings-nav-arrow" /></button>
-            <button className="nav-item" type="button" onClick={() => openTags()}><Tag size={17} /><span>Manage tags</span><ChevronRight size={14} className="settings-nav-arrow" /></button>
+            {navItem("All files", BookOpen, workspaceView === "all" || workspaceView === "tree" || workspaceView === "brain", () => void showFiles(filesView), noteCount)}
+            {settings.sidebar.filter((item) => item.shown).map((item) => sidebarNav[item.id]())}
           </nav>
           <div className="sidebar-section-heading">
             <button
@@ -2840,9 +2848,8 @@ function App() {
             <div className="tree-list">{tree.map((node) => <TreeNodeView key={node.path} node={node} depth={0} selectedPath={workspaceView === "note" || workspaceView === "file" || workspaceView === "todo" || workspaceView === "whiteboard" ? shownPath : workspaceView === "folder" ? folderPath : ""} expanded={expanded} metadata={metadata} onToggle={toggleFolder} onActivate={(event, item) => activateSelection(event, item, visibleTreePaths)} selectedPaths={selection} onContext={handleTreeContext} onDragStart={dragStart} onDragOver={dragOverTree} onDrop={dropOnTree} onPointerDrag={startPointerDrag} dropIndicator={dropIndicator} dropGroup={dropIndicator?.surface === "sidebar" ? dropGroup : ""} />)}</div>
           </div>
           <div className="sidebar-bottom">
-            <button className={workspaceView === "trash" ? "nav-item active" : "nav-item"} type="button" aria-current={workspaceView === "trash" ? "page" : undefined} onClick={() => void showOverview("trash")}><Trash2 size={17} /><span>Trash</span><ChevronRight size={14} className="settings-nav-arrow" /></button>
-            <button className={workspaceView === "settings" ? "nav-item settings-nav active" : "nav-item settings-nav"} type="button" aria-current={workspaceView === "settings" ? "page" : undefined} onClick={() => { setSettingsSection(availableUpdate ? "updates" : "general"); void showSettings(); }}><Settings2 size={17} /><span>Settings</span>{availableUpdate && <span className="update-dot" aria-label="Update available" />}<ChevronRight size={14} className="settings-nav-arrow" /></button>
-            <div className="sidebar-footer"><span>{isSample ? (sampleVault.isPersisted() ? "Sample · saved here" : "Sample · temporary") : "Local workspace"}</span><span>v{APP_VERSION}</span></div>
+            {navItem("Trash", Trash2, workspaceView === "trash", () => void showOverview("trash"))}
+            {navItem("Settings", Settings2, workspaceView === "settings", () => { setSettingsSection(availableUpdate ? "updates" : "general"); void showSettings(); }, availableUpdate ? <span className="update-dot" aria-label="Update available" /> : null)}
           </div>
         </aside>
 
@@ -2883,7 +2890,7 @@ function App() {
           </header>
 
           <div ref={workspaceScrollRef} className={`workspace-scroll without-cover${workspaceView === "rss" ? " rss-viewport" : ""}${workspaceView === "whiteboard" ? " has-edgeless" : ""}${dropIndicator?.surface === "workspace" && dropIndicator.path === workspaceDestination && dropIndicator.position === "into" ? " drop-target" : ""}`} data-drop-folder={workspaceDestination} onScroll={() => { if (linkContextMenu) setLinkContextMenu(null); setBubble(null); }} onClick={(event) => { const target = event.target as Element; if (!target.closest("button, a, input, select, textarea, [contenteditable=true], .workspace-entry, .brain-node, .todo-card, .todo-link-hit, .note-card, .media-card")) clearSelection(); }} onDragOver={(event) => { event.preventDefault(); showDropIndicator({ path: workspaceDestination, position: "into", surface: "workspace" }); }} onDrop={(event) => dropToFolder(event, workspaceDestination)} onContextMenu={(event) => { if (event.target === event.currentTarget) openNewMenu(event, workspaceDestination); }}>
-            {workspaceView === "tree" ? <TreeExplore key={vaultPath} vault={vaultPath} name={vaultName} tree={tree} onOpen={openEntry} onContext={entryContext} selectedPaths={selection} onActivate={activateSelection} onClearSelection={clearSelection} dropIndicator={dropIndicator?.surface === "map" ? dropIndicator : null} dropGroup={dropIndicator?.surface === "map" ? dropGroup : ""} onDragStart={dragStart} onDragOverNode={(event, item) => dragOverTree(event, item, "map")} onDropNode={(event, item) => dropOnTree(event, item, "map")} onDragOverRoot={(event) => { event.preventDefault(); event.stopPropagation(); const root = (event.target as Element).closest<HTMLElement>("[data-map-path]"); if (root?.dataset.mapPath === vaultPath && (!dragSourceRef.current || normalizePath(parentPath(dragSourceRef.current)) !== normalizePath(vaultPath))) showDropIndicator({ path: vaultPath, position: "into", surface: "map", source: dragSourceRef.current }); else showDropIndicator(null); }} onDropRoot={(event) => { const root = (event.target as Element).closest<HTMLElement>("[data-map-path]"); if (root?.dataset.mapPath === vaultPath) dropToFolder(event, vaultPath); else { event.preventDefault(); event.stopPropagation(); showDropIndicator(null); } }} /> : workspaceView === "brain" ? <BrainExplore key={vaultPath} vault={vaultPath} name={vaultName} entries={entries} onOpen={openEntry} onContext={entryContext} selectedPaths={selection} onActivate={activateSelection} onClearSelection={clearSelection} /> : workspaceView === "calendar" ? <CalendarView key={vaultPath} vault={vaultPath} name={vaultName} showSubscriptions={settings.subscriptionsOnCalendar} /> : workspaceView === "subscriptions" ? <SubscriptionsView key={vaultPath} vault={vaultPath} iconsOnline={settings.subscriptionIconsOnline} onCalendar={settings.subscriptionsOnCalendar} /> : workspaceView === "rss" ? <RssView key={vaultPath} vault={vaultPath} name={vaultName} /> : workspaceView === "tools" ? <ToolsView active={activeTool} onToolChange={(tool) => { setActiveTool(tool); recordNavigation("tools", "", tool); }} /> : workspaceView === "trash" ? <TrashView key={vaultPath} vault={vaultPath} entries={entries} onRestore={async (item) => { const [place] = await restoreTrashed(vaultPath, [item]); setNotice(`“${displayEntryName(fileName(place))}” is back in ${normalizePath(parentPath(place)) === normalizePath(vaultPath) ? "the workspace" : relativePath(parentPath(place), vaultPath)}.`); }} /> : workspaceView === "settings" ? <SettingsPage settings={settings} persisted={settingsPersisted} isSample={isSample} workspace={vaultPath} workspaceName={vaultName} onOpenWorkspace={(path) => { void activateVault(path, false); }} modifier={modifier} desktop={desktopAvailable} trayAvailable={trayAvailable} section={settingsSection} onSection={setSettingsSection} version={APP_VERSION} update={availableUpdate} updateStatus={updateStatus} updateInstallStep={updateInstallStep} updateChecking={updateChecking} updatePreferences={updatePreferences} onUpdatePreferencesChange={(next) => { changeUpdatePreferences(next); if (next.includePrereleases !== updatePreferences.includePrereleases) void runUpdateCheck(false, next); }} onCheckUpdate={() => void runUpdateCheck()} onInstallUpdate={() => void installUpdate()} onUpdatePage={openUpdatePage} onChange={updateSettings} onBack={() => history.index > 0 ? void navigateHistory(-1) : void showOverview("all")} onOpenVault={() => void openVault()} /> : workspaceView === "whiteboard" && selectedPath && parseWhiteboard(content) ? <div className="edgeless-workspace"><Whiteboard key={selectedPath} path={selectedPath} vault={vaultPath} entries={entries} note={surfaceNote && isMarkdown(surfaceNote) ? surfaceNote : ""} onSaveNote={queueSave} lead={surfaceNote && <ViewSwitch edgeless onChange={() => void selectNote(surfaceNote)} />} actions={<button className="icon-button" type="button" aria-label={`More options for ${fileName(shownPath)}`} onClick={(event) => handleTreeContext(event, { name: fileName(shownPath), path: shownPath, kind: "file", children: [] })}><MoreHorizontal size={18} /></button>} onOpenFile={(file) => void selectNote(file)} board={parseWhiteboard(content)!} name={surfaceNote ? noteTitle(fileName(surfaceNote)) : selectedName.replace(/\.(?:comet-whiteboard|canva|edgeless)$/i, "")} saveState={saveState} onChange={updateWhiteboard} onRename={() => openRename({ name: fileName(shownPath), path: shownPath, kind: "file", children: [] })} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} /></div> : workspaceView === "todo" && selectedPath && parseTodo(content) ? <div className="todo-workspace"><div className="media-top-actions"><button className={`icon-button ${itemMeta(metadata, selectedPath).pinned ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).pinned ? "Unpin board" : "Pin board"} onClick={() => toggleProperty(selectedPath, "pinned")}><Pin size={17} /></button><button className={`icon-button ${itemMeta(metadata, selectedPath).favorite ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).favorite ? "Remove board from favorites" : "Add board to favorites"} onClick={() => toggleProperty(selectedPath, "favorite")}><Star size={17} /></button><button className="icon-button" type="button" aria-label="Edit board tags" onClick={() => openTags(selectedPath)}><Tag size={17} /></button><button className="icon-button" type="button" aria-label={`More options for ${selectedName}`} onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={19} /></button></div><TodoBoard key={selectedPath} board={parseTodo(content)!} arrowheads={settings.todoArrowheads} name={selectedName.replace(/\.comet-todo$/i, "")} onRename={() => openRename({ name: selectedName, path: selectedPath, kind: "file", children: [] })} saveState={saveState} onChange={updateTodo} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} /></div> : workspaceView === "note" && selectedPath ? <section className="note-card" aria-label={`File: ${selectedName}`}>
+            {workspaceView === "tree" ? <TreeExplore viewSwitch={<FilesViewSwitch view={"tree"} onView={(view) => void showFiles(view)} whole />} key={vaultPath} vault={vaultPath} name={vaultName} tree={tree} onOpen={openEntry} onContext={entryContext} selectedPaths={selection} onActivate={activateSelection} onClearSelection={clearSelection} dropIndicator={dropIndicator?.surface === "map" ? dropIndicator : null} dropGroup={dropIndicator?.surface === "map" ? dropGroup : ""} onDragStart={dragStart} onDragOverNode={(event, item) => dragOverTree(event, item, "map")} onDropNode={(event, item) => dropOnTree(event, item, "map")} onDragOverRoot={(event) => { event.preventDefault(); event.stopPropagation(); const root = (event.target as Element).closest<HTMLElement>("[data-map-path]"); if (root?.dataset.mapPath === vaultPath && (!dragSourceRef.current || normalizePath(parentPath(dragSourceRef.current)) !== normalizePath(vaultPath))) showDropIndicator({ path: vaultPath, position: "into", surface: "map", source: dragSourceRef.current }); else showDropIndicator(null); }} onDropRoot={(event) => { const root = (event.target as Element).closest<HTMLElement>("[data-map-path]"); if (root?.dataset.mapPath === vaultPath) dropToFolder(event, vaultPath); else { event.preventDefault(); event.stopPropagation(); showDropIndicator(null); } }} /> : workspaceView === "brain" ? <BrainExplore viewSwitch={<FilesViewSwitch view={"brain"} onView={(view) => void showFiles(view)} whole />} key={vaultPath} vault={vaultPath} name={vaultName} entries={entries} onOpen={openEntry} onContext={entryContext} selectedPaths={selection} onActivate={activateSelection} onClearSelection={clearSelection} /> : workspaceView === "calendar" ? <CalendarView key={vaultPath} vault={vaultPath} name={vaultName} showSubscriptions={settings.subscriptionsOnCalendar} /> : workspaceView === "subscriptions" ? <SubscriptionsView key={vaultPath} vault={vaultPath} iconsOnline={settings.subscriptionIconsOnline} onCalendar={settings.subscriptionsOnCalendar} /> : workspaceView === "rss" ? <RssView key={vaultPath} vault={vaultPath} name={vaultName} /> : workspaceView === "tools" ? <ToolsView active={activeTool} onToolChange={(tool) => { setActiveTool(tool); recordNavigation("tools", "", tool); }} /> : workspaceView === "trash" ? <TrashView key={vaultPath} vault={vaultPath} entries={entries} onRestore={async (item) => { const [place] = await restoreTrashed(vaultPath, [item]); setNotice(`“${displayEntryName(fileName(place))}” is back in ${normalizePath(parentPath(place)) === normalizePath(vaultPath) ? "the workspace" : relativePath(parentPath(place), vaultPath)}.`); }} /> : workspaceView === "settings" ? <SettingsPage settings={settings} persisted={settingsPersisted} isSample={isSample} workspace={vaultPath} workspaceName={vaultName} onOpenWorkspace={(path) => { void activateVault(path, false); }} modifier={modifier} desktop={desktopAvailable} trayAvailable={trayAvailable} section={settingsSection} onSection={setSettingsSection} version={APP_VERSION} update={availableUpdate} updateStatus={updateStatus} updateInstallStep={updateInstallStep} updateChecking={updateChecking} updatePreferences={updatePreferences} onUpdatePreferencesChange={(next) => { changeUpdatePreferences(next); if (next.includePrereleases !== updatePreferences.includePrereleases) void runUpdateCheck(false, next); }} onCheckUpdate={() => void runUpdateCheck()} onInstallUpdate={() => void installUpdate()} onUpdatePage={openUpdatePage} onChange={updateSettings} onBack={() => history.index > 0 ? void navigateHistory(-1) : void showOverview("all")} onOpenVault={() => void openVault()} /> : workspaceView === "whiteboard" && selectedPath && parseWhiteboard(content) ? <div className="edgeless-workspace"><Whiteboard key={selectedPath} path={selectedPath} vault={vaultPath} entries={entries} note={surfaceNote && isMarkdown(surfaceNote) ? surfaceNote : ""} onSaveNote={queueSave} lead={surfaceNote && <ViewSwitch edgeless onChange={() => void selectNote(surfaceNote)} />} actions={<button className="icon-button" type="button" aria-label={`More options for ${fileName(shownPath)}`} onClick={(event) => handleTreeContext(event, { name: fileName(shownPath), path: shownPath, kind: "file", children: [] })}><MoreHorizontal size={18} /></button>} onOpenFile={(file) => void selectNote(file)} board={parseWhiteboard(content)!} name={surfaceNote ? noteTitle(fileName(surfaceNote)) : selectedName.replace(/\.(?:comet-whiteboard|canva|edgeless)$/i, "")} saveState={saveState} onChange={updateWhiteboard} onRename={() => openRename({ name: fileName(shownPath), path: shownPath, kind: "file", children: [] })} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} /></div> : workspaceView === "todo" && selectedPath && parseTodo(content) ? <div className="todo-workspace"><div className="media-top-actions"><button className={`icon-button ${isFavorite(metadata, selectedPath) ? "active" : ""}`} type="button" aria-label={isFavorite(metadata, selectedPath) ? "Remove board from favorites" : "Add board to favorites"} onClick={() => toggleFavorite(selectedPath)}><Star size={17} /></button><button className="icon-button" type="button" aria-label="Edit board tags" onClick={() => openTags(selectedPath)}><Tag size={17} /></button><button className="icon-button" type="button" aria-label={`More options for ${selectedName}`} onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={19} /></button></div><TodoBoard key={selectedPath} board={parseTodo(content)!} arrowheads={settings.todoArrowheads} name={selectedName.replace(/\.comet-todo$/i, "")} onRename={() => openRename({ name: selectedName, path: selectedPath, kind: "file", children: [] })} saveState={saveState} onChange={updateTodo} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} /></div> : workspaceView === "note" && selectedPath ? <section className="note-card" aria-label={`File: ${selectedName}`}>
               <div className="document-header note-topbar">
                 <div className="note-topbar-left">
                   {isMarkdown(selectedPath) && <ViewSwitch edgeless={false} onChange={() => void openEdgeless(selectedPath)} />}
@@ -2891,8 +2898,7 @@ function App() {
                 </div>
                 <div className="note-topbar-right">
                   <div className={`save-indicator ${saveState}`} role="status">{saveState === "error" ? <AlertCircle size={14} /> : saveState === "saving" ? <LoaderCircle size={14} className="spin" /> : <CheckCircle2 size={14} />}<span>{saveLabel}</span>{saveState === "error" && <button type="button" onClick={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))}>Retry</button>}</div>
-                  <button className={`icon-button note-topbar-act ${itemMeta(metadata, selectedPath).pinned ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).pinned ? "Unpin note" : "Pin note"} title={itemMeta(metadata, selectedPath).pinned ? "Unpin note" : "Pin note"} onClick={() => toggleProperty(selectedPath, "pinned")}><Pin size={15} /></button>
-                  <button className={`icon-button note-topbar-act ${itemMeta(metadata, selectedPath).favorite ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).favorite ? "Remove note from favorites" : "Add note to favorites"} title={itemMeta(metadata, selectedPath).favorite ? "Remove from favorites" : "Add to favorites"} onClick={() => toggleProperty(selectedPath, "favorite")}><Star size={15} /></button>
+                  <button className={`icon-button note-topbar-act ${isFavorite(metadata, selectedPath) ? "active" : ""}`} type="button" aria-label={isFavorite(metadata, selectedPath) ? "Remove note from favorites" : "Add note to favorites"} title={isFavorite(metadata, selectedPath) ? "Remove from favorites" : "Add to favorites"} onClick={() => toggleFavorite(selectedPath)}><Star size={15} /></button>
                   <button className="icon-button note-topbar-act" type="button" aria-label="Edit note tags" title="Tags" onClick={() => openTags(selectedPath)}><Tag size={15} /></button>
                   {viewMode === "write" && <><button className="icon-button note-topbar-act" type="button" aria-label="Undo" title="Undo" onClick={() => editor?.commands.undo()}><Undo2 size={15} /></button><button className="icon-button note-topbar-act" type="button" aria-label="Redo" title="Redo" onClick={() => editor?.commands.redo()}><Redo2 size={15} /></button></>}
                   <button className="icon-button note-topbar-act focus-button" type="button" onClick={toggleFocus} aria-label={focusMode ? "Exit focus mode" : "Enter focus mode"} title={focusMode ? "Exit focus mode" : "Focus mode"}>{focusMode ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
@@ -2914,11 +2920,11 @@ function App() {
               </div>
               <div className="document-footer"><div><span>{words} {words === 1 ? "word" : "words"}</span><span className="footer-dot" /> <span>{isMarkdown(selectedPath) ? "Markdown" : "Plain text"}</span></div><span>{isSample ? (sampleVault.isPersisted() ? (desktopAvailable ? "Sample saved in this app" : "Sample saved in this browser") : "Temporary sample") : "Saved locally"}</span></div>
             </section> : workspaceView === "file" && selectedPath ? <div className="media-workspace">
-              <div className="media-top-actions"><button className={`icon-button ${itemMeta(metadata, selectedPath).pinned ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).pinned ? "Unpin file" : "Pin file"} onClick={() => toggleProperty(selectedPath, "pinned")}><Pin size={17} /></button><button className={`icon-button ${itemMeta(metadata, selectedPath).favorite ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).favorite ? "Remove from favorites" : "Add to favorites"} onClick={() => toggleProperty(selectedPath, "favorite")}><Star size={17} /></button><button className="icon-button" type="button" aria-label="Edit file tags" onClick={() => openTags(selectedPath)}><Tag size={17} /></button><button className="icon-button" type="button" aria-label={`More options for ${selectedName}`} onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={19} /></button></div>
+              <div className="media-top-actions"><button className={`icon-button ${isFavorite(metadata, selectedPath) ? "active" : ""}`} type="button" aria-label={isFavorite(metadata, selectedPath) ? "Remove from favorites" : "Add to favorites"} onClick={() => toggleFavorite(selectedPath)}><Star size={17} /></button><button className="icon-button" type="button" aria-label="Edit file tags" onClick={() => openTags(selectedPath)}><Tag size={17} /></button><button className="icon-button" type="button" aria-label={`More options for ${selectedName}`} onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={19} /></button></div>
               <MediaView key={selectedPath} path={selectedPath} vault={vaultPath} url={mediaUrl} content={content} sample={isSample} autoCoverArt={settings.autoCoverArt} onRename={() => openRename({ name: selectedName, path: selectedPath, kind: "file", children: [] })} onOpenExternal={() => void openExternal()} onEditAsText={() => void openUnknownAsText()} onOpenWeb={openExternalWebUrl} />
             </div> : <>
               {workspaceView === "folder" && <button className="folder-parent workspace-parent" type="button" onClick={() => folderParentIsRoot ? void showOverview("all") : void showFolder(folderParent)}><ArrowRight size={14} /> {folderParentIsRoot ? "All files" : fileName(folderParent)}</button>}
-              <WorkspacePanel title={workspaceView === "folder" ? fileName(folderPath) : workspaceView === "folders" ? "Folders" : workspaceView === "pinned" ? "Pinned" : workspaceView === "favorites" ? "Favorites" : "All files"} description={workspaceView === "folder" ? "Everything in this folder, together." : workspaceView === "folders" ? "All your folders, in one place." : workspaceView === "pinned" ? "The things you want close at hand." : workspaceView === "favorites" ? "A little collection of your favorites." : "All your files and folders, in one place."} entries={workspaceEntries} vault={vaultPath} destination={workspaceDestination} metadata={metadata} layout={layout} iconSize={iconSize} onLayout={setLayout} onIconSize={setIconSize} onOpen={(event, entry) => activateSelection(event, entry, workspaceEntries.map((item) => item.path))} selectedPaths={selection} onMenu={entryContext} onBackgroundMenu={openNewMenu} onCreate={openNewMenu} onDragStart={dragStart} onDragEnter={acceptOwnDrag} onDragOver={dragOverWorkspaceBlank} dropFolder={dropIndicator?.surface === "workspace" && dropIndicator.position === "into" ? dropIndicator.path : ""} dropIndicator={dropIndicator?.surface === "workspace" ? dropIndicator : null} onDragOverEntry={dragOverWorkspaceEntry} onDropEntry={dropOnWorkspaceEntry} onDrop={dropOnWorkspaceBlank} />
+              <WorkspacePanel title={workspaceView === "folder" ? fileName(folderPath) : workspaceView === "folders" ? "Folders" : workspaceView === "favorites" ? "Favorites" : "All files"} description={workspaceView === "folder" ? "Everything in this folder, together." : workspaceView === "folders" ? "All your folders, in one place." : workspaceView === "favorites" ? "A little collection of your favorites." : "All your files and folders, in one place."} entries={workspaceEntries} vault={vaultPath} destination={workspaceDestination} metadata={metadata} layout={layout} iconSize={iconSize} onView={(view) => { if (workspaceView === "all") void showFiles(view); else if (view === "list" || view === "gallery") setLayout(view); }} whole={workspaceView === "all"} onIconSize={setIconSize} onOpen={(event, entry) => activateSelection(event, entry, workspaceEntries.map((item) => item.path))} selectedPaths={selection} onMenu={entryContext} onBackgroundMenu={openNewMenu} onCreate={openNewMenu} onDragStart={dragStart} onDragEnter={acceptOwnDrag} onDragOver={dragOverWorkspaceBlank} dropFolder={dropIndicator?.surface === "workspace" && dropIndicator.position === "into" ? dropIndicator.path : ""} dropIndicator={dropIndicator?.surface === "workspace" ? dropIndicator : null} onDragOverEntry={dragOverWorkspaceEntry} onDropEntry={dropOnWorkspaceEntry} onDrop={dropOnWorkspaceBlank} />
             </>}
           </div>
         </main>
@@ -2982,8 +2988,7 @@ function App() {
         </>}
         {contextMenu.node && <>
           {contextMenu.node.kind === "folder" && <div className="context-divider" />}
-          <button role="menuitem" type="button" onClick={() => toggleProperty(contextMenu.node!.path, "pinned")}><Pin size={16} /> {itemMeta(metadata, contextMenu.node.path).pinned ? "Unpin" : "Pin"}</button>
-          <button role="menuitem" type="button" onClick={() => toggleProperty(contextMenu.node!.path, "favorite")}><Star size={16} /> {itemMeta(metadata, contextMenu.node.path).favorite ? "Remove favorite" : "Add favorite"}</button>
+          <button role="menuitem" type="button" onClick={() => toggleFavorite(contextMenu.node!.path)}><Star size={16} /> {isFavorite(metadata, contextMenu.node.path) ? "Remove favorite" : "Add favorite"}</button>
           <button role="menuitem" type="button" onClick={() => openTags(contextMenu.node!.path)}><Tag size={16} /> Edit tags</button>
           {contextMenu.node.kind === "file" && <button role="menuitem" type="button" onClick={() => void duplicateEntry(contextMenu.node!)}><Copy size={16} /> Duplicate</button>}
           {contextMenu.node.kind === "file" && <button role="menuitem" type="button" onClick={() => { const path = contextMenu.node!.path; setContextMenu(null); void navigator.clipboard?.writeText(path).then(() => setNotice("Path copied.")).catch(() => setNotice("Couldn't copy the path.")); }}><Link2 size={16} /> Copy path</button>}
@@ -3371,7 +3376,7 @@ const TreeNodeView = memo(function TreeBranch({ node, depth, selectedPath, expan
       {folder ? <button type="button" className="tree-disclosure" aria-label={`${openFolder ? "Collapse" : "Expand"} ${node.name}`} aria-expanded={openFolder} onClick={() => onToggle(node.path)}>{openFolder ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button> : <span className="tree-disclosure" aria-hidden="true" />}
       <button type="button" className="tree-item" onClick={(event) => onActivate(event, node)} aria-pressed={selectedPaths.has(node.path)} aria-current={selected ? "page" : undefined} title={folder ? node.name : displayEntryName(node.name)}>
         <span className={`tree-icon ${folder ? "folder" : fileKind(node.path)}`}><FileIcon entry={node} size={16} expanded={openFolder} /></span>
-        <span className="tree-name">{folder ? node.name : isMarkdown(node.name) ? noteTitle(node.name) : displayEntryName(node.name)}</span>{meta.pinned && <Pin size={11} className="tree-badge" />}{meta.favorite && <Star size={11} className="tree-badge" />}
+        <span className="tree-name">{folder ? node.name : isMarkdown(node.name) ? noteTitle(node.name) : displayEntryName(node.name)}</span>{(meta.favorite || meta.pinned) && <Star size={11} className="tree-badge" />}
       </button>
       <button type="button" className="tree-drag-handle" aria-label={`Drag to arrange ${node.name}`} title="Drag to arrange or move" onPointerDown={(event) => onPointerDrag(event, node)} onClick={(event) => event.stopPropagation()}><GripVertical size={14} /></button>
       <button type="button" className="tree-action" aria-label={`More options for ${node.name}`} title={`More options for ${node.name}`} onClick={(event) => onContext(event, node)}><MoreHorizontal size={16} /></button>

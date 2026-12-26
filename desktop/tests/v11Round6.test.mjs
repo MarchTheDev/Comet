@@ -91,7 +91,7 @@ console.log('\nSubscriptions has its own place in the sidebar');
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 
   const app = read('src/App.tsx');
-  check('the sidebar opens Subscriptions directly, between Calendar and RSS', /showOverview\("calendar"\)[^\n]*\n[^\n]*showOverview\("subscriptions"\)\}><WalletCards size=\{17\} \/><span>Subscriptions<\/span>[^\n]*\n[^\n]*showOverview\("rss"\)/.test(app));
+  check('the sidebar opens Subscriptions directly, between Calendar and RSS', app.includes('viewItem("Subscriptions", WalletCards, "subscriptions")') && read('src/utils/settings.ts').includes('calendar: "Calendar", subscriptions: "Subscriptions", rss: "RSS"'));
   check('it is a view of its own, tied to the workspace that is open', /workspaceView === "subscriptions" \? <SubscriptionsView key=\{vaultPath\} vault=\{vaultPath\} iconsOnline=\{settings\.subscriptionIconsOnline\} onCalendar=\{settings\.subscriptionsOnCalendar\} \/>/.test(app) && /type WorkspaceView = [^;]*"subscriptions"/.test(app));
   check('Settings and the read-me say where it is now', read('src/SettingsPage.tsx').includes('For the list you open from the sidebar.') && !/under Tools/.test(read('src/SettingsPage.tsx')) && /\*\*Subscriptions:\*\* A list of what you pay for regularly, opened from the\nsidebar/.test(read('../README.md')));
 }

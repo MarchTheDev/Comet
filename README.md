@@ -22,7 +22,7 @@ there as ordinary files — no account, no database, nothing to export.
 source view when you want it.
 
 **Organise:** Files and folders on disk, with list, gallery, tree and brain
-views, plus tags, pins and favorites. What you delete waits in the workspace's
+views, plus tags and favorites. What you delete waits in the workspace's
 trash for 30 days, and can be put back from there.
 
 **Search:** Filenames, note contents and tags from one window (`Ctrl/Cmd + K`).
@@ -62,7 +62,7 @@ other directly over your home or office network, encrypted, after you pair
 them once with a code. No account, no server, nothing over the internet.
 
 **Make it yours:** 14 palettes plus System, interface scaling, a
-width-adjustable sidebar and rebindable shortcuts.
+width-adjustable sidebar whose entries you choose and order, and rebindable shortcuts.
 
 **Stay out of the way:** Tray, launch at login, close to tray, and a workspace
 that reopens where you left it.

@@ -43,6 +43,8 @@ what you put around it — notes, mind maps, shapes, arrows, pictures, files —
 lives there. The surface is the note's
 second view rather than a second file, so it is kept in the workspace's own
 `.comet` folder and never appears among your files.
+Its ⋯ menu saves a copy as an ordinary `.edgeless` file, and the note keeps
+its own.
 
 **Calendar:** A calendar for each workspace with events, notes and `.ics`
 export, kept on this device.

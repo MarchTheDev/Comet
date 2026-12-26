@@ -2030,6 +2030,24 @@ function App() {
       setNotice(`Couldn't open the edgeless: ${errorMessage(error)}`);
     }
   };
+  /** A copy of a note's surface as a file of the workspace; the note keeps its own. */
+  const saveEdgelessAsFile = async (path: string) => {
+    setContextMenu(null);
+    const vault = vaultRef.current;
+    try {
+      await flushAll();
+      const taken = new Set(entriesRef.current.map((entry) => normalizePath(entry.path)));
+      const stem = noteTitle(fileName(path));
+      const folder = parentPath(path) || vault;
+      let name = `${stem}.edgeless`;
+      for (let n = 2; taken.has(normalizePath(joinPath(folder, name))); n++) name = `${stem} ${n}.edgeless`;
+      await createNote(vault, joinPath(folder, name), await readNote(vault, noteSurfacePath(vault, path)));
+      await refresh(vault);
+      setNotice(`Saved a copy as ${name}. The note keeps its own edgeless.`);
+    } catch (error) {
+      setNotice(`Couldn't save the edgeless as a file: ${errorMessage(error)}`);
+    }
+  };
   const revealPath = async (path: string) => {
     setContextMenu(null);
     const vault = vaultRef.current;
@@ -2991,6 +3009,7 @@ function App() {
           <button role="menuitem" type="button" onClick={() => toggleFavorite(contextMenu.node!.path)}><Star size={16} /> {isFavorite(metadata, contextMenu.node.path) ? "Remove favorite" : "Add favorite"}</button>
           <button role="menuitem" type="button" onClick={() => openTags(contextMenu.node!.path)}><Tag size={16} /> Edit tags</button>
           {contextMenu.node.kind === "file" && <button role="menuitem" type="button" onClick={() => void duplicateEntry(contextMenu.node!)}><Copy size={16} /> Duplicate</button>}
+          {contextMenu.node.path === surfaceNote && <button role="menuitem" type="button" title="The note keeps its own edgeless too" onClick={() => void saveEdgelessAsFile(contextMenu.node!.path)}><FilePlus2 size={16} /> Save edgeless as a file</button>}
           {contextMenu.node.kind === "file" && <button role="menuitem" type="button" onClick={() => { const path = contextMenu.node!.path; setContextMenu(null); void navigator.clipboard?.writeText(path).then(() => setNotice("Path copied.")).catch(() => setNotice("Couldn't copy the path.")); }}><Link2 size={16} /> Copy path</button>}
 
           <button role="menuitem" type="button" onClick={() => { setMoveDialog(contextMenu.node!); setMoveFolder(parentPath(contextMenu.node!.path) || vaultPath); setContextMenu(null); }}><FolderOpen size={16} /> Move to…</button>

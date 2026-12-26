@@ -87,6 +87,8 @@ class MindMapView {
   private stopDrag: (() => void) | null = null;
   private resize: ResizeObserver | null = null;
   private width = -1;
+  private padX = PAD_X;
+  private padY = PAD_Y;
 
   constructor(node: ProseMirrorNode, private editor: Editor, private getPos: () => number | undefined) {
     this.dom = make("div", "comet-mindmap");
@@ -256,9 +258,13 @@ class MindMapView {
       const dom = this.cards.get(id)?.dom;
       return { width: dom?.offsetWidth || 96, height: dom?.offsetHeight || 34 };
     });
-    const width = this.layout.width + PAD_X * 2;
-    const height = this.layout.height + PAD_Y * 2;
-    const room = this.map.clientWidth || width;
+    // On the edgeless a map lies on the surface itself: as large as its branches, with nothing to be cut off at its sides.
+    const free = Boolean(this.dom.closest(".is-mindmap"));
+    const padX = (this.padX = free ? 12 : PAD_X);
+    const padY = (this.padY = free ? 12 : PAD_Y);
+    const width = this.layout.width + padX * 2;
+    const height = this.layout.height + padY * 2;
+    const room = free ? width : this.map.clientWidth || width;
     const scale = Math.min(1, Math.max(SMALLEST, room / width));
     this.sizer.style.width = `${width * scale}px`;
     this.sizer.style.height = `${height * scale}px`;
@@ -268,12 +274,12 @@ class MindMapView {
     for (const card of this.layout.cards) {
       const dom = this.cards.get(card.id)?.dom;
       if (!dom) continue;
-      dom.style.left = `${card.x + PAD_X}px`;
-      dom.style.top = `${card.y + PAD_Y}px`;
+      dom.style.left = `${card.x + padX}px`;
+      dom.style.top = `${card.y + padY}px`;
       dom.dataset.side = card.side;
       dom.dataset.tone = String(card.tone % TONES);
     }
-    this.svg.setAttribute("viewBox", `${-PAD_X} ${-PAD_Y} ${width} ${height}`);
+    this.svg.setAttribute("viewBox", `${-padX} ${-padY} ${width} ${height}`);
     this.svg.replaceChildren(...this.layout.links.map((link) => {
       const path = document.createElementNS(SVG_NS, "path");
       path.setAttribute("d", link.path);
@@ -540,8 +546,8 @@ class MindMapView {
   /** The nearest card, and which side of it: its upper and lower edges put a
    * branch beside it, its middle and the space it grows into put one under it. */
   private dropAt(point: { x: number; y: number }, lifted: string): { id: string; place: MindMapPlace } | null {
-    const x = point.x - PAD_X;
-    const y = point.y - PAD_Y;
+    const x = point.x - this.padX;
+    const y = point.y - this.padY;
     let nearest = 48;
     let found: MindMapCard | null = null;
     for (const card of this.layout.cards) {
@@ -561,9 +567,9 @@ class MindMapView {
     for (const [id, { dom }] of this.cards) dom.classList.toggle("is-drop", drop?.place === "into" && drop.id === id);
     this.mark.hidden = !card || drop?.place === "into";
     if (!card || this.mark.hidden) return;
-    this.mark.style.left = `${card.x + PAD_X}px`;
+    this.mark.style.left = `${card.x + this.padX}px`;
     this.mark.style.width = `${card.width}px`;
-    this.mark.style.top = `${card.y + PAD_Y + (drop?.place === "before" ? -8 : card.height + 5)}px`;
+    this.mark.style.top = `${card.y + this.padY + (drop?.place === "before" ? -8 : card.height + 5)}px`;
   }
 
   // --- what the editor asks of a block's view ------------------------------------

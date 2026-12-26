@@ -109,7 +109,7 @@ check(
   'whiteboard corners are found by a ring on hover, not dots, and window title uses shrink-wrap auto-sizer',
   !css.includes('linear-gradient(135deg,transparent 45%') &&
     /\.todo-card:hover \.whiteboard-resize::after/.test(css) &&
-    css.includes('.whiteboard-item-header .whiteboard-title-wrap') &&
+    css.includes('.whiteboard-title-row .whiteboard-title-wrap') &&
     css.includes('content: attr(data-sizer)'),
 );
 check(

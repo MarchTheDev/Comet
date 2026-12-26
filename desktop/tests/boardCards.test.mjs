@@ -445,18 +445,16 @@ const todoItem = () => current.items.find((item) => item.type === 'todo');
 }
 
 {
-  const dot = todoCard().querySelector(':scope > .todo-connect-dot');
+  const dot = todoCard().querySelector(':scope > .edgeless-join');
   stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 500, height: 400 });
   Object.defineProperty(stage, 'offsetWidth', { value: 500, configurable: true });
   stage.scrollLeft = 0;
   stage.scrollTop = 0;
   box(todoCard(), 360, 60, 240, 200);
-  await fire(todoCard(), pointer('pointermove', 480, 256));
-  check('on a whiteboard the dot follows the pointer round its card', dot.dataset.side === 'bottom' && dot.classList.contains('is-following'));
   const textCard = document.querySelector('.whiteboard-item.whiteboard-text');
   document.elementFromPoint = () => textCard;
   await fire(dot, pointer('pointerdown', 480, 267));
-  check('dragging from the dot starts a connection wherever the dot has moved to', !!document.querySelector('.todo-link-preview'));
+  check('dragging from a connection point starts a connection', !!document.querySelector('.todo-link-preview'));
   await fire(window, pointer('pointermove', 200, 120, { buttons: 1 }));
   await fire(window, pointer('pointerup', 200, 120));
   check(

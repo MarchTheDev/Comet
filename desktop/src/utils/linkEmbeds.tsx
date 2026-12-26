@@ -383,7 +383,8 @@ export function LinkEmbedCard({
       data-embed-url={normalized}
       style={style}
       contentEditable={false}
-      onPointerDown={(event) => event.stopPropagation()}
+      // On a card of the edgeless the embed is part of what is dragged.
+      onPointerDown={compact ? undefined : (event) => event.stopPropagation()}
     >
       <div className="comet-link-embed-main">
         <div className="comet-link-embed-site">

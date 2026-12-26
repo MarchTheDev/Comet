@@ -75,7 +75,6 @@ import {
   showSystemPath,
   SystemPaths,
 } from "./utils/linkEmbeds";
-import { trackConnectorDots } from "./utils/connectorDot";
 import { useFullScreen } from "./utils/useFullScreen";
 import { inlineLinkAt, insertInlineLink, removeInlineLink } from "./utils/inlineLinks";
 import { droppedBrowserLink } from "./utils/links";
@@ -913,7 +912,7 @@ function WhiteboardLinkBody({
   return (
     <div
       className="whiteboard-item-content whiteboard-link-body"
-      onPointerDown={(event) => event.stopPropagation()}
+      onDragStart={(event) => event.preventDefault()}
     >
       <form className="whiteboard-link-form" onSubmit={handleSubmit}>
         <input
@@ -1070,6 +1069,24 @@ const SHAPES: { value: WhiteboardShape; label: string; icon: typeof Square }[] =
   { value: "diamond", label: "Diamond", icon: Diamond },
   { value: "triangle", label: "Triangle", icon: Triangle },
 ];
+/** Room between a card and its bar, for the point an arrow is drawn from. Matches edgeless.css. */
+const BAR_GAP = 28;
+const WRITING = ".is-editing, input, textarea";
+/** Zoomed out, every other dot goes, again and again, so they never crowd what is on the surface. */
+const dotGap = (zoom: number) => {
+  let gap = 24 * zoom;
+  while (gap < 20) gap *= 2;
+  return gap;
+};
+const JOIN_SIDES = ["top", "right", "bottom", "left"] as const;
+/** A text card that is one mind map and nothing else: the map lies on the surface itself. */
+const isMapCard = (item: WhiteboardItem) => item.type === "text" && /^\s*```mindmap\b[^\n]*\n(?:(?!```)[^\n]*\n)*```\s*$/.test(item.text);
+/** After a card was dragged by a link, letting go is not a press on the link. */
+const swallowClick = () => {
+  const swallow = (event: MouseEvent) => { event.preventDefault(); event.stopPropagation(); };
+  window.addEventListener("click", swallow, { capture: true, once: true });
+  window.setTimeout(() => window.removeEventListener("click", swallow, true), 0);
+};
 const layerKey = (path: string) => `comet:whiteboard-layers:v1:${encodeURIComponent(path)}`;
 function readLayers(path: string): string[] {
   if (!path) return [];
@@ -1216,12 +1233,12 @@ export function Whiteboard({
   /** How far the pen strokes being dragged have come. */
   const [strokeShift, setStrokeShift] = useState<Point>({ x: 0, y: 0 });
   /** Cards that hold text are as tall as their words, whatever height was saved. */
-  const [heights, setHeights] = useState<Record<string, number>>({});
+  const [laidOut, setLaidOut] = useState<Record<string, { width: number; height: number }>>({});
   const [positions, setPositions] = useState<Record<string, Point>>({});
   /** The lines the box being dragged has lined itself up with. */
   const [guides, setGuides] = useState<SnapGuide[]>([]);
   const [sizes, setSizes] = useState<Record<string, { width: number; height: number }>>({});
-  const [drawing, setDrawing] = useState<{ from: string; end: Point } | null>(null);
+  const [drawing, setDrawing] = useState<{ from: string; end: Point; over?: string } | null>(null);
   const [selected, setSelected] = useState("");
   const [deleting, setDeleting] = useState("");
   const [error, setError] = useState("");
@@ -1373,16 +1390,6 @@ export function Whiteboard({
       element.removeEventListener("pointerdown", stopGlide);
       window.removeEventListener("keyup", altReleased);
     };
-  }, []);
-  useEffect(() => {
-    const element = stage.current;
-    if (!element) return;
-    return trackConnectorDots(element, ".whiteboard-item", {
-      resizeHandles: ".whiteboard-resize",
-      // A shape's controls float just above it, where a dot on the top edge would cover them.
-      sides: (card) =>
-        card.classList.contains("whiteboard-shape") ? ["right", "bottom", "left"] : undefined,
-    });
   }, []);
 
   // Saved places start at 0,0, so a card put left of or above that moves the
@@ -1581,7 +1588,10 @@ export function Whiteboard({
   const growsWithText = (item: WhiteboardItem) => item.type === "text" || isSubject(item);
   const size = (item: WhiteboardItem) => {
     const given = sizes[item.id] ?? { width: item.width, height: item.height };
-    return growsWithText(item) && heights[item.id] ? { width: given.width, height: Math.max(heights[item.id], isSubject(item) ? 0 : given.height) } : given;
+    const shown = growsWithText(item) ? laidOut[item.id] : undefined;
+    if (!shown) return given;
+    // A mind map is as large as its branches; every other card has the width it was given.
+    return isMapCard(item) ? shown : { width: given.width, height: Math.max(shown.height, isSubject(item) ? 0 : given.height) };
   };
   const rect = (item: WhiteboardItem) => ({ ...point(item), ...size(item) });
   const dimensions = board.items.reduce(
@@ -1627,8 +1637,8 @@ export function Whiteboard({
 
   /**
    * `mindmap` is not a kind of card of its own: it is a text card whose first
-   * block is a mind map, so a map on the surface is written and moved like
-   * every other card.
+   * block is a mind map (see `isMapCard`), so a map on the surface is written
+   * and moved like every other card.
    */
   const add = (
     type: WhiteboardItemType | "mindmap",
@@ -1645,8 +1655,9 @@ export function Whiteboard({
     const prototype = { ...newWhiteboardItem(mindmap ? "text" : type, 0, 0, image, shape), ...(initialSize ?? {}), text };
     if (mindmap) {
       prototype.text = `\`\`\`mindmap\n${MIND_MAP_START}\n\`\`\``;
-      prototype.width = Math.max(prototype.width, 520);
-      prototype.height = Math.max(prototype.height, 300);
+      // About as large as a new map is drawn.
+      prototype.width = 340;
+      prototype.height = 150;
     }
     const spot = at ?? findOpenWhiteboardSpot(
       latest.current.items.map((item) => ({ ...item, ...size(item) })),
@@ -2054,11 +2065,16 @@ export function Whiteboard({
     const end = (e: PointerEvent) => {
       if (e.pointerId !== id) return;
       cleanup();
+      // The first press on a card selects it; what it holds answers the next one.
+      if (movedYet || !already || event.shiftKey) swallowClick();
       if (movedYet) shiftBy(ids, by);
       else if (!event.shiftKey) {
         if (onClick) onClick();
-        else if (card && before.length === 1 && already && (card.type === "text" || card.type === "shape" || isSubject(card))) write(card);
-        else setPicked([item.id]);
+        else if (card && before.length === 1 && already && (card.type === "text" || card.type === "shape" || isSubject(card))) {
+          write(card);
+          // The branch that was pressed is the one that is written.
+          if (isMapCard(card)) window.requestAnimationFrame(() => document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-mindmap-card]")?.focus({ preventScroll: true }));
+        } else setPicked([item.id]);
       }
     };
     const cancel = (e: PointerEvent) => {
@@ -2143,10 +2159,11 @@ export function Whiteboard({
     event.stopPropagation();
     cleanupDrag.current?.();
     const id = event.pointerId;
-    // The dot can be anywhere round the card now, so the line starts under the pointer.
+    const cardAt = (e: PointerEvent) =>
+      document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-whiteboard-id]")?.dataset.whiteboardId;
     setDrawing({ from: item.id, end: canvasPoint(event.clientX, event.clientY) });
     const moving = (e: PointerEvent) => {
-      if (e.pointerId === id) setDrawing({ from: item.id, end: canvasPoint(e.clientX, e.clientY) });
+      if (e.pointerId === id) setDrawing({ from: item.id, end: canvasPoint(e.clientX, e.clientY), over: cardAt(e) });
     };
     const cleanup = () => {
       window.removeEventListener("pointermove", moving);
@@ -2157,9 +2174,7 @@ export function Whiteboard({
     };
     const end = (e: PointerEvent) => {
       if (e.pointerId !== id) return;
-      const target = document
-        .elementFromPoint(e.clientX, e.clientY)
-        ?.closest<HTMLElement>("[data-whiteboard-id]")?.dataset.whiteboardId;
+      const target = cardAt(e);
       cleanup();
       const current = latest.current;
       if (
@@ -2224,6 +2239,7 @@ export function Whiteboard({
   const finishCanvas = (cancelled = false) => {
     canvasPointer.current = null;
     pan.current = null;
+    if (stage.current) stage.current.style.cursor = "";
     const area = marqueeRef.current;
     marqueeRef.current = null;
     setMarquee(null);
@@ -2366,9 +2382,9 @@ export function Whiteboard({
     const el = stage.current;
     if (!el || typeof ResizeObserver !== "function") return;
     const read = () => {
-      const next: Record<string, number> = {};
-      el.querySelectorAll<HTMLElement>(".whiteboard-item.grows").forEach((card) => { next[card.dataset.whiteboardId ?? ""] = card.offsetHeight; });
-      setHeights((now) => (Object.keys(next).length === Object.keys(now).length && Object.entries(next).every(([id, height]) => now[id] === height) ? now : next));
+      const next: typeof laidOut = {};
+      el.querySelectorAll<HTMLElement>(".whiteboard-item.grows").forEach((card) => { next[card.dataset.whiteboardId ?? ""] = { width: card.offsetWidth, height: card.offsetHeight }; });
+      setLaidOut((now) => (Object.keys(next).length === Object.keys(now).length && Object.entries(next).every(([id, box]) => now[id]?.width === box.width && now[id].height === box.height) ? now : next));
     };
     const watch = new ResizeObserver(read);
     el.querySelectorAll(".whiteboard-item.grows").forEach((card) => watch.observe(card));
@@ -2379,17 +2395,19 @@ export function Whiteboard({
   placeBarRef.current = () => {
     const el = stage.current;
     if (!el) return;
-    el.querySelectorAll<HTMLElement>(".edgeless-bar").forEach((bar) => {
+    el.querySelectorAll<HTMLElement>(".edgeless-bar, .is-mindmap .comet-mindmap-head").forEach((bar) => {
       const card = bar.closest<HTMLElement>("[data-bar-for]");
       if (!card || !bar.offsetWidth || !el.offsetWidth) return;
       const view = el.getBoundingClientRect();
       const box = card.getBoundingClientRect();
       const scale = view.width / el.offsetWidth || 1;
       const left = (box.left + box.width / 2 - view.left) / scale - bar.offsetWidth / 2;
-      const top = (box.top - view.top) / scale - bar.offsetHeight - 12;
+      const top = (box.top - view.top) / scale - bar.offsetHeight - BAR_GAP;
       const x = Math.max(10, Math.min(el.clientWidth - bar.offsetWidth - 10, left));
-      // Under the name of the surface, and never past the card's own end.
-      const y = Math.max(top, Math.min(62, (box.bottom - view.top) / scale - bar.offsetHeight - 12));
+      // Without room above the card the bar goes under it, and on it only when the card fills the view.
+      const end = (box.bottom - view.top) / scale;
+      const under = end + BAR_GAP;
+      const y = top >= 62 ? top : end > 0 && under + bar.offsetHeight < el.clientHeight - 90 ? under : Math.max(top, Math.min(62, end - bar.offsetHeight - BAR_GAP));
       bar.style.setProperty("--bar-x", `${(x - left) / frameRef.current.zoom}px`);
       bar.style.setProperty("--bar-y", `${(y - top) / frameRef.current.zoom}px`);
     });
@@ -2548,6 +2566,11 @@ export function Whiteboard({
               <button type="button" onClick={() => setShapeTool(null)}>
                 Cancel
               </button>
+            </span>
+          )}
+          {board.items.some((item) => item.id === editing && isMapCard(item)) && (
+            <span className="whiteboard-shape-hint" role="status">
+              <span><kbd>Tab</kbd> new branch</span> <span><kbd>Enter</kbd> branch beside it</span> <span><kbd>Del</kbd> remove</span> <span>Type to rename, drag to move</span>
             </span>
           )}
           {pen && (
@@ -2728,9 +2751,14 @@ export function Whiteboard({
           event.stopPropagation();
           add("link", "", "rectangle", [newWhiteboardLink(url, true)]);
         }}
+        // The right button moves the surface, so its menu stays away, except where words are being written.
+        onContextMenu={(event) => {
+          if (!(event.target as Element).closest(WRITING)) event.preventDefault();
+        }}
         onPointerDown={(event) => {
-          // The middle button moves the surface around, whatever is under it.
-          if (event.button === 1) event.preventDefault();
+          // The middle and right buttons move the surface around, whatever is under them.
+          const drags = event.button === 1 || (event.button === 2 && !(event.target as Element).closest(WRITING));
+          if (drags) event.preventDefault();
           else if (
             event.button !== 0 ||
             (event.target as Element).closest(
@@ -2747,13 +2775,16 @@ export function Whiteboard({
             setDeleting("");
           }
           setShapeOpen(false);
-          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-          window.getSelection()?.removeAllRanges();
+          if (!drags) {
+            if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+            window.getSelection()?.removeAllRanges();
+          }
           const el = event.currentTarget;
           canvasPointer.current = event.pointerId;
           el.setPointerCapture(event.pointerId);
           event.preventDefault();
-          if (event.button === 1 || panning) {
+          if (drags || panning) {
+            el.style.cursor = "grabbing";
             const now = frameRef.current;
             pan.current = { x: event.clientX, y: event.clientY, left: el.scrollLeft / now.zoom - now.left, top: el.scrollTop / now.zoom - now.top, zoom: now.zoom };
           } else if (pen) {
@@ -2829,7 +2860,7 @@ export function Whiteboard({
       >
         <div
           className="todo-canvas-size"
-          style={{ width: (dimensions.width + frame.left) * zoom, height: (dimensions.height + frame.top) * zoom, "--dots": `${24 * zoom * (zoom < 0.5 ? 4 : 1)}px`, backgroundPosition: `${frame.left * zoom}px ${frame.top * zoom}px` } as CSSProperties}
+          style={{ width: (dimensions.width + frame.left) * zoom, height: (dimensions.height + frame.top) * zoom, "--dots": `${dotGap(zoom)}px`, "--dot-ink": `${Math.round(10 + 28 * Math.min(1, zoom))}%`, backgroundPosition: `${frame.left * zoom}px ${frame.top * zoom}px` } as CSSProperties}
         >
           <div
             className="todo-canvas-inner"
@@ -2895,8 +2926,9 @@ export function Whiteboard({
               {drawing && byId.has(drawing.from) && (
                 <path
                   className="todo-link-preview"
+                  style={{ stroke: TODO_CONNECTION_COLOR }}
                   markerEnd={`url(#edgeless-arrow-${TODO_CONNECTION_COLOR.slice(1)})`}
-                  d={connectionGeometry(rect(byId.get(drawing.from)!), { ...drawing.end, width: 0, height: 0 }).path}
+                  d={connectionGeometry(rect(byId.get(drawing.from)!), drawing.over && drawing.over !== drawing.from && byId.has(drawing.over) ? rect(byId.get(drawing.over)!) : { ...drawing.end, width: 0, height: 0 }).path}
                 />
               )}
             </svg>
@@ -3020,6 +3052,7 @@ export function Whiteboard({
               const p = point(item);
               const subject = isSubject(item);
               const grows = growsWithText(item);
+              const map = isMapCard(item);
               const isPicked = picked.includes(item.id);
               const alone = isPicked && live.length === 1;
               const isEditing = editing === item.id;
@@ -3027,7 +3060,7 @@ export function Whiteboard({
               const layer = layers.indexOf(item.id);
               const extraTodos = item.todos ?? [];
               const isRenamableWindow =
-                item.type === "text" || item.type === "todo" || item.type === "link";
+                (item.type === "text" && !map) || item.type === "todo" || item.type === "link";
               const defaultWindowTitle =
                 item.type === "todo" ? "To-do" : item.type === "link" ? "Links" : "Text";
               const titleAriaLabel =
@@ -3039,7 +3072,7 @@ export function Whiteboard({
 
               return (
                 <article
-                  className={`whiteboard-item whiteboard-${item.type}${item.type === "shape" && item.filled ? " is-filled" : ""}${item.type === "file" ? (item.view === "preview" ? " is-file-preview" : ` is-file-icon${itemSize.width < FILE_LABEL_ROOM ? " is-narrow" : ""}`) : ""}${subject ? " is-subject" : ""}${grows ? " grows" : ""}${isPicked ? " is-picked" : ""}${alone ? " is-alone" : ""}${isEditing ? " is-editing" : ""}`}
+                  className={`whiteboard-item whiteboard-${item.type}${item.type === "shape" && item.filled ? " is-filled" : ""}${item.type === "file" ? (item.view === "preview" ? " is-file-preview" : ` is-file-icon${itemSize.width < FILE_LABEL_ROOM ? " is-narrow" : ""}`) : ""}${subject ? " is-subject" : ""}${grows ? " grows" : ""}${map ? " is-mindmap" : ""}${drawing && drawing.over === item.id && drawing.from !== item.id ? " is-target" : ""}${isPicked ? " is-picked" : ""}${alone ? " is-alone" : ""}${isEditing ? " is-editing" : ""}`}
                   data-whiteboard-id={item.id}
                   data-bar-for={item.id}
                   key={item.id}
@@ -3051,7 +3084,7 @@ export function Whiteboard({
                     const pressed = event.target as Element;
                     if (isEditing && !arrowTool) { event.stopPropagation(); return; }
                     // The controls inside a card answer the press themselves; the card is only selected by it.
-                    if (!arrowTool && pressed.closest("button,input,textarea,select,a,.comet-link-embed")) {
+                    if (!arrowTool && pressed.closest(item.type === "link" ? "button,input" : "button,input,textarea,select,a,.comet-link-embed")) {
                       if (!isPicked) setPicked([item.id]);
                       setSelected("");
                       setEditing("");
@@ -3064,50 +3097,22 @@ export function Whiteboard({
                     {
                       left: p.x,
                       top: p.y,
-                      width: itemSize.width,
-                      minHeight: grows ? (subject ? 220 : (sizes[item.id] ?? item).height) : undefined,
+                      width: map ? "max-content" : itemSize.width,
+                      minHeight: map ? undefined : grows ? (subject ? 220 : (sizes[item.id] ?? item).height) : undefined,
                       height: grows ? "auto" : itemSize.height,
                       zIndex: layer < 0 ? (item.type === "shape" ? 1 : 2) : layer + 3,
                       "--item-color": item.color,
                     } as CSSProperties
                   }
                 >
-                  {item.title && isRenamableWindow && <div className="edgeless-card-title">{item.title}</div>}
                   {!subject && <div
                     className={`whiteboard-item-header edgeless-bar${deleting === item.id ? " is-deleting" : ""}`}
                     role="toolbar"
                     aria-label={`${item.type} options`}
                     onPointerDown={(event) => event.stopPropagation()}
                   >
-                    {isRenamableWindow ? (
-                      <>
-                        <span
-                          className="whiteboard-title-wrap"
-                          data-sizer={item.title || defaultWindowTitle}
-                        >
-                          <input
-                            type="text"
-                            className="whiteboard-title-input"
-                            aria-label={titleAriaLabel}
-                            maxLength={120}
-                            placeholder={defaultWindowTitle}
-                            value={item.title ?? ""}
-                            onChange={(event) =>
-                              update(item.id, { title: event.target.value }, `title:${item.id}`)
-                            }
-                            onKeyDown={(event) => {
-                              if (event.key === "Enter") event.currentTarget.blur();
-                            }}
-                          />
-                        </span>
-                        <span className="whiteboard-header-spacer" />
-                      </>
-                    ) : (
-                      // The name of the kind of box takes the room that is left, so the buttons
-                      // after it stay at the right edge however wide the box is made. A file
-                      // shown as a small icon has no room for the word, only for the space.
-                      <span>{item.type === "shape" ? item.shape.toUpperCase() : item.type === "file" && item.view !== "preview" && itemSize.width < FILE_LABEL_ROOM ? "" : item.type.toUpperCase()}</span>
-                    )}
+                    {/* A file shown as a small icon has no room for the word. */}
+                    {!isRenamableWindow && <span>{item.type === "shape" ? item.shape.toUpperCase() : item.type === "file" && item.view !== "preview" && itemSize.width < FILE_LABEL_ROOM ? "" : map ? "MIND MAP" : item.type.toUpperCase()}</span>}
 
                     {item.type === "file" && findWorkspaceFile(entries, vault, item.text) && (
                       <>
@@ -3142,11 +3147,11 @@ export function Whiteboard({
                         </button>
                       </>
                     )}
-                    <ColorMenu
+                    {!map && <ColorMenu
                       color={item.color}
                       label={`Color ${item.type}`}
                       onChange={(color) => update(item.id, { color })}
-                    />
+                    />}
                     {item.type === "shape" && (
                       <button
                         type="button"
@@ -3197,6 +3202,30 @@ export function Whiteboard({
                       </button>
                     )}
                   </div>}
+
+                  {isRenamableWindow && (
+                    <div className="whiteboard-title-row">
+                    <span
+                      className="whiteboard-title-wrap"
+                      data-sizer={item.title || defaultWindowTitle}
+                    >
+                      <input
+                        type="text"
+                        className="whiteboard-title-input"
+                        aria-label={titleAriaLabel}
+                        maxLength={120}
+                        placeholder={defaultWindowTitle}
+                        value={item.title ?? ""}
+                        onChange={(event) =>
+                          update(item.id, { title: event.target.value }, `title:${item.id}`)
+                        }
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") event.currentTarget.blur();
+                        }}
+                      />
+                    </span>
+                    </div>
+                  )}
 
                   {item.type === "image" ? (
                     <img src={item.image} alt={item.text || "Picture on the surface"} />
@@ -3384,14 +3413,17 @@ export function Whiteboard({
                     </div>
                   )}
 
-                  <button
-                    type="button"
-                    className="todo-connect-dot"
-                    title="Drag to connect"
-                    aria-label={`Connect ${item.type} to another item`}
-                    onPointerDown={(event) => connect(event, item)}
-                  />
-                  {RESIZE_CORNERS.map(({ corner, labelSuffix }) => (
+                  {JOIN_SIDES.map((side) => (
+                    <button
+                      key={side}
+                      type="button"
+                      className={`edgeless-join is-${side}`}
+                      title="Drag to another box to join them"
+                      aria-label={`Connect ${item.type} to another item`}
+                      onPointerDown={(event) => connect(event, item)}
+                    />
+                  ))}
+                  {!map && RESIZE_CORNERS.map(({ corner, labelSuffix }) => (
                     <button
                       key={corner}
                       type="button"

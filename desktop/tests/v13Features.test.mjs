@@ -80,6 +80,7 @@ console.log('\nthe edgeless surface');
   check('on Windows too, with backslashes', noteSurfacePath('C:\\vault', 'C:\\vault\\a\\b.md') === 'C:\\vault\\.comet\\edgeless\\a%2Fb.md.edgeless' && surfaceNotePath('C:\\vault', 'C:\\vault\\.comet\\edgeless\\a%2Fb.md.edgeless') === 'C:\\vault\\a\\b.md');
   check('a renamed note takes its surface along', app.includes('renameWithSurface as renameEntry') && app.includes('moveWithSurface as moveEntry'));
   check('an open surface follows its note, and the folder the note is in', remapWithSurface(vault, noteSurfacePath(vault, '/vault/Notes/Plan.md'), '/vault/Notes', '/vault/Old') === noteSurfacePath(vault, '/vault/Old/Plan.md'));
+  check('menus open above a full screen view: the class it sets is on the page itself, not on the app', read('src/utils/useFullScreen.ts').includes('document.documentElement') && read('src/index.css').includes('.has-full-screen-panel :is(.context-menu') && !read('src/index.css').includes('.comet-root.has-full-screen-panel'));
   const surface = withNoteCard(newWhiteboard(), 'Notes/Plan.md');
   check('the note is always on its own surface, once', surface.items.length === 1 && withNoteCard(surface, 'Notes/Plan.md') === surface && !!parseWhiteboard(serializeWhiteboard(surface)));
 

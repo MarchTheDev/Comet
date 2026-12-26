@@ -1395,7 +1395,6 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 /* Reserve metadata and lookup lines before and after artwork arrives. */
 .audio-artist { min-height:1.4em; margin:3px 0 0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .audio-cover-slot { min-height:1.5em; }
-.whiteboard-item:hover .todo-connect-dot, .whiteboard-item:focus-within .todo-connect-dot { opacity:1; }
 /* A stable row grid keeps both scale sliders aligned, independent of label length. */
 .scale-setting .setting-copy { flex:1 1 0; }
 .scale-setting input[type=range] { flex:0 0 min(140px,25%); width:min(140px,25%); margin:0; }
@@ -1863,70 +1862,16 @@ input[type="checkbox"]:not(.setting-toggle):disabled {
   cursor: not-allowed;
 }
 
-.whiteboard-item-header .whiteboard-title-wrap {
-  display: inline-grid;
-  align-items: center;
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: calc(100% - 88px);
-}
-.whiteboard-item-header .whiteboard-title-wrap::after {
-  grid-area: 1 / 1;
-  padding: 2px 6px;
-  visibility: hidden;
-  white-space: pre;
-  overflow: hidden;
-  font-size: calc(10.5px * var(--interface-text-scale, 1));
-  font-weight: 800;
-  letter-spacing: .04em;
-  pointer-events: none;
-  content: attr(data-sizer) " ";
-}
-.whiteboard-item-header .whiteboard-header-spacer {
-  flex: 1 1 auto;
-  min-width: 4px;
-}
-.whiteboard-item-header .whiteboard-title-input {
-  grid-area: 1 / 1;
-  width: 100%;
-  min-width: 3ch;
-  height: 23px;
-  padding: 2px 6px;
-  color: var(--text);
-  border: 1px solid transparent;
-  border-radius: 5px;
-  background: transparent;
-  font-size: calc(10.5px * var(--interface-text-scale, 1));
-  font-weight: 800;
-  letter-spacing: .03em;
-}
-.whiteboard-item-header .whiteboard-title-input::placeholder {
-  color: var(--text-muted);
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-  opacity: 1;
-}
-.whiteboard-item-header .whiteboard-title-input:hover {
-  border-color: var(--border);
-  background: color-mix(in srgb, var(--panel-soft) 75%, transparent);
-}
-.whiteboard-item-header .whiteboard-title-input:focus {
-  border-color: var(--accent);
-  outline: none;
-  background: var(--panel);
-}
+/* The name of a card, written in the card itself. */
+.whiteboard-title-row { display: flex; flex: none; min-width: 0; padding: 6px 8px 0; }
+.whiteboard-title-row .whiteboard-title-wrap { display: inline-grid; align-items: center; flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.whiteboard-title-row .whiteboard-title-wrap::after, .whiteboard-title-row .whiteboard-title-input { grid-area: 1 / 1; box-sizing: border-box; height: 24px; padding: 2px 6px; font-size: calc(13px * var(--interface-text-scale, 1)); font-weight: 700; letter-spacing: 0; line-height: 18px; }
+.whiteboard-title-row .whiteboard-title-wrap::after { visibility: hidden; overflow: hidden; border: 1px solid transparent; white-space: pre; pointer-events: none; content: attr(data-sizer) " "; }
+.whiteboard-title-row .whiteboard-title-input { width: 100%; min-width: 3ch; color: var(--text); border: 1px solid transparent; border-radius: 6px; background: transparent; }
+.whiteboard-title-row .whiteboard-title-input::placeholder { color: var(--text-muted); opacity: .75; }
+.whiteboard-title-row .whiteboard-title-input:hover { background: color-mix(in srgb, var(--text-muted) 12%, transparent); }
+.whiteboard-title-row .whiteboard-title-input:focus { outline: none; background: color-mix(in srgb, var(--accent) 10%, transparent); }
 
-.whiteboard-item-header.is-deleting .whiteboard-title-wrap {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-}
-.whiteboard-item-header.is-deleting .whiteboard-header-spacer {
-  flex: 1 1 0;
-  min-width: 0;
-}
 .whiteboard-item-header button.whiteboard-delete-confirm {
   display: inline-flex;
   align-items: center;
@@ -3881,7 +3826,7 @@ button.whiteboard-file-head:hover, button.whiteboard-file-head:focus-visible { b
 .whiteboard-file-picker > p { margin: 0 0 12px; color: var(--text-muted); font-size: calc(11.5px * var(--interface-text-scale, 1)); }
 .whiteboard-file-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; color: var(--text-muted); border: 1px solid var(--border); border-radius: 8px; background: transparent; }
 .whiteboard-file-search:focus-within { border-color: var(--accent); }
-.whiteboard-file-search input { flex: 1; min-width: 0; padding: 9px 0; color: var(--text); border: 0; outline: 0; background: transparent; font-size: calc(12.5px * var(--interface-text-scale, 1)); }
+.whiteboard-file-search input { flex: 1; min-width: 0; padding: 9px 0; color: var(--text); border: 0; outline: 0; background: transparent !important; box-shadow: none !important; font-size: calc(12.5px * var(--interface-text-scale, 1)); }
 .whiteboard-file-list { display: grid; align-content: start; gap: 2px; height: min(46vh, 340px); margin: 10px 0 4px; overflow-y: auto; }
 .whiteboard-file-list button { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; padding: 6px 8px; color: var(--text); border: 0; border-radius: 8px; background: transparent; text-align: left; }
 .whiteboard-file-list button.is-active { background: var(--accent-soft); }
@@ -3967,7 +3912,7 @@ button.whiteboard-file-head:hover, button.whiteboard-file-head:focus-visible { b
 .whiteboard-item.is-file-icon:hover, .whiteboard-item.is-file-icon:focus-within { border-color: color-mix(in srgb, var(--item-color) 45%, var(--border)); background: color-mix(in srgb, var(--panel) 92%, transparent); box-shadow: 0 8px 22px #1a2b3814; }
 .whiteboard-item.is-file-icon:hover .whiteboard-item-header, .whiteboard-item.is-file-icon:focus-within .whiteboard-item-header { border-bottom-color: var(--border); opacity: 1; }
 /* The strip on top is laid out like on every other box: the handle on the left, the buttons at the right edge, at their usual size however large the box is made. */
-.whiteboard-item.is-file-icon .whiteboard-item-header > span:not(.whiteboard-header-spacer) { min-width: 0; overflow: hidden; white-space: nowrap; }
+.whiteboard-item.is-file-icon .whiteboard-item-header > span { min-width: 0; overflow: hidden; white-space: nowrap; }
 /* Only a card too narrow for the usual strip brings its buttons a little closer; from there on the strip is the one every box has. */
 .whiteboard-item.is-file-icon.is-narrow .whiteboard-item-header { gap: 2px; }
 .whiteboard-file-body.is-icon { flex: 1 1 auto; padding: 0 6px 8px; }
@@ -4063,14 +4008,14 @@ button.whiteboard-file-head { touch-action: none; }
    bar is covered like everything else, so minimize, maximize and close get a
    small copy in the corner, and the floating controls make room for it. */
 .full-screen-window-controls { display: none; }
-.comet-root.has-full-screen-panel > .full-screen-window-controls { position: fixed; z-index: 39; top: 0; right: 0; display: block; }
+.has-full-screen-panel .full-screen-window-controls { position: fixed; z-index: 39; top: 0; right: 0; display: block; }
 .full-screen-window-controls .window-controls { height: 34px; margin: 0; border-radius: 0 0 0 10px; background: color-mix(in srgb, var(--panel-raised, var(--panel)) 80%, transparent); backdrop-filter: blur(10px); overflow: hidden; }
 .full-screen-window-controls .window-controls button { width: 44px; }
-.comet-root.has-title-bar .todo-board.whiteboard.is-full-screen > .whiteboard-toolbar { top: 42px; }
+.comet-root.has-title-bar .todo-board.whiteboard.is-full-screen > .edgeless-top { top: 42px; }
 .comet-root.has-title-bar .tree-map-card.is-full-screen > .explore-heading { top: 42px; }
 .comet-root.has-title-bar .tree-map-card.is-full-screen > .tree-map { padding-top: 92px; }
 /* Menus opened from inside a full-screen view must show above it. */
-.comet-root.has-full-screen-panel .context-menu, .comet-root.has-full-screen-panel .toast, .comet-root.has-full-screen-panel .upload-stack { z-index: 39; }
+.has-full-screen-panel :is(.context-menu, .toast, .upload-stack) { z-index: 39; }
 
 /* An item in the hand: fully there, a little lifted, and nothing in it reacts to the pointer passing through. */
 [data-lifted] { opacity: 1; cursor: grabbing; }
@@ -4634,22 +4579,6 @@ button.whiteboard-file-head { touch-action: none; }
 .whiteboard-item-header button:focus-visible,
 .whiteboard-item-header.is-deleting button { opacity: 1; }
 .whiteboard-item-header button:hover { color: var(--accent-ink); background: var(--accent-soft); }
-.whiteboard-item-header .whiteboard-title-input {
-  height: 22px;
-  padding: 1px 6px;
-  color: var(--text-muted);
-  font-size: calc(11.5px * var(--interface-text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0;
-}
-.whiteboard-item:focus-within .whiteboard-item-header .whiteboard-title-input,
-.whiteboard-item-header .whiteboard-title-input:focus { color: var(--text); }
-.whiteboard-item-header .whiteboard-title-input::placeholder {
-  font-size: calc(11.5px * var(--interface-text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
-}
 .whiteboard-item-content { padding: 4px 12px 12px; }
 .whiteboard-item-content.whiteboard-text-body { padding: 0 0 8px; }
 

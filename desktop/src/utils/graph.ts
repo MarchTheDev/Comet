@@ -22,7 +22,7 @@ export function graphEdges(vault: string, entries: Entry[], contents: Record<str
   }
   for (const [source, text] of Object.entries(contents)) {
     if (!byPath.has(normalizePath(source))) continue;
-    const markdownLinks = /(?<!!)\[[^\]\n]*\]\(\s*<?([^\s)>]+)>?(?:\s+[^)]*)?\)/g;
+    const markdownLinks = /(?<!!)\[[^\]\n]*\]\(\s*<?((?:[^\s()<>]|\([^\s()<>]*\))+)>?(?:\s+[^)]*)?\)/g;
     for (const match of text.matchAll(markdownLinks)) {
       const relative = match[1].split(/[?#]/)[0];
       const resolved = resolveVaultAsset(vault, source, relative);

@@ -50,6 +50,11 @@ second view rather than a second file, so it is kept in the workspace's own
 Its ⋯ menu saves a copy as an ordinary `.edgeless` file, and the note keeps
 its own.
 
+**Several at once:** Tabs for files and folders (middle click, or `Ctrl/Cmd + T`)
+and a split view with a second file beside the one you are in, both open for
+writing. A long note has an outline of its headings and find and replace
+(`Ctrl/Cmd + F`), and under every note are the notes that link to it.
+
 **Calendar:** A calendar for each workspace with events, notes and `.ics`
 export, kept on this device.
 

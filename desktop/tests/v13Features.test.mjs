@@ -116,7 +116,7 @@ console.log('\nthe bar over a selection, the table, and the file above the sheet
   const app = read('src/App.tsx');
   const bar = read('src/SelectionToolbar.tsx');
   check('a box as wide as the editor is the block, not the words', read('src/utils/selectionLine.ts').includes('words.getClientRects()'));
-  check('Select all puts the bar over the first line on screen, and scrolling brings it back', app.includes('firstVisibleLine(domSelection.getRangeAt(0), view)') && app.includes('scroller?.addEventListener("scroll", scrolled)'));
+  check('Select all puts the bar over the first line on screen, and scrolling brings it back', read('src/SelectionBubble.tsx').includes('firstVisibleLine(domSelection.getRangeAt(0), view)') && read('src/SelectionBubble.tsx').includes('host?.addEventListener("scroll", scrolled)'));
   check('a selection can become a table, from the bar itself', bar.includes('label="Insert a table"') && bar.includes('insertTable({ rows: 3, cols: 3, withHeaderRow: true })'));
   check('and a mind map', bar.includes('label="Insert a mind map"') && bar.includes('insertMindMap'));
   check('the table keeps a header row you can turn on and off', read('src/TableBar.tsx').includes('toggleHeaderRow'));

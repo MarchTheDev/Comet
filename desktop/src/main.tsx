@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import App from "./App";
 import "./index.css";
 import "./edgeless.css";
+import "./panes.css";
 import { startEnterGuard } from "./utils/enterGuard";
 import { startTypingLog } from "./utils/typingLog";
 import { startFullScreenKey } from "./utils/windowChrome";

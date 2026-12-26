@@ -1,0 +1,62 @@
+import { JSDOM } from 'jsdom';
+import { Editor } from '@tiptap/core';
+import StarterKit from '@tiptap/starter-kit';
+import { endFind, findState, FindInNote, replaceAllMatches, replaceMatch, setFind, stepFind } from '../src/utils/findInNote.ts';
+import { findBacklinks } from '../src/utils/backlinks.ts';
+import { readOpenTabs, saveOpenTabs } from '../src/utils/session.ts';
+import { sampleVault, SAMPLE_ROOT } from '../src/utils/sampleVault.ts';
+
+let failures = 0;
+function check(name, ok) { if (ok) console.log(`  ok   ${name}`); else { failures += 1; console.log(`  FAIL ${name}`); } }
+
+const dom = new JSDOM('<!doctype html><html><body></body></html>', { pretendToBeVisual: true, url: 'https://comet-open.test/' });
+for (const name of ['window', 'document', 'Node', 'HTMLElement', 'Element', 'MutationObserver', 'getComputedStyle', 'localStorage']) globalThis[name] = name === 'window' ? dom.window : dom.window[name];
+Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true });
+
+console.log('\nfind and replace in a note');
+{
+  const editor = new Editor({ element: document.createElement('div'), extensions: [StarterKit, FindInNote], content: '<p>Rome, r<strong>om</strong>e and İ rome.</p><p>ro</p><p>me (a.b)</p>' });
+  const html = editor.getHTML(), words = () => findState(editor).matches.map(({ from, to }) => editor.state.doc.textBetween(from, to));
+  setFind(editor, 'rome');
+  check('it finds words in any case, across bold, and not across two paragraphs', words().join('|') === 'Rome|rome|rome');
+  check('marking them changes nothing in the note', editor.getHTML() === html);
+  stepFind(editor, -1);
+  check('going back from the first match arrives at the last', findState(editor).at === 2);
+  setFind(editor, 'Rome', true);
+  check('match case leaves the others out', words().join('|') === 'Rome');
+  setFind(editor, '(a.b)');
+  check('signs are looked for as they are typed', words().join('|') === '(a.b)');
+  setFind(editor, 'rome');
+  replaceMatch(editor, 'Rome, Italy');
+  check('replacing goes on to the next match, past the words just written', editor.getText().startsWith('Rome, Italy, rome') && findState(editor).at === 1);
+  check('replacing all says how many there were', replaceAllMatches(editor, '') === 3 && !/rome/i.test(editor.getText()));
+  editor.commands.undo();
+  check('one undo takes all of them back', (editor.getText().match(/rome/gi) ?? []).length === 3);
+  endFind(editor, false);
+  check('closing takes the marks away', findState(editor).matches.length === 0);
+  editor.destroy();
+}
+
+console.log('\nthe notes that link to a note');
+{
+  const at = (name) => `${SAMPLE_ROOT}/${name}`;
+  sampleVault.createNote(at('Rome Trip (2026).md'), '# Rome\n[me](Rome%20Trip%20(2026).md)');
+  sampleVault.createNote(at('Plans.md'), '# Plans\n\n- [ ] **Book** [Rome](Rome%20Trip%20(2026).md) soon');
+  sampleVault.createNote(at('Wiki.md'), 'See [[Rome Trip (2026)]].');
+  sampleVault.createNote(at('Only words.md'), 'Rome Trip (2026) without a link');
+  const found = await findBacklinks(SAMPLE_ROOT, at('Rome Trip (2026).md'), sampleVault.list());
+  check('links and wiki links count; a mention and a link to itself do not', found.map((link) => link.path).join('|') === `${at('Plans.md')}|${at('Wiki.md')}`);
+  check('the line around the link is shown without its marks', found[0]?.line === 'Book Rome soon' && found[1]?.line === 'See Rome Trip (2026).');
+}
+
+console.log('\nthe open tabs, remembered');
+{
+  const open = { vault: '/work', tabs: [{ view: 'all', path: '' }, { view: 'note', path: '/work/a.md' }], active: 1, side: '/work/b.md' };
+  saveOpenTabs(open);
+  check('they come back as they were', JSON.stringify(readOpenTabs()) === JSON.stringify(open));
+  saveOpenTabs({ ...open, tabs: [{ view: 'note', path: '/elsewhere/a.md' }], active: 0 });
+  check('a place outside the workspace is not opened', readOpenTabs() === null);
+  saveOpenTabs(null);
+  check('and nothing is kept when reopening is off', readOpenTabs() === null);
+}
+globalThis.__cometFailures = (globalThis.__cometFailures ?? 0) + failures;

@@ -97,7 +97,7 @@ check(
   'note formatting lives in the bubble that follows the selection, with no standing bar',
   css.includes('.note-card { overflow: visible; }') &&
     !appSource.includes('aria-label="Formatting toolbar"') &&
-    appSource.includes('className="selection-bubble"') &&
+    readFileSync('src/SelectionBubble.tsx', 'utf8').includes('className="selection-bubble"') &&
     /\.selection-bubble\s*\{[^}]*position:\s*fixed;/.test(css),
 );
 check(

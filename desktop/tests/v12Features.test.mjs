@@ -47,7 +47,7 @@ console.log('\npaths to folders and files of this computer');
   check('the desktop app shows a path, and never runs what is there', lib.includes('async fn show_system_path(') && /show_system_path,\s/.test(lib) && lib.includes('reveal_item_in_dir(shown)') && lib.includes("Folders on other computers aren't opened from a note.") && embeds.includes('invoke("show_system_path"'));
   check('the names a path may start from are the same in the window and in the app', (() => { const names = (source) => [...(/PATH_VARIABLES[^=]*=\s*\[([^\]]+)\]/.exec(source)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((match) => match[1]); return names(lib).length === 13 && same(names(lib), names(read('src/utils/systemPaths.ts'))); })());
 check('typed workspace places are found as candidates; lone words, addresses and whole paths are not', (() => { const places = (text) => findWorkspacePathCandidates(text).map((c) => c.place); return places('see folder/note.md and ../trips/rome.md.').join('|') === 'folder/note.md|../trips/rome.md' && places('a lone note.md here').length === 0 && places('visit https://example.com/x.md now').length === 0 && places('the folder is C:\\Users\\marco\\f.md').length === 0; })());
-  check('notes and whiteboard text both mark the paths typed into them', app.includes('SystemPaths.configure({ getWorkspace: () => pathWorkspaceRef.current })') && board.includes('SystemPaths.configure({') && app.includes('addEventListener("comet:notice"'));
+  check('notes and whiteboard text both mark the paths typed into them', read('src/utils/noteEditor.ts').includes('SystemPaths.configure({ getWorkspace: host.paths })') && app.includes('paths: () => pathWorkspaceRef.current') && board.includes('SystemPaths.configure({') && app.includes('addEventListener("comet:notice"'));
 }
 
 // ---------------------------------------------------------------------------
@@ -214,7 +214,7 @@ console.log('\nwhat a sync puts aside');
   const embeds = read('src/utils/linkEmbeds.tsx'), todoText = read('src/WhiteboardTodoText.tsx');
   check('a canvas is called a canvas everywhere it is seen', !board.includes('YOUR WHITEBOARD') && !board.includes('aria-label="Whiteboard') && !board.includes('>Clear board<') && !app.includes('whiteboard limits'));
   const bar = read('src/SelectionToolbar.tsx');
-  check('the selection bar centres on the first line of the words', app.includes('firstVisibleLine(') && app.includes('(line.left + line.right) / 2'));
+  check('the selection bar centres on the first line of the words', read('src/SelectionBubble.tsx').includes('firstVisibleLine(') && read('src/SelectionBubble.tsx').includes('(line.left + line.right) / 2'));
   check('the selection bar keeps turn-into and the font-size steps, in its own file', bar.includes('bubble-pop') && bar.includes('FONT_STEPS') && bar.includes('setHeading({ level })'));
   check('the smaller headings are one row that opens beside the list, as in AFFiNE', bar.includes('label: "Headings 4–6"') && bar.includes('submenu: [') && bar.includes('bubble-pop-sub'));
   check('canvas path clicks are routed by the canvas, not the web opener', board.includes('openOnClick: false') && board.includes('if (systemTarget) { showSystemPath(systemTarget); return; }') && embeds.includes('openOnClick?: boolean'));

@@ -12,6 +12,9 @@ export const SHORTCUT_ACTIONS = {
   tags: "Manage tags",
   back: "Go back",
   forward: "Go forward",
+  find: "Find and replace in this note",
+  newTab: "New tab",
+  closeTab: "Close tab",
 } as const;
 export type ShortcutAction = keyof typeof SHORTCUT_ACTIONS;
 export type Shortcuts = Record<ShortcutAction, string>;
@@ -21,6 +24,7 @@ export const DEFAULT_SHORTCUTS: Shortcuts = {
   newFolder: "Mod+Shift+N", sidebar: "Mod+\\", save: "Mod+S",
   favorite: "Mod+Shift+F", tags: "Mod+Shift+T",
   back: "Alt+ArrowLeft", forward: "Alt+ArrowRight",
+  find: "Mod+F", newTab: "Mod+T", closeTab: "Mod+W",
 };
 
 export function keyboardShortcut(event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">, mac: boolean): string {

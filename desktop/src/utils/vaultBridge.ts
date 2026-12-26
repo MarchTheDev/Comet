@@ -54,6 +54,14 @@ export async function writeNote(vault: string, path: string, content: string): P
   if (error) throw new Error(error);
   if (isSamplePath(vault)) sampleVault.write(path, content);
   else await invoke("write_note", { vault, path, content });
+  writtenListeners.forEach((listener) => listener(path, content));
+}
+
+/** Told after every file Comet saves, so that another place showing the same file, or the links to it, can follow. */
+const writtenListeners = new Set<(path: string, content: string) => void>();
+export function onNoteWritten(listener: (path: string, content: string) => void): () => void {
+  writtenListeners.add(listener);
+  return () => { writtenListeners.delete(listener); };
 }
 
 export async function createNote(vault: string, path: string, content: string): Promise<void> {

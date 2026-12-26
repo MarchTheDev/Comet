@@ -1,0 +1,91 @@
+/* Several files at once (tabs, split view), and what helps with a long or
+   linked note: find, the outline and the notes that link to it. */
+
+/* ---- Tabs ---- */
+.tab-bar { display: flex; flex: none; align-items: center; gap: 4px; height: 40px; padding: 0 10px; overflow-x: auto; border-bottom: 1px solid var(--border); background: var(--panel-soft); scrollbar-width: none; }
+.tab-bar-tab { display: flex; flex: 0 1 200px; align-items: center; min-width: 90px; height: 30px; color: var(--text-secondary); border: 1px solid transparent; border-radius: var(--radius); }
+.tab-bar-tab:hover { background: color-mix(in srgb, var(--panel) 60%, transparent); }
+.tab-bar-tab.is-active { color: var(--text); border-color: var(--border); background: var(--panel); }
+.tab-bar-tab > button { display: flex; align-items: center; padding: 0; color: inherit; border: 0; background: none; }
+.tab-bar-tab > [role="tab"] { flex: 1; gap: 7px; min-width: 0; height: 100%; padding-left: 10px; font-size: calc(12px * var(--interface-text-scale, 1)); font-weight: 600; }
+.tab-bar-tab svg { flex: none; }
+.tab-bar-tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-bar-tab > .tab-bar-close { flex: none; justify-content: center; width: 20px; height: 20px; margin: 0 5px; color: var(--text-muted); border-radius: var(--radius-s); }
+.tab-bar-tab > .tab-bar-close:hover { color: var(--text); background: var(--accent-soft); }
+.tab-bar-new { width: 28px; height: 28px; }
+
+/* ---- Split view ---- */
+.workspace-row { display: flex; flex: 1; min-width: 0; min-height: 0; }
+.workspace-row > .workspace-scroll { min-width: 0; }
+.split-resize { flex: 0 0 7px; cursor: col-resize; border-left: 1px solid var(--border); background: var(--panel); touch-action: none; }
+.split-resize:hover, .split-resize:focus-visible { outline: 0; background: var(--accent); }
+.split-side-place { flex: 0 0 var(--split-width); min-width: 0; }
+.split-side { display: flex; flex-direction: column; height: 100%; background: var(--panel); }
+.split-side-bar { display: flex; flex: none; align-items: center; gap: 4px; height: 44px; padding: 0 10px; border-bottom: 1px solid var(--border); }
+.split-side-title { display: flex; flex: 1; align-items: center; gap: 7px; min-width: 0; padding-left: 6px; color: var(--text); font-size: calc(13px * var(--interface-text-scale, 1)); font-weight: 650; }
+.split-side-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.split-side-bar .save-indicator { color: var(--text-muted); font-size: calc(11.5px * var(--interface-text-scale, 1)); }
+.split-side-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+.split-side .document-body { min-height: 0; padding: 28px 24px 48px 8px; }
+.split-side-source { width: 100%; height: 100%; min-height: 0; max-width: none; padding: 24px; overflow-y: auto; }
+.split-side-message { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 60px 20px; color: var(--text-muted); font-size: calc(12.5px * var(--interface-text-scale, 1)); }
+.focus-mode :is(.split-resize, .split-side-place) { display: none; }
+@media (max-width: 760px) {
+  .workspace-row { flex-direction: column; }
+  .split-resize { display: none; }
+  .split-side-place { flex: 0 0 50%; min-height: 0; border-top: 1px solid var(--border); }
+}
+
+/* ---- Find and replace ---- */
+.find-bar-place { position: sticky; z-index: 30; top: 8px; height: 0; }
+.find-bar { position: absolute; top: 8px; right: 12px; display: flex; align-items: flex-start; gap: 2px; width: 390px; max-width: calc(100% - 24px); padding: 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-l); background: var(--panel-raised); box-shadow: 0 8px 26px #0b1a2426; }
+.find-bar-rows { display: grid; flex: 1; gap: 6px; min-width: 0; }
+.find-bar-row { display: flex; align-items: center; gap: 2px; }
+.find-bar input { flex: 1; width: 0; min-width: 0; height: 28px; padding: 0 8px; color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); font-size: calc(12.5px * var(--interface-text-scale, 1)); }
+.find-bar input:focus-visible { border-color: var(--accent); outline: 0; }
+.find-bar .icon-button { width: 26px; height: 28px; }
+.find-bar .icon-button:disabled, .find-bar-button:disabled { opacity: .4; }
+.find-bar-count { min-width: 56px; color: var(--text-muted); font-size: calc(11px * var(--interface-text-scale, 1)); text-align: center; white-space: nowrap; }
+.find-bar-button { height: 28px; margin-left: 4px; padding: 0 10px; color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); font-size: calc(12px * var(--interface-text-scale, 1)); font-weight: 600; }
+.find-bar-button:hover:not(:disabled) { color: var(--accent-ink); background: var(--accent-soft); }
+.find-match { border-radius: 2px; background: #f7d95e73; }
+.find-match.is-current { background: #ff9d3cb3; }
+
+/* ---- Outline ---- */
+.note-card { position: relative; }
+.has-outline > :is(.document-body, .linked-from) { margin-right: 236px; }
+.note-outline { position: absolute; z-index: 4; top: 41px; right: 0; bottom: 48px; width: 236px; pointer-events: none; }
+.note-outline nav { position: sticky; top: 0; display: grid; gap: 1px; max-height: calc(100vh - 190px); padding: 22px 14px 14px; overflow: auto; scrollbar-width: thin; pointer-events: auto; }
+.note-outline-title { padding: 0 10px 6px; color: var(--text-muted); font-size: calc(10px * var(--interface-text-scale, 1)); font-weight: 750; letter-spacing: .055em; }
+.note-outline p { margin: 0; padding: 0 10px; color: var(--text-muted); font-size: calc(12px * var(--interface-text-scale, 1)); line-height: 1.5; }
+.note-outline button { overflow: hidden; padding: 5px 8px; color: var(--text-secondary); border: 0; border-left: 2px solid var(--border); background: none; font-size: calc(12px * var(--interface-text-scale, 1)); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.note-outline button:hover { color: var(--accent-ink); background: var(--accent-soft); }
+.note-outline button.active { color: var(--accent-ink); border-left-color: var(--accent); font-weight: 650; }
+.comet-editor-prose :is(h1, h2, h3, h4, h5, h6) { scroll-margin-top: 24px; }
+/* Without room for a column of its own it is a stack of dashes, one a heading,
+   that opens over the note when pointed at. */
+.workspace-row:has(.split-side) .has-outline > :is(.document-body, .linked-from) { margin-right: 0; }
+.workspace-row:has(.split-side) .note-outline nav { width: max-content; min-width: 200px; max-width: 220px; margin: 8px 8px 8px auto; padding: 12px 4px; border: 1px solid var(--border-strong); border-radius: var(--radius-l); background: var(--panel-raised); box-shadow: 0 8px 26px #0b1a2426; }
+.workspace-row:has(.split-side) .note-outline nav:not(:hover, :has(:focus-visible)) { gap: 6px; width: 30px; min-width: 0; padding: 8px; overflow: hidden; border-color: transparent; background: none; box-shadow: none; }
+.workspace-row:has(.split-side) .note-outline nav:not(:hover, :has(:focus-visible)) :is(.note-outline-title, p) { display: none; }
+.workspace-row:has(.split-side) .note-outline nav:not(:hover, :has(:focus-visible)) button { width: 14px; height: 3px; padding: 0 !important; border: 0; border-radius: 2px; background: var(--border-strong); font-size: 0; }
+.workspace-row:has(.split-side) .note-outline nav:not(:hover, :has(:focus-visible)) button.active { background: var(--accent); }
+@media (max-width: 1100px) {
+  .has-outline > :is(.document-body, .linked-from) { margin-right: 0; }
+  .note-outline nav { width: max-content; min-width: 200px; max-width: 220px; margin: 8px 8px 8px auto; padding: 12px 4px; border: 1px solid var(--border-strong); border-radius: var(--radius-l); background: var(--panel-raised); box-shadow: 0 8px 26px #0b1a2426; }
+  .note-outline nav:not(:hover, :has(:focus-visible)) { gap: 6px; width: 30px; min-width: 0; padding: 8px; overflow: hidden; border-color: transparent; background: none; box-shadow: none; }
+  .note-outline nav:not(:hover, :has(:focus-visible)) :is(.note-outline-title, p) { display: none; }
+  .note-outline nav:not(:hover, :has(:focus-visible)) button { width: 14px; height: 3px; padding: 0 !important; border: 0; border-radius: 2px; background: var(--border-strong); font-size: 0; }
+  .note-outline nav:not(:hover, :has(:focus-visible)) button.active { background: var(--accent); }
+}
+
+/* ---- Linked from ---- */
+.linked-from { display: grid; gap: 2px; padding: 14px 32px 22px 86px; }
+.linked-from-heading { display: flex; align-items: center; gap: 6px; justify-self: start; margin-left: -20px; padding: 4px 6px 4px 0; color: var(--text-secondary); border: 0; background: none; font-size: calc(12.5px * var(--interface-text-scale, 1)); font-weight: 700; }
+.linked-from-heading span { color: var(--text-muted); font-weight: 600; }
+.linked-from-note { display: flex; gap: 9px; max-width: 830px; padding: 8px 10px; color: var(--text-muted); border: 0; border-radius: var(--radius); background: none; text-align: left; }
+.linked-from-note:hover { background: var(--accent-soft); }
+.linked-from-note svg { flex: none; margin-top: 2px; }
+.linked-from-note > span { display: grid; gap: 2px; min-width: 0; }
+.linked-from-note strong { color: var(--text); font-size: calc(13px * var(--interface-text-scale, 1)); font-weight: 650; }
+.linked-from-note small { overflow: hidden; font-size: calc(12px * var(--interface-text-scale, 1)); text-overflow: ellipsis; white-space: nowrap; }

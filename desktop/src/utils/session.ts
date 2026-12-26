@@ -65,3 +65,22 @@ export function clearSession(store: SessionStorage | undefined = storage()): voi
     // A missing preference is harmless.
   }
 }
+
+const TABS_KEY = "comet:open-tabs:v1";
+/** The tabs of the last workspace, by place, and the file open beside. */
+export interface OpenTabs { vault: string; tabs: { view: string; path: string }[]; active: number; side: string }
+
+export function readOpenTabs(store: SessionStorage | undefined = storage()): OpenTabs | null {
+  try {
+    const value = JSON.parse(store?.getItem(TABS_KEY) ?? "null") as Partial<OpenTabs> | null;
+    if (!value || typeof value.vault !== "string" || !Array.isArray(value.tabs)) return null;
+    const inside = (path: unknown): path is string => typeof path === "string" && (path === "" || isPathInside(path, value.vault!));
+    const tabs = value.tabs.slice(0, 50);
+    if (!tabs.every((tab) => tab && typeof tab.view === "string" && inside(tab.path)) || !tabs[value.active ?? -1]) return null;
+    return { vault: value.vault, tabs, active: value.active!, side: inside(value.side) ? value.side : "" };
+  } catch { return null; }
+}
+
+export function saveOpenTabs(open: OpenTabs | null, store: SessionStorage | undefined = storage()): void {
+  try { if (open) store?.setItem(TABS_KEY, JSON.stringify(open)); else store?.removeItem(TABS_KEY); } catch { /* a convenience, like the session itself */ }
+}

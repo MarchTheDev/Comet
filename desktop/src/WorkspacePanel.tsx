@@ -2,6 +2,8 @@ import { Folder, GitBranch, Grid2X2, List, MoreHorizontal, Network, Plus, Slider
 import { FileIcon } from "./FileIcon";
 import type { CSSProperties, DragEvent, MouseEvent } from "react";
 import { dropZone } from "./utils/arrange";
+import { AppSelect } from "./AppSelect";
+import { ENTRY_TYPES, entryType, filterEntries, LIST_SORTS, sortEntries, type ListSort } from "./utils/listing";
 import { fileKind, fileKindLabel } from "./utils/fileTypes";
 import { isFavorite, itemMeta, type WorkspaceMeta } from "./utils/workspaceMeta";
 import { displayEntryName, isPathInside, normalizePath, noteTitle, parentPath, relativePath, type Entry } from "./utils/vault";
@@ -51,11 +53,21 @@ export function FilesViewSwitch({ view, onView, whole }: { view: FilesView; onVi
     {FILES_VIEWS.slice(0, whole ? 4 : 2).map(({ view: value, label, icon: Icon }) => <button key={value} type="button" aria-label={label} title={label} aria-pressed={view === value} onClick={() => onView(value)}><Icon size={16} /></button>)}
   </div>;
 }
+/** How the list is sorted, and what of it is shown: an entry type and a tag's id, each "" for all. */
+export interface ListView { sort: ListSort; type: string; tag: string }
+
+/** The entries as the view shows them. */
+export const viewEntries = (entries: Entry[], view: ListView, metadata: WorkspaceMeta, time: (entry: Entry) => number) =>
+  sortEntries(filterEntries(entries, metadata, view.type, view.tag), view.sort, time);
 
 interface Props {
   title: string;
   description: string;
   entries: Entry[];
+  /** Everything here before the filters, for what they can offer. */
+  allEntries?: Entry[];
+  listing?: ListView;
+  onListing?: (listing: ListView) => void;
   vault: string;
   destination: string;
   metadata: WorkspaceMeta;
@@ -85,6 +97,9 @@ export function WorkspacePanel({
   title,
   description,
   entries,
+  allEntries = entries,
+  listing = { sort: "manual", type: "", tag: "" },
+  onListing,
   vault,
   destination,
   metadata,
@@ -107,6 +122,12 @@ export function WorkspacePanel({
   onDragOverEntry,
   onDropEntry,
 }: Props) {
+  const filtered = Boolean(listing.type || listing.tag);
+  // What is chosen stays on the list even where nothing here matches it, so it can be seen and changed.
+  const types = new Set([listing.type, ...allEntries.map(entryType)]);
+  const usedTags = new Set([listing.tag, ...allEntries.flatMap((entry) => itemMeta(metadata, entry.path).tags)]);
+  const tagChoices = metadata.tags.filter((tag) => usedTags.has(tag.id));
+  const clearFilters = () => onListing?.({ ...listing, type: "", tag: "" });
   return (
     <section
       className={`overview-card workspace-panel${dropFolder === destination && !dropIndicator ? " drop-target" : ""}`}
@@ -136,8 +157,22 @@ export function WorkspacePanel({
       </div>
       <div className="workspace-controls">
         <span className="workspace-count">
-          {entries.length} {entries.length === 1 ? "item" : "items"}
+          {filtered ? `${entries.length} of ${allEntries.length}` : entries.length} {(filtered ? allEntries : entries).length === 1 ? "item" : "items"}
+          {filtered && <button type="button" className="workspace-clear" onClick={clearFilters}>Clear filters</button>}
         </span>
+        {onListing && <div className="workspace-filters">
+          <AppSelect label="Filter by type" value={listing.type} onChange={(type) => onListing({ ...listing, type })}>
+            <option value="">All types</option>
+            {ENTRY_TYPES.filter(([type]) => types.has(type)).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
+          </AppSelect>
+          {tagChoices.length > 0 && <AppSelect label="Filter by tag" value={listing.tag} onChange={(tag) => onListing({ ...listing, tag })}>
+            <option value="">All tags</option>
+            {tagChoices.map((tag) => <option key={tag.id} value={tag.id}>{tag.name}</option>)}
+          </AppSelect>}
+          <AppSelect label="Sort" value={listing.sort} onChange={(sort) => onListing({ ...listing, sort: sort as ListSort })}>
+            {LIST_SORTS.map(([sort, label]) => <option key={sort} value={sort}>{label}</option>)}
+          </AppSelect>
+        </div>}
         <label className="workspace-size" title="Adjust file icon size">
           <SlidersHorizontal size={14} />
           <span>Size</span>
@@ -252,6 +287,12 @@ export function WorkspacePanel({
             );
           })}
         </div>
+      ) : filtered ? (
+        <div className="overview-empty workspace-blank">
+          <h3>Nothing matches</h3>
+          <p>No files here have that type and tag.</p>
+          <button type="button" className="secondary-button" onClick={clearFilters}>Clear filters</button>
+        </div>
       ) : (
         <div className="overview-empty workspace-blank">
           <div className="overview-empty-icon">
@@ -269,7 +310,7 @@ export function WorkspacePanel({
         </div>
       )}
       <div className="workspace-drop-hint workspace-blank">
-        Drop files or web links here to add them · Drag items to reorder or drop onto a folder
+        Drop files or web links here to add them · {listing.sort === "manual" ? "Drag items to reorder or drop onto a folder" : "Drag items onto a folder to move them"}
       </div>
     </section>
   );

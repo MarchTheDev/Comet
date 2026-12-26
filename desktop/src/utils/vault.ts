@@ -2,6 +2,8 @@ export interface Entry {
   name: string;
   path: string;
   kind: "folder" | "file";
+  /** When it last changed on disk, in milliseconds. Missing where it is not known. */
+  modified?: number;
 }
 
 export interface TreeNode extends Entry {
@@ -152,6 +154,27 @@ export function buildTree(entries: Entry[], vault: string): TreeNode[] {
   };
   sort(roots);
   return roots;
+}
+
+const UNTITLED = /(?:^|[\\/])Untitled(?: \d+)?\.md$/;
+/** A note that was made without being asked for a name, and has not been given one yet. */
+export const isUntitled = (path: string): boolean => UNTITLED.test(path);
+
+/** A file name (without its ending) from words someone wrote, or "" when nothing usable is left. */
+export function nameFromText(text: string): string {
+  const line = text.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").replace(/^[\s.]+/, "");
+  const name = [...line].slice(0, 60).join("").replace(/[\s.]+$/, "");
+  // Windows keeps these names for devices.
+  return /^(?:con|prn|aux|nul|com\d|lpt\d)$/i.test(name) ? `${name} note` : name;
+}
+
+/** `folder/stem.md`, or `folder/stem 2.md` and on when that is taken. Case is ignored, as it is on Windows and macOS. */
+export function freePath(folder: string, stem: string, extension: string, entries: Entry[]): string {
+  const taken = new Set(entries.map((entry) => normalizePath(entry.path).toLowerCase()));
+  for (let n = 1; ; n++) {
+    const path = joinPath(folder, `${stem}${n > 1 ? ` ${n}` : ""}${extension}`);
+    if (!taken.has(normalizePath(path).toLowerCase())) return path;
+  }
 }
 
 export function validEntryName(value: string, kind: "note" | "folder" | "file"): { name: string; error: string } {

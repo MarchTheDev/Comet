@@ -9,6 +9,8 @@ const STORAGE_KEY = "comet:sample-vault:v1";
 interface SampleData {
   folders: string[];
   files: Record<string, string>;
+  /** When each file was last written. Samples saved by older versions have none. */
+  times?: Record<string, number>;
 }
 
 type SampleStorage = Pick<Storage, "getItem" | "setItem">;
@@ -107,6 +109,9 @@ export function createSampleVault(storage?: SampleStorage) {
     }
   };
 
+  const touch = (path: string) => { data.times = { ...data.times, [path]: Date.now() }; };
+  const moveTimes = (from: string, to: string) => { data.times = Object.fromEntries(Object.entries(data.times ?? {}).map(([path, time]) => [remapPath(path, from, to), time])); };
+
   const ensureParents = (path: string) => {
     const missing: string[] = [];
     let parent = parentPath(path);
@@ -122,7 +127,7 @@ export function createSampleVault(storage?: SampleStorage) {
     isPersisted: () => persisted,
     list: (): Entry[] => [
       ...data.folders.map((path) => ({ name: fileName(path), path, kind: "folder" as const })),
-      ...Object.keys(data.files).map((path) => ({ name: fileName(path), path, kind: "file" as const })),
+      ...Object.keys(data.files).map((path) => ({ name: fileName(path), path, kind: "file" as const, modified: data.times?.[path] })),
     ],
     read: (path: string): string => {
       if (!Object.prototype.hasOwnProperty.call(data.files, path)) throw new Error("This note could not be found.");
@@ -131,6 +136,7 @@ export function createSampleVault(storage?: SampleStorage) {
     write: (path: string, content: string) => {
       if (!Object.prototype.hasOwnProperty.call(data.files, path)) throw new Error("This note could not be found.");
       data.files[path] = content;
+      touch(path);
       save();
     },
     createNote: (path: string, content: string) => {
@@ -140,6 +146,7 @@ export function createSampleVault(storage?: SampleStorage) {
       }
       ensureParents(path);
       data.files[path] = content;
+      touch(path);
       save();
     },
     createFolder: (path: string) => {
@@ -169,6 +176,7 @@ export function createSampleVault(storage?: SampleStorage) {
         data.files[destination] = data.files[path];
         delete data.files[path];
       }
+      moveTimes(path, destination);
       save();
     },
     move: (path: string, folder: string): string => {
@@ -187,6 +195,7 @@ export function createSampleVault(storage?: SampleStorage) {
         data.files[destination] = data.files[path];
         delete data.files[path];
       }
+      moveTimes(path, destination);
       save();
       return destination;
     },

@@ -13,7 +13,7 @@ import { calculatorInput,
 
 export type ToolId = "calculator" | "date" | "percent" | "converter";
 type Tool = { id: ToolId; title: string; description: string; detail: string; icon: LucideIcon };
-const TOOLS: Tool[] = [
+export const TOOLS: Tool[] = [
   { id: "calculator", title: "Calculator", description: "A little help with the numbers.", detail: "Do the math, without leaving your workspace.", icon: Calculator },
   { id: "date", title: "Date calculator", description: "Count days or find a future date.", detail: "Find the time between dates, or add and subtract days.", icon: CalendarDays },
   { id: "percent", title: "Percent & tax", description: "Work out percentages, changes and VAT.", detail: "Everyday percentages and tax, made a little simpler.", icon: Percent },

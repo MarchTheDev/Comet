@@ -4,7 +4,7 @@ export const SHORTCUT_ACTIONS = {
   search: "Search workspace",
   path: "Go to path",
   capture: "Quick capture",
-  newFile: "New file",
+  newFile: "New note",
   newFolder: "New folder",
   sidebar: "Toggle sidebar",
   save: "Save now",

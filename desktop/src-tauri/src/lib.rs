@@ -21,6 +21,8 @@ pub struct VaultEntry {
     pub name: String,
     pub path: String,
     pub kind: String,
+    /// When it last changed, in milliseconds since 1970; missing where the system does not say.
+    pub modified: Option<u64>,
 }
 
 #[tauri::command]
@@ -73,6 +75,11 @@ async fn list_vault(path: String) -> Vec<VaultEntry> {
                 name,
                 path: child.to_string_lossy().to_string(),
                 kind: if is_dir { "folder".to_string() } else { "file".to_string() },
+                modified: std::fs::metadata(&child)
+                    .and_then(|meta| meta.modified())
+                    .ok()
+                    .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|time| time.as_millis() as u64),
             });
             if is_dir {
                 stack.push(child);

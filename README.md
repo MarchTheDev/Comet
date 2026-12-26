@@ -25,7 +25,11 @@ source view when you want it.
 views, plus tags and favorites. What you delete waits in the workspace's
 trash for 30 days, and can be put back from there.
 
-**Search:** Filenames, note contents and tags from one window (`Ctrl/Cmd + K`).
+**Find and do:** One window (`Ctrl/Cmd + K`) finds filenames, note contents and
+tags, lists what you opened last, runs commands ("calendar", "new to-do board")
+and makes a new note from what you typed. `Ctrl/Cmd + N` opens a blank note at
+once and names it after its first line. Lists sort by name or date and filter
+by type or tag.
 
 **Boards:** To-do boards and edgeless surfaces that open beside your notes and
 save straight into the folder.

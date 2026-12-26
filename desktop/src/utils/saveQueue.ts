@@ -8,6 +8,8 @@ type Snapshot = { path: string; content: string; revision: number };
  */
 export class SaveQueue {
   private pending: Snapshot | null = null;
+  /** Taken up for writing, not written yet. */
+  private readonly writing = new Set<Snapshot>();
   private revision = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private chain: Promise<void> = Promise.resolve();
@@ -54,7 +56,8 @@ export class SaveQueue {
 
     this.pending = null;
     this.onState("saving");
-    const operation = this.chain.catch(() => undefined).then(() => this.write(snapshot.path, snapshot.content));
+    this.writing.add(snapshot);
+    const operation = this.chain.catch(() => undefined).then(() => this.write(snapshot.path, snapshot.content)).finally(() => { this.writing.delete(snapshot); });
     this.chain = operation;
     try {
       await operation;
@@ -70,6 +73,20 @@ export class SaveQueue {
       this.onState("error");
       throw error;
     }
+  }
+
+  /**
+   * Rename the file being edited without stopping the person typing: the rename
+   * takes its turn among the writes, and edits made meanwhile go to the new name.
+   */
+  async move(from: string, to: string, rename: () => Promise<void>): Promise<void> {
+    await this.flushAll();
+    const operation = this.chain.then(rename).then(() => {
+      for (const snapshot of [...this.writing, this.pending]) if (snapshot?.path === from) snapshot.path = to;
+    });
+    // A rename that fails is the caller's to report; it must not look like a failed save.
+    this.chain = operation.catch(() => undefined);
+    await operation;
   }
 
   async flushAll(): Promise<void> {

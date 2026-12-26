@@ -201,7 +201,7 @@ console.log('\nwhat a sync puts aside');
 {
   const dialog = read('src/SearchDialog.tsx');
   check('search results are walked with ArrowUp and ArrowDown', dialog.includes('event.key === "ArrowDown"') && dialog.includes('event.key === "ArrowUp"'));
-  check('Enter in search opens the walked-to result', dialog.includes('event.key === "Enter" && visible[active]') && dialog.includes('onOpen(visible[active].entry)'));
+  check('Enter in search opens the walked-to result', dialog.includes('visible[active]) {') && dialog.includes('visible[active].run()') && dialog.includes('run: () => onOpen(entry)'));
   check('the walked-to result is the highlighted one', dialog.includes('index === active ? " is-active" : ""') && dialog.includes('aria-activedescendant'));
 }
 

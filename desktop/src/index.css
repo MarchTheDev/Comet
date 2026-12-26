@@ -4762,3 +4762,12 @@ button.whiteboard-file-head { touch-action: none; }
 /* The block a reader sees when the picture cannot be drawn (a phone, a
    plain Markdown view): the fence, in place, unchanged. */
 pre.comet-mindmap-outline-only { margin: 14px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--panel-soft); font-size: .9em; }
+
+/* The trash */
+.trash-list { margin: 0; padding: 0; list-style: none; }
+.trash-list li { display: flex; align-items: center; gap: 11px; min-height: 57px; padding: 7px 4px; border-bottom: 1px solid var(--border); }
+.trash-copy { display: grid; flex: 1; gap: 3px; min-width: 0; }
+.trash-copy strong, .trash-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trash-copy strong { color: var(--text); font-size: calc(12px * var(--interface-text-scale, 1)); }
+.trash-copy small { color: var(--text-muted); font-size: calc(10.5px * var(--interface-text-scale, 1)); }
+.trash-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; color: var(--text-secondary); font-size: calc(11px * var(--interface-text-scale, 1)); }

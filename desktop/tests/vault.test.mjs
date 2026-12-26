@@ -28,6 +28,7 @@ const tree = buildTree([
 check('builds folders before children even when entries arrive out of order', tree[0]?.name === 'Ideas' && tree[0]?.children[0]?.name === 'child.md');
 check('sorts folders before notes and ignores paths outside the vault', tree.length === 2 && tree[1]?.name === 'z.md');
 check('handles Windows paths', relativePath('C:\\Notes\\Ideas\\child.md', 'C:\\Notes') === 'Ideas/child.md' && joinPath('C:\\Notes', 'new.md') === 'C:\\Notes\\new.md' && parentPath('C:\\Notes\\new.md') === 'C:\\Notes');
+check('a name with no folder before it has no parent', parentPath('Projects') === '');
 check('handles Unix paths', fileName('/notes/a.md') === 'a.md' && joinPath('/notes/', 'b.md') === '/notes/b.md');
 check('adds a Markdown extension without duplicating existing ones', validEntryName('thought', 'note').name === 'thought.md' && validEntryName('thought.MD', 'note').name === 'thought.MD');
 check('preserves explicit extensions for new files', validEntryName('notes.txt', 'note').name === 'notes.txt' && validEntryName('song.mp3', 'note').name === 'song.mp3' && validEntryName('readme.markdown', 'note').name === 'readme.markdown');

@@ -25,7 +25,7 @@ export function fileName(path: string): string {
 
 export function parentPath(path: string): string {
   const normalized = normalizePath(path);
-  const parent = normalized.slice(0, normalized.lastIndexOf("/"));
+  const parent = normalized.slice(0, Math.max(0, normalized.lastIndexOf("/")));
   return path.includes("\\") && !path.includes("/") ? parent.replace(/\//g, "\\") : parent;
 }
 

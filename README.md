@@ -22,7 +22,8 @@ there as ordinary files — no account, no database, nothing to export.
 source view when you want it.
 
 **Organise:** Files and folders on disk, with list, gallery, tree and brain
-views, plus tags, pins and favorites.
+views, plus tags, pins and favorites. What you delete waits in the workspace's
+trash for 30 days, and can be put back from there.
 
 **Search:** Filenames, note contents and tags from one window (`Ctrl/Cmd + K`).
 

@@ -78,7 +78,7 @@ console.log('\nthe edgeless surface');
   check('so it is never listed as one of the workspace\'s files', isNoteSurfacePath(vault, noteSurfacePath(vault, '/vault/Notes/Plan.md')) && !isNoteSurfacePath(vault, '/vault/Notes/Plan.edgeless'));
   check('and the note it belongs to is read back out of it', surfaceNotePath(vault, noteSurfacePath(vault, '/vault/Notes/Plan.md')) === '/vault/Notes/Plan.md' && surfaceNotePath(vault, '/vault/Notes/Plan.edgeless') === null);
   check('on Windows too, with backslashes', noteSurfacePath('C:\\vault', 'C:\\vault\\a\\b.md') === 'C:\\vault\\.comet\\edgeless\\a%2Fb.md.edgeless' && surfaceNotePath('C:\\vault', 'C:\\vault\\.comet\\edgeless\\a%2Fb.md.edgeless') === 'C:\\vault\\a\\b.md');
-  check('a renamed note takes its surface along, and a deleted one takes it away', app.includes('renameWithSurface as renameEntry') && app.includes('moveWithSurface as moveEntry') && app.includes('deleteWithSurface as deleteEntry'));
+  check('a renamed note takes its surface along', app.includes('renameWithSurface as renameEntry') && app.includes('moveWithSurface as moveEntry'));
   check('an open surface follows its note, and the folder the note is in', remapWithSurface(vault, noteSurfacePath(vault, '/vault/Notes/Plan.md'), '/vault/Notes', '/vault/Old') === noteSurfacePath(vault, '/vault/Old/Plan.md'));
   const surface = withNoteCard(newWhiteboard(), 'Notes/Plan.md');
   check('the note is always on its own surface, once', surface.items.length === 1 && withNoteCard(surface, 'Notes/Plan.md') === surface && !!parseWhiteboard(serializeWhiteboard(surface)));

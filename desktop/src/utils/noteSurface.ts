@@ -9,7 +9,7 @@
  * single file name. Nothing is written beside the note, so a workspace never
  * shows a note twice.
  */
-import { APP_FOLDER, createNote, deleteEntry, isAppData, listVault, moveEntry, readNote, renameEntry, writeNote } from "./vaultBridge";
+import { APP_FOLDER, createNote, isAppData, listVault, moveEntry, readNote, renameEntry, writeNote } from "./vaultBridge";
 import { isPathInside, relativePath, remapPath } from "./vault";
 import { FILE_PREVIEW_SIZE, newWhiteboardItem, parseWhiteboard, serializeWhiteboard, type WhiteboardDocument } from "./whiteboard";
 
@@ -96,6 +96,12 @@ export function remapWithSurface(vault: string, path: string, from: string, to: 
   return note ? noteSurfacePath(vault, remapPath(note, from, to)) : remapPath(path, from, to);
 }
 
+/** The text of a surface whose note went from one place to another: the note's own card says where the note is. */
+export function surfaceAt(text: string, from: string, to: string): string {
+  const board = from === to ? null : parseWhiteboard(text);
+  return board ? serializeWhiteboard({ ...board, items: board.items.map((item) => (item.type === "file" && item.text === from ? { ...item, text: to } : item)) }) : text;
+}
+
 /** A renamed or moved note, or folder of notes, keeps its surfaces. */
 export async function moveNoteSurface(vault: string, from: string, to: string): Promise<void> {
   if (isAppData(vault, from) || isAppData(vault, to) || from === to) return;
@@ -106,10 +112,9 @@ export async function moveNoteSurface(vault: string, from: string, to: string): 
     const target = noteSurfacePath(vault, moved);
     try {
       await renameEntry(vault, surface, target);
-      // The note's own card says where the note is.
-      const board = parseWhiteboard(await readNote(vault, target));
-      const place = relativePath(note, vault);
-      if (board) await writeNote(vault, target, serializeWhiteboard({ ...board, items: board.items.map((item) => (item.type === "file" && item.text === place ? { ...item, text: relativePath(moved, vault) } : item)) }));
+      const text = await readNote(vault, target);
+      const next = surfaceAt(text, relativePath(note, vault), relativePath(moved, vault));
+      if (next !== text) await writeNote(vault, target, next);
     } catch {
       // A surface that cannot be moved is left where it is: losing a rename is
       // worse than a surface that has to be made again.
@@ -117,21 +122,7 @@ export async function moveNoteSurface(vault: string, from: string, to: string): 
   }
 }
 
-/** A deleted note takes its surface with it, so nothing is left behind. */
-export async function removeNoteSurfaces(vault: string, removed: string): Promise<void> {
-  if (isAppData(vault, removed)) return;
-  for (const surface of await listNoteSurfaces(vault)) {
-    const note = surfaceNotePath(vault, surface);
-    if (!note || !isPathInside(note, removed)) continue;
-    try {
-      await deleteEntry(vault, surface);
-    } catch {
-      // Left behind if it cannot go; it is Comet's own file, never in the lists.
-    }
-  }
-}
-
-/** The three things that happen to a file of the workspace, with its surface taken along. */
+/** What happens to a file of the workspace, with its surface taken along. */
 export async function renameWithSurface(vault: string, path: string, destination: string): Promise<void> {
   await renameEntry(vault, path, destination);
   await moveNoteSurface(vault, path, destination);
@@ -140,8 +131,4 @@ export async function moveWithSurface(vault: string, path: string, folder: strin
   const next = await moveEntry(vault, path, folder);
   await moveNoteSurface(vault, path, next);
   return next;
-}
-export async function deleteWithSurface(vault: string, path: string): Promise<void> {
-  await deleteEntry(vault, path);
-  await removeNoteSurfaces(vault, path);
 }

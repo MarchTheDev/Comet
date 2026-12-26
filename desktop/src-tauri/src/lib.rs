@@ -455,6 +455,8 @@ async fn search_vault(vault: String, query: String) -> Vec<SearchHit> {
                 _ => continue,
             };
             if path.is_dir() {
+                // Comet's own files, and what is in the trash, are not the person's notes.
+                if entry.file_name() == ".comet" { continue; }
                 if scheduled.insert(resolved) {
                     stack.push(path);
                 }

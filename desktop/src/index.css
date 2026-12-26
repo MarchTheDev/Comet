@@ -1129,8 +1129,6 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 .todo-card-grip, .todo-connect-dot { user-select:none; -webkit-user-select:none; }
 .todo-link-controls { position:absolute; z-index:4; display:flex; align-items:center; gap:2px; transform:translate(-50%,-50%); padding:2px; border:1px solid var(--border-strong); border-radius:var(--radius); background:var(--panel-raised); box-shadow:0 4px 14px #0003; }
 .todo-link-controls .todo-link-remove { position:static; transform:none; border:0; background:transparent; }
-.todo-link-flip { display:grid; place-items:center; width:26px; height:26px; padding:0; color:var(--text-secondary); border:0; border-radius:var(--radius-s); background:transparent; }
-.todo-link-flip:hover { color:var(--accent-ink); background:var(--accent-soft); }
 /* The lines a dragged box has lined itself up with. */
 .todo-guide { position: absolute; z-index: 3; pointer-events: none; background: color-mix(in srgb, var(--accent) 78%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent); }
 .todo-guide.is-x { top: 0; bottom: 0; width: 1px; }
@@ -1430,8 +1428,6 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 .whiteboard-shape-menu { position:relative; }
 .whiteboard-shape-options { position:absolute; z-index:10; top:calc(100% + 5px); left:0; display:grid; min-width:145px; padding:5px; border:1px solid var(--border-strong); border-radius:var(--radius); background:var(--panel-raised); box-shadow:0 12px 30px #0004; }
 .whiteboard-toolbar .whiteboard-shape-options button { justify-content:flex-start; border:0; background:transparent; }
-.whiteboard-pen-width { display:flex; align-items:center; gap:5px; }
-.whiteboard-pen-width select { padding:5px; color:var(--text); border:1px solid var(--border); border-radius:var(--radius-s); background:var(--panel-raised); }
 .whiteboard-item { min-width:160px; min-height:110px; }
 .whiteboard-resize { position:absolute; z-index:5; right:1px; bottom:1px; width:19px; height:19px; padding:0; border:0; border-radius:0 0 var(--radius) 0; background:transparent; cursor:nwse-resize; touch-action:none; }
 .whiteboard-item-content.shape-content { position:relative; align-items:center; justify-content:center; }
@@ -1468,8 +1464,6 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
    paints above an item later in the board's stacking order. */
 .whiteboard-item { z-index:0; }
 .whiteboard-item.whiteboard-shape { min-width:30px; min-height:30px; border:0; background:transparent; box-shadow:none; }
-.whiteboard-shape .whiteboard-item-header { position:absolute; z-index:2; bottom:100%; left:0; min-width:150px; height:30px; opacity:0; pointer-events:none; border:1px solid var(--border); border-radius:var(--radius); background:var(--panel-raised); }
-.whiteboard-shape:hover .whiteboard-item-header, .whiteboard-shape:focus-within .whiteboard-item-header { opacity:1; pointer-events:auto; }
 .whiteboard-shape .whiteboard-item-content.shape-content { position:absolute; inset:0; padding:0; }
 .whiteboard-shape-visual { inset:0; width:100%; height:100%; }
 .whiteboard-shape-visual > *, .whiteboard-shape-preview > * { fill:none; stroke:var(--item-color,#9c9fe1); stroke-width:2; vector-effect:non-scaling-stroke; }
@@ -1921,46 +1915,6 @@ input[type="checkbox"]:not(.setting-toggle):disabled {
   min-height: 0;
   overflow: hidden;
 }
-.whiteboard-text-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex: 0 0 auto;
-  padding: 3px 7px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
-  background: color-mix(in srgb, var(--panel-soft) 55%, transparent);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.whiteboard-text-toolbar::-webkit-scrollbar { display: none; }
-.whiteboard-text-toolbar button {
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  color: var(--text-secondary);
-  border: 0;
-  border-radius: var(--radius-s);
-  background: transparent;
-  cursor: pointer;
-}
-.whiteboard-text-toolbar button:hover {
-  color: var(--accent-ink);
-  background: var(--accent-soft);
-}
-.whiteboard-text-toolbar button.active {
-  color: var(--accent-ink);
-  background: var(--accent-soft);
-}
-.whiteboard-toolbar-sep {
-  flex: 0 0 1px;
-  width: 1px;
-  height: 13px;
-  margin: 0 2px;
-  background: var(--border);
-}
 .whiteboard-rich-editor {
   flex: 1;
   min-width: 0;
@@ -2115,7 +2069,6 @@ input[type="checkbox"]:not(.setting-toggle):disabled {
   background: color-mix(in srgb, var(--item-color, var(--accent)) 12%, transparent);
 }
 
-.whiteboard-shape .whiteboard-item-header { bottom: calc(100% + 5px); }
 /* The file a canvas was made from: the way back out of a sub-canvas. */
 /* The breadcrumb's arrow points out of the canvas, so its words stay level. */
 .whiteboard-resize { background: transparent; }
@@ -3895,8 +3848,6 @@ button.whiteboard-file-head:hover, button.whiteboard-file-head:focus-visible { b
 .whiteboard-toolbar .whiteboard-zoom-value { min-width: 52px; justify-content: center; font-variant-numeric: tabular-nums; }
 .whiteboard-tool-sep { flex: none; width: 1px; height: 20px; margin: 0 5px; background: var(--border); }
 .whiteboard-dock .whiteboard-shape-hint { padding: 0 6px 0 10px; }
-.whiteboard-dock .whiteboard-pen-width { padding: 0 4px; }
-.whiteboard-dock .whiteboard-pen-width .tool-label { display: none; }
 /* Narrow panels: icons only, so the dock stays one line for longer. */
 @container (max-width: 760px) { .whiteboard-dock-tools .tool-label { display: none; } }
 @media (max-width: 900px) { .whiteboard-dock-tools .tool-label { display: none; } .whiteboard-toolbar .whiteboard-dock button { padding: 5px 8px; } }

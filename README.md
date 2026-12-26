@@ -43,7 +43,7 @@ menus that appear as you type: `/` for blocks (headings, lists, quotes, tables,
 mind maps, code, dividers) and `@` for linking other notes, tags and dates. A
 note has its own edgeless surface, one press away in its top bar (Page and
 Edgeless): the note itself sits in the middle, still written in place, and
-what you put around it — notes, mind maps, shapes, arrows, pictures, files —
+what you put around it — notes, mind maps, shapes, lines, pictures, files —
 lives there. The surface is the note's
 second view rather than a second file, so it is kept in the workspace's own
 `.comet` folder and never appears among your files.

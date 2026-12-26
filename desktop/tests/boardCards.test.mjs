@@ -425,26 +425,6 @@ const todoItem = () => current.items.find((item) => item.type === 'todo');
 }
 
 {
-  const textCard = document.querySelector('.whiteboard-item.whiteboard-text');
-  const add = textCard.querySelector('.whiteboard-text-toolbar [aria-label="Add link"]');
-  check('a text box has an Add link button in its toolbar', !!add);
-  await click(add);
-  check(
-    'with nothing selected it asks for the words as well as the address',
-    !!document.querySelector('.link-dialog #link-dialog-text') && !!document.querySelector('.link-dialog #link-dialog-url'),
-  );
-  await type(document.querySelector('#link-dialog-url'), 'example.com/docs');
-  await type(document.querySelector('#link-dialog-text'), 'the docs');
-  await fire(document.querySelector('.link-dialog'), new dom.window.Event('submit', { bubbles: true, cancelable: true }));
-  const anchor = textCard.querySelector('.whiteboard-prose a[href]');
-  check(
-    'the link is written into the text box and saved with the board',
-    !document.querySelector('.link-dialog') && anchor?.textContent === 'the docs' && anchor.getAttribute('href') === 'https://example.com/docs' &&
-      /example\.com\/docs/.test(serializeWhiteboard(current)) && !!parseWhiteboard(serializeWhiteboard(current)),
-  );
-}
-
-{
   const dot = todoCard().querySelector(':scope > .edgeless-join');
   stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 500, height: 400 });
   Object.defineProperty(stage, 'offsetWidth', { value: 500, configurable: true });

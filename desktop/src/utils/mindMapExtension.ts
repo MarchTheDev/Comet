@@ -81,6 +81,8 @@ class MindMapView {
   private root: MindMapBranch = { text: "", children: [] };
   private side: MindMapSide = "right";
   private look: MindMapLook = "color";
+  /** Kept for the edgeless, which sets `--map-scale` from it. */
+  private scale = "";
   private layout: MindMapLayout = { cards: [], links: [], width: 0, height: 0 };
   /** The card being written: its field, and the words it had before. */
   private writing: { id: string; field: HTMLTextAreaElement; before: string } | null = null;
@@ -154,9 +156,10 @@ class MindMapView {
 
   private read(node: ProseMirrorNode): void {
     this.root = parseOutline(node.textContent);
-    const { side, look } = readMapOptions(String(node.attrs.options ?? ""), this.root);
+    const { side, look, scale } = readMapOptions(String(node.attrs.options ?? ""), this.root);
     this.side = side;
     this.look = look;
+    this.scale = scale;
     this.draw();
   }
 
@@ -167,7 +170,7 @@ class MindMapView {
     // A map that is only being read can still be folded; that is not kept.
     if (!this.editor.isEditable || !at) { this.draw(); return; }
     const words = formatOutline(this.root);
-    const options = writeMapOptions(this.side, this.look, this.root);
+    const options = writeMapOptions(this.side, this.look, this.root, this.scale);
     if (words === at.node.textContent && options === at.node.attrs.options) { this.draw(); return; }
     const { state, view } = this.editor;
     const tr = step ? closeHistory(state.tr) : state.tr;
@@ -266,11 +269,11 @@ class MindMapView {
     const height = this.layout.height + padY * 2;
     const room = free ? width : this.map.clientWidth || width;
     const scale = Math.min(1, Math.max(SMALLEST, room / width));
-    this.sizer.style.width = `${width * scale}px`;
-    this.sizer.style.height = `${height * scale}px`;
+    this.sizer.style.width = free ? `calc(${width}px * var(--map-scale, 1))` : `${width * scale}px`;
+    this.sizer.style.height = free ? `calc(${height}px * var(--map-scale, 1))` : `${height * scale}px`;
     this.canvas.style.width = `${width}px`;
     this.canvas.style.height = `${height}px`;
-    this.canvas.style.transform = scale === 1 ? "" : `scale(${scale})`;
+    this.canvas.style.transform = free ? "scale(var(--map-scale, 1))" : scale === 1 ? "" : `scale(${scale})`;
     for (const card of this.layout.cards) {
       const dom = this.cards.get(card.id)?.dom;
       if (!dom) continue;

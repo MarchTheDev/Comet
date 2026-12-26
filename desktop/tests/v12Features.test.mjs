@@ -239,7 +239,7 @@ console.log('\nround three: the canvas, the table, the templates');
   const left = snapBox({ x: 400, y: 400, width: 200, height: 100 }, [other]);
   check('a box far from everything is left where it was put', left.x === 400 && left.y === 400 && left.guides.length === 0);
   check('the canvas draws the guiding line while a box is dragged', board.includes('snapBox') && board.includes('todo-guide'));
-  check('a connection can be turned around, from its own controls', board.includes('todo-link-flip') && css.includes('.todo-link-flip'));
+  check('a connection on the edgeless is a plain line, with no end to turn around', !board.includes('markerEnd') && !board.includes('todo-link-flip'));
   check('an edgeless about a note says so, and leads back to it', app.includes('<ViewSwitch edgeless onChange={() => void selectNote(surfaceNote)}'));
   check('a note has one edgeless, opened as a switch and not a copy', app.includes('The note\'s own edgeless surface') && app.includes('openEdgeless') && app.includes('.edgeless') && !app.includes('Open in Canvas'));
 

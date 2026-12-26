@@ -137,7 +137,7 @@ function branchesInOrder(root: MindMapBranch): MindMapBranch[] {
  * ` ```mindmap both outline folded=2,5 `. The numbers are lines of the
  * outline, from 0. A map shown the usual way is a bare ` ```mindmap `.
  */
-export function readMapOptions(options: string, root: MindMapBranch): { side: MindMapSide; look: MindMapLook } {
+export function readMapOptions(options: string, root: MindMapBranch): { side: MindMapSide; look: MindMapLook; scale: string } {
   const words = options.split(/\s+/);
   const folded = words.find((word) => word.startsWith("folded="))?.slice(7).split(",").map(Number) ?? [];
   const branches = branchesInOrder(root);
@@ -145,12 +145,14 @@ export function readMapOptions(options: string, root: MindMapBranch): { side: Mi
   return {
     side: MIND_MAP_SIDES.find((side) => words.includes(side)) ?? "right",
     look: MIND_MAP_LOOKS.find((look) => words.includes(look)) ?? "color",
+    // How large the edgeless draws it; a note always draws it at its own size.
+    scale: words.find((word) => /^scale=[\d.]+$/.test(word)) ?? "",
   };
 }
 
-export function writeMapOptions(side: MindMapSide, look: MindMapLook, root: MindMapBranch): string {
+export function writeMapOptions(side: MindMapSide, look: MindMapLook, root: MindMapBranch, scale = ""): string {
   const folded = branchesInOrder(root).flatMap((branch, line) => (branch.folded && branch.children.length ? [line] : []));
-  return [side === "right" ? "" : side, look === "color" ? "" : look, folded.length ? `folded=${folded.join(",")}` : ""].filter(Boolean).join(" ");
+  return [side === "right" ? "" : side, look === "color" ? "" : look, folded.length ? `folded=${folded.join(",")}` : "", scale].filter(Boolean).join(" ");
 }
 
 export function parentId(id: string): string {

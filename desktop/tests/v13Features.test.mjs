@@ -54,6 +54,7 @@ console.log('\na mind map is an outline, drawn');
   check('a pasted list becomes branches', formatOutline({ text: 'x', children: pastedBranches('- a\n  - [ ] b\n- c') }) === 'x\n  a\n    b\n  c');
   const folded = parseOutline(outline);
   const shownAs = readMapOptions('both outline folded=2,3', folded);
+  check('how large the edgeless draws a map is kept when the map is written', writeMapOptions('right', 'color', folded, readMapOptions('scale=1.4', parseOutline('A')).scale).endsWith('scale=1.4'));
   check('how a map is shown is read from its fence and written back', shownAs.side === 'both' && shownAs.look === 'outline' && writeMapOptions('both', 'outline', folded) === 'both outline folded=2' && writeMapOptions('right', 'color', root) === '');
   check('a folded branch hides what is under it', layoutMindMap(folded).cards.length === 4);
 }
@@ -67,8 +68,8 @@ console.log('\nthe edgeless surface');
   check('a renamed edgeless keeps its ending, whichever it had', preserveRenamedExtension('Board.edgeless', 'Notes') === 'Notes.edgeless' && preserveRenamedExtension('Old.canva', 'Notes') === 'Notes.edgeless');
   check('the name on screen is the name without the ending', displayEntryName('Board.edgeless') === 'Board');
   check('the tools of the surface sit at the bottom of it', /\.whiteboard-toolbar\s*\{[^}]*position:\s*absolute;[^}]*bottom:\s*14px/.test(css));
-  check('the surface has a mind map to make', board.includes('add("mindmap")') && board.includes('Mind map'));
-  check('and an arrow that joins two cards', board.includes('setArrowTool') && board.includes('ArrowUpRight size={18}'));
+  check('the surface has a mind map to make', board.includes('hold("mindmap")') && board.includes('Mind map'));
+  check('and a line that joins two cards', board.includes('setArrowTool') && board.includes('Spline size={18}'));
   check('the surface is called an edgeless everywhere it is seen', board.includes('Edgeless tools') && !board.includes('YOUR CANVAS') && !board.includes('Clear canvas'));
   check('a note opens its own edgeless, and no copy is made for it', app.includes('openEdgeless') && app.includes('noteSurfacePath(vault, path)') && !app.includes('openInCanvas'));
   // The surface is the note's second view, so it is Comet's own file: it never

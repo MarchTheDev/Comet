@@ -2,29 +2,21 @@ import { Editor } from "@tiptap/core";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
 import {
-  Bold,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Circle,
-  Code2,
   Diamond,
   ExternalLink,
   GripVertical,
-  Heading1,
-  Heading2,
   ImagePlus,
-  Italic,
   Link2,
-  List,
   ListChecks,
   ArrowUpRight,
-  ArrowLeftRight,
   Copy,
   FileText,
   Hand,
-  ListOrdered,
   LoaderCircle,
   Maximize2,
   Minimize2,
@@ -33,21 +25,15 @@ import {
   MousePointer2,
   PaintBucket,
   PanelTop,
-  AlignLeft,
-  AlignCenter,
-  AlignRight,
-  AlignJustify,
   Pencil,
   Plus,
-  Quote,
   RotateCcw,
   Scan,
+  Spline,
   Square,
-  Strikethrough,
   Trash2,
   Triangle,
   Type,
-  Underline,
   X,
 } from "lucide-react";
 import {
@@ -62,7 +48,6 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { AppSelect } from "./AppSelect";
 import { ClearBoardDialog } from "./ClearBoardDialog";
 import { ColorMenu } from "./ColorMenu";
 import { LinkDialog } from "./LinkDialog";
@@ -85,7 +70,6 @@ import {
   cometLinkExtension,
   noteBlockExtensions,
   CometMindMap,
-  splitHardBreaksBeforeListToggle,
 } from "./utils/noteExtensions";
 import { CometTriggerMenus } from "../../shared/ts/triggerMenus";
 import { templateItems } from "./utils/templates";
@@ -309,15 +293,21 @@ export function findOpenWhiteboardSpot(
   };
 }
 
-function ShapeOutline({ shape }: { shape: WhiteboardShape }) {
-  return shape === "ellipse" ? (
-    <ellipse cx="50" cy="50" rx="48" ry="47" />
-  ) : shape === "diamond" ? (
-    <polygon points="50,2 98,50 50,98 2,50" />
-  ) : shape === "triangle" ? (
-    <polygon points="50,3 98,96 2,96" />
-  ) : (
-    <rect x="2" y="2" width="96" height="96" rx="3" />
+/** A shape as large as the box it is in: the line runs along the box's own edge. */
+function ShapeOutline({ shape, ...svg }: { shape: WhiteboardShape; className: string; style?: CSSProperties }) {
+  return (
+    <svg {...svg} viewBox={shape === "rectangle" ? undefined : "0 0 100 100"} preserveAspectRatio="none" aria-hidden="true">
+      {shape === "ellipse" ? (
+        <ellipse cx="50" cy="50" rx="50" ry="50" />
+      ) : shape === "diamond" ? (
+        <polygon points="50,0 100,50 50,100 0,50" />
+      ) : shape === "triangle" ? (
+        <polygon points="50,0 100,100 0,100" />
+      ) : (
+        // Without a view box, so its corners stay round however long it is made.
+        <rect width="100%" height="100%" rx="14" />
+      )}
+    </svg>
   );
 }
 
@@ -389,11 +379,6 @@ function WhiteboardRichText({
   const editorRef = useRef<Editor | null>(null);
   const initialTextRef = useRef(cleanNoteMarkdown(text));
   const lastSerializedRef = useRef(initialTextRef.current);
-  const [, setFormatTick] = useState(0);
-  const [linkDraft, setLinkDraft] = useState<{ url: string; editing: boolean; showText: boolean } | null>(
-    null,
-  );
-
   useEffect(() => {
     const mount = hostRef.current;
     if (!mount) return;
@@ -440,9 +425,6 @@ function WhiteboardRichText({
           "aria-multiline": "true",
           "data-placeholder": "Start writing…",
         },
-      },
-      onTransaction: () => {
-        setFormatTick((n) => (n + 1) % 100000);
       },
       onUpdate: ({ editor: current }) => {
         const whole = cleanNoteMarkdown(current.getMarkdown());
@@ -505,29 +487,6 @@ function WhiteboardRichText({
     onAutoFocused();
   }, [autoFocus, onAutoFocused]);
 
-  const ed = editorRef.current;
-  const runCmd = (fn: (instance: Editor) => void) => {
-    const instance = editorRef.current;
-    if (!instance || instance.isDestroyed) return;
-    fn(instance);
-  };
-
-  const openLinkDialog = () => {
-    const instance = editorRef.current;
-    if (!instance || instance.isDestroyed) return;
-    const editing = instance.isActive("link");
-    setLinkDraft({
-      url: editing ? String(instance.getAttributes("link").href ?? "") : "",
-      editing,
-      // With nothing selected there are no words to link yet, so ask for them.
-      showText: !editing && instance.state.selection.empty,
-    });
-  };
-  const closeLinkDialog = () => {
-    setLinkDraft(null);
-    runCmd((i) => i.commands.focus(undefined, { scrollIntoView: false }));
-  };
-
   return (
     <div
       className="whiteboard-rich-wrap"
@@ -559,163 +518,6 @@ function WhiteboardRichText({
         if (/^(?:https?|mailto):/i.test(href)) { event.preventDefault(); openExternalWebUrl(href); }
       }}
     >
-      <div className="whiteboard-text-toolbar edgeless-bar" role="toolbar" aria-label="Text box formatting">
-        <button
-          type="button"
-          className={ed?.isActive("heading", { level: 1 }) ? "active" : ""}
-          title="Heading 1"
-          aria-label="Heading 1"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => runCmd((i) => i.chain().focus().toggleHeading({ level: 1 }).run())}
-        >
-          <Heading1 size={13} />
-        </button>
-        <button
-          type="button"
-          className={ed?.isActive("heading", { level: 2 }) ? "active" : ""}
-          title="Heading 2"
-          aria-label="Heading 2"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => runCmd((i) => i.chain().focus().toggleHeading({ level: 2 }).run())}
-        >
-          <Heading2 size={13} />
-        </button>
-        <span className="whiteboard-toolbar-sep" />
-        <button
-          type="button"
-          className={ed?.isActive("bold") ? "active" : ""}
-          title="Bold"
-          aria-label="Bold"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => runCmd((i) => i.chain().focus().toggleBold().run())}
-        >
-          <Bold size={13} />
-        </button>
-        <button
-          type="button"
-          className={ed?.isActive("italic") ? "active" : ""}
-          title="Italic"
-          aria-label="Italic"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => runCmd((i) => i.chain().focus().toggleItalic().run())}
-        >
-          <Italic size={13} />
-        </button>
-        <button
-          type="button"
-          className={ed?.isActive("underline") ? "active" : ""}
-          title="Underline"
-          aria-label="Underline"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => runCmd((i) => i.chain().focus().toggleUnderline().run())}
-        >
-          <Underline size={13} />
-        </button>
-        <button
-          type="button"
-          className={ed?.isActive("strike") ? "active" : ""}
-          title="Strikethrough"
-          aria-label="Strikethrough"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => runCmd((i) => i.chain().focus().toggleStrike().run())}
-        >
-          <Strikethrough size={13} />
-        </button>
-        <button
-          type="button"
-          className={ed?.isActive("link") ? "active" : ""}
-          title={ed?.isActive("link") ? "Edit link" : "Add link"}
-          aria-label={ed?.isActive("link") ? "Edit link" : "Add link"}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={openLinkDialog}
-        >
-          <Link2 size={13} />
-        </button>
-        <span className="whiteboard-toolbar-sep" />
-        <button
-          type="button"
-          className={ed?.isActive("bulletList") ? "active" : ""}
-          title="Bullet list"
-          aria-label="Bullet list"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() =>
-            runCmd((i) => {
-              splitHardBreaksBeforeListToggle(i, "bulletList");
-              i.chain().focus().toggleBulletList().run();
-            })
-          }
-        >
-          <List size={13} />
-        </button>
-        <button
-          type="button"
-          className={ed?.isActive("orderedList") ? "active" : ""}
-          title="Numbered list"
-          aria-label="Numbered list"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() =>
-            runCmd((i) => {
-              splitHardBreaksBeforeListToggle(i, "orderedList");
-              i.chain().focus().toggleOrderedList().run();
-            })
-          }
-        >
-          <ListOrdered size={13} />
-        </button>
-        <button
-          type="button"
-          className={ed?.isActive("taskList") ? "active" : ""}
-          title="Task list"
-          aria-label="Task list"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() =>
-            runCmd((i) => {
-              splitHardBreaksBeforeListToggle(i, "taskList");
-              i.chain().focus().toggleTaskList().run();
-            })
-          }
-        >
-          <ListChecks size={13} />
-        </button>
-        <button
-          type="button"
-          className={ed?.isActive("blockquote") ? "active" : ""}
-          title="Quote"
-          aria-label="Quote"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => runCmd((i) => i.chain().focus().toggleBlockquote().run())}
-        >
-          <Quote size={13} />
-        </button>
-        <button
-          type="button"
-          className={ed?.isActive("code") || ed?.isActive("codeBlock") ? "active" : ""}
-          title="Inline code"
-          aria-label="Inline code"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => runCmd((i) => i.chain().focus().toggleCode().run())}
-        >
-          <Code2 size={13} />
-        </button>
-        <span className="whiteboard-toolbar-sep" />
-        {([["Align left", AlignLeft, "left"], ["Align center", AlignCenter, "center"], ["Align right", AlignRight, "right"], ["Justify", AlignJustify, "justify"]] as const).map(([label, Icon, value]) => {
-          const align = String(ed?.getAttributes("paragraph").textAlign || ed?.getAttributes("heading").textAlign || "left");
-          return (
-            <button
-              key={value}
-              type="button"
-              className={align === value ? "active" : ""}
-              title={label}
-              aria-label={label}
-              aria-pressed={align === value}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => runCmd((i) => i.chain().focus().setTextAlign(value).run())}
-            >
-              <Icon size={13} />
-            </button>
-          );
-        })}
-      </div>
       <div
         ref={hostRef}
         className="whiteboard-rich-editor"
@@ -752,42 +554,6 @@ function WhiteboardRichText({
           }
         }}
       />
-      {linkDraft && (
-        <LinkDialog
-          initialUrl={linkDraft.url}
-          showText={linkDraft.showText}
-          editing={linkDraft.editing}
-          onCancel={closeLinkDialog}
-          onRemove={
-            linkDraft.editing
-              ? () => {
-                  setLinkDraft(null);
-                  runCmd((i) => i.chain().focus().extendMarkRange("link").unsetLink().run());
-                }
-              : undefined
-          }
-          onSubmit={({ text: label, href }) => {
-            const insertNew = linkDraft.showText;
-            setLinkDraft(null);
-            runCmd((i) => {
-              if (insertNew) {
-                i.chain()
-                  .focus()
-                  .insertContent({
-                    type: "text",
-                    text: label || href,
-                    marks: [{ type: "link", attrs: { href } }],
-                  })
-                  // Whatever is typed next is ordinary text, not more of the link.
-                  .unsetMark("link")
-                  .run();
-              } else {
-                i.chain().focus().extendMarkRange("link").setLink({ href }).run();
-              }
-            });
-          }}
-        />
-      )}
     </div>
   );
 }
@@ -1078,8 +844,36 @@ const dotGap = (zoom: number) => {
   while (gap < 20) gap *= 2;
   return gap;
 };
+type PlacedType = WhiteboardItemType | "mindmap";
+interface AddOptions {
+  image?: string;
+  links?: WhiteboardLinkEntry[];
+  size?: { width: number; height: number };
+  /** Where it goes (its top left corner), when a place was pointed at. */
+  at?: Point;
+  text?: string;
+  /** How large a mind map is drawn. */
+  scale?: number;
+  view?: WhiteboardItem["view"];
+}
+/** The size a new card has when it is only put down. */
+const placedSize = (type: PlacedType) => {
+  if (type === "mindmap") return { width: 385, height: 180 };
+  const { width, height } = newWhiteboardItem(type, 0, 0);
+  return { width, height };
+};
+const LEAST_SIZE: Partial<Record<PlacedType, { width: number; height: number }>> = {
+  text: { width: 160, height: 110 },
+  todo: { width: 200, height: 130 },
+  link: { width: 220, height: 130 },
+};
+const PLACED_NAMES: Record<PlacedType, string> = { text: "note", mindmap: "mind map", todo: "to-do list", link: "link box", file: "file", image: "picture", shape: "shape" };
 const JOIN_SIDES = ["top", "right", "bottom", "left"] as const;
 /** A text card that is one mind map and nothing else: the map lies on the surface itself. */
+/** How large a map is drawn is kept with the map, in the first line of its fence. */
+const mapScale = (text: string) => Number(/^\s*```mindmap\b[^\n]*?\sscale=([\d.]+)/.exec(text)?.[1]) || 1;
+const withMapScale = (text: string, scale: number) =>
+  text.replace(/^(\s*```mindmap\b[^\n]*?)(?:\s+scale=[\d.]+)?([^\n]*)/, (_, head: string, rest: string) => `${(head + rest).trimEnd()}${scale === 1 ? "" : ` scale=${Math.round(scale * 100) / 100}`}`);
 const isMapCard = (item: WhiteboardItem) => item.type === "text" && /^\s*```mindmap\b[^\n]*\n(?:(?!```)[^\n]*\n)*```\s*$/.test(item.text);
 /** After a card was dragged by a link, letting go is not a press on the link. */
 const swallowClick = () => {
@@ -1238,6 +1032,7 @@ export function Whiteboard({
   /** The lines the box being dragged has lined itself up with. */
   const [guides, setGuides] = useState<SnapGuide[]>([]);
   const [sizes, setSizes] = useState<Record<string, { width: number; height: number }>>({});
+  const [mapDrag, setMapDrag] = useState<{ id: string; scale: number } | null>(null);
   const [drawing, setDrawing] = useState<{ from: string; end: Point; over?: string } | null>(null);
   const [selected, setSelected] = useState("");
   const [deleting, setDeleting] = useState("");
@@ -1265,6 +1060,10 @@ export function Whiteboard({
   const [pen, setPen] = useState(false);
   /** The arrow tool: the next two cards pressed are joined. */
   const [arrowTool, setArrowTool] = useState(false);
+  /** A card that was chosen and waits for its place, and where the pointer shows it. */
+  const [placing, setPlacing] = useState<{ type: PlacedType; options: AddOptions } | null>(null);
+  const [ghost, setGhost] = useState<Point | null>(null);
+  const drawsBox = !!(shapeTool || placing);
   const [penColor, setPenColor] = useState("#9c9fe1");
   const [penWidth, setPenWidth] = useState(4);
   const [draftShape, setDraftShape] = useState<{ shape: WhiteboardShape; start: Point; end: Point } | null>(null);
@@ -1299,10 +1098,16 @@ export function Whiteboard({
     setPendingTodoFocus(null);
   }, [board.items, pendingTodoFocus]);
   useEffect(() => {
-    if (!shapeTool) return;
+    if (!shapeTool && !placing) return;
     const cancel = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      // Without a pointer: Enter puts the card where there is room.
+      if (event.key === "Enter" && placing && !event.defaultPrevented && !(event.target as Element | null)?.closest?.("button, a, input, [role='dialog']")) {
+        event.preventDefault();
+        add(placing.type, placing.options);
+      } else if (event.key === "Escape") {
         setShapeTool(null);
+        setPlacing(null);
+        setGhost(null);
         setShapeOpen(false);
         if (shapeRef.current) {
           shapeRef.current = null;
@@ -1313,7 +1118,8 @@ export function Whiteboard({
     };
     window.addEventListener("keydown", cancel);
     return () => window.removeEventListener("keydown", cancel);
-  }, [shapeTool]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shapeTool, placing]);
   useEffect(() => {
     const element = stage.current;
     if (!element) return;
@@ -1633,6 +1439,8 @@ export function Whiteboard({
     setArrowTool(false);
     setShapeOpen(false);
     setShapeTool(null);
+    setPlacing(null);
+    setGhost(null);
   };
 
   /**
@@ -1640,40 +1448,21 @@ export function Whiteboard({
    * block is a mind map (see `isMapCard`), so a map on the surface is written
    * and moved like every other card.
    */
-  const add = (
-    type: WhiteboardItemType | "mindmap",
-    image = "",
-    shape: WhiteboardShape = "rectangle",
-    initialLinks: WhiteboardLinkEntry[] = [],
-    initialSize?: { width: number; height: number },
-    /** Where it goes (its top left corner), when a place was pointed at. */
-    at?: Point,
-    text = "",
-  ) => {
+  const add = (type: PlacedType, { image = "", links = [], size: wanted, at, text = "", scale = 1, view }: AddOptions = {}) => {
     selectTool();
     const mindmap = type === "mindmap";
-    const prototype = { ...newWhiteboardItem(mindmap ? "text" : type, 0, 0, image, shape), ...(initialSize ?? {}), text };
-    if (mindmap) {
-      prototype.text = `\`\`\`mindmap\n${MIND_MAP_START}\n\`\`\``;
-      // About as large as a new map is drawn.
-      prototype.width = 340;
-      prototype.height = 150;
-    }
+    const prototype = { ...newWhiteboardItem(mindmap ? "text" : type, 0, 0, image), ...placedSize(type), ...wanted, text, links, ...(view ? { view } : {}) };
+    if (mindmap) prototype.text = withMapScale(`\`\`\`mindmap\n${MIND_MAP_START}\n\`\`\``, scale);
     const spot = at ?? findOpenWhiteboardSpot(
       latest.current.items.map((item) => ({ ...item, ...size(item) })),
       { width: prototype.width, height: prototype.height },
       currentViewport(),
     );
-    const created: WhiteboardItem = {
-      ...prototype,
-      x: spot.x,
-      y: spot.y,
-      links: initialLinks,
-    };
+    const created: WhiteboardItem = { ...prototype, x: spot.x, y: spot.y };
     const nextItems = [...latest.current.items, created];
     if (commit({ ...latest.current, items: nextItems })) {
       bringToFront(created.id, nextItems);
-      reveal(latest.current.items.find((item) => item.id === created.id) ?? created);
+      if (!at) reveal(latest.current.items.find((item) => item.id === created.id) ?? created);
       setPicked([created.id]);
       setEditing(type === "text" || mindmap ? created.id : "");
       if (type === "text" || type === "link" || mindmap) {
@@ -1682,6 +1471,34 @@ export function Whiteboard({
       return created.id;
     }
     return "";
+  };
+
+  /** Take a new card in hand; it is put on the surface where, and as large as, the person says. */
+  const hold = (type: PlacedType, options: AddOptions = {}) => {
+    const again = placing?.type === type && !options.image && !options.text;
+    selectTool();
+    if (!again) setPlacing({ type, options });
+  };
+  const putDown = (start: Point, end: Point) => {
+    if (!placing) return;
+    const { type, options } = placing;
+    const box = shapeBounds(start, end);
+    // A press puts it down at its usual size; a drag draws the size.
+    if (Math.hypot(end.x - start.x, end.y - start.y) * frameRef.current.zoom < 14) { add(type, { ...options, at: start }); return; }
+    const at = { x: box.x, y: box.y };
+    if (type === "mindmap") {
+      const usual = placedSize(type);
+      add(type, { ...options, at, scale: Math.max(0.5, Math.min(3, Math.min(box.width / usual.width, box.height / usual.height))) });
+    } else if (type === "image" && options.size) {
+      // As wide as it was drawn, in the picture's own proportions and within what a card can be.
+      const { width, height } = options.size;
+      const by = clampRange(box.width / width, Math.max(160 / width, 110 / height), Math.min(1600 / width, 1200 / height));
+      add(type, { ...options, at, size: { width: Math.round(width * by), height: Math.round(height * by) } });
+    } else {
+      const least = LEAST_SIZE[type] ?? { width: 160, height: 110 };
+      const drawn = { width: Math.max(least.width, box.width), height: Math.max(least.height, box.height) };
+      add(type, { ...options, at, size: drawn, ...(type === "file" && drawn.width >= FILE_LABEL_ROOM ? { view: "preview" as const } : {}) });
+    }
   };
 
   // File cards: a file of the workspace shown on the board, opened from there.
@@ -1766,7 +1583,7 @@ export function Whiteboard({
       addCopies(from, { x: Math.round(view.x + (view.width - box.width) / 2 - box.x), y: Math.round(view.y + (view.height - box.height) / 2 - box.y) });
     },
     picture: (chosen) => upload(chosen),
-    text: (text) => { add("text", "", "rectangle", [], undefined, undefined, text); },
+    text: (text) => { add("text", { text }); },
   };
   useEffect(() => {
     const onCopy = (event: ClipboardEvent) => {
@@ -1815,12 +1632,7 @@ export function Whiteboard({
         pasteRef.current.text(path ? (/\s/.test(path) ? `"${path}"` : path) : text.slice(0, 10000));
         return;
       }
-      add(
-        "link",
-        "",
-        "rectangle",
-        urls.map((url) => newWhiteboardLink(url, true)),
-      );
+      add("link", { links: urls.map((url) => newWhiteboardLink(url, true)) });
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
@@ -2094,6 +1906,28 @@ export function Whiteboard({
     }, coalesceKey);
   };
 
+  /** The size a map has at 100%, as it is on the surface now. */
+  const plainMapSize = (item: WhiteboardItem) => {
+    const map = stage.current?.querySelector<HTMLElement>(`[data-whiteboard-id="${escapeAttr(item.id)}"] .comet-mindmap-sizer`);
+    return { width: (map?.offsetWidth ?? 0) / mapScale(item.text), height: (map?.offsetHeight ?? 0) / mapScale(item.text) };
+  };
+  /** A map keeps its proportions: it is drawn larger or smaller, and the corner across stays where it is. */
+  const scaledMap = (item: WhiteboardItem, shown: CardRect, corner: ResizeCorner, wanted: CardRect, plain = plainMapSize(item)) => {
+    const wide = wanted.width / shown.width;
+    const high = wanted.height / shown.height;
+    const was = mapScale(item.text);
+    const scale = Math.round(Math.max(0.5, Math.min(3, was * (Math.abs(Math.log(wide)) > Math.abs(Math.log(high)) ? wide : high))) * 100) / 100;
+    const width = Math.max(placedSize("mindmap").width, plain.width * scale);
+    const height = shown.height + plain.height * (scale - was);
+    return {
+      text: withMapScale(item.text, scale),
+      x: corner.includes("w") ? Math.round(shown.x + shown.width - width) : item.x,
+      y: corner.includes("n") ? Math.round(shown.y + shown.height - height) : item.y,
+      width: clampRange(Math.round(width), 160, 1600),
+      height: clampRange(Math.round(height), 110, 1200),
+    };
+  };
+
   const resize = (event: ReactPointerEvent, item: WhiteboardItem, corner: ResizeCorner = "se") => {
     if (event.button !== 0) return;
     event.preventDefault();
@@ -2106,13 +1940,21 @@ export function Whiteboard({
       (stage.current?.offsetWidth
         ? stage.current.getBoundingClientRect().width / stage.current.offsetWidth || 1
         : 1) * frameRef.current.zoom;
-    const shown = { ...item, height: Math.min(1200, size(item).height) };
-    let next = { x: item.x, y: item.y, width: item.width, height: item.height };
+    const map = isMapCard(item);
+    const shown = map ? { ...item, ...size(item) } : { ...item, height: Math.min(1200, size(item).height) };
+    const plain = plainMapSize(item);
+    let next: Partial<WhiteboardItem> & CardRect = { x: item.x, y: item.y, width: item.width, height: item.height };
     let resized = false;
     const moving = (e: PointerEvent) => {
       if (e.pointerId !== id) return;
       resized = true;
       next = resizeWhiteboardItem(shown, corner, (e.clientX - sx) / scale, (e.clientY - sy) / scale);
+      if (map) {
+        next = scaledMap(item, shown, corner, next, plain);
+        setMapDrag({ id: item.id, scale: mapScale(next.text!) });
+        setPositions({ [item.id]: { x: next.x, y: next.y } });
+        return;
+      }
       setPositions({ [item.id]: { x: next.x, y: next.y } });
       setSizes({ [item.id]: { width: next.width, height: next.height } });
     };
@@ -2128,10 +1970,12 @@ export function Whiteboard({
       if (resized) update(item.id, next);
       setPositions({});
       setSizes({});
+      setMapDrag(null);
     };
     const cancel = (e: PointerEvent) => {
       if (e.pointerId === id) {
         cleanup();
+        setMapDrag(null);
         setPositions({});
         setSizes({});
       }
@@ -2181,20 +2025,12 @@ export function Whiteboard({
         target &&
         target !== item.id &&
         current.items.some((other) => other.id === target) &&
-        !current.connections.some((edge) => edge.from === item.id && edge.to === target)
+        !current.connections.some((edge) => (edge.from === item.id && edge.to === target) || (edge.from === target && edge.to === item.id))
       ) {
         commit({
           ...current,
           connections: [...current.connections, { from: item.id, to: target, color: TODO_CONNECTION_COLOR }],
         });
-      } else if (!target && Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) > 60 && stage.current?.contains(document.elementFromPoint(e.clientX, e.clientY))) {
-        // Let go on empty surface: a new note is made there, already joined.
-        const place = canvasPoint(e.clientX, e.clientY);
-        const created = newWhiteboardItem("text", place.x - (place.x < rect(item).x ? 240 : 0), place.y - 40);
-        if (commit({ ...current, items: [...current.items, created], connections: [...current.connections, { from: item.id, to: created.id, color: TODO_CONNECTION_COLOR }] })) {
-          bringToFront(created.id);
-          write(created);
-        }
       }
     };
     const cancel = (e: PointerEvent) => {
@@ -2228,8 +2064,8 @@ export function Whiteboard({
       // The card takes the picture's own shape, large enough to be read,
       // instead of squeezing every picture into one small box.
       const probe = new Image();
-      probe.onload = () => add("image", data, "rectangle", [], pictureCardSize(probe.naturalWidth, probe.naturalHeight));
-      probe.onerror = () => add("image", data);
+      probe.onload = () => hold("image", { image: data, size: pictureCardSize(probe.naturalWidth, probe.naturalHeight) });
+      probe.onerror = () => hold("image", { image: data });
       probe.src = data;
     };
     reader.onerror = () => setError("Couldn't read that image.");
@@ -2257,7 +2093,8 @@ export function Whiteboard({
     setDraftShape(null);
     if (cancelled) return;
     if (stroke) commit({ ...latest.current, strokes: [...latest.current.strokes, stroke] });
-    if (shape) {
+    if (shape && placing) putDown(shape.start, shape.end);
+    else if (shape) {
       const bounds = shapeBounds(shape.start, shape.end);
       const item = {
         ...newWhiteboardItem("shape", bounds.x, bounds.y, "", shape.shape),
@@ -2281,11 +2118,11 @@ export function Whiteboard({
       case "v": selectTool(); return true;
       case "h": { const next = !hand; selectTool(); setHand(next); return true; }
       case "n":
-      case "t": add("text"); return true;
-      case "m": add("mindmap"); return true;
+      case "t": hold("text"); return true;
+      case "m": hold("mindmap"); return true;
       case "a": { const next = !arrowTool; selectTool(); setArrowTool(next); return true; }
-      case "d": add("todo"); return true;
-      case "l": add("link"); return true;
+      case "d": hold("todo"); return true;
+      case "l": hold("link"); return true;
       case "f": if (!vault) return false; setPickingFile(true); return true;
       case "i": file.current?.click(); return true;
       case "s": setShapeOpen((value) => !value); return true;
@@ -2305,7 +2142,7 @@ export function Whiteboard({
     if (event.key === "Escape") {
       // Out of the words first, then out of the tool, then the selection.
       if (editing) { (document.activeElement as HTMLElement | null)?.blur?.(); setPicked([editing]); setEditing(""); return true; }
-      if (isTyping(event.target) || shapeTool) return false;
+      if (isTyping(event.target) || shapeTool || placing) return false;
       if (hand || pen || arrowTool) { selectTool(); return true; }
       if (picked.length || selected) { setPicked([]); setSelected(""); setDeleting(""); return true; }
       return false;
@@ -2395,7 +2232,7 @@ export function Whiteboard({
   placeBarRef.current = () => {
     const el = stage.current;
     if (!el) return;
-    el.querySelectorAll<HTMLElement>(".edgeless-bar, .is-mindmap .comet-mindmap-head").forEach((bar) => {
+    el.querySelectorAll<HTMLElement>(".edgeless-bar").forEach((bar) => {
       const card = bar.closest<HTMLElement>("[data-bar-for]");
       if (!card || !bar.offsetWidth || !el.offsetWidth) return;
       const view = el.getBoundingClientRect();
@@ -2463,8 +2300,8 @@ export function Whiteboard({
         <div className="whiteboard-dock whiteboard-dock-tools">
           <button
             type="button"
-            className={!panning && !pen && !shapeTool && !arrowTool ? "active" : ""}
-            aria-pressed={!panning && !pen && !shapeTool && !arrowTool}
+            className={!panning && !pen && !drawsBox && !arrowTool ? "active" : ""}
+            aria-pressed={!panning && !pen && !drawsBox && !arrowTool}
             title="Select and move (V)"
             onClick={selectTool}
           >
@@ -2480,16 +2317,16 @@ export function Whiteboard({
             <Hand size={18} /> <span className="tool-label">Hand</span>
           </button>
           <span className="whiteboard-tool-sep" aria-hidden="true" />
-          <button type="button" title="Add a note (N, or double-click the surface)" onClick={() => add("text")}>
+          <button type="button" title="Add a note (N, or double-click the surface)" className={placing?.type === "text" ? "active" : ""} aria-pressed={placing?.type === "text"} onClick={() => hold("text")}>
             <Type size={18} /> <span className="tool-label">Note</span>
           </button>
-          <button type="button" title="Add a mind map (M)" onClick={() => add("mindmap")}>
+          <button type="button" title="Add a mind map (M)" className={placing?.type === "mindmap" ? "active" : ""} aria-pressed={placing?.type === "mindmap"} onClick={() => hold("mindmap")}>
             <Network size={18} /> <span className="tool-label">Mind map</span>
           </button>
-          <button type="button" title="Add a to-do list (D)" onClick={() => add("todo")}>
+          <button type="button" title="Add a to-do list (D)" className={placing?.type === "todo" ? "active" : ""} aria-pressed={placing?.type === "todo"} onClick={() => hold("todo")}>
             <ListChecks size={18} /> <span className="tool-label">To-do</span>
           </button>
-          <button type="button" title="Add a link (L)" onClick={() => add("link")}>
+          <button type="button" title="Add a link (L)" className={placing?.type === "link" ? "active" : ""} aria-pressed={placing?.type === "link"} onClick={() => hold("link")}>
             <Link2 size={18} /> <span className="tool-label">Link</span>
           </button>
           {vault && (
@@ -2545,10 +2382,10 @@ export function Whiteboard({
             type="button"
             className={arrowTool ? "active" : ""}
             aria-pressed={arrowTool}
-            title="Join two notes with an arrow (A)"
+            title="Join two boxes with a line (A)"
             onClick={() => { const next = !arrowTool; selectTool(); setArrowTool(next); }}
           >
-            <ArrowUpRight size={18} /> <span className="tool-label">Arrow</span>
+            <Spline size={18} /> <span className="tool-label">Connect</span>
           </button>
           <button
             type="button"
@@ -2560,10 +2397,10 @@ export function Whiteboard({
             <Pencil size={18} /> <span className="tool-label">Pen</span>
           </button>
           {/* What a tool needs appears beside it while it is in use, and goes away after. */}
-          {shapeTool && (
+          {(shapeTool || placing) && (
             <span className="whiteboard-shape-hint" role="status">
-              Drag on a blank area to draw{" "}
-              <button type="button" onClick={() => setShapeTool(null)}>
+              {placing ? `Click to put the ${PLACED_NAMES[placing.type]} there, or drag to choose its size` : "Drag to draw the shape"}{" "}
+              <button type="button" onClick={selectTool}>
                 Cancel
               </button>
             </span>
@@ -2574,29 +2411,25 @@ export function Whiteboard({
             </span>
           )}
           {pen && (
-            <>
+            <div className="whiteboard-pen-options" role="group" aria-label="Pen settings">
               <ColorMenu color={penColor} label="Pen color" onChange={setPenColor} />
-              <label className="whiteboard-pen-width">
-                <span className="tool-label">Pen size</span>{" "}
-                <AppSelect label="Pen size" value={penWidth} onChange={(value) => setPenWidth(Number(value))}>
-                  <option value="2">Fine</option>
-                  <option value="4">Medium</option>
-                  <option value="8">Thick</option>
-                </AppSelect>
-              </label>
-            </>
-          )}
-          {pen && (
-            <button
-              type="button"
-              className="is-icon"
-              aria-label="Remove last pen stroke"
-              title="Remove last pen stroke"
-              disabled={!board.strokes.length}
-              onClick={() => commit({ ...latest.current, strokes: latest.current.strokes.slice(0, -1) })}
-            >
-              <RotateCcw size={15} />
-            </button>
+              <span className="whiteboard-tool-sep" aria-hidden="true" />
+              {([["Fine", 2], ["Medium", 4], ["Thick", 8]] as const).map(([label, width]) => (
+                <button key={width} type="button" title={`${label} line`} aria-label={`${label} line`} aria-pressed={penWidth === width} onClick={() => setPenWidth(width)}>
+                  <i style={{ width: width + 3, height: width + 3, background: penColor }} />
+                </button>
+              ))}
+              <span className="whiteboard-tool-sep" aria-hidden="true" />
+              <button
+                type="button"
+                aria-label="Remove last pen stroke"
+                title="Remove last pen stroke"
+                disabled={!board.strokes.length}
+                onClick={() => commit({ ...latest.current, strokes: latest.current.strokes.slice(0, -1) })}
+              >
+                <RotateCcw size={15} />
+              </button>
+            </div>
           )}
         </div>
 
@@ -2666,7 +2499,7 @@ export function Whiteboard({
           onCancel={() => setPickingFile(false)}
           onPick={(entry) => {
             setPickingFile(false);
-            addFiles([entry]);
+            hold("file", { text: relativePath(entry.path, vault) });
           }}
         />
       )}
@@ -2719,7 +2552,7 @@ export function Whiteboard({
       )}
 
       <div
-        className={`todo-canvas whiteboard-stage${pen || shapeTool ? " pen-mode" : ""}${panning ? " is-panning" : ""}${arrowTool ? " is-joining" : ""}`}
+        className={`todo-canvas whiteboard-stage${pen || drawsBox ? " pen-mode" : ""}${panning ? " is-panning" : ""}${arrowTool ? " is-joining" : ""}`}
         style={{ "--z": zoom } as CSSProperties}
         ref={stage}
         aria-label="Edgeless surface"
@@ -2749,7 +2582,7 @@ export function Whiteboard({
           if (!url) return;
           event.preventDefault();
           event.stopPropagation();
-          add("link", "", "rectangle", [newWhiteboardLink(url, true)]);
+          add("link", { links: [newWhiteboardLink(url, true)] });
         }}
         // The right button moves the surface, so its menu stays away, except where words are being written.
         onContextMenu={(event) => {
@@ -2768,7 +2601,7 @@ export function Whiteboard({
             return;
           }
           if (canvasPointer.current !== null) return;
-          const free = !pen && !shapeTool && !panning && event.button === 0;
+          const free = !pen && !drawsBox && !panning && event.button === 0;
           if (free) {
             setSelected("");
             setEditing("");
@@ -2796,9 +2629,10 @@ export function Whiteboard({
             };
             strokeRef.current = stroke;
             setDraftStroke(stroke);
-          } else if (shapeTool) {
+          } else if (drawsBox) {
             const start = canvasPoint(event.clientX, event.clientY);
-            const draft = { shape: shapeTool, start, end: start };
+            const draft = { shape: shapeTool ?? ("rectangle" as const), start, end: start };
+            setGhost(null);
             shapeRef.current = draft;
             setDraftShape(draft);
           } else {
@@ -2810,6 +2644,7 @@ export function Whiteboard({
           }
         }}
         onPointerMove={(event) => {
+          if (placing && canvasPointer.current === null && event.pointerType !== "touch") setGhost(canvasPoint(event.clientX, event.clientY));
           if (canvasPointer.current !== event.pointerId) return;
           const shape = shapeRef.current;
           if (shape) {
@@ -2841,6 +2676,7 @@ export function Whiteboard({
             : 1;
           showView(drag.left - (event.clientX - drag.x) / scale / drag.zoom, drag.top - (event.clientY - drag.y) / scale / drag.zoom, drag.zoom);
         }}
+        onPointerLeave={() => setGhost(null)}
         onPointerUp={(event) => {
           if (canvasPointer.current === event.pointerId) {
             if (shapeRef.current) {
@@ -2853,9 +2689,9 @@ export function Whiteboard({
           if (canvasPointer.current === event.pointerId) finishCanvas(true);
         }}
         onDoubleClick={(event) => {
-          if (pen || shapeTool || panning || (event.target as Element).closest("button,input,textarea,.whiteboard-item,.todo-link-hit,.todo-link-controls,.edgeless-group")) return;
+          if (pen || drawsBox || panning || (event.target as Element).closest("button,input,textarea,.whiteboard-item,.todo-link-hit,.todo-link-controls,.edgeless-group")) return;
           const place = canvasPoint(event.clientX, event.clientY);
-          add("text", "", "rectangle", [], undefined, { x: place.x - 20, y: place.y - 24 });
+          add("text", { at: { x: place.x - 20, y: place.y - 44 } });
         }}
       >
         <div
@@ -2879,19 +2715,12 @@ export function Whiteboard({
               height={dimensions.height}
               aria-label="Edgeless connections and drawing"
             >
-              <defs>
-                {[...new Set([...board.connections.map((edge) => edge.color), TODO_CONNECTION_COLOR])].map((color) => (
-                  <marker key={color} id={`edgeless-arrow-${color.slice(1)}`} markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-                    <path d="M 0 0 L 6 3 L 0 6 Z" style={{ fill: color }} />
-                  </marker>
-                ))}
-              </defs>
               {[...board.strokes, ...(draftStroke ? [draftStroke] : [])].map((stroke) => {
                 const d = strokePath(stroke.points);
                 const chosen = picked.includes(stroke.id);
                 return (
                   <g key={stroke.id} transform={chosen ? `translate(${strokeShift.x} ${strokeShift.y})` : undefined}>
-                    <path d={d} className="todo-link-hit" style={{ strokeWidth: stroke.width + 12 }} onPointerDown={(event) => { if (!pen && !shapeTool) move(event, stroke); }} />
+                    <path d={d} className="todo-link-hit" style={{ strokeWidth: stroke.width + 12 }} onPointerDown={(event) => { if (!pen && !drawsBox) move(event, stroke); }} />
                     <path d={d} fill="none" stroke={stroke.color} strokeWidth={stroke.width} strokeLinecap="round" strokeLinejoin="round" />
                   </g>
                 );
@@ -2919,7 +2748,7 @@ export function Whiteboard({
                         }
                       }}
                     />
-                    <path d={d} className="todo-link-line" style={{ stroke: edge.color }} markerEnd={`url(#edgeless-arrow-${edge.color.slice(1)})`} />
+                    <path d={d} className="todo-link-line" style={{ stroke: edge.color }} />
                   </g>
                 );
               })}
@@ -2927,7 +2756,6 @@ export function Whiteboard({
                 <path
                   className="todo-link-preview"
                   style={{ stroke: TODO_CONNECTION_COLOR }}
-                  markerEnd={`url(#edgeless-arrow-${TODO_CONNECTION_COLOR.slice(1)})`}
                   d={connectionGeometry(rect(byId.get(drawing.from)!), drawing.over && drawing.over !== drawing.from && byId.has(drawing.over) ? rect(byId.get(drawing.over)!) : { ...drawing.end, width: 0, height: 0 }).path}
                 />
               )}
@@ -2959,25 +2787,6 @@ export function Whiteboard({
                   />
                   <button
                     type="button"
-                    className="todo-link-flip"
-                    title="Turn this connection around"
-                    aria-label="Turn this connection around"
-                    onClick={() => {
-                      // The same two boxes, joined the other way: which box
-                      // the line leaves from is half of what it says.
-                      commit({
-                        ...latest.current,
-                        connections: latest.current.connections.map((item) =>
-                          item.from === edge.from && item.to === edge.to ? { ...item, from: edge.to, to: edge.from } : item,
-                        ),
-                      });
-                      setSelected(JSON.stringify([edge.to, edge.from]));
-                    }}
-                  >
-                    <ArrowLeftRight size={14} />
-                  </button>
-                  <button
-                    type="button"
                     className="todo-link-remove"
                     aria-label="Remove this connection"
                     onClick={() => {
@@ -2996,19 +2805,20 @@ export function Whiteboard({
               );
             })}
 
+            {placing && ghost && (
+              <div className="edgeless-ghost" aria-hidden="true" style={{ left: ghost.x, top: ghost.y, ...(placing.options.size ?? placedSize(placing.type)) }}>
+                {PLACED_NAMES[placing.type]}
+              </div>
+            )}
             {draftShape &&
               (() => {
                 const bounds = shapeBounds(draftShape.start, draftShape.end);
                 return (
-                  <svg
-                    className="whiteboard-shape-preview"
+                  <ShapeOutline
+                    shape={draftShape.shape}
+                    className={`whiteboard-shape-preview${placing ? " is-placing" : ""}`}
                     style={{ left: bounds.x, top: bounds.y, width: bounds.width, height: bounds.height }}
-                    viewBox="0 0 100 100"
-                    preserveAspectRatio="none"
-                    aria-hidden="true"
-                  >
-                    <ShapeOutline shape={draftShape.shape} />
-                  </svg>
+                  />
                 );
               })()}
 
@@ -3060,9 +2870,9 @@ export function Whiteboard({
               const layer = layers.indexOf(item.id);
               const extraTodos = item.todos ?? [];
               const isRenamableWindow =
-                (item.type === "text" && !map) || item.type === "todo" || item.type === "link";
+                (item.type === "text" && !subject) || item.type === "todo" || item.type === "link";
               const defaultWindowTitle =
-                item.type === "todo" ? "To-do" : item.type === "link" ? "Links" : "Text";
+                item.type === "todo" ? "To-do" : item.type === "link" ? "Links" : map ? "Mind map" : "Text";
               const titleAriaLabel =
                 item.type === "todo"
                   ? "To-do card title"
@@ -3072,12 +2882,14 @@ export function Whiteboard({
 
               return (
                 <article
-                  className={`whiteboard-item whiteboard-${item.type}${item.type === "shape" && item.filled ? " is-filled" : ""}${item.type === "file" ? (item.view === "preview" ? " is-file-preview" : ` is-file-icon${itemSize.width < FILE_LABEL_ROOM ? " is-narrow" : ""}`) : ""}${subject ? " is-subject" : ""}${grows ? " grows" : ""}${map ? " is-mindmap" : ""}${drawing && drawing.over === item.id && drawing.from !== item.id ? " is-target" : ""}${isPicked ? " is-picked" : ""}${alone ? " is-alone" : ""}${isEditing ? " is-editing" : ""}`}
+                  className={`whiteboard-item whiteboard-${item.type}${item.type === "shape" && item.filled ? " is-filled" : ""}${item.type === "file" ? (item.view === "preview" ? " is-file-preview" : ` is-file-icon${itemSize.width < FILE_LABEL_ROOM ? " is-narrow" : ""}`) : ""}${subject ? " is-subject" : ""}${grows ? " grows" : ""}${map ? " is-mindmap" : ""}${!isRenamableWindow && (itemSize.width < 170 || itemSize.height < 70) ? " is-small" : ""}${drawing && drawing.over === item.id && drawing.from !== item.id ? " is-target" : ""}${isPicked ? " is-picked" : ""}${alone ? " is-alone" : ""}${isEditing ? " is-editing" : ""}`}
                   data-whiteboard-id={item.id}
                   data-bar-for={item.id}
                   key={item.id}
                   onPointerDownCapture={(event) => {
                     if (event.button === 0) bringToFront(item.id);
+                    // A map's own tools are used on a map that is being written.
+                    if (map && !isEditing && (event.target as Element).closest(".comet-mindmap-head")) { setPicked([item.id]); setEditing(item.id); }
                   }}
                   onPointerDown={(event) => {
                     if (event.button !== 0) return;
@@ -3102,18 +2914,16 @@ export function Whiteboard({
                       height: grows ? "auto" : itemSize.height,
                       zIndex: layer < 0 ? (item.type === "shape" ? 1 : 2) : layer + 3,
                       "--item-color": item.color,
+                      ...(map ? { "--map-scale": mapDrag?.id === item.id ? mapDrag.scale : mapScale(item.text) } : {}),
                     } as CSSProperties
                   }
                 >
                   {!subject && <div
-                    className={`whiteboard-item-header edgeless-bar${deleting === item.id ? " is-deleting" : ""}`}
+                    className={`whiteboard-item-header${deleting === item.id ? " is-deleting" : ""}`}
                     role="toolbar"
                     aria-label={`${item.type} options`}
                     onPointerDown={(event) => event.stopPropagation()}
                   >
-                    {/* A file shown as a small icon has no room for the word. */}
-                    {!isRenamableWindow && <span>{item.type === "shape" ? item.shape.toUpperCase() : item.type === "file" && item.view !== "preview" && itemSize.width < FILE_LABEL_ROOM ? "" : map ? "MIND MAP" : item.type.toUpperCase()}</span>}
-
                     {item.type === "file" && findWorkspaceFile(entries, vault, item.text) && (
                       <>
                         <button
@@ -3147,11 +2957,11 @@ export function Whiteboard({
                         </button>
                       </>
                     )}
-                    {!map && <ColorMenu
+                    <ColorMenu
                       color={item.color}
                       label={`Color ${item.type}`}
                       onChange={(color) => update(item.id, { color })}
-                    />}
+                    />
                     {item.type === "shape" && (
                       <button
                         type="button"
@@ -3180,6 +2990,7 @@ export function Whiteboard({
                               ),
                             });
                             setDeleting("");
+                            setEditing("");
                           }}
                         >
                           Delete
@@ -3395,14 +3206,7 @@ export function Whiteboard({
                     </div>
                   ) : (
                     <div className="whiteboard-item-content shape-content">
-                      <svg
-                        className="whiteboard-shape-visual"
-                        viewBox="0 0 100 100"
-                        preserveAspectRatio="none"
-                        aria-hidden="true"
-                      >
-                        <ShapeOutline shape={item.shape} />
-                      </svg>
+                      <ShapeOutline shape={item.shape} className="whiteboard-shape-visual" />
                       <textarea
                         aria-label="Shape text"
                         maxLength={10000}
@@ -3423,7 +3227,7 @@ export function Whiteboard({
                       onPointerDown={(event) => connect(event, item)}
                     />
                   ))}
-                  {!map && RESIZE_CORNERS.map(({ corner, labelSuffix }) => (
+                  {RESIZE_CORNERS.map(({ corner, labelSuffix }) => (
                     <button
                       key={corner}
                       type="button"
@@ -3439,7 +3243,7 @@ export function Whiteboard({
                           event.key === "ArrowDown" ? delta : event.key === "ArrowUp" ? -delta : 0;
                         if (dx || dy) {
                           event.preventDefault();
-                          update(item.id, resizeWhiteboardItem(item, corner, dx, dy));
+                          update(item.id, map ? scaledMap(item, { ...p, ...itemSize }, corner, resizeWhiteboardItem({ ...item, ...itemSize }, corner, dx * 4, dy * 4)) : resizeWhiteboardItem(item, corner, dx, dy));
                         }
                       }}
                     />

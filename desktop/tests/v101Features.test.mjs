@@ -563,6 +563,7 @@ function typeTextWithInputRules(editor, text) {
 
   // Add a Text card
   await click(toolbarButton('Note'));
+  await act(async () => window.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true})));
   const textCard = document.querySelector('.whiteboard-text');
   const textTitleWrap = textCard.querySelector('.whiteboard-title-wrap');
   const textTitleInput = textCard.querySelector('.whiteboard-title-input');
@@ -619,6 +620,7 @@ function typeTextWithInputRules(editor, text) {
 
   // Add a To-do card: must automatically appear in front of the previously focused Text card, in an open spot, AND have a renamable title!
   await click(toolbarButton('To-do'));
+  await act(async () => window.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true})));
   const todoCard = document.querySelector('.whiteboard-todo');
   const textZ = Number(document.querySelector('.whiteboard-text').style.zIndex || 0);
   const todoZ = Number(todoCard.style.zIndex || 0);
@@ -643,6 +645,7 @@ function typeTextWithInputRules(editor, text) {
 
   // Add a Link card via the new "Link" toolbar button, add multiple links at once, and dismiss one embed while keeping the normal link!
   await click(toolbarButton('Link'));
+  await act(async () => window.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true})));
   const linkCard = document.querySelector('.whiteboard-link');
   const linkZ = Number(linkCard.style.zIndex || 0);
   const linkInput = linkCard.querySelector('input[aria-label="Paste one or more links"]');
@@ -1083,9 +1086,11 @@ function typeTextWithInputRules(editor, text) {
     [...document.querySelectorAll('.whiteboard-toolbar button')].find((b) => b.textContent.trim() === txt);
 
   await act(async () => wbBtn('Note').click());
+  await act(async () => window.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true})));
   const wbTextCard = document.querySelector('.whiteboard-text');
   const wbTextToolbar = wbTextCard?.querySelector('.whiteboard-text-toolbar');
   await act(async () => wbBtn('Link').click());
+  await act(async () => window.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true})));
   const wbLinkCard = document.querySelector('.whiteboard-link');
   const hasRemovedAddBtn = !wbLinkCard?.querySelector('.whiteboard-link-submit');
   const wbLinkInput = wbLinkCard?.querySelector('.whiteboard-link-input');
@@ -1104,9 +1109,8 @@ function typeTextWithInputRules(editor, text) {
   const deleteConfirmBtn = wbLinkCard.querySelector('button.whiteboard-delete-confirm');
 
   check(
-    'Whiteboard Text card includes Notes-like formatting toolbar, Links card auto-adds pasted URLs with no Add button, and Delete button uses .whiteboard-delete-confirm',
-    !!wbTextToolbar &&
-      wbTextToolbar.querySelectorAll('button').length >= 9 &&
+    'Whiteboard Text card has no formatting toolbar, Links card auto-adds pasted URLs with no Add button, and Delete button uses .whiteboard-delete-confirm',
+    !!wbTextCard && !wbTextToolbar &&
       hasRemovedAddBtn &&
       autoPastedLinks === 1 &&
       deleteConfirmBtn?.textContent === 'Delete',
@@ -1206,6 +1210,7 @@ function typeTextWithInputRules(editor, text) {
     (b) => b.textContent.trim() === 'Link',
   );
   await act(async () => addLinkCardBtn.click());
+  await act(async () => window.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true})));
   const initialCardHeight = wbLinkBoard.items[0].height;
   const pasteIntoCard = async (raw) => {
     const inp = document.querySelector('.whiteboard-link-input');

@@ -15,7 +15,8 @@ const click=async element=>act(async()=>element.dispatchEvent(new dom.window.Mou
 const button=text=>[...document.querySelectorAll('button')].find(item=>item.textContent.trim()===text);
 const pointer=(type,x,y)=>{const event=new dom.window.MouseEvent(type,{bubbles:true,cancelable:true,button:0,clientX:x,clientY:y});Object.defineProperty(event,'pointerId',{value:1});return event;};
 const fire=async(element,event)=>act(async()=>element.dispatchEvent(event));
-await click(button('Note'));await click(button('To-do'));
+const put=async name=>{await click(button(name));await act(async()=>window.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true})));};
+await put('Note');await put('To-do');
 check('new whiteboard items are spaced apart',current.items.length===2 && (current.items[0].x!==current.items[1].x || current.items[0].y!==current.items[1].y));
 const stage=document.querySelector('.whiteboard-stage');stage.setPointerCapture=()=>{};Object.defineProperty(stage,'offsetWidth',{value:500});stage.getBoundingClientRect=()=>({left:0,top:0,width:500,height:400});stage.scrollLeft=200;stage.scrollTop=200;
 await click(button('Hand'));await fire(stage,pointer('pointerdown',300,250));await fire(stage,pointer('pointermove',240,200));await fire(stage,pointer('pointerup',240,200));await click(button('Select'));
@@ -26,6 +27,11 @@ check('a drag with the right button moves the canvas, from a card too',stage.scr
 document.elementFromPoint=()=>document.querySelector('.whiteboard-todo');await fire(document.querySelector('[aria-label="Connect text to another item"]'),pointer('pointerdown',100,100));await fire(window,pointer('pointermove',200,200));await fire(window,pointer('pointerup',200,200));
 check('dragging a connection dot links whiteboard items', current.connections.length===1 && !!document.querySelector('[aria-label="Select a connection"]'));
 const css=readFileSync('src/index.css','utf8');const canvasCss=readFileSync('src/edgeless.css','utf8');check('a selected card shows one still connection point on each side',document.querySelectorAll('.whiteboard-todo > .edgeless-join').length===4&&/\.is-alone:not\(\.is-editing\) > \.edgeless-join \{ display: block; \}/.test(canvasCss));
+{const before=current;await click(button('Note'));
+check('choosing a note only takes it in hand',current===before&&!!document.querySelector('.whiteboard-shape-hint'));
+await fire(stage,pointer('pointerdown',100,50));await fire(stage,pointer('pointermove',400,250));await fire(stage,pointer('pointerup',400,250));const put=current.items.at(-1);
+check('and a drag puts it down as large as it was drawn',current.items.length===before.items.length+1&&put.type==='text'&&put.width===300&&put.height===200);
+await click(document.querySelector(`[data-whiteboard-id="${put.id}"] [aria-label="Delete text"]`));await click(document.querySelector(`[data-whiteboard-id="${put.id}"] .whiteboard-delete-confirm`));}
 await click(button('Shape'));await click(button('Ellipse'));
 check('choosing a shape arms the drawing tool without placing an item',current.items.length===2);
 await fire(stage,pointer('pointerdown',300,250));await fire(stage,pointer('pointermove',380,310));await fire(stage,pointer('pointerup',380,310));

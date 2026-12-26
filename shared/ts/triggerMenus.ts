@@ -23,9 +23,10 @@
  */
 import { Extension } from "@tiptap/core";
 import { Fragment } from "@tiptap/pm/model";
-import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { blockIcon, iconForItemId } from "./blockIcons";
+import { MIND_MAP_START } from "./mindMap";
 
 export interface MentionItem {
   id: string;
@@ -121,8 +122,8 @@ const SLASH_ITEMS: MenuItem[] = [
   { id: "code", label: "Code block", hint: "Lines of code", group: "Blocks", keys: "```", keywords: "code pre snippet" },
   { id: "equation", label: "Equation", hint: "A maths block, kept as a math code block", group: "Blocks", keywords: "equation math latex formula" },
   { id: "table", label: "Table", hint: "Rows and columns", group: "Blocks", keywords: "table grid rows columns spreadsheet" },
-  // AFFiNE's mind map, written as an outline and drawn as a map.
-  { id: "mindmap", label: "Mind map", hint: "An outline, drawn as a map", group: "Blocks", keywords: "mindmap mind map tree outline diagram brainstorm" },
+  // AFFiNE's mind map, written on the map and kept as an outline.
+  { id: "mindmap", label: "Mind map", hint: "Ideas that branch from a centre", group: "Blocks", keywords: "mindmap mind map tree outline diagram brainstorm" },
   { id: "divider", label: "Divider", hint: "A horizontal rule", group: "Blocks", keys: "---", keywords: "divider rule hr separator line" },
   { id: "toc", label: "Table of contents", hint: "The note's headings, as a list", group: "Blocks", keywords: "toc contents headings index outline" },
   // The media list is gone; these two are the ones a note is written with.
@@ -356,14 +357,16 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
     case "mindmap": {
       const map = schema.nodes.mindMap;
       if (!map || !paragraphType) return done(active.from);
-      const words = "Central idea\\n  First branch\\n  Second branch";
-      const node = map.create(null, schema.text(words));
-      if (blockEnd === blockStart) {
-        tr.replaceWith(blockStart - 1, blockEnd + 1, Fragment.fromArray([node, paragraphType.create()]));
-        return done(blockStart + 2);
-      }
-      tr.insert(afterBlock, Fragment.fromArray([node, paragraphType.create()]));
-      return done(afterBlock + 3);
+      const blocks = Fragment.fromArray([map.create(null, schema.text(MIND_MAP_START)), paragraphType.create()]);
+      const at = blockEnd === blockStart ? blockStart - 1 : afterBlock;
+      if (blockEnd === blockStart) tr.replaceWith(at, blockEnd + 1, blocks);
+      else tr.insert(at, blocks);
+      tr.setSelection(NodeSelection.create(tr.doc, at));
+      tr.setMeta(pluginKey, { dismissedFrom: null });
+      view.dispatch(tr);
+      // The new map is ready to be written: its centre is the first thing typed.
+      (view.nodeDOM(at) as HTMLElement | null)?.querySelector<HTMLElement>("[data-mindmap-card]")?.focus();
+      return true;
     }
     case "table": {
       const table = schema.nodes.table;

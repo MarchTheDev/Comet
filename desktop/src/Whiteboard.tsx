@@ -75,6 +75,7 @@ import { inlineLinkAt, insertInlineLink, removeInlineLink } from "./utils/inline
 import { droppedBrowserLink } from "./utils/links";
 import { noteTypingEvent } from "./utils/typingLog";
 import { cleanNoteMarkdown } from "../../shared/ts/markdown";
+import { MIND_MAP_START } from "../../shared/ts/mindMap";
 import {
   cometLinkExtension,
   noteBlockExtensions,
@@ -459,7 +460,8 @@ function WhiteboardRichText({
     // made somewhere else. Putting it back would undo what was typed since
     // (a new list item, say), so it is left alone.
     const sent = sentRef.current;
-    const stale = editor.isFocused && performance.now() - sent.at < 1200 && sent.values.slice(0, -1).some((value) => cleanNoteMarkdown(value) === cleaned);
+    // A card of a mind map being written has the keyboard inside the box too.
+    const stale = editor.view.dom.contains(document.activeElement) && performance.now() - sent.at < 1200 && sent.values.slice(0, -1).some((value) => cleanNoteMarkdown(value) === cleaned);
     noteTypingEvent(`board-text ${stale ? "kept" : "reset"}: shown=${editor.state.doc.childCount} blocks, incoming=${cleaned.length} chars, focused=${editor.isFocused}`);
     if (stale) return;
     lastSerializedRef.current = cleaned;
@@ -470,7 +472,10 @@ function WhiteboardRichText({
     const editor = editorRef.current;
     if (!autoFocus || !editor || editor.isDestroyed) return;
     try {
-      editor.commands.focus("end", { scrollIntoView: false });
+      // A new mind map is written from its centre.
+      const centre = editor.view.dom.querySelector<HTMLElement>("[data-mindmap-card]");
+      if (centre) centre.focus({ preventScroll: true });
+      else editor.commands.focus("end", { scrollIntoView: false });
     } catch {
       editor.view.dom.focus();
     }
@@ -1428,8 +1433,8 @@ export function Whiteboard({
     const mindmap = type === "mindmap";
     const prototype = { ...newWhiteboardItem(mindmap ? "text" : type, 0, 0, image, shape), ...(initialSize ?? {}) };
     if (mindmap) {
-      prototype.text = `\`\`\`mindmap\nCentral idea\n  First branch\n  Second branch\n\`\`\``;
-      prototype.width = Math.max(prototype.width, 420);
+      prototype.text = `\`\`\`mindmap\n${MIND_MAP_START}\n\`\`\``;
+      prototype.width = Math.max(prototype.width, 520);
       prototype.height = Math.max(prototype.height, 300);
     }
     const spot = findOpenWhiteboardSpot(

@@ -1,7 +1,7 @@
 /**
  * A mind map in a note, the way AFFiNE draws one: a central idea with its
- * branches, each branch opening to the right of the one it grew from, joined
- * by quiet curves.
+ * branches, each one opening beside the one it grew from, joined by quiet
+ * curves.
  *
  * The map is written as an outline — one line per branch, indented to say who
  * a branch belongs to — and saved as a Markdown code fence that names itself
@@ -14,13 +14,27 @@
 export interface MindMapBranch {
   text: string;
   children: MindMapBranch[];
+  /** Its branches are put away behind a count. */
+  folded?: boolean;
 }
+
+/** Which way the map grows from its centre. */
+export type MindMapSide = "right" | "both" | "left";
+/** Filled branches, outlined ones, or no colour at all. */
+export type MindMapLook = "color" | "outline" | "plain";
+
+export const MIND_MAP_SIDES: readonly MindMapSide[] = ["left", "both", "right"];
+export const MIND_MAP_LOOKS: readonly MindMapLook[] = ["color", "outline", "plain"];
 
 export interface MindMapCard {
   /** A place in the tree: `0`, `0.1`, `0.1.2`, and so on. */
   id: string;
   depth: number;
   text: string;
+  /** Which side of its parent the card stands on. */
+  side: "left" | "right";
+  /** The first-level branch it belongs to, which gives it its colour. */
+  tone: number;
   x: number;
   y: number;
   width: number;
@@ -30,6 +44,7 @@ export interface MindMapCard {
 export interface MindMapLink {
   from: string;
   to: string;
+  tone: number;
   path: string;
 }
 
@@ -40,8 +55,6 @@ export interface MindMapLayout {
   height: number;
 }
 
-/** The parts of the CHOSEN code fence's own words: one per line, with the
- * indentation that says whether a branch is a child. */
 export interface OutlineLine {
   text: string;
   indent: number;
@@ -50,14 +63,11 @@ export interface OutlineLine {
 }
 
 export const MIND_MAP_LANGUAGE = "mindmap";
-export const MIND_MAP_START = "Central idea\n  First branch\n  Second branch";
+export const MIND_MAP_START = "Central idea\n  First branch\n  Second branch\n  Third branch";
+export const NEW_BRANCH = "New branch";
 
-const ROW = 40;
-const ROW_GAP = 18;
-const COLUMN_GAP = 52;
-const CARD_HEIGHT = 34;
-const MIN_CARD_WIDTH = 96;
-const MAX_CARD_WIDTH = 224;
+const ROW_GAP = 14;
+const COLUMN_GAP = 64;
 
 /** How far a line is indented, counted in characters. A tab is four. */
 export function lineIndent(line: string): number {
@@ -103,132 +113,175 @@ export function parseOutline(text: string): MindMapBranch {
   return root;
 }
 
-/** A branch as the line that would write it: the map's words, ready for
- * `+ Branch` and `+ Child` to place in the outline. */
-export function branchLine(text: string, depth: number): string {
-  return `${"  ".repeat(Math.max(0, depth))}${text}`;
+/** The outline a tree is written as: the opposite of `parseOutline`. */
+export function formatOutline(root: MindMapBranch): string {
+  const lines: string[] = [];
+  const walk = (branch: MindMapBranch, depth: number) => {
+    // A line with no words would not be read back, and its branches would
+    // land under someone else; a line of backticks would end the fence.
+    const text = branch.text.replace(/\s+/g, " ").trim().replace(/^`{3,}$/, "");
+    lines.push("  ".repeat(depth) + (text || (depth ? NEW_BRANCH : "Central idea")));
+    branch.children.forEach((child) => walk(child, depth + 1));
+  };
+  walk(root, 0);
+  return lines.join("\n");
 }
 
-function cardWidth(text: string): number {
-  const longest = text.split(/[\s/]+/).reduce((most, word) => Math.max(most, word.length), 0);
-  const wanted = Math.max(longest * 7 + 26, Math.min(MAX_CARD_WIDTH, text.length * 6.6 + 26));
-  return Math.round(Math.min(MAX_CARD_WIDTH, Math.max(MIN_CARD_WIDTH, wanted)));
+/** Every branch in the order the outline writes them. */
+function branchesInOrder(root: MindMapBranch): MindMapBranch[] {
+  return [root, ...root.children.flatMap(branchesInOrder)];
 }
 
-interface Placed {
-  branch: MindMapBranch;
-  depth: number;
-  id: string;
-  width: number;
-  /** How tall this branch and everything under it stands. */
-  height: number;
-  /** The middle of the card, from the top of the whole map. */
-  middle: number;
+/**
+ * How the map is shown, kept in the fence after its name:
+ * ` ```mindmap both outline folded=2,5 `. The numbers are lines of the
+ * outline, from 0. A map shown the usual way is a bare ` ```mindmap `.
+ */
+export function readMapOptions(options: string, root: MindMapBranch): { side: MindMapSide; look: MindMapLook } {
+  const words = options.split(/\s+/);
+  const folded = words.find((word) => word.startsWith("folded="))?.slice(7).split(",").map(Number) ?? [];
+  const branches = branchesInOrder(root);
+  for (const line of folded) if (line > 0 && branches[line]?.children.length) branches[line].folded = true;
+  return {
+    side: MIND_MAP_SIDES.find((side) => words.includes(side)) ?? "right",
+    look: MIND_MAP_LOOKS.find((look) => words.includes(look)) ?? "color",
+  };
+}
+
+export function writeMapOptions(side: MindMapSide, look: MindMapLook, root: MindMapBranch): string {
+  const folded = branchesInOrder(root).flatMap((branch, line) => (branch.folded && branch.children.length ? [line] : []));
+  return [side === "right" ? "" : side, look === "color" ? "" : look, folded.length ? `folded=${folded.join(",")}` : ""].filter(Boolean).join(" ");
+}
+
+export function parentId(id: string): string {
+  return id.slice(0, Math.max(0, id.lastIndexOf(".")));
+}
+
+export function branchAt(root: MindMapBranch, id: string): MindMapBranch | undefined {
+  return id.split(".").slice(1).reduce<MindMapBranch | undefined>((branch, index) => branch?.children[Number(index)], root);
+}
+
+function idOf(root: MindMapBranch, wanted: MindMapBranch, id = "0"): string {
+  if (root === wanted) return id;
+  for (const [index, child] of root.children.entries()) {
+    const found = idOf(child, wanted, `${id}.${index}`);
+    if (found) return found;
+  }
+  return "";
+}
+
+export type MindMapPlace = "before" | "after" | "into";
+
+/** Put a branch beside or under another, and say where it landed. The centre
+ * has no beside, so anything put there goes under it. */
+export function placeBranch(root: MindMapBranch, branch: MindMapBranch, target: string, place: MindMapPlace): string {
+  const beside = place === "into" ? undefined : branchAt(root, parentId(target));
+  const under = branchAt(root, target);
+  if (!under) return "";
+  if (beside && target !== "0") beside.children.splice(beside.children.indexOf(under) + (place === "after" ? 1 : 0), 0, branch);
+  else {
+    under.children.push(branch);
+    under.folded = false;
+  }
+  return idOf(root, branch);
+}
+
+/** Take a branch, with all that hangs from it, out of the map. */
+export function takeBranch(root: MindMapBranch, id: string): MindMapBranch | undefined {
+  const parent = id === "0" ? undefined : branchAt(root, parentId(id));
+  return parent?.children.splice(Number(id.slice(id.lastIndexOf(".") + 1)), 1)[0];
+}
+
+/** Move a branch somewhere else; "" when it cannot go there (into itself). */
+export function moveBranch(root: MindMapBranch, id: string, target: string, place: MindMapPlace): string {
+  const under = branchAt(root, target);
+  if (id === "0" || !under || target === id || target.startsWith(`${id}.`)) return "";
+  const branch = takeBranch(root, id);
+  // Taking it out may have moved the target up one, so ask for it again.
+  return branch ? placeBranch(root, branch, idOf(root, under), place) : "";
+}
+
+/** Branches out of pasted text: an indented list, with or without bullets. */
+export function pastedBranches(text: string): MindMapBranch[] {
+  const plain = text.replace(/^([ \t]*)(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/gm, "$1");
+  return parseOutline(`-\n${plain}`).children;
+}
+
+/** A card's size when there is no page to measure it on. */
+function guessedSize(branch: MindMapBranch): { width: number; height: number } {
+  return { width: Math.min(240, Math.max(48, branch.text.length * 7 + 26)), height: 34 };
 }
 
 /**
  * Where every card of the map stands, and the curve that joins it to the
- * branch it grew from.
- *
- * Branches are stacked in the order they are written, and a branch takes as
- * much room as its children need: the parents of a tall family sit in the
- * middle of it, which is what makes a mind map read as a map and not as a
- * list with lines on it.
+ * branch it grew from. The arrangement is AFFiNE's: a branch takes as much
+ * height as its family needs and stands in the middle of it, one step out
+ * from its parent, to the right, to the left, or half on each side.
  */
-export function layoutMindMap(root: MindMapBranch): MindMapLayout {
-  const widths: number[] = [];
-  const measure = (branch: MindMapBranch, depth: number) => {
-    widths[depth] = Math.max(widths[depth] ?? 0, cardWidth(branch.text));
-    for (const child of branch.children) measure(child, depth + 1);
+export function layoutMindMap(
+  root: MindMapBranch,
+  side: MindMapSide = "right",
+  sizeOf: (branch: MindMapBranch, id: string) => { width: number; height: number } = guessedSize,
+): MindMapLayout {
+  const cards: MindMapCard[] = [];
+  const joined: [MindMapCard, MindMapCard][] = [];
+  const sizes = new Map<string, { width: number; height: number; family: number }>();
+  const shown = (branch: MindMapBranch) => (branch.folded ? [] : branch.children);
+  const stack = (ids: string[]) => ids.reduce((total, id) => total + sizes.get(id)!.family, ROW_GAP * Math.max(0, ids.length - 1));
+  const measure = (branch: MindMapBranch, id: string) => {
+    const ids = shown(branch).map((child, index) => {
+      measure(child, `${id}.${index}`);
+      return `${id}.${index}`;
+    });
+    const size = sizeOf(branch, id);
+    sizes.set(id, { ...size, family: Math.max(size.height, stack(ids)) });
   };
-  measure(root, 0);
+  measure(root, "0");
 
-  const columns: number[] = [];
-  widths.forEach((_width, depth) => {
-    columns[depth] = depth === 0 ? 0 : columns[depth - 1] + (widths[depth - 1] ?? MIN_CARD_WIDTH) + COLUMN_GAP;
+  const place = (branch: MindMapBranch, id: string, x: number, middle: number, way: "left" | "right", tone: number): MindMapCard => {
+    const { width, height } = sizes.get(id)!;
+    const card: MindMapCard = { id, depth: id.split(".").length - 1, text: branch.text, side: way, tone, x: way === "right" ? x : x - width, y: middle - height / 2, width, height };
+    cards.push(card);
+    return card;
+  };
+  const grow = (from: MindMapCard, children: { branch: MindMapBranch; id: string }[], way: "left" | "right") => {
+    const middle = from.y + from.height / 2;
+    let top = middle - stack(children.map((child) => child.id)) / 2;
+    for (const { branch, id } of children) {
+      const family = sizes.get(id)!.family;
+      const x = way === "right" ? from.x + from.width + COLUMN_GAP : from.x - COLUMN_GAP;
+      const card = place(branch, id, x, top + family / 2, way, from.depth === 0 ? Number(id.slice(2)) : from.tone);
+      joined.push([from, card]);
+      grow(card, shown(branch).map((child, index) => ({ branch: child, id: `${id}.${index}` })), way);
+      top += family + ROW_GAP;
+    }
+  };
+  // The centre stands at 0,0 while the map is built; everything is moved
+  // afterwards so that the top left corner of the map is 0,0 instead.
+  const centre = place(root, "0", 0, 0, "right", -1);
+  const first = root.children.map((branch, index) => ({ branch, id: `0.${index}` }));
+  const toRight = side === "right" ? first.length : side === "left" ? 0 : Math.ceil(first.length / 2);
+  grow(centre, first.slice(0, toRight), "right");
+  grow(centre, first.slice(toRight), "left");
+  if (side === "left") centre.side = "left";
+
+  const left = Math.min(...cards.map((card) => card.x));
+  const top = Math.min(...cards.map((card) => card.y));
+  for (const card of cards) { card.x -= left; card.y -= top; }
+  const links = joined.map(([from, to]): MindMapLink => {
+    const start = to.side === "right" ? from.x + from.width : from.x;
+    const end = to.side === "right" ? to.x : to.x + to.width;
+    const half = (start + end) / 2;
+    const y1 = from.y + from.height / 2;
+    const y2 = to.y + to.height / 2;
+    return { from: from.id, to: to.id, tone: to.tone, path: `M ${start} ${y1} C ${half} ${y1}, ${half} ${y2}, ${end} ${y2}` };
   });
-
-  // How tall each branch's own family stands.
-  const familyHeight = (branch: MindMapBranch): number => {
-    if (!branch.children.length) return Math.max(ROW, CARD_HEIGHT);
-    const children = branch.children.map(familyHeight);
-    return Math.max(CARD_HEIGHT, children.reduce((total, height) => total + height, 0) + ROW_GAP * (children.length - 1));
+  return {
+    cards,
+    links,
+    width: Math.ceil(Math.max(...cards.map((card) => card.x + card.width))),
+    height: Math.ceil(Math.max(...cards.map((card) => card.y + card.height))),
   };
-
-  const placed: Placed[] = [];
-  const walk = (branch: MindMapBranch, depth: number, id: string, top: number) => {
-    const height = familyHeight(branch);
-    const children = branch.children;
-    const childrenHeight = children.length
-      ? children.map(familyHeight).reduce((total, value) => total + value, 0) + ROW_GAP * (children.length - 1)
-      : 0;
-    const middle = children.length ? top + childrenHeight / 2 : top + height / 2;
-    placed.push({ branch, depth, id, width: widths[depth] ?? MIN_CARD_WIDTH, height, middle });
-    let cursor = top + (height - childrenHeight) / 2;
-    children.forEach((child, index) => {
-      const childHeight = familyHeight(child);
-      walk(child, depth + 1, `${id}.${index}`, cursor);
-      cursor += childHeight + ROW_GAP;
-    });
-  };
-  walk(root, 0, "0", 0);
-
-  const cards: MindMapCard[] = placed.map((entry) => ({
-    id: entry.id,
-    depth: entry.depth,
-    text: entry.branch.text,
-    x: columns[entry.depth] ?? 0,
-    y: entry.middle - CARD_HEIGHT / 2,
-    width: entry.width,
-    height: CARD_HEIGHT,
-  }));
-  const byId = new Map(cards.map((card) => [card.id, card]));
-
-  const links: MindMapLink[] = [];
-  for (const entry of placed) {
-    entry.branch.children.forEach((_child, index) => {
-      const to = byId.get(`${entry.id}.${index}`);
-      const from = byId.get(entry.id);
-      if (!from || !to) return;
-      const x1 = from.x + from.width;
-      const y1 = from.y + from.height / 2;
-      const x2 = to.x;
-      const y2 = to.y + to.height / 2;
-      const reach = Math.max(18, (x2 - x1) / 2);
-      links.push({ from: from.id, to: to.id, path: `M ${x1} ${y1} C ${x1 + reach} ${y1}, ${x2 - reach} ${y2}, ${x2} ${y2}` });
-    });
-  }
-
-  const width = cards.reduce((most, card) => Math.max(most, card.x + card.width), MIN_CARD_WIDTH);
-  const height = placed.reduce((most, entry) => Math.max(most, entry.middle + entry.height / 2), CARD_HEIGHT);
-  return { cards, links, width: Math.round(width), height: Math.round(height) };
-}
-
-/** The line the caret sits on, in the outline. */
-function caretLine(text: string, caret: number): number {
-  const before = text.slice(0, Math.max(0, Math.min(caret, text.length)));
-  const at = before.split(/\r?\n/).length - 1;
-  // A caret at the very start of a line belongs to that line.
-  return at >= 0 ? at : 0;
-}
-
-/**
- * `+ Branch`: a new line after the caret's own, at the same depth, so Enter
- * in an outline and this press build the same shape. `+ Child`: a line one
- * level deeper, under the caret's own, so a branch can grow without typing
- * spaces first.
- */
-export function addOutlineLine(text: string, caret: number, text_after: string, asChild: boolean): { text: string; caret: number } {
-  const lines = text.split(/\r?\n/);
-  const at = caretLine(text, caret);
-  const line = lines[at] ?? "";
-  const depth = Math.floor(lineIndent(line) / 2);
-  const nextDepth = asChild ? depth + 1 : depth;
-  const added = branchLine(text_after, nextDepth);
-  lines.splice(at + 1, 0, added);
-  const joined = lines.join("\n");
-  const caretAt = lines.slice(0, at + 1).join("\n").length + 1 + added.length;
-  return { text: joined, caret: caretAt };
 }
 
 /** Everything the map says, for a reader who is not looking at the picture. */

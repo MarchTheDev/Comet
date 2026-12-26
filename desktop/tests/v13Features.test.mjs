@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
-import { addOutlineLine, layoutMindMap, lineIndent, outlineLines, parseOutline } from '../../shared/ts/mindMap.ts';
+import { formatOutline, layoutMindMap, lineIndent, moveBranch, outlineLines, parseOutline, pastedBranches, readMapOptions, takeBranch, writeMapOptions } from '../../shared/ts/mindMap.ts';
 import { fileKind, fileKindLabel } from '../src/utils/fileTypes.ts';
 import { displayEntryName, preserveRenamedExtension } from '../src/utils/vault.ts';
 import { isNoteSurfacePath, noteSurfacePath, surfaceFolder, surfaceNotePath } from '../src/utils/noteSurface.ts';
@@ -33,18 +33,27 @@ console.log('\na mind map is an outline, drawn');
   check('a branch is joined to its parent by one curve', layout.links.length === 4 && layout.links.every((link) => link.path.startsWith('M ')));
   check('the picture is as big as the cards in it', layout.width > 0 && layout.height > 0);
 
-  const branched = addOutlineLine('Root\n  One', 6, 'New branch', false);
-  check('+ Branch writes a line at the same depth', branched.text === 'Root\n  One\n  New branch');
-  const child = addOutlineLine('Root\n  One', 6, 'New branch', true);
-  check('+ Child writes a line one step deeper', child.text === 'Root\n  One\n    New branch');
-  check('and the caret waits in the line it wrote', child.text.slice(child.caret - 'New branch'.length, child.caret) === 'New branch');
+  const overlaps = (cards) => cards.some((a, i) => cards.some((b, j) => i < j && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height));
+  const both = layoutMindMap(root, 'both');
+  const centre = both.cards.find((card) => card.id === '0');
+  check('a map can grow to both sides of its centre', both.cards.some((card) => card.x > centre.x) && both.cards.some((card) => card.x < centre.x));
+  const left = layoutMindMap(root, 'left');
+  check('or to the left', left.cards.every((card) => card.id === '0' || card.x < left.cards.find((other) => other.id === '0').x));
+  check('and no card ever lies on another', [layout, both, left].every((one) => !overlaps(one.cards) && one.cards.every((card) => card.x >= 0 && card.y >= 0)));
 
-  // Branches are written on the map itself, as in AFFiNE: every card knows
-  // which line of the outline it is, and pressing it lands there.
-  const view = read('src/utils/mindMapExtension.ts');
-  check('a card carries the branch it draws', view.includes('item.dataset.mindmapCard = card.id') && view.includes("if (!target) return;"));
-  check('a press on a card puts the caret on that branch\'s line, with its words taken', view.includes('this.lineAt.get(id)') && view.includes('TextSelection.create(view.state.doc, from, Math.max(from, to))'));
-  check('the outline is a press away, not a third of every map', view.includes('comet-mindmap-words') && view.includes('this.outline.hidden = words.trim() ? !this.wordsOpen : false;'));
+  check('the tree is written back as the outline it came from', formatOutline(root) === outline);
+  check('a branch with no words still holds its place', formatOutline({ text: 'A', children: [{ text: ' ', children: [{ text: 'b', children: [] }] }] }) === 'A\n  New branch\n    b');
+  const moved = (id, target, place) => { const tree = parseOutline(outline); const landed = moveBranch(tree, id, target, place); return [landed, formatOutline(tree)]; };
+  check('a branch moves under another with all it holds', String(moved('0.1', '0.0', 'into')) === '0.0.0,Central idea\n  First branch\n    Second branch\n      Deeper\n  Third');
+  check('or beside one, past where it stood', String(moved('0.0', '0.2', 'before')) === '0.1,Central idea\n  Second branch\n    Deeper\n  First branch\n  Third');
+  check('but never into itself, and the centre stays', moved('0.1', '0.1.0', 'into')[0] === '' && moved('0', '0.1', 'into')[0] === '' && moved('0.1', '0.1.0', 'into')[1] === outline);
+  const without = parseOutline(outline); takeBranch(without, '0.1');
+  check('a branch is removed with what hangs from it', formatOutline(without) === 'Central idea\n  First branch\n  Third');
+  check('a pasted list becomes branches', formatOutline({ text: 'x', children: pastedBranches('- a\n  - [ ] b\n- c') }) === 'x\n  a\n    b\n  c');
+  const folded = parseOutline(outline);
+  const shownAs = readMapOptions('both outline folded=2,3', folded);
+  check('how a map is shown is read from its fence and written back', shownAs.side === 'both' && shownAs.look === 'outline' && writeMapOptions('both', 'outline', folded) === 'both outline folded=2' && writeMapOptions('right', 'color', root) === '');
+  check('a folded branch hides what is under it', layoutMindMap(folded).cards.length === 4);
 }
 
 console.log('\nthe edgeless surface');
@@ -126,8 +135,33 @@ console.log('\nthe mind map block holds its words as a fence');
   const map = make('```mindmap\nRoot\n  A\n  B\n```');
   check('a ```mindmap fence is read as a map', map.getJSON().content?.[0]?.type === 'mindMap');
   check('the map is drawn, with a card for each branch', map.view.dom.querySelectorAll('.comet-mindmap-card').length === 3);
-  check('the outline under the picture is the same words', (map.view.dom.querySelector('.comet-mindmap-outline code')?.textContent ?? '').includes('A'));
   check('and the map is written back as the fence it came from', map.getMarkdown().trim() === '```mindmap\nRoot\n  A\n  B\n```');
+
+  const card = (editor, id) => editor.view.dom.querySelector(`[data-mindmap-card="${id}"]`);
+  const key = (target, name, more = {}) => target.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...more }));
+  const type = (words) => { const field = document.activeElement; field.value = words; field.dispatchEvent(new dom.window.Event('input', { bubbles: true })); };
+  const words = (editor) => editor.getMarkdown().trim().split('\n').slice(1, -1).join('\n');
+  card(map, '0.0').focus();
+  key(card(map, '0.0'), 'Tab'); type('C'); key(document.activeElement, 'Enter');
+  check('Tab grows a branch and it is written in place', words(map) === 'Root\n  A\n    C\n  B' && document.activeElement === card(map, '0.0.0'));
+  key(document.activeElement, 'Enter'); type('D');
+  check('Enter puts the next one beside it, and it is in the note as it is typed', words(map) === 'Root\n  A\n    C\n    D\n  B');
+  type('');
+  key(document.activeElement, 'Enter');
+  check('a card left empty keeps the words it had', words(map) === 'Root\n  A\n    C\n    New branch\n  B');
+  key(document.activeElement, 'Delete');
+  check('Delete removes it and stays in the map', words(map) === 'Root\n  A\n    C\n  B' && document.activeElement === card(map, '0.0.0'));
+  key(document.activeElement, 'z', { ctrlKey: true });
+  check('and it can be undone from the map', words(map) === 'Root\n  A\n    C\n    New branch\n  B' && map.view.dom.contains(document.activeElement));
+  card(map, '0.0').querySelector('.comet-mindmap-fold').click();
+  map.view.dom.querySelector('[data-side="both"]').click();
+  check('a fold and the side are kept in the fence', map.getMarkdown().startsWith('```mindmap both folded=1\n') && !card(map, '0.0.0'));
+  const again = make(map.getMarkdown());
+  check('and read back from it', again.getMarkdown() === map.getMarkdown() && !card(again, '0.0.0'));
+  again.setEditable(false);
+  card(again, '0.0').querySelector('.comet-mindmap-fold').click();
+  check('a map that is only read can be unfolded without changing the note', Boolean(card(again, '0.0.0')) && again.getMarkdown() === map.getMarkdown());
+  again.destroy();
 
   const plain = make('```js\nconsole.log(1)\n```');
   check('every other fence stays a code block', plain.getJSON().content?.[0]?.type === 'codeBlock' && plain.getJSON().content?.[0]?.attrs?.language === 'js');

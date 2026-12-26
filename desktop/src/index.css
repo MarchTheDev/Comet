@@ -4582,27 +4582,6 @@ button.whiteboard-file-head { touch-action: none; }
 @media (hover: none) { .subscription-row-actions .subscription-edit, .subscription-delete-row { opacity: 1; } }
 
 
-/* A mind map in a note (shared/ts/mindMapNode.ts): the picture on top, drawn
-   from the outline under it, and the outline itself where the words live. */
-.comet-mindmap { margin: 16px 0 20px; padding: 12px 14px 12px; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, var(--panel-soft) 70%, var(--panel)); }
-.comet-mindmap-head { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
-.comet-mindmap-title { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: calc(9.5px * var(--interface-text-scale, 1)); font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
-.comet-mindmap-title svg { width: 14px; height: 14px; }
-.comet-mindmap-add { margin-left: 4px; padding: 3px 8px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 999px; background: var(--panel); font-size: calc(10.5px * var(--interface-text-scale, 1)); font-weight: 650; cursor: pointer; }
-.comet-mindmap-add:first-of-type { margin-left: auto; }
-.comet-mindmap-add:hover { color: var(--accent-ink); border-color: var(--accent); background: var(--accent-soft); }
-.comet-mindmap-map { position: relative; min-height: 96px; margin: 0 -4px; overflow: auto; }
-.comet-mindmap-links { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; }
-.comet-mindmap-links path { fill: none; stroke: color-mix(in srgb, var(--accent) 52%, var(--border)); stroke-width: 1.6; }
-.comet-mindmap-cards { position: absolute; inset: 0; }
-.comet-mindmap-card { position: absolute; display: flex; align-items: center; height: 34px; padding: 0 11px; overflow: hidden; color: var(--text); border: 1px solid var(--border); border-radius: 9px; background: var(--panel); box-shadow: 0 1px 2px #0a1a2410; font-size: calc(12.5px * var(--interface-text-scale, 1)); font-weight: 550; white-space: nowrap; text-overflow: ellipsis; }
-.comet-mindmap-card.is-root { color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 65%, transparent); background: var(--accent-soft); font-weight: 700; }
-.comet-mindmap-outline { margin: 12px 0 0; padding: 8px 10px; overflow-x: auto; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--panel) 80%, transparent); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: calc(11.5px * var(--interface-text-scale, 1)); line-height: 1.55; white-space: pre-wrap; }
-.comet-mindmap-outline code { padding: 0; color: inherit; background: none; font: inherit; }
-.comet-mindmap-outline[hidden] { display: none; }
-/* The block a reader sees when the picture cannot be drawn (a phone, a
-   plain Markdown view): the fence, in place, unchanged. */
-pre.comet-mindmap-outline-only { margin: 14px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--panel-soft); font-size: .9em; }
 
 /* The `/` menu (shared/ts/triggerMenus.ts): what a line can become. It is
    drawn row for row like the Turn into list in the bar over a selection — one
@@ -4632,27 +4611,6 @@ pre.comet-mindmap-outline-only { margin: 14px 0; padding: 10px 12px; border: 1px
    was clipped, and a clipped menu cannot be pressed. */
 .comet-trigger-submenu { position: fixed; z-index: 3200; min-width: 158px; max-height: min(320px, 60vh); overflow-y: auto; padding: 5px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); box-shadow: 0 2px 8px #0002, 0 16px 36px #0004; animation: comet-trigger-in .1s ease-out; }
 
-/* A mind map in a note (shared/ts/mindMapNode.ts): the picture on top, drawn
-   from the outline under it, and the outline itself where the words live. */
-.comet-mindmap { margin: 16px 0 20px; padding: 12px 14px 12px; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, var(--panel-soft) 70%, var(--panel)); }
-.comet-mindmap-head { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
-.comet-mindmap-title { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: calc(9.5px * var(--interface-text-scale, 1)); font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
-.comet-mindmap-title svg { width: 14px; height: 14px; }
-.comet-mindmap-add { margin-left: 4px; padding: 3px 8px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 999px; background: var(--panel); font-size: calc(10.5px * var(--interface-text-scale, 1)); font-weight: 650; cursor: pointer; }
-.comet-mindmap-add:first-of-type { margin-left: auto; }
-.comet-mindmap-add:hover { color: var(--accent-ink); border-color: var(--accent); background: var(--accent-soft); }
-.comet-mindmap-map { position: relative; min-height: 96px; margin: 0 -4px; overflow: auto; }
-.comet-mindmap-links { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; }
-.comet-mindmap-links path { fill: none; stroke: color-mix(in srgb, var(--accent) 52%, var(--border)); stroke-width: 1.6; }
-.comet-mindmap-cards { position: absolute; inset: 0; }
-.comet-mindmap-card { position: absolute; display: flex; align-items: center; height: 34px; padding: 0 11px; overflow: hidden; color: var(--text); border: 1px solid var(--border); border-radius: 9px; background: var(--panel); box-shadow: 0 1px 2px #0a1a2410; font-size: calc(12.5px * var(--interface-text-scale, 1)); font-weight: 550; white-space: nowrap; text-overflow: ellipsis; }
-.comet-mindmap-card.is-root { color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 65%, transparent); background: var(--accent-soft); font-weight: 700; }
-.comet-mindmap-outline { margin: 12px 0 0; padding: 8px 10px; overflow-x: auto; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--panel) 80%, transparent); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: calc(11.5px * var(--interface-text-scale, 1)); line-height: 1.55; white-space: pre-wrap; }
-.comet-mindmap-outline code { padding: 0; color: inherit; background: none; font: inherit; }
-.comet-mindmap-outline[hidden] { display: none; }
-/* The block a reader sees when the picture cannot be drawn (a phone, a
-   plain Markdown view): the fence, in place, unchanged. */
-pre.comet-mindmap-outline-only { margin: 14px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--panel-soft); font-size: .9em; }
 
 /* --- The edgeless surface, drawn the way AFFiNE draws one -----------------
    A card on an infinite plane is a sheet of paper lying on it: white, a hair
@@ -4730,41 +4688,96 @@ pre.comet-mindmap-outline-only { margin: 14px 0; padding: 10px 12px; border: 1px
 }
 
 /* --- The mind map, drawn the way AFFiNE draws one ------------------------
-   Branches are written on the map: a card is a press away from the words it
-   holds, and the outline under it — the Markdown the note keeps — is opened
-   by the Words press rather than sitting under every map. */
+   Branches are written, moved and folded on the map (utils/mindMapExtension.ts).
+   Each first-level branch has a colour, and everything under it shares it. */
 .comet-mindmap {
+  --tone: var(--accent);
   margin: 18px 0 22px;
-  padding: 12px 14px 14px;
   border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
   border-radius: 13px;
   background: color-mix(in srgb, var(--panel) 92%, var(--panel-soft));
+  user-select: none;
+  -webkit-user-select: none;
 }
-.comet-mindmap-head { gap: 4px; margin-bottom: 12px; }
-.comet-mindmap-add { padding: 3px 9px; border-radius: 7px; font-weight: 600; }
-.comet-mindmap-add.is-on { color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: var(--accent-soft); }
-.comet-mindmap-map { min-height: 120px; margin: 0; padding: 6px 4px; }
-.comet-mindmap-links path { stroke: color-mix(in srgb, var(--accent) 42%, var(--border)); stroke-width: 1.5; }
+.comet-mindmap.ProseMirror-selectednode { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); outline: 0; }
+.comet-mindmap-head { display: flex; align-items: center; gap: 4px; padding: 6px 8px; color: var(--text-muted); }
+.comet-mindmap-press { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 26px; height: 26px; padding: 0 5px; color: var(--text-secondary); border: 0; border-radius: 7px; background: none; font: inherit; font-size: calc(12px * var(--interface-text-scale, 1)); font-weight: 600; line-height: 1; cursor: pointer; }
+.comet-mindmap-press svg { width: 16px; height: 16px; }
+.comet-mindmap-press:hover { color: var(--text); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.comet-mindmap-press[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent-soft); }
+.comet-mindmap-press:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.comet-mindmap-add { padding: 0 8px 0 5px; }
+.comet-mindmap-choice { display: flex; flex: 0 0 auto; gap: 1px; padding-right: 4px; margin-right: 2px; border-right: 1px solid var(--border); }
+.comet-mindmap-hint { flex: 1 1 0; min-width: 0; overflow: hidden; font-size: calc(11px * var(--interface-text-scale, 1)); white-space: nowrap; text-overflow: ellipsis; opacity: 0; transition: opacity .12s ease; }
+.comet-mindmap:focus-within .comet-mindmap-hint { opacity: 1; }
+.comet-mindmap-hint kbd { margin-left: 5px; padding: 1px 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--panel); font: inherit; font-weight: 650; }
+.comet-mindmap-swatch { width: 14px; height: 14px; border: 1.5px solid #8b6fd6; border-radius: 4px; }
+.comet-mindmap-swatch.is-color { background: #8b6fd666; }
+.comet-mindmap-swatch.is-plain { border-color: var(--text-muted); }
+.comet-mindmap.is-read-only .comet-mindmap-head, .comet-mindmap.is-read-only .comet-mindmap-more { display: none; }
+
+.comet-mindmap-map { padding: 6px 0 14px; overflow-x: auto; overflow-y: hidden; cursor: grab; }
+.comet-mindmap-map:active { cursor: grabbing; }
+.comet-mindmap-sizer { position: relative; margin: 0 auto; }
+.comet-mindmap-canvas { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.comet-mindmap-links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.comet-mindmap-links path { fill: none; stroke: color-mix(in srgb, var(--tone) 75%, var(--panel)); stroke-width: 2; stroke-linecap: round; }
+.comet-mindmap [data-tone="0"] { --tone: #8b6fd6; }
+.comet-mindmap [data-tone="1"] { --tone: #d6609f; }
+.comet-mindmap [data-tone="2"] { --tone: #dd8440; }
+.comet-mindmap [data-tone="3"] { --tone: #c4a01f; }
+.comet-mindmap [data-tone="4"] { --tone: #4fa565; }
+.comet-mindmap [data-tone="5"] { --tone: #35a3a0; }
+.comet-mindmap[data-look="plain"] [data-tone] { --tone: var(--text-muted); }
+
 .comet-mindmap-card {
-  height: 32px;
-  padding: 0 11px;
-  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
-  border-radius: 8px;
+  position: absolute;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 48px;
+  max-width: 240px;
+  padding: 6px 12px;
+  color: var(--text);
+  border: 1.5px solid color-mix(in srgb, var(--tone) 60%, var(--panel));
+  border-radius: 9px;
   background: var(--panel);
-  box-shadow: 0 1px 2px #0a1a240f;
-  font-size: calc(12.5px * var(--interface-text-scale, 1));
-  font-weight: 550;
-  cursor: text;
-  transition: border-color .12s ease, box-shadow .12s ease, background-color .12s ease;
-}
-.comet-mindmap-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); box-shadow: 0 2px 8px #0a1a2418; }
-.comet-mindmap-card.is-root {
-  height: 36px;
-  padding: 0 14px;
-  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-  background: color-mix(in srgb, var(--accent-soft) 70%, var(--panel));
-  color: var(--accent-ink);
   font-size: calc(13px * var(--interface-text-scale, 1));
-  font-weight: 650;
+  font-weight: 550;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+  touch-action: none;
 }
-.comet-mindmap-outline { margin-top: 12px; border-radius: 9px; }
+.comet-mindmap[data-look="color"] .comet-mindmap-card { border-color: transparent; background: color-mix(in srgb, var(--tone) 20%, var(--panel)); }
+.comet-mindmap .comet-mindmap-card.is-root { padding: 9px 18px; color: var(--panel); border-color: transparent; border-radius: 12px; background: var(--accent-ink); font-size: calc(15px * var(--interface-text-scale, 1)); font-weight: 700; }
+.comet-mindmap-card.is-empty .comet-mindmap-text { opacity: .6; }
+.comet-mindmap-card:hover { z-index: 2; }
+.comet-mindmap-card:focus, .comet-mindmap-card:focus-within { z-index: 3; outline: 2px solid var(--accent); outline-offset: 2px; }
+.comet-mindmap-text { display: block; overflow-wrap: anywhere; white-space: pre-wrap; }
+/* The field lies exactly over the words, which stay to give the card its size. */
+.comet-mindmap-card.is-writing { cursor: text; }
+.comet-mindmap-card.is-writing .comet-mindmap-text { visibility: hidden; }
+.comet-mindmap-field { position: absolute; inset: 0; box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: inherit; overflow: hidden; color: inherit; border: 0; border-radius: inherit; outline: 0; background: none; font: inherit; letter-spacing: inherit; text-align: inherit; overflow-wrap: anywhere; white-space: pre-wrap; resize: none; user-select: text; -webkit-user-select: text; }
+
+/* What stands where a card grows: the fold on its curve, then the plus. The
+   strip touches the card, so reaching for the plus never leaves it. */
+.comet-mindmap-grow { position: absolute; top: 50%; left: 100%; display: flex; align-items: center; gap: 3px; padding: 5px 0 5px 5px; transform: translateY(-50%); }
+.comet-mindmap-card[data-side="left"] .comet-mindmap-grow { right: 100%; left: auto; flex-direction: row-reverse; padding: 5px 5px 5px 0; }
+.comet-mindmap-grow button { display: grid; flex: 0 0 auto; place-items: center; min-width: 18px; height: 18px; padding: 0; color: var(--text-secondary); border: 1.5px solid var(--tone); border-radius: 9px; background: var(--panel); font: inherit; font-size: 10.5px; font-weight: 700; line-height: 1; opacity: 0; cursor: pointer; }
+.comet-mindmap-grow button[hidden] { display: none; }
+.comet-mindmap-card:is(:hover, :focus, :focus-within) .comet-mindmap-grow button, .comet-mindmap-grow button.is-folded { opacity: 1; }
+.comet-mindmap-grow .is-folded { padding: 0 4px; color: var(--panel); background: var(--tone); }
+.comet-mindmap-more svg { width: 12px; height: 12px; stroke-width: 2.6; }
+.comet-mindmap-grow button:hover { color: var(--panel); background: var(--tone); }
+@media (hover: none) { .comet-mindmap-grow button { opacity: 1; } }
+
+/* A branch being carried, and where it would land. */
+.comet-mindmap-card.is-lifted { opacity: .35; }
+.comet-mindmap-card.is-ghost { z-index: 5; outline: 0; box-shadow: 0 8px 22px -8px #0a1a2466; opacity: .92; pointer-events: none; }
+.comet-mindmap-card.is-ghost .comet-mindmap-grow { display: none; }
+.comet-mindmap-card.is-drop { outline: 2px dashed var(--accent); outline-offset: 3px; }
+.comet-mindmap-drop { position: absolute; z-index: 4; height: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; }
+.comet-mindmap-drop[hidden] { display: none; }
+/* The block a reader sees when the picture cannot be drawn (a phone, a
+   plain Markdown view): the fence, in place, unchanged. */
+pre.comet-mindmap-outline-only { margin: 14px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--panel-soft); font-size: .9em; }

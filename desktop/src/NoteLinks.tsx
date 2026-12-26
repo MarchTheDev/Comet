@@ -1,11 +1,12 @@
-import { useEffect, useState, type MouseEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { ChevronDown, ChevronRight, FileText } from "lucide-react";
 import { findBacklinks, type Backlink } from "./utils/backlinks";
+import { motionAllowed } from "./utils/useGlide";
 import { fileName, noteTitle, type Entry } from "./utils/vault";
 import { onNoteWritten } from "./utils/vaultBridge";
 
-/** The headings of the note, beside it: press one to go there. The one being read is marked. */
+/** The headings of the note, as a stack of bars at its edge that opens into their names when pointed at. Press one to go there; the one being read is marked. */
 export function NoteOutline({ editor, scroller }: { editor: Editor; scroller: RefObject<HTMLElement | null> }) {
   const headings = useEditorState({ editor, selector: ({ editor: current }) => {
     const found: { level: number; text: string; pos: number }[] = [];
@@ -29,11 +30,14 @@ export function NoteOutline({ editor, scroller }: { editor: Editor; scroller: Re
     host.addEventListener("scroll", look, { passive: true });
     return () => host.removeEventListener("scroll", look);
   }, [editor, headings, scroller]);
+  // With more headings than fit, the one being read stays in sight.
+  const list = useRef<HTMLElement>(null);
+  useEffect(() => { const nav = list.current, at = nav?.querySelector<HTMLElement>(".active"); if (nav && at) nav.scrollTop = at.offsetTop - nav.clientHeight / 2; }, [reading]);
   const top = Math.min(...headings.map((heading) => heading.level));
-  return <aside className="note-outline" aria-label="Outline"><nav>
+  return <aside className="note-outline" aria-label="Outline"><nav ref={list}>
     <span className="note-outline-title">OUTLINE</span>
     {!headings.length && <p>Headings you add to this note show up here.</p>}
-    {headings.map((heading, index) => <button key={`${index}:${heading.text}`} type="button" title={heading.text} className={index === reading ? "active" : ""} aria-current={index === reading ? "location" : undefined} style={{ paddingLeft: 10 + (heading.level - top) * 12 }} onClick={() => { const dom = editor.view.nodeDOM(heading.pos); if (dom instanceof HTMLElement) dom.scrollIntoView({ block: "start" }); }}>{heading.text}</button>)}
+    {headings.map((heading, index) => <button key={`${index}:${heading.text}`} type="button" title={heading.text} className={index === reading ? "active" : ""} aria-current={index === reading ? "location" : undefined} style={{ "--depth": heading.level - top } as CSSProperties} onClick={() => { const dom = editor.view.nodeDOM(heading.pos); if (dom instanceof HTMLElement) dom.scrollIntoView({ block: "start", behavior: motionAllowed() ? "smooth" : "auto" }); }}>{heading.text}</button>)}
   </nav></aside>;
 }
 

@@ -544,7 +544,7 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 :root[data-theme="dark"] .sample-badge > span { background: #8fbfb7; }
 :root[data-theme="dark"] .capture-button { color: var(--accent-ink); border-color: var(--border-strong); background: var(--accent-soft); }
 :root[data-theme="dark"] .capture-button:hover { color: var(--text); border-color: #5b7b89; background: var(--accent-soft); }
-:root[data-theme="dark"] .workspace-scroll { background: radial-gradient(ellipse at 86% 0%, #1a2930 0, transparent 42%), var(--canvas); }
+:root[data-theme="dark"] .workspace-row { background: radial-gradient(ellipse at 86% 0%, #1a2930 0, transparent 42%), var(--canvas); }
 :root[data-theme="dark"] .cover-card { background-image: linear-gradient(90deg, rgba(15, 29, 37, .96) 0%, rgba(20, 38, 47, .78) 32%, rgba(23, 39, 49, .20) 72%, rgba(23, 39, 49, .08) 100%), url("/matterhorn.jpg"); box-shadow: 0 12px 30px #0002; }
 :root[data-theme="dark"] .note-card, :root[data-theme="dark"] .overview-card { border-color: var(--border); background: var(--panel); box-shadow: var(--shadow); }
 :root[data-theme="dark"] .document-icon, :root[data-theme="dark"] .overview-file-icon, :root[data-theme="dark"] .overview-empty-icon { color: #a6c6d2; border-color: #30434d; background: #263b45; }
@@ -649,7 +649,7 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 /* Workspace, file organization, and the mountain that lives behind it all. */
 .brand-mark { overflow: hidden; background: transparent !important; box-shadow: none !important; }
 .brand-mark img { display: block; width: 100%; height: 100%; border-radius: var(--radius); }
-.mountain-visible .note-card, .mountain-visible .overview-card, .mountain-visible .media-card { background: color-mix(in srgb, var(--panel) 97%, transparent); }
+.mountain-visible :is(.note-card, .split-side), .mountain-visible .overview-card, .mountain-visible .media-card { background: color-mix(in srgb, var(--panel) 97%, transparent); }
 .app-topbar { display: grid; grid-template-columns: auto minmax(0, 580px) auto; justify-content: space-between; }
 .topbar-left { flex: initial; }
 .topbar-actions { justify-content: flex-end; }
@@ -849,13 +849,13 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 @media (hover: none) { .workspace-entry-more { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
 /* Let the mountain remain visible behind every workspace view without competing with text. */
-.mountain-visible .workspace-scroll, :root[data-theme="dark"] .mountain-visible .workspace-scroll { background-position: right center, center; background-size: min(1200px, 100%) auto, cover; }
-:root[data-theme="dark"] .mountain-visible .note-card, :root[data-theme="dark"] .mountain-visible .overview-card, :root[data-theme="dark"] .mountain-visible .media-card { background: color-mix(in srgb, var(--panel) 92%, transparent); }
+.mountain-visible .workspace-row, :root[data-theme="dark"] .mountain-visible .workspace-row { background-position: right center, center; background-size: min(1200px, 100%) auto, cover; }
+:root[data-theme="dark"] .mountain-visible :is(.note-card, .split-side), :root[data-theme="dark"] .mountain-visible .overview-card, :root[data-theme="dark"] .mountain-visible .media-card { background: color-mix(in srgb, var(--panel) 92%, transparent); }
 
 /* The original Matterhorn photo is always present, softened behind content. */
 .mountain-visible .sidebar, :root[data-theme="dark"] .mountain-visible .sidebar { background-image: none; }
-.mountain-visible .workspace-scroll { background-image: linear-gradient(#f4f8f9cc, #f4f8f9e8), url("/matterhorn.jpg"); background-position: center, center; background-size: cover; background-repeat: no-repeat; background-attachment: local; }
-:root[data-theme="dark"] .mountain-visible .workspace-scroll { background-image: linear-gradient(#101921c9, #101921e8), url("/matterhorn.jpg"); background-position: center, center; background-size: cover; background-repeat: no-repeat; }
+.mountain-visible .workspace-row { background-image: linear-gradient(#f4f8f9cc, #f4f8f9e8), url("/matterhorn.jpg"); background-position: center, center; background-size: cover; background-repeat: no-repeat; }
+:root[data-theme="dark"] .mountain-visible .workspace-row { background-image: linear-gradient(#101921c9, #101921e8), url("/matterhorn.jpg"); background-position: center, center; background-size: cover; background-repeat: no-repeat; }
 .workspace-parent { display: inline-flex; margin: 0 0 12px; }
 
 /* Additional dark palettes. */
@@ -863,9 +863,9 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 :root[data-palette="rubellite"] { --canvas: #20171c; --panel: #2c1c25; --panel-raised: #35242e; --panel-soft: #402a36; --border: #523341; --border-strong: #795364; --text: #f3e4eb; --text-secondary: #d5b7c5; --text-muted: #b796a6; --accent: #e49ab9; --accent-ink: #f4c2d5; --accent-soft: #543241; }
 :root[data-palette="navy"] { --canvas: #101725; --panel: #19263a; --panel-raised: #20304a; --panel-soft: #263955; --border: #334a68; --border-strong: #536c91; --text: #e2ebf9; --text-secondary: #b3c6dd; --text-muted: #8da6c6; --accent: #8bb7ec; --accent-ink: #c1dcff; --accent-soft: #2a4363; }
 :root[data-palette] .settings-card, :root[data-palette] .settings-aside-card { background: var(--panel); }
-:root[data-palette="emerald"] .workspace-scroll { background-image: linear-gradient(#0e1b19c9, #0e1b19e8), url("/matterhorn.jpg") !important; }
-:root[data-palette="rubellite"] .workspace-scroll { background-image: linear-gradient(#20171cc9, #20171ce8), url("/matterhorn.jpg") !important; }
-:root[data-palette="navy"] .workspace-scroll { background-image: linear-gradient(#101725c9, #101725e8), url("/matterhorn.jpg") !important; }
+:root[data-palette="emerald"] .workspace-row { background-image: linear-gradient(#0e1b19c9, #0e1b19e8), url("/matterhorn.jpg") !important; }
+:root[data-palette="rubellite"] .workspace-row { background-image: linear-gradient(#20171cc9, #20171ce8), url("/matterhorn.jpg") !important; }
+:root[data-palette="navy"] .workspace-row { background-image: linear-gradient(#101725c9, #101725e8), url("/matterhorn.jpg") !important; }
 .theme-preview-emerald { background: #203832; } .theme-preview-emerald::before { background: #0e1b19; } .theme-preview-emerald span { background: #7acaa0; }
 .theme-preview-rubellite { background: #402a36; } .theme-preview-rubellite::before { background: #20171c; } .theme-preview-rubellite span { background: #e49ab9; }
 .theme-preview-navy { background: #263955; } .theme-preview-navy::before { background: #101725; } .theme-preview-navy span { background: #8bb7ec; }
@@ -1454,8 +1454,8 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 /* Palettes inspired by 0807 (light and dark), alongside Comet's own themes. */
 :root[data-palette="0807-light"] { --canvas:#f6f8fc; --panel:#fff; --panel-raised:#fff; --panel-soft:#f6f8fc; --border:#dee4ef; --border-strong:#c4cddd; --text:#333f5c; --text-secondary:#5b6882; --text-muted:#5b667d; --accent:#c43f41; --accent-ink:#b73e42; --accent-soft:#fbe9e9; }
 :root[data-palette="0807-dark"] { --canvas:#1d2331; --panel:#262e42; --panel-raised:#262e42; --panel-soft:#303a51; --border:#3a4460; --border-strong:#586580; --text:#e9edf6; --text-secondary:#c0cadc; --text-muted:#a7b1c8; --accent:#f0837c; --accent-ink:#ffc0b8; --accent-soft:#513b49; }
-:root[data-palette="0807-light"] .workspace-scroll { background-image:linear-gradient(#f6f8fcd9,#f6f8fce8),url("/matterhorn.jpg") !important; }
-:root[data-palette="0807-dark"] .workspace-scroll { background-image:linear-gradient(#1d2331c9,#1d2331e8),url("/matterhorn.jpg") !important; }
+:root[data-palette="0807-light"] .workspace-row { background-image:linear-gradient(#f6f8fcd9,#f6f8fce8),url("/matterhorn.jpg") !important; }
+:root[data-palette="0807-dark"] .workspace-row { background-image:linear-gradient(#1d2331c9,#1d2331e8),url("/matterhorn.jpg") !important; }
 .theme-preview-0807-light { background:#fff; } .theme-preview-0807-light::before { background:#f6f8fc; } .theme-preview-0807-light span { background:#e25c5c; }
 .theme-preview-0807-dark { background:#262e42; } .theme-preview-0807-dark::before { background:#1d2331; } .theme-preview-0807-dark span { background:#f0837c; }
 .brain-root text, .brain-node text { font-family:inherit; font-size:calc(16px * var(--interface-text-scale,1)); font-weight:600; }
@@ -1517,7 +1517,7 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 :root[data-palette="frog"] { --canvas:#111a10; --panel:#1a2618; --panel-raised:#1a2618; --panel-soft:#22301c; --border:#2f4229; --border-strong:#526d49; --text:#eaf3e2; --text-secondary:#c9ddc1; --text-muted:#a9c19e; --accent:#72c14e; --accent-ink:#a2e582; --accent-soft:#30452b; }
 :root[data-palette="nightjar"] { --canvas:#07080d; --panel:#10131c; --panel-raised:#10131c; --panel-soft:#0f1a2b; --border:#1e2a44; --border-strong:#3e577a; --text:#e6efff; --text-secondary:#becde5; --text-muted:#a0b0cc; --accent:#00a3e8; --accent-ink:#6cd8ff; --accent-soft:#123149; }
 :root[data-palette="onyx"] { --canvas:#050505; --panel:#0e0e0e; --panel-raised:#0e0e0e; --panel-soft:#141414; --border:#232323; --border-strong:#55534c; --text:#e9e6df; --text-secondary:#c9c6bf; --text-muted:#aaa79f; --accent:#d8cfbc; --accent-ink:#eee6d5; --accent-soft:#38352e; }
-:root:is([data-palette="sakura"],[data-palette="matcha"],[data-palette="ember"],[data-palette="gothic"],[data-palette="frog"],[data-palette="nightjar"],[data-palette="onyx"]) .mountain-visible .workspace-scroll { background-image:linear-gradient(color-mix(in srgb,var(--canvas) 84%,transparent),color-mix(in srgb,var(--canvas) 92%,transparent)),url("/matterhorn.jpg") !important; }
+:root:is([data-palette="sakura"],[data-palette="matcha"],[data-palette="ember"],[data-palette="gothic"],[data-palette="frog"],[data-palette="nightjar"],[data-palette="onyx"]) .mountain-visible .workspace-row { background-image:linear-gradient(color-mix(in srgb,var(--canvas) 84%,transparent),color-mix(in srgb,var(--canvas) 92%,transparent)),url("/matterhorn.jpg") !important; }
 .theme-preview-sakura { background:#fdeef4; } .theme-preview-sakura::before { background:#f4d3e0; } .theme-preview-sakura span { background:#cc2f6b; }
 .theme-preview-matcha { background:#f2f7e2; } .theme-preview-matcha::before { background:#dce8c2; } .theme-preview-matcha span { background:#47701f; }
 .theme-preview-ember { background:#2b231e; } .theme-preview-ember::before { background:#201a17; } .theme-preview-ember span { background:#f08c4a; }

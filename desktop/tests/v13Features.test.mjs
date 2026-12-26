@@ -105,7 +105,7 @@ console.log('\nthe line beside a block, and the menu that follows it');
   check('the pair sits a finger\'s width from the words', handle.includes('const width = widget.offsetWidth || 52;') && handle.includes('left - width - 6'));
   check('reaching for it does not move it: the gutter belongs to the block beside it', handle.includes('this.blockAtHeight(event.clientY)') && !handle.includes('.posAtCoords(') && handle.includes('if (this.widget && target && this.widget.contains(target))'));
   check('the plus makes a line and opens no menu', !handle.includes('openSlashMenuAt') && handle.includes('One press, one thing: the plus makes a line'));
-  check('the `/` menu is drawn like the menu behind the line', /\.comet-trigger-menu\s*\{[^}]*border-radius:\s*11px/.test(css) && /\.comet-trigger-menu\s*\{[^}]*padding:\s*5px/.test(css) && (css.match(/\.comet-trigger-menu\s*\{/g) || []).length === 1);
+  check('the `/` menu is drawn like the menu behind the line', /\.comet-trigger-menu\s*\{[^}]*border-radius:\s*var\(--radius-l\)/.test(css) && /\.comet-trigger-menu\s*\{[^}]*padding:\s*5px/.test(css) && (css.match(/\.comet-trigger-menu\s*\{/g) || []).length === 1);
   check('its signs are drawn bare, with no tile behind them', /\.comet-trigger-icon\s*\{[^}]*flex:\s*0 0 18px/.test(css) && !/\.comet-trigger-icon\s*\{[^}]*background:\s*var\(--panel-soft\)/.test(css));
   check('the smaller headings open in a panel of their own, over the menu', read('../shared/ts/triggerMenus.ts').includes('doc.body.appendChild(flyout)') && /\.comet-trigger-submenu\s*\{[^}]*position:\s*fixed;[^}]*z-index:\s*3200/.test(css));
 }

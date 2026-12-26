@@ -512,7 +512,7 @@ console.log('\n.todo board cards');
     !!rowStyle('\\.whiteboard-todo-row:hover, \\.whiteboard-todo-row:focus-within') &&
       rowStyle('\\.todo-card-main:hover, \\.todo-card-main:focus-within,\\s*\\.todo-subtask:hover, \\.todo-subtask:focus-within') ===
         rowStyle('\\.whiteboard-todo-row:hover, \\.whiteboard-todo-row:focus-within') &&
-      /\.todo-card-main, \.todo-subtask\s*\{\s*padding:\s*2px 3px;\s*border-radius:\s*6px/.test(css),
+      /\.todo-card-main, \.todo-subtask\s*\{\s*padding:\s*2px 3px;\s*border-radius:\s*var\(--radius-s\)/.test(css),
   );
   await act(async () => todoRoot.unmount());
 }

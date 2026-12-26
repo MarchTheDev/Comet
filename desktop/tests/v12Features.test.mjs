@@ -245,7 +245,7 @@ console.log('\nround three: the canvas, the table, the templates');
 
   // The table a note makes a moment ago is a table on screen.
   check('a new table is visible: laid out by its cells, not by a stored width', !notes.includes('resizable: true') && css.includes('table-layout: auto') && css.includes('min-width: 100%'));
-  check('the table controls sit on the table, not in a strip above the page', bar.includes('createPortal') && bar.includes('getBoundingClientRect') && css.includes('.table-bar { position: fixed'));
+  check('the table controls sit on the table, not in a strip above the page', bar.includes('host.appendChild(mount)') && bar.includes('getBoundingClientRect') && css.includes('.table-controls { position: absolute'));
 
   // Templates are the Templates box's notes.
   check('a template is not a file on the workspace shelf', templates.includes('isTemplatePath') && app.includes('listedEntries') && app.includes('!isTemplatePath(vaultPath, entry.path)'));

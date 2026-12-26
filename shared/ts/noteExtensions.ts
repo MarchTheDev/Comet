@@ -1,8 +1,8 @@
-import { Extension, InputRule, wrappingInputRule, type Editor, type ExtendedRegExpMatchArray, type JSONContent } from "@tiptap/core";
+import { Extension, InputRule, wrappingInputRule, type Editor, type ExtendedRegExpMatchArray, type JSONContent, type MarkdownParseHelpers, type MarkdownParseResult, type MarkdownToken } from "@tiptap/core";
 import CodeBlock from "@tiptap/extension-code-block";
 import Link from "@tiptap/extension-link";
 import { BulletList, OrderedList, TaskItem, TaskList } from "@tiptap/extension-list";
-import { TableKit } from "@tiptap/extension-table";
+import { Table, TableKit } from "@tiptap/extension-table";
 import Paragraph from "@tiptap/extension-paragraph";
 import Heading from "@tiptap/extension-heading";
 import { MarkdownManager } from "@tiptap/markdown";
@@ -1375,6 +1375,21 @@ const CometGhostText = Extension.create({
   },
 });
 
+/**
+ * Markdown cannot leave out a table's header row, so a table without one is
+ * saved with an empty row in its place. Read back, that row is no header:
+ * kept, it would come back as a blank line each time the header is turned off.
+ * A table with nothing in it at all keeps every row it was made with.
+ */
+const parseTable = Table.config.parseMarkdown as unknown as (token: MarkdownToken, helpers: MarkdownParseHelpers) => MarkdownParseResult;
+const CometTable = Table.extend({
+  parseMarkdown: (token, helpers) => {
+    const written = (cells?: Array<{ text?: string }>) => cells?.some((cell) => cell.text?.trim()) ?? false;
+    const headless = !written(token.header) && token.rows?.some(written);
+    return parseTable(headless ? { ...token, header: undefined } : token, helpers);
+  },
+});
+
 /** Tables, written to the file as ordinary GitHub-flavoured Markdown (`| a | b |`), so a table made here reads everywhere Markdown tables do. */
 export const noteTableExtensions = [
   // Columns can be dragged wider or narrower, which is what "changing the
@@ -1384,7 +1399,8 @@ export const noteTableExtensions = [
   // editor to lay columns out by a stored width left a table that had just
   // been made with no width at all to measure from: a table on screen and
   // nothing in it. It is an ordinary table again, sized by its cells.
-  TableKit.configure({ table: { cellMinWidth: 48, HTMLAttributes: { class: "comet-table" } } }),
+  TableKit.configure({ table: false }),
+  CometTable.configure({ cellMinWidth: 48, HTMLAttributes: { class: "comet-table" } }),
 ];
 
 export const noteBlockExtensions = [

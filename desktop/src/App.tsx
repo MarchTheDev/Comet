@@ -831,7 +831,6 @@ function App() {
       link: current?.isActive("link") ?? false,
       undo: current?.can().undo() ?? false,
       redo: current?.can().redo() ?? false,
-      inTable: current?.isActive("table") ?? false,
     }),
   });
 
@@ -2961,7 +2960,7 @@ function App() {
                   <button className="icon-button note-topbar-act document-more" type="button" aria-label={`More options for ${selectedName}`} title="Note options" onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={17} /></button>
                 </div>
               </div>
-              {viewMode === "write" && <TableBar editor={editor} active={formatting.inTable && !loading} />}
+              {viewMode === "write" && <TableBar editor={editor} active={!loading} />}
               <div className="document-body">
                 {loading ? <div className="document-loading"><LoaderCircle size={18} className="spin" /> Opening your note…</div> : viewMode === "source" ? <textarea ref={sourceRef} readOnly={quitPending} className="source-editor" aria-label={isMarkdown(selectedPath) ? "Markdown source" : "Text editor"} spellCheck={settings.spellcheck} value={isMarkdown(selectedPath) ? toLineView(content) : content} placeholder={isMarkdown(selectedPath) ? "Start writing in Markdown…" : "Start writing…"} onChange={(event) => {
                   // The view leaves out the empty line Markdown needs between two blocks; the file keeps it.

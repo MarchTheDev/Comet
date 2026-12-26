@@ -2159,10 +2159,7 @@ input[type="checkbox"]:not(.setting-toggle):disabled {
 
 .whiteboard-shape .whiteboard-item-header { bottom: calc(100% + 5px); }
 /* The file a canvas was made from: the way back out of a sub-canvas. */
-.canvas-back { display: inline-flex; align-items: center; gap: 5px; margin-top: 7px; padding: 3px 9px 3px 7px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 999px; background: var(--panel-soft); font-size: calc(11px * var(--interface-text-scale, 1)); font-weight: 600; cursor: pointer; }
-.canvas-back:hover { color: var(--accent-ink); border-color: var(--accent); background: var(--accent-soft); }
 /* The breadcrumb's arrow points out of the canvas, so its words stay level. */
-.canvas-back > svg { transform: rotate(225deg); }
 .whiteboard-resize { background: transparent; }
 .whiteboard-resize.is-nw { top: -7px; left: -7px; right: auto; bottom: auto; width: 18px; height: 18px; border-radius: 9px 0 4px 0; cursor: nwse-resize; }
 .whiteboard-resize.is-ne { top: -7px; right: -7px; left: auto; bottom: auto; width: 18px; height: 18px; border-radius: 0 9px 0 4px; cursor: nesw-resize; }
@@ -3791,8 +3788,6 @@ input[type="checkbox"]:not(.setting-toggle):disabled {
 /* Full screen: one panel (a whiteboard, the Tree view, the Brain view) fills the window. */
 .is-full-screen { position: fixed !important; z-index: 30; inset: var(--window-bar-height, 0px) 0 0 0; display: flex; flex-direction: column; width: auto !important; max-width: none !important; margin: 0 !important; padding: 14px 18px 18px; border: 0 !important; border-radius: 0 !important; background: var(--canvas, var(--panel)); box-shadow: none !important; animation: none !important; overflow: hidden; }
 :root[data-morph="panel"] .is-full-screen, :root[data-morph="panel"] .can-full-screen { view-transition-name: comet-morph; }
-.todo-board.whiteboard.is-full-screen > .todo-header { flex: 0 0 auto; margin-bottom: 10px; }
-.todo-board.whiteboard.is-full-screen > .whiteboard-toolbar { flex: 0 0 auto; }
 .todo-board.whiteboard.is-full-screen .whiteboard-stage { flex: 1 1 auto; height: auto; min-height: 0; max-height: none; }
 .full-screen-btn.active { color: var(--accent-ink); border-color: var(--accent); background: var(--accent-soft); }
 /* On Windows the top bar is the title bar: a full-screen panel leaves it in place. */
@@ -3944,11 +3939,6 @@ button.whiteboard-file-head:hover, button.whiteboard-file-head:focus-visible { b
 .whiteboard-dock .whiteboard-shape-hint { padding: 0 6px 0 10px; }
 .whiteboard-dock .whiteboard-pen-width { padding: 0 4px; }
 .whiteboard-dock .whiteboard-pen-width .tool-label { display: none; }
-.whiteboard-dock-title { display: none; gap: 8px; padding: 4px 12px; max-width: min(280px, 30vw); }
-.whiteboard-dock-title strong { overflow: hidden; color: var(--text); font-size: calc(12.5px * var(--interface-text-scale, 1)); text-overflow: ellipsis; white-space: nowrap; }
-.whiteboard-save-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #4fae7b; }
-.whiteboard-save-dot.saving, .whiteboard-save-dot.unsaved { background: #d9a441; }
-.whiteboard-save-dot.error { background: var(--danger, #c0392b); }
 /* Narrow panels: icons only, so the dock stays one line for longer. */
 @container (max-width: 760px) { .whiteboard-dock-tools .tool-label { display: none; } }
 @media (max-width: 900px) { .whiteboard-dock-tools .tool-label { display: none; } .whiteboard-toolbar .whiteboard-dock button { padding: 5px 8px; } }
@@ -3956,16 +3946,7 @@ button.whiteboard-file-head:hover, button.whiteboard-file-head:focus-visible { b
 /* Full screen: the board is the whole window. The heading is put away and the
    tools float over the canvas, so nothing sits above the board. */
 .is-full-screen { inset: 0; padding: 0; z-index: 38; }
-.todo-board.whiteboard.is-full-screen > .todo-header { display: none; }
-.todo-board.whiteboard.is-full-screen > .whiteboard-toolbar { position: absolute; z-index: 6; top: 12px; left: 14px; right: 24px; padding: 0; flex-wrap: nowrap; align-items: flex-start; pointer-events: none; background: none; }
-.todo-board.whiteboard.is-full-screen .whiteboard-dock { pointer-events: auto; border-color: var(--border-strong); background: color-mix(in srgb, var(--panel-raised) 88%, transparent); box-shadow: 0 10px 30px #0000002e; backdrop-filter: blur(10px); }
-.todo-board.whiteboard.is-full-screen .whiteboard-dock-title.has-problem { display: inline-flex; flex: none; }
-.todo-board.whiteboard.is-full-screen .whiteboard-dock-tools { flex: 0 1 auto; margin: 0 auto; }
-.todo-board.whiteboard.is-full-screen .whiteboard-dock-view { flex: none; }
-.todo-board.whiteboard.is-full-screen > .whiteboard-toolbar > .todo-header-spacer { display: none; }
 .todo-board.whiteboard.is-full-screen .whiteboard-stage { border: 0; border-radius: 0; }
-.todo-board.whiteboard.is-full-screen .whiteboard-dock-tools .tool-label { display: none; }
-.todo-board.whiteboard.is-full-screen .whiteboard-dock-tools button { padding: 5px 9px; }
 
 /* Tree and Brain in full screen: no heading, only the view and its controls floating over it. */
 .explore-card.is-full-screen > .explore-heading > .explore-heading-icon,

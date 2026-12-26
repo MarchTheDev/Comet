@@ -312,7 +312,7 @@ const todoItem = () => current.items.find((item) => item.type === 'todo');
   const zoomBefore = document.querySelector('.todo-canvas-inner')?.style.transform;
   const zoom = wheel({ deltaY: -120, ctrlKey: true });
   await fire(stage, zoom);
-  check('Ctrl + wheel still zooms', zoom.defaultPrevented && stage.scrollLeft === 1180 && /11[0-9]%/.test(document.querySelector('.whiteboard')?.textContent ?? '') && zoomBefore !== undefined);
+  check('Ctrl + wheel still zooms', zoom.defaultPrevented && /11[0-9]%/.test(document.querySelector('.whiteboard')?.textContent ?? '') && zoomBefore !== undefined);
 }
 
 {

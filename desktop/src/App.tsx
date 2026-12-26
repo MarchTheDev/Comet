@@ -19,10 +19,10 @@ import {
   FolderOpen, FolderPlus, GitBranch, GripVertical, Network, Image as ImageIcon, Link2,
   ListChecks, LoaderCircle, Maximize2, Minimize2,
   MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Rss,
-  Search, Settings2, Sparkles, Square, Star, Pin, Tag, Upload, WalletCards, Wrench, Trash2, Undo2, Redo2, X,
+  Search, Settings2, Sparkles, Shapes, Square, Star, Pin, Tag, Upload, WalletCards, Wrench, Trash2, Undo2, Redo2, X,
 } from "lucide-react";
 import type { EditorProps } from "@tiptap/pm/view";
-import Image from "@tiptap/extension-image";
+import { noteImage } from "./utils/noteImage";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
 import { fromLineView, toLineView } from "./utils/lineView";
@@ -38,7 +38,7 @@ import {
 } from "./utils/updates";
 import { TodoBoard } from "./TodoBoard";
 import { Whiteboard } from "./Whiteboard";
-import { FILE_PREVIEW_SIZE, isWorkspaceFilePath, newWhiteboard, newWhiteboardItem, parseWhiteboard, serializeWhiteboard, type WhiteboardDocument } from "./utils/whiteboard";
+import { isWorkspaceFilePath, newWhiteboard, parseWhiteboard, serializeWhiteboard, type WhiteboardDocument } from "./utils/whiteboard";
 import { CalendarView } from "./CalendarView";
 import { RssView } from "./RssView";
 import { ToolsView, type ToolId } from "./ToolsView";
@@ -74,7 +74,7 @@ import {
 import { richTextExtensions } from "./utils/richText";
 import { CometTriggerMenus } from "../../shared/ts/triggerMenus";
 import { TEMPLATE_FOLDER, isTemplatePath, templateItems } from "./utils/templates";
-import { moveNoteSurface, noteSurfacePath, removeNoteSurfaces, surfaceExists, surfaceNotePath, writeNoteSurface } from "./utils/noteSurface";
+import { deleteWithSurface as deleteEntry, moveWithSurface as moveEntry, noteSurfacePath, remapWithSurface, renameWithSurface as renameEntry, surfaceExists, surfaceNotePath, withNoteCard, writeNoteSurface } from "./utils/noteSurface";
 import { noteRelativeHref, workspaceMentionItems } from "./utils/triggerItems";
 import { isStandaloneTextInput, UndoHistory, undoRedoKey } from "./utils/undoHistory";
 import { itemMeta, orderItems as sortWorkspaceItems, readWorkspaceMeta, saveWorkspaceMeta, updateItem, renameMeta, removeMeta, reorderChildren, reorderChildrenGroup, type WorkspaceMeta } from "./utils/workspaceMeta";
@@ -113,15 +113,11 @@ import {
 import {
   createFolder,
   createNote,
-  deleteEntry,
   desktopAvailable,
-  isAppData,
   isSamplePath,
   listVault,
   importFile,
-  moveEntry,
   readNote,
-  renameEntry,
   restoreVaultAccess,
   searchVault,
   writeNote,
@@ -166,6 +162,16 @@ function pokeSync(vault: string) {
 
 // Tags, calendar, feeds and the like are written to files in the workspace; a sync should send them soon, like any other file.
 onWorkspaceDataWritten(pokeSync);
+
+/** A note's two views, side by side: the page, and the edgeless with the note in the middle. */
+function ViewSwitch({ edgeless, onChange }: { edgeless: boolean; onChange: () => void }) {
+  return (
+    <div className="view-switch" role="group" aria-label="View of this note">
+      <button type="button" className={edgeless ? "" : "active"} aria-pressed={!edgeless} aria-label="Page" title="Page" onClick={() => edgeless && onChange()}><FileText size={15} /></button>
+      <button type="button" className={edgeless ? "active" : ""} aria-pressed={edgeless} aria-label="Edgeless" title="Edgeless: the note, with room around it" onClick={() => !edgeless && onChange()}><Shapes size={15} /></button>
+    </div>
+  );
+}
 
 function App() {
   const [settings, setSettings] = useState(readSettings);
@@ -442,13 +448,17 @@ function App() {
   const vaultName = workspaceIdentity.name;
   const selectedName = selectedPath ? fileName(selectedPath) : "";
   const modifier = typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.userAgent) ? "⌘" : "Ctrl";
-  const currentLocation = workspaceView === "note" || workspaceView === "file" || workspaceView === "todo" || workspaceView === "whiteboard" ? selectedPath : workspaceView === "folder" ? folderPath : vaultPath;
+  // A note's own edgeless is the note seen another way: everywhere the app says
+  // where it is, it says the note.
+  const surfaceNote = workspaceView === "whiteboard" && selectedPath ? surfaceNotePath(vaultPath, selectedPath) : null;
+  const shownPath = surfaceNote ?? selectedPath;
+  const currentLocation = workspaceView === "note" || workspaceView === "file" || workspaceView === "todo" || workspaceView === "whiteboard" ? shownPath : workspaceView === "folder" ? folderPath : vaultPath;
   const displayedPath = displayWorkspacePath(currentLocation, vaultPath);
   const pathPlan = useMemo(() => planWorkspacePath(pathDraft, vaultPath, entries), [pathDraft, vaultPath, entries]);
   const folderEntries = useMemo(() => orderItems(listedEntries.filter((entry) => parentPath(entry.path) === folderPath), folderPath), [listedEntries, folderPath, orderItems]);
   const folderParent = parentPath(folderPath);
   const folderParentIsRoot = normalizePath(folderParent) === normalizePath(vaultPath);
-  const workspaceDestination = workspaceView === "folder" ? folderPath : (workspaceView === "note" || workspaceView === "file" || workspaceView === "todo" || workspaceView === "whiteboard") && selectedPath ? parentPath(selectedPath) || vaultPath : vaultPath;
+  const workspaceDestination = workspaceView === "folder" ? folderPath : (workspaceView === "note" || workspaceView === "file" || workspaceView === "todo" || workspaceView === "whiteboard") && selectedPath ? parentPath(shownPath) || vaultPath : vaultPath;
   const workspaceEntries =
     workspaceView === "folder"
       ? folderEntries
@@ -543,7 +553,7 @@ function App() {
   }, []);
   const remapNavigation = useCallback((from: string, to: string) => {
     const current = historyRef.current;
-    const next = { ...current, items: current.items.map((point) => point.vault === vaultRef.current && point.path ? { ...point, path: remapPath(point.path, from, to) } : point) };
+    const next = { ...current, items: current.items.map((point) => point.vault === vaultRef.current && point.path ? { ...point, path: remapWithSurface(point.vault, point.path, from, to) } : point) };
     historyRef.current = next; setHistory(next);
   }, []);
   const rememberVault = useCallback((path: string) => {
@@ -602,36 +612,7 @@ function App() {
   }, []);
   const updateSettings = useCallback((patch: Partial<Settings>) => setSettings((previous) => ({ ...previous, ...patch })), []);
 
-  // Markdown keeps relative image paths portable. Only the rendered image is
-  // converted to a Tauri asset URL, and only when it resolves inside the vault.
-  const localImage = useMemo(() => Image.extend({
-    addNodeView() {
-      return ({ node }) => {
-        const image = document.createElement("img");
-        const updateImage = (current: typeof node) => {
-          const source = String(current.attrs.src || "");
-          image.alt = String(current.attrs.alt || "");
-          image.title = String(current.attrs.title || "");
-          if (/^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(source)) {
-            image.src = source;
-          } else {
-            const path = resolveVaultAsset(vaultRef.current, selectedRef.current, source);
-            if (path && desktopAvailable && !isSamplePath(vaultRef.current)) image.src = convertFileSrc(path);
-            else image.removeAttribute("src");
-          }
-        };
-        updateImage(node);
-        return {
-          dom: image,
-          update: (next) => {
-            if (next.type !== node.type) return false;
-            updateImage(next);
-            return true;
-          },
-        };
-      };
-    },
-  }).configure({ allowBase64: true }), []);
+  const localImage = useMemo(() => noteImage(() => ({ vault: vaultRef.current, note: selectedRef.current })), []);
 
   const extensions = useMemo(() => [
     StarterKit.configure({
@@ -985,9 +966,9 @@ function App() {
         editorRef.current?.setEditable(mode === "write" && isMarkdown(path), false);
       }
       if (isSamplePath(vaultRef.current)) saveSampleSelection(path);
-      else persistSession(vaultRef.current, path);
+      else persistSession(vaultRef.current, surfaceNotePath(vaultRef.current, path) ?? path);
       setSaveState("saved");
-      expandParents(path, vaultRef.current);
+      expandParents(surfaceNotePath(vaultRef.current, path) ?? path, vaultRef.current);
       if (record) recordNavigation(nextView, path);
       if (window.innerWidth <= 760) setExplorerOpen(false);
       return true;
@@ -1385,7 +1366,7 @@ function App() {
     let index = current.index + direction;
     while (index >= 0 && index < current.items.length) {
       const point = current.items[index];
-      const exists = !["note", "file", "todo", "whiteboard", "folder"].includes(point.view) || entries.some((item) => item.path === point.path && (point.view === "folder" ? item.kind === "folder" : item.kind === "file"));
+      const exists = !["note", "file", "todo", "whiteboard", "folder"].includes(point.view) || entries.some((item) => item.path === (surfaceNotePath(point.vault, point.path) ?? point.path) && (point.view === "folder" ? item.kind === "folder" : item.kind === "file"));
       if (point.vault === vaultRef.current && exists) break;
       index += direction;
     }
@@ -1488,8 +1469,8 @@ function App() {
 
   const remapOpenPaths = useCallback(async (from: string, to: string, metaOverride?: WorkspaceMeta) => {
     let selectedToReload = "";
-    if (selectedRef.current && isPathInside(selectedRef.current, from)) {
-      const nextPath = remapPath(selectedRef.current, from, to);
+    const nextPath = remapWithSurface(vaultRef.current, selectedRef.current, from, to);
+    if (selectedRef.current && nextPath !== selectedRef.current) {
       selectedRef.current = nextPath;
       setSelectedPath(nextPath);
       if (workspaceView === "note" || workspaceView === "file" || workspaceView === "todo" || workspaceView === "whiteboard") {
@@ -1498,7 +1479,7 @@ function App() {
         setLoading(true);
       }
       if (isSamplePath(vaultRef.current)) saveSampleSelection(nextPath);
-      else persistSession(vaultRef.current, nextPath);
+      else persistSession(vaultRef.current, surfaceNotePath(vaultRef.current, nextPath) ?? nextPath);
     }
     setFolderPath((previous) => previous ? remapPath(previous, from, to) : previous);
     setSelection((previous) => new Set([...previous].map((path) => remapPath(path, from, to))));
@@ -1532,7 +1513,6 @@ function App() {
     try {
       await flushAll();
       await renameEntry(vault, fromPath, destination);
-      if (!isAppData(vault, fromPath) && !isAppData(vault, destination)) await moveNoteSurface(vault, fromPath, destination);
       await remapOpenPaths(fromPath, destination);
       const afterMeta = metaRef.current;
       recordAppAction({
@@ -1573,8 +1553,7 @@ function App() {
     try {
       await flushAll();
       await deleteEntry(vaultRef.current, deleteNode.path);
-      if (!isAppData(vaultRef.current, deleteNode.path)) await removeNoteSurfaces(vaultRef.current, deleteNode.path);
-      if (selectedRef.current && isPathInside(selectedRef.current, deleteNode.path)) {
+      if (selectedRef.current && isPathInside(surfaceNotePath(vaultRef.current, selectedRef.current) ?? selectedRef.current, deleteNode.path)) {
         selectedRef.current = "";
         contentRef.current = "";
         setSelectedPath("");
@@ -1627,7 +1606,7 @@ function App() {
         const remaining = new Set([...selectionRef.current].filter((path) => !isRemoved(path)));
         selectionRef.current = remaining; setSelection(remaining);
         setExpanded((previous) => new Set([...previous].filter((path) => !isRemoved(path))));
-        if (selectedRef.current && isRemoved(selectedRef.current)) {
+        if (selectedRef.current && isRemoved(surfaceNotePath(vault, selectedRef.current) ?? selectedRef.current)) {
           selectedRef.current = ""; contentRef.current = ""; setSelectedPath(""); setContent(""); setMediaUrl("");
           setWorkspaceView("all"); loadMarkdownNote(editorRef.current, "");
           if (isSamplePath(vault)) saveSampleSelection(""); else persistSession(vault, "");
@@ -2027,29 +2006,23 @@ function App() {
    * files — and switch back is the same press. The note is never duplicated,
    * so writing around it never forks it.
    */
-  const openEdgeless = async (path: string, node?: TreeNode) => {
+  const openEdgeless = async (path: string) => {
     setContextMenu(null);
     if (isSamplePath(vaultRef.current)) { setNotice("Edgeless surfaces are part of a real workspace."); return; }
     const vault = vaultRef.current;
     const companion = noteSurfacePath(vault, path);
     try {
-      await flushAll().catch(() => undefined);
-      if (await surfaceExists(vault, companion)) { await selectNote(companion); return; }
+      await flushAll();
       const place = relativePath(path, vault);
       if (!isWorkspaceFilePath(place)) { setNotice("That file can't go on an edgeless surface inside this workspace."); return; }
       // The note sits in the middle of the surface with room around it: the
-      // surface is the place to write about the note, so the note cannot be
-      // the whole page.
-      const card = newWhiteboardItem("file", 420, 260);
-      card.text = place;
-      card.view = "preview";
-      card.width = Math.round(FILE_PREVIEW_SIZE.width * 1.25);
-      card.height = Math.round(FILE_PREVIEW_SIZE.height * 1.25);
-      const board: WhiteboardDocument = { ...newWhiteboard(), items: [card], connections: [] };
-      await writeNoteSurface(vault, companion, serializeWhiteboard(board));
-      await refresh(vault);
+      // surface is the place to write about the note, so the note is always on it.
+      if (await surfaceExists(vault, companion)) {
+        const board = parseWhiteboard(await readNote(vault, companion));
+        const whole = board && withNoteCard(board, place);
+        if (whole && whole !== board) await writeNote(vault, companion, serializeWhiteboard(whole));
+      } else await writeNoteSurface(vault, companion, serializeWhiteboard(withNoteCard(newWhiteboard(), place)));
       await selectNote(companion);
-      void node;
     } catch (error) {
       setNotice(`Couldn't open the edgeless: ${errorMessage(error)}`);
     }
@@ -2142,12 +2115,14 @@ function App() {
         if (isSamplePath(vaultRef.current)) saveSampleSelection(selected); else persistSession(vaultRef.current, selected);
       }
       await refresh(vaultRef.current);
+      const surface = remapWithSurface(vault, selectedRef.current, source, next);
+      if (selectedRef.current && surface !== selectedRef.current) await selectNote(surface);
       setExpanded((previous) => new Set([...previous, folder]));
       setMoveDialog(null);
       setNotice(`Moved to ${folder === vaultRef.current ? "workspace" : fileName(folder)}. Links in other notes are unchanged.`);
       return next;
     } catch (error) { const message = errorMessage(error); if (reportError) reportError(message); else setNotice(`Couldn't move: ${message}`); return null; }
-  }, [commitMeta, flushAll, persistSession, recordAppAction, refresh, remapNavigation, remapOpenPaths]);
+  }, [commitMeta, flushAll, persistSession, recordAppAction, refresh, remapNavigation, remapOpenPaths, selectNote]);
 
   const importPaths = useCallback(async (paths: string[], folder: string) => {
     const vault = vaultRef.current;
@@ -2864,7 +2839,7 @@ function App() {
           </div>
           <div className={`tree-scroll${dropIndicator?.surface === "sidebar" && dropGroup === vaultPath ? " drop-target" : ""}`} data-drop-folder={vaultPath} onClick={(event) => { if (event.target === event.currentTarget || (event.target as Element).classList.contains("tree-list") || (event.target as Element).classList.contains("tree-message")) clearSelection(); }} onContextMenu={(event) => { if (event.target === event.currentTarget || (event.target as Element).classList.contains("tree-list")) openNewMenu(event, vaultPath); }} onDragEnter={acceptOwnDrag} onDragOver={dragOverTreeBlank} onDrop={dropOnTreeBlank}>
             {tree.length === 0 && <div className="tree-message">Nothing here yet.<br /><span>Create a file to get started.</span></div>}
-            <div className="tree-list">{tree.map((node) => <TreeNodeView key={node.path} node={node} depth={0} selectedPath={workspaceView === "note" || workspaceView === "file" || workspaceView === "todo" || workspaceView === "whiteboard" ? selectedPath : workspaceView === "folder" ? folderPath : ""} expanded={expanded} metadata={metadata} onToggle={toggleFolder} onActivate={(event, item) => activateSelection(event, item, visibleTreePaths)} selectedPaths={selection} onContext={handleTreeContext} onDragStart={dragStart} onDragOver={dragOverTree} onDrop={dropOnTree} onPointerDrag={startPointerDrag} dropIndicator={dropIndicator} dropGroup={dropIndicator?.surface === "sidebar" ? dropGroup : ""} />)}</div>
+            <div className="tree-list">{tree.map((node) => <TreeNodeView key={node.path} node={node} depth={0} selectedPath={workspaceView === "note" || workspaceView === "file" || workspaceView === "todo" || workspaceView === "whiteboard" ? shownPath : workspaceView === "folder" ? folderPath : ""} expanded={expanded} metadata={metadata} onToggle={toggleFolder} onActivate={(event, item) => activateSelection(event, item, visibleTreePaths)} selectedPaths={selection} onContext={handleTreeContext} onDragStart={dragStart} onDragOver={dragOverTree} onDrop={dropOnTree} onPointerDrag={startPointerDrag} dropIndicator={dropIndicator} dropGroup={dropIndicator?.surface === "sidebar" ? dropGroup : ""} />)}</div>
           </div>
           <div className="sidebar-bottom">
             <button className={workspaceView === "settings" ? "nav-item settings-nav active" : "nav-item settings-nav"} type="button" aria-current={workspaceView === "settings" ? "page" : undefined} onClick={() => { setSettingsSection(availableUpdate ? "updates" : "general"); void showSettings(); }}><Settings2 size={17} /><span>Settings</span>{availableUpdate && <span className="update-dot" aria-label="Update available" />}<ChevronRight size={14} className="settings-nav-arrow" /></button>
@@ -2908,10 +2883,11 @@ function App() {
             </div>
           </header>
 
-          <div ref={workspaceScrollRef} className={`workspace-scroll without-cover${workspaceView === "rss" ? " rss-viewport" : ""}${dropIndicator?.surface === "workspace" && dropIndicator.path === workspaceDestination && dropIndicator.position === "into" ? " drop-target" : ""}`} data-drop-folder={workspaceDestination} onScroll={() => { if (linkContextMenu) setLinkContextMenu(null); setBubble(null); }} onClick={(event) => { const target = event.target as Element; if (!target.closest("button, a, input, select, textarea, [contenteditable=true], .workspace-entry, .brain-node, .todo-card, .todo-link-hit, .note-card, .media-card")) clearSelection(); }} onDragOver={(event) => { event.preventDefault(); showDropIndicator({ path: workspaceDestination, position: "into", surface: "workspace" }); }} onDrop={(event) => dropToFolder(event, workspaceDestination)} onContextMenu={(event) => { if (event.target === event.currentTarget) openNewMenu(event, workspaceDestination); }}>
-            {workspaceView === "tree" ? <TreeExplore key={vaultPath} vault={vaultPath} name={vaultName} tree={tree} onOpen={openEntry} onContext={entryContext} selectedPaths={selection} onActivate={activateSelection} onClearSelection={clearSelection} dropIndicator={dropIndicator?.surface === "map" ? dropIndicator : null} dropGroup={dropIndicator?.surface === "map" ? dropGroup : ""} onDragStart={dragStart} onDragOverNode={(event, item) => dragOverTree(event, item, "map")} onDropNode={(event, item) => dropOnTree(event, item, "map")} onDragOverRoot={(event) => { event.preventDefault(); event.stopPropagation(); const root = (event.target as Element).closest<HTMLElement>("[data-map-path]"); if (root?.dataset.mapPath === vaultPath && (!dragSourceRef.current || normalizePath(parentPath(dragSourceRef.current)) !== normalizePath(vaultPath))) showDropIndicator({ path: vaultPath, position: "into", surface: "map", source: dragSourceRef.current }); else showDropIndicator(null); }} onDropRoot={(event) => { const root = (event.target as Element).closest<HTMLElement>("[data-map-path]"); if (root?.dataset.mapPath === vaultPath) dropToFolder(event, vaultPath); else { event.preventDefault(); event.stopPropagation(); showDropIndicator(null); } }} /> : workspaceView === "brain" ? <BrainExplore key={vaultPath} vault={vaultPath} name={vaultName} entries={entries} onOpen={openEntry} onContext={entryContext} selectedPaths={selection} onActivate={activateSelection} onClearSelection={clearSelection} /> : workspaceView === "calendar" ? <CalendarView key={vaultPath} vault={vaultPath} name={vaultName} showSubscriptions={settings.subscriptionsOnCalendar} /> : workspaceView === "subscriptions" ? <SubscriptionsView key={vaultPath} vault={vaultPath} iconsOnline={settings.subscriptionIconsOnline} onCalendar={settings.subscriptionsOnCalendar} /> : workspaceView === "rss" ? <RssView key={vaultPath} vault={vaultPath} name={vaultName} /> : workspaceView === "tools" ? <ToolsView active={activeTool} onToolChange={(tool) => { setActiveTool(tool); recordNavigation("tools", "", tool); }} /> : workspaceView === "settings" ? <SettingsPage settings={settings} persisted={settingsPersisted} isSample={isSample} workspace={vaultPath} workspaceName={vaultName} onOpenWorkspace={(path) => { void activateVault(path, false); }} modifier={modifier} desktop={desktopAvailable} trayAvailable={trayAvailable} section={settingsSection} onSection={setSettingsSection} version={APP_VERSION} update={availableUpdate} updateStatus={updateStatus} updateInstallStep={updateInstallStep} updateChecking={updateChecking} updatePreferences={updatePreferences} onUpdatePreferencesChange={(next) => { changeUpdatePreferences(next); if (next.includePrereleases !== updatePreferences.includePrereleases) void runUpdateCheck(false, next); }} onCheckUpdate={() => void runUpdateCheck()} onInstallUpdate={() => void installUpdate()} onUpdatePage={openUpdatePage} onChange={updateSettings} onBack={() => history.index > 0 ? void navigateHistory(-1) : void showOverview("all")} onOpenVault={() => void openVault()} /> : workspaceView === "whiteboard" && selectedPath && parseWhiteboard(content) ? <div className="todo-workspace"><div className="media-top-actions">{surfaceNotePath(vaultPath, selectedPath) && <button className="icon-button surface-back" type="button" aria-label="Back to the note" title="Back to the note" onClick={() => void selectNote(surfaceNotePath(vaultPath, selectedPath) ?? "")}><ArrowLeft size={17} /></button>}<button className="icon-button" type="button" aria-label={`More options for ${selectedName}`} onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={19} /></button></div><Whiteboard key={selectedPath} path={selectedPath} vault={vaultPath} entries={entries} onOpenFile={(file) => void selectNote(file)} board={parseWhiteboard(content)!} name={selectedName.replace(/\.(?:comet-whiteboard|canva|edgeless)$/i, "")} saveState={saveState} onChange={updateWhiteboard} onRename={() => openRename({ name: selectedName, path: selectedPath, kind: "file", children: [] })} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} /></div> : workspaceView === "todo" && selectedPath && parseTodo(content) ? <div className="todo-workspace"><div className="media-top-actions"><button className={`icon-button ${itemMeta(metadata, selectedPath).pinned ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).pinned ? "Unpin board" : "Pin board"} onClick={() => toggleProperty(selectedPath, "pinned")}><Pin size={17} /></button><button className={`icon-button ${itemMeta(metadata, selectedPath).favorite ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).favorite ? "Remove board from favorites" : "Add board to favorites"} onClick={() => toggleProperty(selectedPath, "favorite")}><Star size={17} /></button><button className="icon-button" type="button" aria-label="Edit board tags" onClick={() => openTags(selectedPath)}><Tag size={17} /></button><button className="icon-button" type="button" aria-label={`More options for ${selectedName}`} onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={19} /></button></div><TodoBoard key={selectedPath} board={parseTodo(content)!} arrowheads={settings.todoArrowheads} name={selectedName.replace(/\.comet-todo$/i, "")} onRename={() => openRename({ name: selectedName, path: selectedPath, kind: "file", children: [] })} saveState={saveState} onChange={updateTodo} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} /></div> : workspaceView === "note" && selectedPath ? <section className="note-card" aria-label={`File: ${selectedName}`}>
+          <div ref={workspaceScrollRef} className={`workspace-scroll without-cover${workspaceView === "rss" ? " rss-viewport" : ""}${workspaceView === "whiteboard" ? " has-edgeless" : ""}${dropIndicator?.surface === "workspace" && dropIndicator.path === workspaceDestination && dropIndicator.position === "into" ? " drop-target" : ""}`} data-drop-folder={workspaceDestination} onScroll={() => { if (linkContextMenu) setLinkContextMenu(null); setBubble(null); }} onClick={(event) => { const target = event.target as Element; if (!target.closest("button, a, input, select, textarea, [contenteditable=true], .workspace-entry, .brain-node, .todo-card, .todo-link-hit, .note-card, .media-card")) clearSelection(); }} onDragOver={(event) => { event.preventDefault(); showDropIndicator({ path: workspaceDestination, position: "into", surface: "workspace" }); }} onDrop={(event) => dropToFolder(event, workspaceDestination)} onContextMenu={(event) => { if (event.target === event.currentTarget) openNewMenu(event, workspaceDestination); }}>
+            {workspaceView === "tree" ? <TreeExplore key={vaultPath} vault={vaultPath} name={vaultName} tree={tree} onOpen={openEntry} onContext={entryContext} selectedPaths={selection} onActivate={activateSelection} onClearSelection={clearSelection} dropIndicator={dropIndicator?.surface === "map" ? dropIndicator : null} dropGroup={dropIndicator?.surface === "map" ? dropGroup : ""} onDragStart={dragStart} onDragOverNode={(event, item) => dragOverTree(event, item, "map")} onDropNode={(event, item) => dropOnTree(event, item, "map")} onDragOverRoot={(event) => { event.preventDefault(); event.stopPropagation(); const root = (event.target as Element).closest<HTMLElement>("[data-map-path]"); if (root?.dataset.mapPath === vaultPath && (!dragSourceRef.current || normalizePath(parentPath(dragSourceRef.current)) !== normalizePath(vaultPath))) showDropIndicator({ path: vaultPath, position: "into", surface: "map", source: dragSourceRef.current }); else showDropIndicator(null); }} onDropRoot={(event) => { const root = (event.target as Element).closest<HTMLElement>("[data-map-path]"); if (root?.dataset.mapPath === vaultPath) dropToFolder(event, vaultPath); else { event.preventDefault(); event.stopPropagation(); showDropIndicator(null); } }} /> : workspaceView === "brain" ? <BrainExplore key={vaultPath} vault={vaultPath} name={vaultName} entries={entries} onOpen={openEntry} onContext={entryContext} selectedPaths={selection} onActivate={activateSelection} onClearSelection={clearSelection} /> : workspaceView === "calendar" ? <CalendarView key={vaultPath} vault={vaultPath} name={vaultName} showSubscriptions={settings.subscriptionsOnCalendar} /> : workspaceView === "subscriptions" ? <SubscriptionsView key={vaultPath} vault={vaultPath} iconsOnline={settings.subscriptionIconsOnline} onCalendar={settings.subscriptionsOnCalendar} /> : workspaceView === "rss" ? <RssView key={vaultPath} vault={vaultPath} name={vaultName} /> : workspaceView === "tools" ? <ToolsView active={activeTool} onToolChange={(tool) => { setActiveTool(tool); recordNavigation("tools", "", tool); }} /> : workspaceView === "settings" ? <SettingsPage settings={settings} persisted={settingsPersisted} isSample={isSample} workspace={vaultPath} workspaceName={vaultName} onOpenWorkspace={(path) => { void activateVault(path, false); }} modifier={modifier} desktop={desktopAvailable} trayAvailable={trayAvailable} section={settingsSection} onSection={setSettingsSection} version={APP_VERSION} update={availableUpdate} updateStatus={updateStatus} updateInstallStep={updateInstallStep} updateChecking={updateChecking} updatePreferences={updatePreferences} onUpdatePreferencesChange={(next) => { changeUpdatePreferences(next); if (next.includePrereleases !== updatePreferences.includePrereleases) void runUpdateCheck(false, next); }} onCheckUpdate={() => void runUpdateCheck()} onInstallUpdate={() => void installUpdate()} onUpdatePage={openUpdatePage} onChange={updateSettings} onBack={() => history.index > 0 ? void navigateHistory(-1) : void showOverview("all")} onOpenVault={() => void openVault()} /> : workspaceView === "whiteboard" && selectedPath && parseWhiteboard(content) ? <div className="edgeless-workspace"><Whiteboard key={selectedPath} path={selectedPath} vault={vaultPath} entries={entries} note={surfaceNote && isMarkdown(surfaceNote) ? surfaceNote : ""} onSaveNote={queueSave} lead={surfaceNote && <ViewSwitch edgeless onChange={() => void selectNote(surfaceNote)} />} actions={<button className="icon-button" type="button" aria-label={`More options for ${fileName(shownPath)}`} onClick={(event) => handleTreeContext(event, { name: fileName(shownPath), path: shownPath, kind: "file", children: [] })}><MoreHorizontal size={18} /></button>} onOpenFile={(file) => void selectNote(file)} board={parseWhiteboard(content)!} name={surfaceNote ? noteTitle(fileName(surfaceNote)) : selectedName.replace(/\.(?:comet-whiteboard|canva|edgeless)$/i, "")} saveState={saveState} onChange={updateWhiteboard} onRename={() => openRename({ name: fileName(shownPath), path: shownPath, kind: "file", children: [] })} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} /></div> : workspaceView === "todo" && selectedPath && parseTodo(content) ? <div className="todo-workspace"><div className="media-top-actions"><button className={`icon-button ${itemMeta(metadata, selectedPath).pinned ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).pinned ? "Unpin board" : "Pin board"} onClick={() => toggleProperty(selectedPath, "pinned")}><Pin size={17} /></button><button className={`icon-button ${itemMeta(metadata, selectedPath).favorite ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).favorite ? "Remove board from favorites" : "Add board to favorites"} onClick={() => toggleProperty(selectedPath, "favorite")}><Star size={17} /></button><button className="icon-button" type="button" aria-label="Edit board tags" onClick={() => openTags(selectedPath)}><Tag size={17} /></button><button className="icon-button" type="button" aria-label={`More options for ${selectedName}`} onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={19} /></button></div><TodoBoard key={selectedPath} board={parseTodo(content)!} arrowheads={settings.todoArrowheads} name={selectedName.replace(/\.comet-todo$/i, "")} onRename={() => openRename({ name: selectedName, path: selectedPath, kind: "file", children: [] })} saveState={saveState} onChange={updateTodo} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} /></div> : workspaceView === "note" && selectedPath ? <section className="note-card" aria-label={`File: ${selectedName}`}>
               <div className="document-header note-topbar">
                 <div className="note-topbar-left">
+                  {isMarkdown(selectedPath) && <ViewSwitch edgeless={false} onChange={() => void openEdgeless(selectedPath)} />}
                   <button className="note-topbar-title rename-title" type="button" aria-label={`Rename ${selectedName}`} title="Click to rename" onClick={() => openRename({ name: selectedName, path: selectedPath, kind: "file", children: [] })}><FileText size={15} /><span>{isMarkdown(selectedPath) ? noteTitle(selectedName) : selectedName}</span></button>
                 </div>
                 <div className="note-topbar-right">
@@ -2919,7 +2895,6 @@ function App() {
                   <button className={`icon-button note-topbar-act ${itemMeta(metadata, selectedPath).pinned ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).pinned ? "Unpin note" : "Pin note"} title={itemMeta(metadata, selectedPath).pinned ? "Unpin note" : "Pin note"} onClick={() => toggleProperty(selectedPath, "pinned")}><Pin size={15} /></button>
                   <button className={`icon-button note-topbar-act ${itemMeta(metadata, selectedPath).favorite ? "active" : ""}`} type="button" aria-label={itemMeta(metadata, selectedPath).favorite ? "Remove note from favorites" : "Add note to favorites"} title={itemMeta(metadata, selectedPath).favorite ? "Remove from favorites" : "Add to favorites"} onClick={() => toggleProperty(selectedPath, "favorite")}><Star size={15} /></button>
                   <button className="icon-button note-topbar-act" type="button" aria-label="Edit note tags" title="Tags" onClick={() => openTags(selectedPath)}><Tag size={15} /></button>
-                  <button className="icon-button note-topbar-act" type="button" aria-label="Open this note's edgeless" title="Edgeless" onClick={() => void openEdgeless(selectedPath)}><Square size={15} /></button>
                   {viewMode === "write" && <><button className="icon-button note-topbar-act" type="button" aria-label="Undo" title="Undo" onClick={() => editor?.commands.undo()}><Undo2 size={15} /></button><button className="icon-button note-topbar-act" type="button" aria-label="Redo" title="Redo" onClick={() => editor?.commands.redo()}><Redo2 size={15} /></button></>}
                   <button className="icon-button note-topbar-act focus-button" type="button" onClick={toggleFocus} aria-label={focusMode ? "Exit focus mode" : "Enter focus mode"} title={focusMode ? "Exit focus mode" : "Focus mode"}>{focusMode ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
                   <button className="icon-button note-topbar-act document-more" type="button" aria-label={`More options for ${selectedName}`} title="Note options" onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={17} /></button>

@@ -240,7 +240,7 @@ console.log('\nround three: the canvas, the table, the templates');
   check('a box far from everything is left where it was put', left.x === 400 && left.y === 400 && left.guides.length === 0);
   check('the canvas draws the guiding line while a box is dragged', board.includes('snapBox') && board.includes('todo-guide'));
   check('a connection can be turned around, from its own controls', board.includes('todo-link-flip') && css.includes('.todo-link-flip'));
-  check('an edgeless about a note says so, and leads back to it', board.includes('canvas-back') && css.includes('.canvas-back'));
+  check('an edgeless about a note says so, and leads back to it', app.includes('<ViewSwitch edgeless onChange={() => void selectNote(surfaceNote)}'));
   check('a note has one edgeless, opened as a switch and not a copy', app.includes('The note\'s own edgeless surface') && app.includes('openEdgeless') && app.includes('.edgeless') && !app.includes('Open in Canvas'));
 
   // The table a note makes a moment ago is a table on screen.

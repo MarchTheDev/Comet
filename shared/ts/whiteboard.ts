@@ -452,6 +452,38 @@ export function parseWhiteboard(text: string): WhiteboardDocument | null {
   }
 }
 
+/** The room kept left of and above the first thing on a board, for what hangs off its edge. */
+const EDGE = 40;
+
+/**
+ * A board whose places all fit in the file. Something moved left of or above
+ * 0,0 moves everything over by as much instead, so nothing on the board changes
+ * place against the rest. `dx` and `dy` say how far over it went.
+ */
+export function roomAtTheEdges(board: WhiteboardDocument): { board: WhiteboardDocument; dx: number; dy: number } {
+  let left = 0;
+  let top = 0;
+  for (const p of [...board.items, ...board.strokes.flatMap((stroke) => stroke.points)]) {
+    left = Math.min(left, p.x);
+    top = Math.min(top, p.y);
+  }
+  const dx = left < 0 ? EDGE - left : 0;
+  const dy = top < 0 ? EDGE - top : 0;
+  if (!dx && !dy) return { board, dx, dy };
+  const over = <T extends { x: number; y: number }>(p: T): T => ({ ...p, x: p.x + dx, y: p.y + dy });
+  return { board: { ...board, items: board.items.map(over), strokes: board.strokes.map((stroke) => ({ ...stroke, points: stroke.points.map(over) })) }, dx, dy };
+}
+
+/** The same cards, strokes and connections again, under new ids and moved by `shift`. */
+export function copyOfItems(from: Pick<WhiteboardDocument, "items" | "connections" | "strokes">, shift: { x: number; y: number }): Pick<WhiteboardDocument, "items" | "connections" | "strokes"> {
+  const ids = new Map(from.items.map((item) => [item.id, todoId()]));
+  return {
+    items: from.items.map((item) => ({ ...item, id: ids.get(item.id)!, x: item.x + shift.x, y: item.y + shift.y })),
+    connections: from.connections.map((edge) => ({ ...edge, from: ids.get(edge.from)!, to: ids.get(edge.to)! })),
+    strokes: from.strokes.map((stroke) => ({ ...stroke, id: todoId(), points: stroke.points.map((p) => ({ x: p.x + shift.x, y: p.y + shift.y })) })),
+  };
+}
+
 /**
  * How far a board should reach to the right and down for what is on screen:
  * one more screen past the view on each side, so moving across the board never

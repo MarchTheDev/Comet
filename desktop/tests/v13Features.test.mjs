@@ -7,7 +7,9 @@ import { JSDOM } from 'jsdom';
 import { formatOutline, layoutMindMap, lineIndent, moveBranch, outlineLines, parseOutline, pastedBranches, readMapOptions, takeBranch, writeMapOptions } from '../../shared/ts/mindMap.ts';
 import { fileKind, fileKindLabel } from '../src/utils/fileTypes.ts';
 import { displayEntryName, preserveRenamedExtension } from '../src/utils/vault.ts';
-import { isNoteSurfacePath, noteSurfacePath, surfaceFolder, surfaceNotePath } from '../src/utils/noteSurface.ts';
+import { isNoteSurfacePath, noteSurfacePath, remapWithSurface, surfaceFolder, surfaceNotePath, withNoteCard } from '../src/utils/noteSurface.ts';
+import { copyOfItems, newWhiteboard, newWhiteboardItem, parseWhiteboard, roomAtTheEdges, serializeWhiteboard } from '../src/utils/whiteboard.ts';
+import { SaveQueue } from '../src/utils/saveQueue.ts';
 
 let failures = 0, checks = 0;
 function check(name, ok) { checks++; if (ok) console.log(`  ok   ${name}`); else { failures++; console.log(`  FAIL ${name}`); } }
@@ -66,8 +68,8 @@ console.log('\nthe edgeless surface');
   check('the name on screen is the name without the ending', displayEntryName('Board.edgeless') === 'Board');
   check('the tools of the surface sit at the bottom of it', /\.whiteboard-toolbar\s*\{[^}]*position:\s*absolute;[^}]*bottom:\s*14px/.test(css));
   check('the surface has a mind map to make', board.includes('add("mindmap")') && board.includes('Mind map'));
-  check('and an arrow that joins two cards', board.includes('setArrowTool') && board.includes('ArrowUpRight size={16}'));
-  check('the surface is called an edgeless everywhere it is seen', board.includes('YOUR EDGELESS') && !board.includes('YOUR CANVAS') && !board.includes('Clear canvas'));
+  check('and an arrow that joins two cards', board.includes('setArrowTool') && board.includes('ArrowUpRight size={18}'));
+  check('the surface is called an edgeless everywhere it is seen', board.includes('Edgeless tools') && !board.includes('YOUR CANVAS') && !board.includes('Clear canvas'));
   check('a note opens its own edgeless, and no copy is made for it', app.includes('openEdgeless') && app.includes('noteSurfacePath(vault, path)') && !app.includes('openInCanvas'));
   // The surface is the note's second view, so it is Comet's own file: it never
   // shows up beside the note, and the note's place finds it again.
@@ -76,7 +78,23 @@ console.log('\nthe edgeless surface');
   check('so it is never listed as one of the workspace\'s files', isNoteSurfacePath(vault, noteSurfacePath(vault, '/vault/Notes/Plan.md')) && !isNoteSurfacePath(vault, '/vault/Notes/Plan.edgeless'));
   check('and the note it belongs to is read back out of it', surfaceNotePath(vault, noteSurfacePath(vault, '/vault/Notes/Plan.md')) === '/vault/Notes/Plan.md' && surfaceNotePath(vault, '/vault/Notes/Plan.edgeless') === null);
   check('on Windows too, with backslashes', noteSurfacePath('C:\\vault', 'C:\\vault\\a\\b.md') === 'C:\\vault\\.comet\\edgeless\\a%2Fb.md.edgeless' && surfaceNotePath('C:\\vault', 'C:\\vault\\.comet\\edgeless\\a%2Fb.md.edgeless') === 'C:\\vault\\a\\b.md');
-  check('a renamed note takes its surface along, and a deleted one takes it away', app.includes('moveNoteSurface') && app.includes('removeNoteSurfaces'));
+  check('a renamed note takes its surface along, and a deleted one takes it away', app.includes('renameWithSurface as renameEntry') && app.includes('moveWithSurface as moveEntry') && app.includes('deleteWithSurface as deleteEntry'));
+  check('an open surface follows its note, and the folder the note is in', remapWithSurface(vault, noteSurfacePath(vault, '/vault/Notes/Plan.md'), '/vault/Notes', '/vault/Old') === noteSurfacePath(vault, '/vault/Old/Plan.md'));
+  const surface = withNoteCard(newWhiteboard(), 'Notes/Plan.md');
+  check('the note is always on its own surface, once', surface.items.length === 1 && withNoteCard(surface, 'Notes/Plan.md') === surface && !!parseWhiteboard(serializeWhiteboard(surface)));
+
+  const [a, b] = [newWhiteboardItem('text', -300, 20), newWhiteboardItem('text', 100, 20)];
+  const wide = { ...newWhiteboard(), items: [a, b], connections: [{ from: a.id, to: b.id, color: '#9c9fe1' }], strokes: [{ id: 's', color: '#9c9fe1', width: 4, points: [{ x: 0, y: 0 }] }] };
+  const kept = roomAtTheEdges(wide);
+  check('a card left of the beginning moves everything over together', kept.dx === 340 && kept.dy === 0 && kept.board.items[0].x === 40 && kept.board.items[1].x === 440 && kept.board.strokes[0].points[0].x === 340 && !!parseWhiteboard(serializeWhiteboard(kept.board)) && !parseWhiteboard(serializeWhiteboard(wide)));
+  const copy = copyOfItems(kept.board, { x: 10, y: 10 });
+  check('a copy has its own ids and its own connections', copy.items.every((item) => item.id !== a.id && item.id !== b.id) && copy.connections[0].from === copy.items[0].id && copy.connections[0].to === copy.items[1].id);
+
+  const written = [];
+  const queue = new SaveQueue(async (path, text) => { written.push(`${path}=${text}`); }, () => {}, () => {}, 10_000);
+  queue.queue('note', '1'); queue.queue('surface', '2');
+  await queue.flushAll();
+  check('a note and its surface, changed one after the other, are both saved', written.join() === 'note=1,surface=2');
 }
 
 console.log('\nthe line beside a block, and the menu that follows it');

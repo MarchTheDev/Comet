@@ -167,7 +167,7 @@ export function WhiteboardFileBody({ vault, place, entry, view, onQuickView, onG
       </button>
       <div className={`whiteboard-file-preview is-${preview.kind}`} title="Double-click for a quick view" onDoubleClick={onQuickView}>
         {preview.kind === "image" ? <img src={preview.src} alt="" draggable={false} />
-          : preview.kind === "note" ? <NoteReadOnly markdown={preview.text} className="whiteboard-file-read" />
+          : preview.kind === "note" ? <NoteReadOnly vault={vault} path={entry.path} markdown={preview.text} className="whiteboard-file-read" />
           : preview.kind === "text" ? <p>{preview.text}</p>
           : preview.kind === "todo" ? <div className="whiteboard-file-todo"><small>{preview.total ? `${preview.done} of ${preview.total} done` : "No to-dos yet"}</small>{preview.first.map((task, index) => <span key={index} className={task.done ? "is-done" : ""}>{task.text || "Untitled"}</span>)}</div>
           : preview.kind === "board" ? <svg viewBox={`-12 -12 ${preview.width + 24} ${preview.height + 24}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">{preview.boxes.map((box, index) => <rect key={index} x={box.x} y={box.y} width={box.width} height={box.height} rx={box.round ? Math.min(box.width, box.height) / 2 : 14} fill={box.color} fillOpacity=".28" stroke={box.color} strokeWidth="6" />)}</svg>

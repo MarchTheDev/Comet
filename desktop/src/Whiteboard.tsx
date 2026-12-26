@@ -21,13 +21,16 @@ import {
   ListChecks,
   ArrowUpRight,
   ArrowLeftRight,
+  Copy,
   FileText,
+  Hand,
   ListOrdered,
   LoaderCircle,
   Maximize2,
   Minimize2,
   Network,
   Minus,
+  MousePointer2,
   PaintBucket,
   PanelTop,
   AlignLeft,
@@ -38,6 +41,7 @@ import {
   Plus,
   Quote,
   RotateCcw,
+  Scan,
   Square,
   Strikethrough,
   Trash2,
@@ -49,12 +53,14 @@ import {
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ClipboardEvent as ReactClipboardEvent,
   type CSSProperties,
   type FormEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 import { AppSelect } from "./AppSelect";
 import { ClearBoardDialog } from "./ClearBoardDialog";
@@ -84,7 +90,8 @@ import {
 } from "./utils/noteExtensions";
 import { CometTriggerMenus } from "../../shared/ts/triggerMenus";
 import { templateItems } from "./utils/templates";
-import TipTapImage from "@tiptap/extension-image";
+import { noteImage } from "./utils/noteImage";
+import { readNote } from "./utils/vaultBridge";
 import { richTextExtensions } from "./utils/richText";
 import type { SaveState } from "./utils/saveQueue";
 import { TODO_MAX_COORD, todoId } from "./utils/todo";
@@ -96,7 +103,7 @@ import { WhiteboardQuickView } from "./WhiteboardQuickView";
 import { fileKind } from "./utils/fileTypes";
 import { isMarkdown, parentPath, relativePath, resolveVaultAsset, type Entry } from "./utils/vault";
 import { systemPath } from "./utils/systemPaths";
-import { boardRoom, isWorkspaceFilePath, serializeWhiteboard } from "./utils/whiteboard";
+import { boardRoom, copyOfItems, isWorkspaceFilePath, parseWhiteboard, roomAtTheEdges, serializeWhiteboard } from "./utils/whiteboard";
 
 const NO_ENTRIES: readonly Entry[] = [];
 import { isStandaloneTextInput, UndoHistory, undoRedoKey } from "./utils/undoHistory";
@@ -120,7 +127,12 @@ import {
 } from "./utils/whiteboard";
 import { WhiteboardTodoText } from "./WhiteboardTodoText";
 
-const clamp = (value: number) => Math.max(0, Math.min(TODO_MAX_COORD, Math.round(value)));
+// Left of and above the first card there is still surface: a place may be
+// negative until it is saved, when `roomAtTheEdges` moves everything over.
+const clamp = (value: number) => Math.max(-TODO_MAX_COORD, Math.min(TODO_MAX_COORD, Math.round(value)));
+const MIN_ZOOM = 0.1;
+const MAX_ZOOM = 4;
+const clampZoom = (value: number) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, value));
 const clampRange = (value: number, min: number, max: number) =>
   Math.max(min, Math.min(max, Math.round(value)));
 const strokePath = (points: Point[]) =>
@@ -163,8 +175,8 @@ export function resizeWhiteboardItem(
   let x = item.x;
   let width = item.width;
   if (corner === "nw" || corner === "sw") {
-    const minX = Math.max(0, right - maxW);
-    const maxX = Math.max(0, right - minW);
+    const minX = right - maxW;
+    const maxX = right - minW;
     x = clampRange(item.x + dx, minX, maxX);
     width = clampRange(right - x, minW, maxW);
   } else {
@@ -174,8 +186,8 @@ export function resizeWhiteboardItem(
   let y = item.y;
   let height = item.height;
   if (corner === "nw" || corner === "ne") {
-    const minY = Math.max(0, bottom - maxH);
-    const maxY = Math.max(0, bottom - minH);
+    const minY = bottom - maxH;
+    const maxY = bottom - minH;
     y = clampRange(item.y + dy, minY, maxY);
     height = clampRange(bottom - y, minH, maxH);
   } else {
@@ -261,21 +273,23 @@ export function findOpenWhiteboardSpot(
   // Pass 3: no room on screen. Take the open spot nearest to what is on
   // screen, wherever it is on the board. Past the last box there is always room.
   for (const obstacles of windowsOnly.length < items.length ? [items, windowsOnly] : [items]) {
+    const nearX = Math.min(0, viewport.x);
+    const nearY = Math.min(0, viewport.y);
     const farX = Math.min(TODO_MAX_COORD - itemSize.width, Math.max(viewport.x + viewport.width, ...obstacles.map((other) => other.x + other.width + margin + 1)));
     const farY = Math.min(TODO_MAX_COORD - itemSize.height, Math.max(viewport.y + viewport.height, ...obstacles.map((other) => other.y + other.height + margin + 1)));
-    const step = Math.max(stepX, Math.ceil(Math.sqrt(((farX + 1) * (farY + 1)) / 40000)));
+    const step = Math.max(stepX, Math.ceil(Math.sqrt(((farX - nearX + 1) * (farY - nearY + 1)) / 40000)));
     const centerX = viewport.x + viewport.width / 2;
     const centerY = viewport.y + viewport.height / 2;
     let best: Point | null = null;
     let bestScore = Infinity;
     const consider = (x: number, y: number) => {
-      if (x < 0 || y < 0 || x > farX || y > farY || overlaps(x, y, obstacles)) return;
+      if (x < nearX || y < nearY || x > farX || y > farY || overlaps(x, y, obstacles)) return;
       // How far the box would be outside the screen comes first, then how far from its middle.
       const outside = Math.max(0, viewport.x - x, x + itemSize.width - (viewport.x + viewport.width)) + Math.max(0, viewport.y - y, y + itemSize.height - (viewport.y + viewport.height));
       const score = outside * 4 + Math.hypot(x + itemSize.width / 2 - centerX, y + itemSize.height / 2 - centerY);
       if (score < bestScore) { bestScore = score; best = { x: clamp(x), y: clamp(y) }; }
     };
-    for (let y = 0; y <= farY; y += step) for (let x = 0; x <= farX; x += step) consider(x, y);
+    for (let y = nearY; y <= farY; y += step) for (let x = nearX; x <= farX; x += step) consider(x, y);
     // Right beside and right below each box, where the grid may not land exactly.
     for (const other of obstacles) {
       consider(other.x + other.width + margin + 1, other.y);
@@ -349,7 +363,10 @@ function WhiteboardRichText({
   vault = "",
   entries = NO_ENTRIES,
   onOpenFile,
+  note = false,
 }: {
+  /** The note itself, in the middle of its own edgeless: `boardPath` is the note, and it is written whole. */
+  note?: boolean;
   boardPath: string;
   itemId: string;
   text: string;
@@ -361,7 +378,7 @@ function WhiteboardRichText({
   entries?: readonly Entry[];
   onOpenFile?: (path: string) => void;
 }) {
-  const scope = `wb:${boardPath || "memory"}:${itemId}`;
+  const scope = note ? boardPath : `wb:${boardPath || "memory"}:${itemId}`;
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
   const workspaceRef = useRef({ vault, entries, onOpenFile, boardPath });
@@ -401,7 +418,7 @@ function WhiteboardRichText({
           getTemplates: () => templateItems(workspaceRef.current.vault, workspaceRef.current.entries),
         }),
         ...richTextExtensions,
-        TipTapImage.configure({ allowBase64: true }),
+        noteImage(() => ({ vault: workspaceRef.current.vault, note: workspaceRef.current.boardPath })),
         VideoEmbeds.configure({ getScope: () => scopeRef.current }),
         LinkEmbeds.configure({
           getScope: () => scopeRef.current,
@@ -418,9 +435,9 @@ function WhiteboardRichText({
       ],
       editorProps: {
         attributes: {
-          class: "comet-editor-prose whiteboard-prose",
+          class: note ? "comet-editor-prose" : "comet-editor-prose whiteboard-prose",
           role: "textbox",
-          "aria-label": "Text box text",
+          "aria-label": note ? "Note text" : "Text box text",
           "aria-multiline": "true",
           "data-placeholder": "Start writing…",
         },
@@ -429,7 +446,12 @@ function WhiteboardRichText({
         setFormatTick((n) => (n + 1) % 100000);
       },
       onUpdate: ({ editor: current }) => {
-        const next = cleanNoteMarkdown(current.getMarkdown()).slice(0, 10000);
+        const whole = cleanNoteMarkdown(current.getMarkdown());
+        const next = note ? whole : whole.slice(0, 10000);
+        // The editor tidies its copy as soon as it is clicked into. A note that
+        // was only looked at must not be written again because of that.
+        if (note && !touched && next === opened) return;
+        touched = true;
         lastSerializedRef.current = next;
         // Remember what was sent up lately, to know an echo of it when it comes back.
         const sent = sentRef.current;
@@ -439,6 +461,8 @@ function WhiteboardRichText({
         onChangeRef.current(next);
       },
     });
+    const opened = cleanNoteMarkdown(instance.getMarkdown());
+    let touched = false;
     editorRef.current = instance;
     return () => {
       editorRef.current = null;
@@ -536,7 +560,7 @@ function WhiteboardRichText({
         if (/^(?:https?|mailto):/i.test(href)) { event.preventDefault(); openExternalWebUrl(href); }
       }}
     >
-      <div className="whiteboard-text-toolbar" role="toolbar" aria-label="Text box formatting">
+      <div className="whiteboard-text-toolbar edgeless-bar" role="toolbar" aria-label="Text box formatting">
         <button
           type="button"
           className={ed?.isActive("heading", { level: 1 }) ? "active" : ""}
@@ -1059,6 +1083,36 @@ function readLayers(path: string): string[] {
   }
 }
 
+const viewKey = (path: string) => `comet:edgeless-view:v1:${encodeURIComponent(path)}`;
+function readView(path: string): { x: number; y: number; zoom: number } | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(viewKey(path)) || "null");
+    return value && [value.x, value.y, value.zoom].every(Number.isFinite) ? { ...value, zoom: clampZoom(value.zoom) } : null;
+  } catch {
+    return null;
+  }
+}
+const overlapping = (a: CardRect, b: CardRect) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+const strokeBox = (stroke: WhiteboardStroke): CardRect => boxAround(stroke.points.map((p) => ({ ...p, width: 1, height: 1 })));
+function boxAround(boxes: readonly CardRect[]): CardRect {
+  if (!boxes.length) return { x: 0, y: 0, width: 0, height: 0 };
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const box of boxes) {
+    left = Math.min(left, box.x);
+    top = Math.min(top, box.y);
+    right = Math.max(right, box.x + box.width);
+    bottom = Math.max(bottom, box.y + box.height);
+  }
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+/** Whether a key press belongs to something being typed in, not to the surface. */
+const isTyping = (target: EventTarget | null) => {
+  const element = target as (Element & { isContentEditable?: boolean }) | null;
+  return !!element && (!!element.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName ?? ""));
+};
+const menuOpen = () => !!document.querySelector(".modal-backdrop, [role='dialog'], [role='alertdialog'], [role='menu'], .app-select-panel, .context-menu, .color-popover, .comet-trigger-menu");
+
 export function Whiteboard({
   board,
   name,
@@ -1070,7 +1124,17 @@ export function Whiteboard({
   vault = "",
   entries = NO_ENTRIES,
   onOpenFile,
+  note = "",
+  onSaveNote,
+  lead,
+  actions,
 }: {
+  /** The note this surface belongs to, when it is a note's own edgeless: it sits in the middle and is written there. */
+  note?: string;
+  onSaveNote?: (path: string, text: string) => void;
+  /** What stands before the name (the way back to the page) and at the far end (the menu). */
+  lead?: ReactNode;
+  actions?: ReactNode;
   /** The workspace the board is in, its files, and how to open one: for file cards. */
   vault?: string;
   entries?: readonly Entry[];
@@ -1130,7 +1194,29 @@ export function Whiteboard({
     });
 
   const historyRef = useRef(new UndoHistory<WhiteboardDocument>(100, 500));
-  const [zoom, setZoom] = useState(1);
+  /**
+   * What is laid out: the zoom, how much surface there is before 0,0 (`left`,
+   * `top`) and how far it reaches after it. It grows ahead of the view, so
+   * there is no edge to run into on any side.
+   */
+  const [frame, setFrame] = useState({ zoom: 1, left: 0, top: 0, width: 0, height: 0 });
+  const frameRef = useRef(frame);
+  const zoom = frame.zoom;
+  /** Everything selected, by id: cards and pen strokes alike. */
+  const [picked, setPicked] = useState<readonly string[]>([]);
+  const pickedRef = useRef(picked);
+  pickedRef.current = picked;
+  /** The one card being written in. A press on any other part of a card moves it. */
+  const [editing, setEditing] = useState("");
+  const [hand, setHand] = useState(false);
+  const [spaceHeld, setSpaceHeld] = useState(false);
+  const panning = hand || spaceHeld;
+  const [marquee, setMarquee] = useState<{ start: Point; end: Point; keep: readonly string[] } | null>(null);
+  const marqueeRef = useRef(marquee);
+  /** How far the pen strokes being dragged have come. */
+  const [strokeShift, setStrokeShift] = useState<Point>({ x: 0, y: 0 });
+  /** Cards that hold text are as tall as their words, whatever height was saved. */
+  const [heights, setHeights] = useState<Record<string, number>>({});
   const [positions, setPositions] = useState<Record<string, Point>>({});
   /** The lines the box being dragged has lined itself up with. */
   const [guides, setGuides] = useState<SnapGuide[]>([]);
@@ -1168,15 +1254,18 @@ export function Whiteboard({
   const shapeRef = useRef<{ shape: WhiteboardShape; start: Point; end: Point } | null>(null);
   const [draftStroke, setDraftStroke] = useState<WhiteboardStroke | null>(null);
   const strokeRef = useRef<WhiteboardStroke | null>(null);
-  const zoomRef = useRef(zoom);
-  zoomRef.current = zoom;
   const canvasPointer = useRef<number | null>(null);
-  const pan = useRef<{ id: number; x: number; y: number; left: number; top: number } | null>(null);
+  /** Where a sideways glide is going; moved along when the surface grows on the left. */
+  const glideTo = useRef<number | null>(null);
+  const zoomTo = useRef<(zoom: number, at?: Point) => void>(() => {});
+  const pan = useRef<{ x: number; y: number; left: number; top: number; zoom: number } | null>(null);
 
   useEffect(() => () => cleanupDrag.current?.(), []);
   useEffect(() => {
     historyRef.current.clear();
     setPendingCardFocusId(null);
+    setPicked([]);
+    setEditing("");
   }, [path]);
   useEffect(() => {
     if (!pendingTodoFocus) return;
@@ -1213,7 +1302,6 @@ export function Whiteboard({
     if (!element) return;
     // Alt + wheel slides the canvas sideways. A wheel moves in coarse steps, so
     // each one is eased over a few frames the way ordinary scrolling is.
-    let glideTo: number | null = null;
     let glideFrame = 0;
     // On Windows, letting go of Alt on its own hands the keyboard to the window
     // menu. After Alt was only held to scroll, that release should do nothing.
@@ -1226,22 +1314,22 @@ export function Whiteboard({
     const stopGlide = () => {
       if (glideFrame) window.cancelAnimationFrame(glideFrame);
       glideFrame = 0;
-      glideTo = null;
+      glideTo.current = null;
     };
     const glide = () => {
       glideFrame = 0;
-      if (glideTo === null) return;
+      if (glideTo.current === null) return;
       const before = element.scrollLeft;
-      const remaining = glideTo - before;
+      const remaining = glideTo.current - before;
       if (Math.abs(remaining) <= 1) {
-        element.scrollLeft = glideTo;
-        glideTo = null;
+        element.scrollLeft = glideTo.current;
+        glideTo.current = null;
         return;
       }
       element.scrollLeft = before + Math.sign(remaining) * Math.max(1, Math.abs(remaining) * 0.3);
       // Nothing moved: the canvas is already against its edge.
       if (element.scrollLeft === before) {
-        glideTo = null;
+        glideTo.current = null;
         return;
       }
       glideFrame = window.requestAnimationFrame(glide);
@@ -1249,7 +1337,9 @@ export function Whiteboard({
     const wheel = (event: WheelEvent) => {
       if (event.ctrlKey || event.metaKey) {
         event.preventDefault();
-        setZoom(Math.max(0.4, Math.min(2, zoomRef.current * (event.deltaY < 0 ? 1.12 : 1 / 1.12))));
+        // A pinch on a trackpad arrives as many small turns, a wheel as few large ones.
+        const turn = Math.max(-0.16, Math.min(0.16, -event.deltaY * (event.deltaMode === 1 ? 0.04 : 0.01)));
+        zoomTo.current(frameRef.current.zoom * Math.exp(turn), { x: event.clientX, y: event.clientY });
         return;
       }
       if (!event.altKey) return;
@@ -1259,7 +1349,7 @@ export function Whiteboard({
       event.preventDefault();
       altPanned = true;
       const furthest = Math.max(0, element.scrollWidth - element.clientWidth);
-      const target = Math.max(0, Math.min(furthest, (glideTo ?? element.scrollLeft) + distance));
+      const target = Math.max(0, Math.min(furthest, (glideTo.current ?? element.scrollLeft) + distance));
       // A trackpad already sends a stream of small steps; easing those only adds lag.
       const instant =
         Math.abs(distance) < 40 ||
@@ -1270,7 +1360,7 @@ export function Whiteboard({
         element.scrollLeft = target;
         return;
       }
-      glideTo = target;
+      glideTo.current = target;
       if (!glideFrame) glideFrame = window.requestAnimationFrame(glide);
     };
     element.addEventListener("wheel", wheel, { passive: false });
@@ -1295,13 +1385,30 @@ export function Whiteboard({
     });
   }, []);
 
-  const commit = (next: WhiteboardDocument, coalesceKey = "", skipHistory = false) => {
+  // Saved places start at 0,0, so a card put left of or above that moves the
+  // whole document over, and the layout back by as much: on screen nothing
+  // moves. Each step of the history remembers how far over it was.
+  const moved = useRef<Point>({ x: 0, y: 0 });
+  const movedAt = useRef(new WeakMap<WhiteboardDocument, Point>());
+  const settle = (next: Point) => {
+    const x = next.x - moved.current.x;
+    const y = next.y - moved.current.y;
+    if (!x && !y) return;
+    moved.current = next;
+    const now = frameRef.current;
+    frameRef.current = { ...now, left: now.left - x, top: now.top - y, width: now.width + x, height: now.height + y };
+    setFrame(frameRef.current);
+  };
+  const commit = (wanted: WhiteboardDocument, coalesceKey = "", skipHistory = false) => {
     const previous = latest.current;
+    const { board: next, dx, dy } = roomAtTheEdges(wanted);
     if (!onChange(next)) {
       setError("This change exceeds the surface's save limit. Your previous content is intact.");
       return false;
     }
+    movedAt.current.set(previous, moved.current);
     if (!skipHistory && previous !== next) historyRef.current.record(previous, coalesceKey);
+    settle({ x: moved.current.x + dx, y: moved.current.y + dy });
     latest.current = next;
     awaitedRef.current = { text: serializeWhiteboard(next), at: performance.now() };
     setError("");
@@ -1309,20 +1416,114 @@ export function Whiteboard({
   };
 
   const [fullScreen, toggleFullScreen] = useFullScreen("panel");
-  // How far the board reaches to the right and down. It grows ahead of the
-  // view, so there is always more board to move into.
-  const [room, setRoom] = useState({ width: 0, height: 0 });
-  const growRoom = useCallback(() => {
+  /** A view that waits for the surface to be laid out before it can be scrolled to. */
+  const pendingView = useRef<{ x: number; y: number } | null>(null);
+  const currentView = () => {
+    const el = stage.current;
+    const { zoom: scale, left, top } = frameRef.current;
+    return pendingView.current ?? { x: (el?.scrollLeft ?? 0) / scale - left, y: (el?.scrollTop ?? 0) / scale - top };
+  };
+  /** Put a place of the surface in the top left corner of the view, at a zoom. */
+  const showView = useCallback((x: number, y: number, scale = frameRef.current.zoom) => {
     const el = stage.current;
     if (!el) return;
-    const wanted = boardRoom({ left: el.scrollLeft, top: el.scrollTop, width: el.clientWidth, height: el.clientHeight }, zoomRef.current || 1);
-    setRoom((now) => (wanted.width > now.width || wanted.height > now.height ? { width: Math.max(now.width, wanted.width), height: Math.max(now.height, wanted.height) } : now));
+    const now = frameRef.current;
+    const width = el.clientWidth / scale;
+    const height = el.clientHeight / scale;
+    const reach = boardRoom({ left: x * scale, top: y * scale, width: el.clientWidth, height: el.clientHeight }, scale);
+    // One more screen is kept on every side, added when half of it is used up.
+    const next = {
+      zoom: scale,
+      left: x + now.left < width / 2 ? Math.ceil(width - x) : now.left,
+      top: y + now.top < height / 2 ? Math.ceil(height - y) : now.top,
+      width: Math.max(now.width, reach.width),
+      height: Math.max(now.height, reach.height),
+    };
+    const same = next.zoom === now.zoom && next.left === now.left && next.top === now.top && next.width === now.width && next.height === now.height;
+    if (same && !pendingView.current) {
+      el.scrollLeft = (x + now.left) * scale;
+      el.scrollTop = (y + now.top) * scale;
+      return;
+    }
+    pendingView.current = { x, y };
+    if (same) return;
+    frameRef.current = next;
+    setFrame(next);
   }, []);
+  useLayoutEffect(() => {
+    const el = stage.current;
+    const view = pendingView.current;
+    // The view waits for the layout it was worked out for, not for one drawn on the way there.
+    if (!el || !view || frame !== frameRef.current) return;
+    pendingView.current = null;
+    const left = (view.x + frame.left) * frame.zoom;
+    if (glideTo.current !== null) glideTo.current += left - el.scrollLeft;
+    el.scrollLeft = left;
+    el.scrollTop = (view.y + frame.top) * frame.zoom;
+  }, [frame]);
+  zoomTo.current = (wanted, at) => {
+    const el = stage.current;
+    if (!el) return;
+    const before = frameRef.current.zoom;
+    const next = clampZoom(wanted);
+    const view = currentView();
+    const bounds = el.getBoundingClientRect();
+    const scale = el.offsetWidth ? bounds.width / el.offsetWidth || 1 : 1;
+    // What is under the pointer (or in the middle) stays where it is.
+    const px = at ? (at.x - bounds.left) / scale : el.clientWidth / 2;
+    const py = at ? (at.y - bounds.top) / scale : el.clientHeight / 2;
+    showView(view.x + px / before - px / next, view.y + py / before - py / next, next);
+  };
+  const fit = (box: CardRect, most = 1) => {
+    const el = stage.current;
+    if (!el?.clientWidth || !el.clientHeight) return;
+    const scale = clampZoom(Math.min(most, (el.clientWidth - 120) / Math.max(1, box.width), (el.clientHeight - 190) / Math.max(1, box.height)));
+    showView(box.x + box.width / 2 - el.clientWidth / 2 / scale, box.y + box.height / 2 - (el.clientHeight - 30) / 2 / scale, scale);
+  };
+  const fitAll = () => {
+    const boxes = [...latest.current.items.map(rect), ...latest.current.strokes.map(strokeBox)];
+    if (boxes.length) fit(boxAround(boxes));
+    else showView(0, 0, 1);
+  };
+  const saveView = useRef(0);
+  const placeBarRef = useRef(() => {});
+  const onScroll = useCallback(() => {
+    placeBarRef.current();
+    if (pendingView.current || !stage.current?.clientWidth) return;
+    const view = currentView();
+    const { left, top, width, height, zoom: scale } = frameRef.current;
+    const el = stage.current;
+    if (view.x + left < el.clientWidth / scale / 2 || view.y + top < el.clientHeight / scale / 2 || view.x + (el.clientWidth / scale) * 1.5 > width || view.y + (el.clientHeight / scale) * 1.5 > height) showView(view.x, view.y);
+    window.clearTimeout(saveView.current);
+    saveView.current = window.setTimeout(() => {
+      const now = currentView();
+      // As the file has it: how far everything was moved over in this sitting is already in the places.
+      try { localStorage.setItem(viewKey(path), JSON.stringify({ ...now, zoom: frameRef.current.zoom })); } catch { /* it opens on the cards instead */ }
+    }, 250);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, showView]);
+  useEffect(() => () => window.clearTimeout(saveView.current), []);
+  // Where the surface opens: as it was left, or else on what is on it. A
+  // note's own surface opens on the top of the note.
+  useLayoutEffect(() => {
+    const el = stage.current;
+    if (!el?.clientWidth) return;
+    const last = readView(path);
+    const subject = latest.current.items.find(isSubject);
+    if (last) showView(last.x, last.y, last.zoom);
+    else if (subject) {
+      const scale = Math.min(1, (el.clientWidth - 80) / subject.width);
+      showView(subject.x + subject.width / 2 - el.clientWidth / 2 / scale, subject.y - 90 / scale, scale);
+    } else fitAll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path]);
   useEffect(() => {
-    growRoom();
-    window.addEventListener("resize", growRoom);
-    return () => window.removeEventListener("resize", growRoom);
-  }, [growRoom, zoom, fullScreen]);
+    const again = () => { if (stage.current?.clientWidth) { const view = currentView(); showView(view.x, view.y); } };
+    again();
+    window.addEventListener("resize", again);
+    return () => window.removeEventListener("resize", again);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showView, fullScreen]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1340,24 +1541,28 @@ export function Whiteboard({
         return;
       }
       if (action === "undo") {
+        movedAt.current.set(latest.current, moved.current);
         const previous = historyRef.current.undo(latest.current);
         if (!previous) return;
         if (!onChange(previous)) {
           historyRef.current.redo(previous);
           return;
         }
+        settle(movedAt.current.get(previous) ?? moved.current);
         latest.current = previous;
         awaitedRef.current = { text: serializeWhiteboard(previous), at: performance.now() };
         setError("");
         event.preventDefault();
         event.stopPropagation();
       } else {
+        movedAt.current.set(latest.current, moved.current);
         const next = historyRef.current.redo(latest.current);
         if (!next) return;
         if (!onChange(next)) {
           historyRef.current.undo(next);
           return;
         }
+        settle(movedAt.current.get(next) ?? moved.current);
         latest.current = next;
         awaitedRef.current = { text: serializeWhiteboard(next), at: performance.now() };
         setError("");
@@ -1370,14 +1575,21 @@ export function Whiteboard({
   }, [clearOpen, onChange]);
 
   const point = (item: WhiteboardItem) => positions[item.id] ?? { x: item.x, y: item.y };
-  const size = (item: WhiteboardItem) => sizes[item.id] ?? { width: item.width, height: item.height };
+  const notePlace = note ? relativePath(note, vault) : "";
+  /** The card that is the note this surface belongs to. */
+  function isSubject(item: WhiteboardItem): boolean { return !!notePlace && item.type === "file" && item.text === notePlace; }
+  const growsWithText = (item: WhiteboardItem) => item.type === "text" || isSubject(item);
+  const size = (item: WhiteboardItem) => {
+    const given = sizes[item.id] ?? { width: item.width, height: item.height };
+    return growsWithText(item) && heights[item.id] ? { width: given.width, height: Math.max(heights[item.id], isSubject(item) ? 0 : given.height) } : given;
+  };
   const rect = (item: WhiteboardItem) => ({ ...point(item), ...size(item) });
   const dimensions = board.items.reduce(
     (space, item) => ({
       width: Math.max(space.width, point(item).x + size(item).width + 180),
       height: Math.max(space.height, point(item).y + size(item).height + 170),
     }),
-    { width: Math.max(1800, room.width), height: Math.max(1100, room.height) },
+    { width: Math.max(1800, frame.width), height: Math.max(1100, frame.height) },
   );
   for (const stroke of board.strokes) {
     for (const p of stroke.points) {
@@ -1388,31 +1600,29 @@ export function Whiteboard({
 
   const currentViewport = (): WhiteboardViewport => {
     const el = stage.current;
-    const scale = zoomRef.current || 1;
+    const scale = frameRef.current.zoom;
     const viewW = (el?.clientWidth && el.clientWidth > 0 ? el.clientWidth : 860) / scale;
     const viewH = (el?.clientHeight && el.clientHeight > 0 ? el.clientHeight : 540) / scale;
-    return {
-      x: (el?.scrollLeft ?? 0) / scale,
-      y: (el?.scrollTop ?? 0) / scale,
-      width: viewW,
-      height: viewH,
-    };
+    return { ...currentView(), width: viewW, height: viewH };
   };
 
   /** Move the board so a box just added somewhere off screen can be seen. */
   const reveal = (item: Pick<WhiteboardItem, "x" | "y" | "width" | "height">) => {
     const view = currentViewport();
     if (item.x >= view.x && item.y >= view.y && item.x + item.width <= view.x + view.width && item.y + item.height <= view.y + view.height) return;
-    // After the board has been drawn again: it may have grown to hold the new box.
-    window.setTimeout(() => {
-      const el = stage.current;
-      if (!el) return;
-      const scale = zoomRef.current || 1;
-      const left = Math.max(0, (item.x + item.width / 2) * scale - el.clientWidth / 2);
-      const top = Math.max(0, (item.y + item.height / 2) * scale - el.clientHeight / 2);
-      if (typeof el.scrollTo === "function") el.scrollTo({ left, top, behavior: "smooth" });
-      else { el.scrollLeft = left; el.scrollTop = top; }
-    }, 60);
+    // No further than it takes, so what was being looked at stays in sight.
+    const near = (start: number, length: number, from: number, span: number, before: number, after: number) => Math.min(from - before, Math.max(start, from + span + after - length));
+    const { zoom: scale } = frameRef.current;
+    showView(near(view.x, view.width, item.x, item.width, 40 / scale, 40 / scale), near(view.y, view.height, item.y, item.height, 110 / scale, 100 / scale));
+  };
+
+  /** Put the tool in hand down: back to selecting and moving. */
+  const selectTool = () => {
+    setPen(false);
+    setHand(false);
+    setArrowTool(false);
+    setShapeOpen(false);
+    setShapeTool(null);
   };
 
   /**
@@ -1426,19 +1636,20 @@ export function Whiteboard({
     shape: WhiteboardShape = "rectangle",
     initialLinks: WhiteboardLinkEntry[] = [],
     initialSize?: { width: number; height: number },
+    /** Where it goes (its top left corner), when a place was pointed at. */
+    at?: Point,
+    text = "",
   ) => {
-    setPen(false);
-    setShapeOpen(false);
-    setShapeTool(null);
+    selectTool();
     const mindmap = type === "mindmap";
-    const prototype = { ...newWhiteboardItem(mindmap ? "text" : type, 0, 0, image, shape), ...(initialSize ?? {}) };
+    const prototype = { ...newWhiteboardItem(mindmap ? "text" : type, 0, 0, image, shape), ...(initialSize ?? {}), text };
     if (mindmap) {
       prototype.text = `\`\`\`mindmap\n${MIND_MAP_START}\n\`\`\``;
       prototype.width = Math.max(prototype.width, 520);
       prototype.height = Math.max(prototype.height, 300);
     }
-    const spot = findOpenWhiteboardSpot(
-      latest.current.items,
+    const spot = at ?? findOpenWhiteboardSpot(
+      latest.current.items.map((item) => ({ ...item, ...size(item) })),
       { width: prototype.width, height: prototype.height },
       currentViewport(),
     );
@@ -1451,11 +1662,15 @@ export function Whiteboard({
     const nextItems = [...latest.current.items, created];
     if (commit({ ...latest.current, items: nextItems })) {
       bringToFront(created.id, nextItems);
-      reveal(created);
+      reveal(latest.current.items.find((item) => item.id === created.id) ?? created);
+      setPicked([created.id]);
+      setEditing(type === "text" || mindmap ? created.id : "");
       if (type === "text" || type === "link" || mindmap) {
         setPendingCardFocusId(created.id);
       }
+      return created.id;
     }
+    return "";
   };
 
   // File cards: a file of the workspace shown on the board, opened from there.
@@ -1479,12 +1694,11 @@ export function Whiteboard({
       lastId = prototype.id;
     }
     if (!lastId) return;
-    setPen(false);
-    setShapeOpen(false);
-    setShapeTool(null);
+    selectTool();
     if (commit({ ...latest.current, items })) {
+      setPicked([lastId]);
       bringToFront(lastId, items);
-      const last = items.find((item) => item.id === lastId);
+      const last = latest.current.items.find((item) => item.id === lastId);
       if (last) reveal(last);
     }
   };
@@ -1498,6 +1712,66 @@ export function Whiteboard({
     }
   };
 
+  const removePicked = (ids: readonly string[]) => {
+    // The note a surface belongs to is not one of the things on it: it stays.
+    const gone = new Set(ids.filter((id) => !latest.current.items.some((item) => item.id === id && isSubject(item))));
+    if (!gone.size) return;
+    commit({
+      ...latest.current,
+      items: latest.current.items.filter((item) => !gone.has(item.id)),
+      connections: latest.current.connections.filter((edge) => !gone.has(edge.from) && !gone.has(edge.to)),
+      strokes: latest.current.strokes.filter((stroke) => !gone.has(stroke.id)),
+    });
+    setPicked([]);
+    setEditing("");
+    setDeleting("");
+  };
+  /** Only these cards and strokes, with the connections between them. */
+  const only = (ids: readonly string[]): WhiteboardDocument => {
+    const wanted = new Set(ids);
+    const items = latest.current.items.filter((item) => wanted.has(item.id) && !isSubject(item));
+    const kept = new Set(items.map((item) => item.id));
+    return {
+      ...latest.current,
+      items,
+      connections: latest.current.connections.filter((edge) => kept.has(edge.from) && kept.has(edge.to)),
+      strokes: latest.current.strokes.filter((stroke) => wanted.has(stroke.id)),
+    };
+  };
+  const addCopies = (from: WhiteboardDocument, shift: Point) => {
+    const copy = copyOfItems(from, shift);
+    if (!copy.items.length && !copy.strokes.length) return;
+    if (commit({ ...latest.current, items: [...latest.current.items, ...copy.items], connections: [...latest.current.connections, ...copy.connections], strokes: [...latest.current.strokes, ...copy.strokes] })) {
+      setPicked([...copy.items, ...copy.strokes].map((one) => one.id));
+      setEditing("");
+    }
+  };
+  const duplicate = (ids: readonly string[]) => addCopies(only(ids), { x: 28, y: 28 });
+  const pasteRef = useRef({ items: (_: WhiteboardDocument) => {}, picture: (_: File) => {}, text: (_: string) => {} });
+  pasteRef.current = {
+    items: (from) => {
+      const box = boxAround([...from.items, ...from.strokes.map(strokeBox)]);
+      const view = currentViewport();
+      addCopies(from, { x: Math.round(view.x + (view.width - box.width) / 2 - box.x), y: Math.round(view.y + (view.height - box.height) / 2 - box.y) });
+    },
+    picture: (chosen) => upload(chosen),
+    text: (text) => { add("text", "", "rectangle", [], undefined, undefined, text); },
+  };
+  useEffect(() => {
+    const onCopy = (event: ClipboardEvent) => {
+      if (isTyping(event.target) || clearOpen || !pickedRef.current.length || !window.getSelection()?.isCollapsed) return;
+      const copied = only(pickedRef.current);
+      if (!copied.items.length && !copied.strokes.length) return;
+      event.preventDefault();
+      event.clipboardData?.setData("text/plain", serializeWhiteboard(copied));
+      if (event.type === "cut") removePicked(pickedRef.current);
+    };
+    window.addEventListener("copy", onCopy);
+    window.addEventListener("cut", onCopy);
+    return () => { window.removeEventListener("copy", onCopy); window.removeEventListener("cut", onCopy); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clearOpen, notePlace]);
+
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
       if (clearOpen) return;
@@ -1508,16 +1782,28 @@ export function Whiteboard({
       ) {
         return;
       }
-      const text = event.clipboardData?.getData("text/plain") ?? "";
-      const urls = extractLinksFromText(text);
-      const path = urls.length ? null : systemPath(text);
-      if (path) {
+      const picture = [...(event.clipboardData?.files ?? [])].find((item) => item.type.startsWith("image/"));
+      if (picture) {
         event.preventDefault();
-        add("text", /\s/.test(path) ? `"${path}"` : path);
+        pasteRef.current.picture(picture);
         return;
       }
-      if (!urls.length) return;
+      const text = event.clipboardData?.getData("text/plain") ?? "";
+      if (!text.trim()) return;
+      const copied = parseWhiteboard(text);
+      if (copied) {
+        event.preventDefault();
+        pasteRef.current.items(copied);
+        return;
+      }
+      const urls = extractLinksFromText(text);
+      const path = urls.length ? null : systemPath(text);
       event.preventDefault();
+      if (path || !urls.length) {
+        // Words copied anywhere become a note that holds them.
+        pasteRef.current.text(path ? (/\s/.test(path) ? `"${path}"` : path) : text.slice(0, 10000));
+        return;
+      }
       add(
         "link",
         "",
@@ -1695,66 +1981,101 @@ export function Whiteboard({
     }
   };
 
-  const move = (event: ReactPointerEvent, item: WhiteboardItem, onClick?: () => void) => {
-    if (event.button !== 0) return;
+  /** Write in a card: its words take the keyboard until something else is pressed. */
+  const write = (item: WhiteboardItem) => {
+    if (item.type === "file" && !isSubject(item)) return;
+    setPicked([item.id]);
+    setEditing(item.id);
+    if (item.type === "shape") {
+      window.setTimeout(() => stage.current?.querySelector<HTMLTextAreaElement>(`[data-whiteboard-id="${escapeAttr(item.id)}"] .shape-content textarea`)?.focus(), 0);
+    } else setPendingCardFocusId(item.id);
+  };
+  /**
+   * A press on a card or a pen stroke. It selects it (Shift adds to what is
+   * selected) and, if the hand moves, everything selected moves with it. A
+   * press on the one card already selected begins writing in it.
+   */
+  const move = (event: ReactPointerEvent, item: { id: string }, onClick?: () => void) => {
+    if (event.button !== 0 || panning) return;
+    const card = latest.current.items.find((other) => other.id === item.id);
     // With the arrow tool in hand, a card is the start of a connection.
-    if (arrowTool) { setArrowTool(false); connect(event, item); return; }
+    if (arrowTool && card) { setArrowTool(false); connect(event, card); return; }
     event.preventDefault();
     event.stopPropagation();
     cleanupDrag.current?.();
+    if (document.activeElement instanceof HTMLElement && !event.currentTarget.contains(document.activeElement)) document.activeElement.blur();
+    setSelected("");
+    setDeleting("");
+    setEditing("");
+    setShapeOpen(false);
+    const before = pickedRef.current;
+    const already = before.includes(item.id);
+    if (event.shiftKey) {
+      setPicked(already ? before.filter((id) => id !== item.id) : [...before, item.id]);
+      if (already) return;
+    } else if (!already) setPicked([item.id]);
+    const ids = new Set(event.shiftKey ? [...before, item.id] : already ? before : [item.id]);
+    const movingItems = latest.current.items.filter((other) => ids.has(other.id));
+    const movingStrokes = latest.current.strokes.filter((other) => ids.has(other.id));
+    const start = boxAround([...movingItems.map(rect), ...movingStrokes.map(strokeBox)]);
+    const neighbours = latest.current.items.filter((other) => !ids.has(other.id)).map((other) => ({ ...rect(other) }));
     const id = event.pointerId;
     const sx = event.clientX;
     const sy = event.clientY;
     const scale =
       (stage.current?.offsetWidth
         ? stage.current.getBoundingClientRect().width / stage.current.offsetWidth || 1
-        : 1) * zoomRef.current;
-    let next = { x: item.x, y: item.y };
-    let moved = false;
+        : 1) * frameRef.current.zoom;
+    let by = { x: 0, y: 0 };
+    let movedYet = false;
     const moving = (e: PointerEvent) => {
       if (e.pointerId !== id) return;
-      if (Math.hypot(e.clientX - sx, e.clientY - sy) < 3 && !moved) return;
-      moved = true;
+      if (Math.hypot(e.clientX - sx, e.clientY - sy) < 3 && !movedYet) return;
+      movedYet = true;
       // A box dropped near a neighbour's edge sits on it: the picture is
       // being tidied, and a line the eye can see is a tidier canvas than a
       // freehand two pixels out.
-      const dragged: CardRect = {
-        x: clamp(item.x + (e.clientX - sx) / scale),
-        y: clamp(item.y + (e.clientY - sy) / scale),
-        width: item.width,
-        height: item.height,
-      };
-      const neighbours = latest.current.items.filter((other) => other.id !== item.id).map((other) => ({ ...rect(other) }));
+      const dragged: CardRect = { ...start, x: clamp(start.x + (e.clientX - sx) / scale), y: clamp(start.y + (e.clientY - sy) / scale) };
       const snapped = snapBox(dragged, neighbours);
-      next = { x: snapped.x, y: snapped.y };
+      by = { x: Math.round(snapped.x - start.x), y: Math.round(snapped.y - start.y) };
       setGuides(snapped.guides);
-      setPositions({ [item.id]: next });
+      setPositions(Object.fromEntries(movingItems.map((other) => [other.id, { x: other.x + by.x, y: other.y + by.y }])));
+      setStrokeShift(by);
     };
     const cleanup = () => {
       window.removeEventListener("pointermove", moving);
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", cancel);
       cleanupDrag.current = null;
+      setGuides([]);
+      setPositions({});
+      setStrokeShift({ x: 0, y: 0 });
     };
     const end = (e: PointerEvent) => {
       if (e.pointerId !== id) return;
       cleanup();
-      setGuides([]);
-      if (moved) update(item.id, next);
-      else onClick?.();
-      setPositions({});
+      if (movedYet) shiftBy(ids, by);
+      else if (!event.shiftKey) {
+        if (onClick) onClick();
+        else if (card && before.length === 1 && already && (card.type === "text" || card.type === "shape" || isSubject(card))) write(card);
+        else setPicked([item.id]);
+      }
     };
     const cancel = (e: PointerEvent) => {
-      if (e.pointerId === id) {
-        cleanup();
-        setGuides([]);
-        setPositions({});
-      }
+      if (e.pointerId === id) cleanup();
     };
     cleanupDrag.current = cleanup;
     window.addEventListener("pointermove", moving);
     window.addEventListener("pointerup", end);
     window.addEventListener("pointercancel", cancel);
+  };
+  const shiftBy = (ids: ReadonlySet<string>, by: Point, coalesceKey = "") => {
+    if (!by.x && !by.y) return;
+    commit({
+      ...latest.current,
+      items: latest.current.items.map((item) => (ids.has(item.id) ? { ...item, x: item.x + by.x, y: item.y + by.y } : item)),
+      strokes: latest.current.strokes.map((stroke) => (ids.has(stroke.id) ? { ...stroke, points: stroke.points.map((p) => ({ x: p.x + by.x, y: p.y + by.y })) } : stroke)),
+    }, coalesceKey);
   };
 
   const resize = (event: ReactPointerEvent, item: WhiteboardItem, corner: ResizeCorner = "se") => {
@@ -1768,13 +2089,14 @@ export function Whiteboard({
     const scale =
       (stage.current?.offsetWidth
         ? stage.current.getBoundingClientRect().width / stage.current.offsetWidth || 1
-        : 1) * zoomRef.current;
+        : 1) * frameRef.current.zoom;
+    const shown = { ...item, height: Math.min(1200, size(item).height) };
     let next = { x: item.x, y: item.y, width: item.width, height: item.height };
-    let moved = false;
+    let resized = false;
     const moving = (e: PointerEvent) => {
       if (e.pointerId !== id) return;
-      moved = true;
-      next = resizeWhiteboardItem(item, corner, (e.clientX - sx) / scale, (e.clientY - sy) / scale);
+      resized = true;
+      next = resizeWhiteboardItem(shown, corner, (e.clientX - sx) / scale, (e.clientY - sy) / scale);
       setPositions({ [item.id]: { x: next.x, y: next.y } });
       setSizes({ [item.id]: { width: next.width, height: next.height } });
     };
@@ -1787,7 +2109,7 @@ export function Whiteboard({
     const end = (e: PointerEvent) => {
       if (e.pointerId !== id) return;
       cleanup();
-      if (moved) update(item.id, next);
+      if (resized) update(item.id, next);
       setPositions({});
       setSizes({});
     };
@@ -1810,8 +2132,8 @@ export function Whiteboard({
     const r = surface.getBoundingClientRect();
     const scale = surface.offsetWidth ? r.width / surface.offsetWidth || 1 : 1;
     return {
-      x: clamp(((clientX - r.left) / scale + surface.scrollLeft) / zoomRef.current),
-      y: clamp(((clientY - r.top) / scale + surface.scrollTop) / zoomRef.current),
+      x: clamp(((clientX - r.left) / scale + surface.scrollLeft) / frameRef.current.zoom - frameRef.current.left),
+      y: clamp(((clientY - r.top) / scale + surface.scrollTop) / frameRef.current.zoom - frameRef.current.top),
     };
   };
 
@@ -1850,6 +2172,14 @@ export function Whiteboard({
           ...current,
           connections: [...current.connections, { from: item.id, to: target, color: TODO_CONNECTION_COLOR }],
         });
+      } else if (!target && Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) > 60 && stage.current?.contains(document.elementFromPoint(e.clientX, e.clientY))) {
+        // Let go on empty surface: a new note is made there, already joined.
+        const place = canvasPoint(e.clientX, e.clientY);
+        const created = newWhiteboardItem("text", place.x - (place.x < rect(item).x ? 240 : 0), place.y - 40);
+        if (commit({ ...current, items: [...current.items, created], connections: [...current.connections, { from: item.id, to: created.id, color: TODO_CONNECTION_COLOR }] })) {
+          bringToFront(created.id);
+          write(created);
+        }
       }
     };
     const cancel = (e: PointerEvent) => {
@@ -1862,11 +2192,6 @@ export function Whiteboard({
   };
 
   const byId = new Map(board.items.map((item) => [item.id, item]));
-  // The file this canvas is about, when it is about one: a canvas holding a
-  // single file card is that file's canvas, and says so at the top of the
-  // page — the way back out of a sub-canvas.
-  const subjectPath = board.items.length === 1 && board.items[0].type === "file" ? board.items[0].text : "";
-  const subjectName = subjectPath ? subjectPath.split("/").pop()?.replace(/\.[^.]+$/, "") ?? subjectPath : "";
   // A connection goes around the cards between its two ends, not behind them.
   const liveRects = board.items.map((item) => ({ id: item.id, box: rect(item) }));
   const routeAround = (from: WhiteboardItem, to: WhiteboardItem) =>
@@ -1899,6 +2224,15 @@ export function Whiteboard({
   const finishCanvas = (cancelled = false) => {
     canvasPointer.current = null;
     pan.current = null;
+    const area = marqueeRef.current;
+    marqueeRef.current = null;
+    setMarquee(null);
+    if (area && !cancelled) {
+      const box = { x: Math.min(area.start.x, area.end.x), y: Math.min(area.start.y, area.end.y), width: Math.abs(area.end.x - area.start.x), height: Math.abs(area.end.y - area.start.y) };
+      const inside = box.width + box.height < 6 / frameRef.current.zoom ? [] : [...latest.current.items.filter((item) => overlapping(box, rect(item))), ...latest.current.strokes.filter((item) => overlapping(box, strokeBox(item)))].map((item) => item.id);
+      setPicked([...new Set([...area.keep, ...inside])]);
+      return;
+    }
     const stroke = strokeRef.current;
     const shape = shapeRef.current;
     strokeRef.current = null;
@@ -1917,6 +2251,7 @@ export function Whiteboard({
       const nextItems = [...latest.current.items, item];
       if (commit({ ...latest.current, items: nextItems })) {
         bringToFront(item.id, nextItems);
+        setPicked([item.id]);
         setShapeTool(null);
       }
     }
@@ -1925,22 +2260,77 @@ export function Whiteboard({
   // One-letter shortcuts for the tools, while nothing is being typed.
   const toolKeys = useRef<(key: string) => boolean>(() => false);
   toolKeys.current = (key) => {
+    if (editing) return false;
     switch (key) {
+      case "v": selectTool(); return true;
+      case "h": { const next = !hand; selectTool(); setHand(next); return true; }
+      case "n":
       case "t": add("text"); return true;
       case "m": add("mindmap"); return true;
-      case "a": setArrowTool((value) => !value); setPen(false); setShapeOpen(false); setShapeTool(null); return true;
+      case "a": { const next = !arrowTool; selectTool(); setArrowTool(next); return true; }
       case "d": add("todo"); return true;
       case "l": add("link"); return true;
       case "f": if (!vault) return false; setPickingFile(true); return true;
       case "i": file.current?.click(); return true;
       case "s": setShapeOpen((value) => !value); return true;
-      case "p": setPen((value) => !value); setShapeOpen(false); setShapeTool(null); return true;
-      case "+": case "=": setZoom((z) => Math.min(2, z + 0.1)); return true;
-      case "-": setZoom((z) => Math.max(0.4, z - 0.1)); return true;
-      case "0": setZoom(1); return true;
+      case "p": { const next = !pen; selectTool(); setPen(next); return true; }
+      case "+": case "=": zoomTo.current(zoom * 1.2); return true;
+      case "-": zoomTo.current(zoom / 1.2); return true;
+      case "0": zoomTo.current(1); return true;
+      case "1": fitAll(); return true;
       default: return false;
     }
   };
+  /** Keys that act on what is selected. */
+  const pickedKeys = useRef<(event: KeyboardEvent) => boolean>(() => false);
+  pickedKeys.current = (event) => {
+    const control = event.ctrlKey || event.metaKey;
+    const key = event.key.toLowerCase();
+    if (event.key === "Escape") {
+      // Out of the words first, then out of the tool, then the selection.
+      if (editing) { (document.activeElement as HTMLElement | null)?.blur?.(); setPicked([editing]); setEditing(""); return true; }
+      if (isTyping(event.target) || shapeTool) return false;
+      if (hand || pen || arrowTool) { selectTool(); return true; }
+      if (picked.length || selected) { setPicked([]); setSelected(""); setDeleting(""); return true; }
+      return false;
+    }
+    // While a card is written in, the keys are its own: a branch of a mind map takes Delete and the arrows too.
+    if (editing || isTyping(event.target) || event.altKey) return false;
+    if (control && !event.shiftKey && key === "a") { setPicked([...latest.current.items, ...latest.current.strokes].map((one) => one.id)); return true; }
+    if (!control && event.key === " " && !(event.target as Element | null)?.closest?.("button, a, [role='button']")) { setSpaceHeld(true); return true; }
+    if (!control && (event.key === "Delete" || event.key === "Backspace")) {
+      if (selected) {
+        commit({ ...latest.current, connections: latest.current.connections.filter((edge) => JSON.stringify([edge.from, edge.to]) !== selected) });
+        setSelected("");
+        return true;
+      }
+      if (!picked.length) return false;
+      removePicked(picked);
+      return true;
+    }
+    if (!picked.length) return false;
+    if (control && !event.shiftKey && key === "d") { duplicate(picked); return true; }
+    const step = event.shiftKey ? 10 : 1;
+    const by = { x: key === "arrowright" ? step : key === "arrowleft" ? -step : 0, y: key === "arrowdown" ? step : key === "arrowup" ? -step : 0 };
+    if (!control && (by.x || by.y) && !(event.target as Element | null)?.closest?.(".whiteboard-item button")) { shiftBy(new Set(picked), by, "nudge"); return true; }
+    if (event.key === "Enter" && picked.length === 1 && !(event.target as Element | null)?.closest?.("button, a")) {
+      const item = latest.current.items.find((one) => one.id === picked[0]);
+      if (item && (item.type === "text" || item.type === "shape" || isSubject(item))) { write(item); return true; }
+    }
+    return false;
+  };
+  useEffect(() => {
+    const down = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || menuOpen()) return;
+      if (pickedKeys.current(event)) { event.preventDefault(); event.stopPropagation(); }
+    };
+    const up = (event: KeyboardEvent) => { if (event.key === " ") setSpaceHeld(false); };
+    const away = () => setSpaceHeld(false);
+    window.addEventListener("keydown", down, true);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", away);
+    return () => { window.removeEventListener("keydown", down, true); window.removeEventListener("keyup", up); window.removeEventListener("blur", away); };
+  }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
@@ -1953,84 +2343,144 @@ export function Whiteboard({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // The words of the note this surface belongs to. They are read from the note
+  // and written back to it: the surface never keeps a copy.
+  const [noteText, setNoteText] = useState<string | null>(null);
+  const noteWritten = useRef(-Infinity);
+  const saveStateRef = useRef(saveState);
+  saveStateRef.current = saveState;
+  useEffect(() => {
+    if (!note || !vault) return;
+    let stale = false;
+    // Read again whenever the workspace's list is (a sync may have changed the
+    // note), but never over words that are still on their way to the file.
+    const settled = () => performance.now() - noteWritten.current > 3000 && (saveStateRef.current === "saved" || noteWritten.current === -Infinity);
+    if (!settled()) return;
+    readNote(vault, note).then((text) => { if (!stale && settled()) setNoteText(text); }, () => { if (!stale) setError("Couldn't read this note."); });
+    return () => { stale = true; };
+  }, [note, vault, entries]);
+
+  // Cards that hold text are measured as they are laid out.
+  const measured = board.items.filter(growsWithText).map((item) => item.id).join(" ");
+  useLayoutEffect(() => {
+    const el = stage.current;
+    if (!el || typeof ResizeObserver !== "function") return;
+    const read = () => {
+      const next: Record<string, number> = {};
+      el.querySelectorAll<HTMLElement>(".whiteboard-item.grows").forEach((card) => { next[card.dataset.whiteboardId ?? ""] = card.offsetHeight; });
+      setHeights((now) => (Object.keys(next).length === Object.keys(now).length && Object.entries(next).every(([id, height]) => now[id] === height) ? now : next));
+    };
+    const watch = new ResizeObserver(read);
+    el.querySelectorAll(".whiteboard-item.grows").forEach((card) => watch.observe(card));
+    return () => watch.disconnect();
+  }, [measured, noteText === null]);
+
+  // The bar over the selected card stays on screen when the card's top is not.
+  placeBarRef.current = () => {
+    const el = stage.current;
+    if (!el) return;
+    el.querySelectorAll<HTMLElement>(".edgeless-bar").forEach((bar) => {
+      const card = bar.closest<HTMLElement>("[data-bar-for]");
+      if (!card || !bar.offsetWidth || !el.offsetWidth) return;
+      const view = el.getBoundingClientRect();
+      const box = card.getBoundingClientRect();
+      const scale = view.width / el.offsetWidth || 1;
+      const left = (box.left + box.width / 2 - view.left) / scale - bar.offsetWidth / 2;
+      const top = (box.top - view.top) / scale - bar.offsetHeight - 12;
+      const x = Math.max(10, Math.min(el.clientWidth - bar.offsetWidth - 10, left));
+      // Under the name of the surface, and never past the card's own end.
+      const y = Math.max(top, Math.min(62, (box.bottom - view.top) / scale - bar.offsetHeight - 12));
+      bar.style.setProperty("--bar-x", `${(x - left) / frameRef.current.zoom}px`);
+      bar.style.setProperty("--bar-y", `${(y - top) / frameRef.current.zoom}px`);
+    });
+  };
+  useLayoutEffect(() => placeBarRef.current());
+
+  const live = picked.filter((id) => byId.has(id) || board.strokes.some((stroke) => stroke.id === id));
+  const groupBox = live.length > 1 || (live.length === 1 && !byId.has(live[0]))
+    ? boxAround([...board.items.filter((item) => live.includes(item.id)).map(rect), ...board.strokes.filter((stroke) => live.includes(stroke.id)).map(strokeBox).map((box) => ({ ...box, x: box.x + strokeShift.x, y: box.y + strokeShift.y }))])
+    : null;
+  const removable = live.some((id) => { const item = byId.get(id); return !item || !isSubject(item); });
+
   const saveText = saveState === "error" ? "Save failed" : saveState === "saving" ? "Saving…" : saveState === "unsaved" ? "Unsaved changes" : "Saved";
   return (
     <section
       className={`todo-board whiteboard${fullScreen ? " is-full-screen" : ""}`}
       aria-labelledby="whiteboard-title"
     >
-      <div className="todo-header">
-        <div className="explore-heading-icon">
-          <Square size={20} />
-        </div>
-        <div>
-          <span className="section-eyebrow">YOUR EDGELESS</span>
+      <header className="edgeless-top">
+        <div className="edgeless-pill">
+          {lead}
           <h2 id="whiteboard-title">
             <button type="button" className="rename-title" title="Click to rename" onClick={onRename}>
               {name}
-              <Pencil size={13} />
             </button>
           </h2>
-          <p>An endless surface for your ideas.</p>
-          {subjectPath && (
-            // A canvas made from a file is that file's canvas: the way back
-            // to the file is here, where it was left.
-            <button type="button" className="canvas-back" title="Open the note this surface is about" onClick={() => onOpenFile?.(subjectPath)}>
-              <ArrowUpRight size={12} /> {subjectName}
-            </button>
-          )}
+          <div className={`save-indicator ${saveState}`} role="status" title={saveText} aria-label={saveText}>
+            {saveState === "saving" ? <LoaderCircle size={14} className="spin" /> : <CheckCircle2 size={14} />}
+            {saveState === "error" && <span>{saveText}</span>}
+            {saveState === "error" && (
+              <button type="button" onClick={onRetry}>
+                Retry
+              </button>
+            )}
+          </div>
         </div>
-        <span className="todo-header-spacer" />
-        <div className={`save-indicator ${saveState}`} role="status">
-          {saveState === "saving" ? <LoaderCircle size={15} className="spin" /> : <CheckCircle2 size={15} />}
-          <span>
-            {saveState === "error"
-              ? "Save failed"
-              : saveState === "saving"
-                ? "Saving…"
-                : saveState === "unsaved"
-                  ? "Unsaved changes"
-                  : "Saved"}
-          </span>
-          {saveState === "error" && (
-            <button type="button" onClick={onRetry}>
-              Retry
-            </button>
-          )}
+        <div className="edgeless-pill is-end">
+          {actions}
+          <button
+            type="button"
+            className={`icon-button full-screen-btn${fullScreen ? " active" : ""}`}
+            aria-label={fullScreen ? "Leave full screen" : "Full screen"}
+            aria-pressed={fullScreen}
+            title={fullScreen ? "Leave full screen (Esc)" : "Full screen"}
+            onClick={toggleFullScreen}
+          >
+            {fullScreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+          </button>
         </div>
-      </div>
+      </header>
 
       <div className="whiteboard-toolbar" role="toolbar" aria-label="Edgeless tools">
-        {/* Full screen only, and only when saving failed: the board has the whole screen, without its name. */}
-        <div className={`whiteboard-dock whiteboard-dock-title${saveState === "error" ? " has-problem" : ""}`}>
-          <span className={`whiteboard-save-dot ${saveState}`} role="status" title={saveText} aria-label={saveText} />
-          {saveState === "error" && (
-            <button type="button" onClick={onRetry}>
-              Retry
-            </button>
-          )}
-        </div>
-
         <div className="whiteboard-dock whiteboard-dock-tools">
-          <button type="button" title="Add a note (T)" onClick={() => add("text")}>
-            <Type size={16} /> <span className="tool-label">Note</span>
+          <button
+            type="button"
+            className={!panning && !pen && !shapeTool && !arrowTool ? "active" : ""}
+            aria-pressed={!panning && !pen && !shapeTool && !arrowTool}
+            title="Select and move (V)"
+            onClick={selectTool}
+          >
+            <MousePointer2 size={18} /> <span className="tool-label">Select</span>
+          </button>
+          <button
+            type="button"
+            className={panning ? "active" : ""}
+            aria-pressed={panning}
+            title="Move around the surface (H, or hold Space)"
+            onClick={() => { const next = !hand; selectTool(); setHand(next); }}
+          >
+            <Hand size={18} /> <span className="tool-label">Hand</span>
+          </button>
+          <span className="whiteboard-tool-sep" aria-hidden="true" />
+          <button type="button" title="Add a note (N, or double-click the surface)" onClick={() => add("text")}>
+            <Type size={18} /> <span className="tool-label">Note</span>
           </button>
           <button type="button" title="Add a mind map (M)" onClick={() => add("mindmap")}>
-            <Network size={16} /> <span className="tool-label">Mind map</span>
+            <Network size={18} /> <span className="tool-label">Mind map</span>
           </button>
           <button type="button" title="Add a to-do list (D)" onClick={() => add("todo")}>
-            <ListChecks size={16} /> <span className="tool-label">To-do</span>
+            <ListChecks size={18} /> <span className="tool-label">To-do</span>
           </button>
           <button type="button" title="Add a link (L)" onClick={() => add("link")}>
-            <Link2 size={16} /> <span className="tool-label">Link</span>
+            <Link2 size={18} /> <span className="tool-label">Link</span>
           </button>
           {vault && (
             <button type="button" title="Add a file of this workspace (F)" onClick={() => setPickingFile(true)}>
-              <FileText size={16} /> <span className="tool-label">File</span>
+              <FileText size={18} /> <span className="tool-label">File</span>
             </button>
           )}
           <button type="button" title="Add a picture (I)" onClick={() => file.current?.click()}>
-            <ImagePlus size={16} /> <span className="tool-label">Image</span>
+            <ImagePlus size={18} /> <span className="tool-label">Image</span>
           </button>
           <input
             ref={file}
@@ -2053,7 +2503,7 @@ export function Whiteboard({
               title="Draw a shape (S)"
               onClick={() => setShapeOpen((value) => !value)}
             >
-              <Square size={16} /> <span className="tool-label">Shape</span> <ChevronDown size={13} />
+              <Square size={18} /> <span className="tool-label">Shape</span> <ChevronDown size={13} />
             </button>
             {shapeOpen && (
               <div className="whiteboard-shape-options" role="menu" aria-label="Add a shape">
@@ -2063,10 +2513,8 @@ export function Whiteboard({
                     type="button"
                     key={value}
                     onClick={() => {
+                      selectTool();
                       setShapeTool(value);
-                      setPen(false);
-                      setArrowTool(false);
-                      setShapeOpen(false);
                     }}
                   >
                     <Icon size={15} /> {label}
@@ -2080,28 +2528,18 @@ export function Whiteboard({
             className={arrowTool ? "active" : ""}
             aria-pressed={arrowTool}
             title="Join two notes with an arrow (A)"
-            onClick={() => {
-              setArrowTool((value) => !value);
-              setPen(false);
-              setShapeOpen(false);
-              setShapeTool(null);
-            }}
+            onClick={() => { const next = !arrowTool; selectTool(); setArrowTool(next); }}
           >
-            <ArrowUpRight size={16} /> <span className="tool-label">Arrow</span>
+            <ArrowUpRight size={18} /> <span className="tool-label">Arrow</span>
           </button>
           <button
             type="button"
             className={pen ? "active" : ""}
             aria-pressed={pen}
             title="Draw on the surface (P)"
-            onClick={() => {
-              setPen((value) => !value);
-              setArrowTool(false);
-              setShapeOpen(false);
-              setShapeTool(null);
-            }}
+            onClick={() => { const next = !pen; selectTool(); setPen(next); }}
           >
-            <Pencil size={16} /> <span className="tool-label">Pen</span>
+            <Pencil size={18} /> <span className="tool-label">Pen</span>
           </button>
           {/* What a tool needs appears beside it while it is in use, and goes away after. */}
           {shapeTool && (
@@ -2125,7 +2563,7 @@ export function Whiteboard({
               </label>
             </>
           )}
-          {(pen || board.strokes.length > 0) && (
+          {pen && (
             <button
               type="button"
               className="is-icon"
@@ -2139,13 +2577,11 @@ export function Whiteboard({
           )}
         </div>
 
-        <span className="todo-header-spacer" />
-
         <div className="whiteboard-dock whiteboard-dock-view">
           <button
             type="button"
             className="board-clear-button is-icon"
-            disabled={!board.items.length && !board.connections.length && !board.strokes.length}
+            disabled={!board.items.some((item) => !isSubject(item)) && !board.connections.length && !board.strokes.length}
             onClick={() => setClearOpen(true)}
             title="Clear the surface"
           >
@@ -2157,7 +2593,7 @@ export function Whiteboard({
             className="is-icon"
             aria-label="Zoom out"
             title="Zoom out (-)"
-            onClick={() => setZoom((z) => Math.max(0.4, z - 0.1))}
+            onClick={() => zoomTo.current(zoom / 1.2)}
           >
             <Minus size={15} />
           </button>
@@ -2166,7 +2602,7 @@ export function Whiteboard({
             className="whiteboard-zoom-value"
             aria-label={`Zoom is ${Math.round(zoom * 100)}%. Back to 100%`}
             title="Back to 100% (0)"
-            onClick={() => setZoom(1)}
+            onClick={() => zoomTo.current(1)}
           >
             {Math.round(zoom * 100)}%
           </button>
@@ -2175,19 +2611,12 @@ export function Whiteboard({
             className="is-icon"
             aria-label="Zoom in"
             title="Zoom in (+)"
-            onClick={() => setZoom((z) => Math.min(2, z + 0.1))}
+            onClick={() => zoomTo.current(zoom * 1.2)}
           >
             <Plus size={15} />
           </button>
-          <button
-            type="button"
-            className={`full-screen-btn is-icon${fullScreen ? " active" : ""}`}
-            aria-label={fullScreen ? "Leave full screen" : "Full screen"}
-            aria-pressed={fullScreen}
-            title={fullScreen ? "Leave full screen (Esc)" : "Full screen"}
-            onClick={toggleFullScreen}
-          >
-            {fullScreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+          <button type="button" className="is-icon" aria-label="Show everything" title="Show everything (1)" onClick={fitAll}>
+            <Scan size={16} />
           </button>
         </div>
       </div>
@@ -2223,7 +2652,7 @@ export function Whiteboard({
           kind="edgeless"
           onCancel={() => setClearOpen(false)}
           onConfirm={() => {
-            if (!commit({ ...latest.current, items: [], connections: [], strokes: [] }, "", true)) {
+            if (!commit({ ...latest.current, items: latest.current.items.filter(isSubject), connections: [], strokes: [] }, "", true)) {
               return false;
             }
             historyRef.current.clear();
@@ -2232,6 +2661,8 @@ export function Whiteboard({
             setPositions({});
             setSizes({});
             setSelected("");
+            setPicked([]);
+            setEditing("");
             setDeleting("");
             setDrawing(null);
             shapeRef.current = null;
@@ -2265,10 +2696,11 @@ export function Whiteboard({
       )}
 
       <div
-        className={`todo-canvas whiteboard-stage${pen || shapeTool ? " pen-mode" : ""}`}
+        className={`todo-canvas whiteboard-stage${pen || shapeTool ? " pen-mode" : ""}${panning ? " is-panning" : ""}${arrowTool ? " is-joining" : ""}`}
+        style={{ "--z": zoom } as CSSProperties}
         ref={stage}
         aria-label="Edgeless surface"
-        onScroll={growRoom}
+        onScroll={onScroll}
         onDragOver={(event) => {
           // A file dragged in from the sidebar becomes a card that links to it.
           if (vault && [...event.dataTransfer.types].includes("application/x-comet-entry")) {
@@ -2297,7 +2729,9 @@ export function Whiteboard({
           add("link", "", "rectangle", [newWhiteboardLink(url, true)]);
         }}
         onPointerDown={(event) => {
-          if (
+          // The middle button moves the surface around, whatever is under it.
+          if (event.button === 1) event.preventDefault();
+          else if (
             event.button !== 0 ||
             (event.target as Element).closest(
               "button,input,textarea,.whiteboard-item,.todo-link-hit,.todo-link-controls",
@@ -2305,16 +2739,24 @@ export function Whiteboard({
           ) {
             return;
           }
-          setSelected("");
+          if (canvasPointer.current !== null) return;
+          const free = !pen && !shapeTool && !panning && event.button === 0;
+          if (free) {
+            setSelected("");
+            setEditing("");
+            setDeleting("");
+          }
           setShapeOpen(false);
           if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
           window.getSelection()?.removeAllRanges();
           const el = event.currentTarget;
-          if (canvasPointer.current !== null) return;
           canvasPointer.current = event.pointerId;
           el.setPointerCapture(event.pointerId);
           event.preventDefault();
-          if (pen) {
+          if (event.button === 1 || panning) {
+            const now = frameRef.current;
+            pan.current = { x: event.clientX, y: event.clientY, left: el.scrollLeft / now.zoom - now.left, top: el.scrollTop / now.zoom - now.top, zoom: now.zoom };
+          } else if (pen) {
             const stroke = {
               id: todoId(),
               color: penColor,
@@ -2329,13 +2771,11 @@ export function Whiteboard({
             shapeRef.current = draft;
             setDraftShape(draft);
           } else {
-            pan.current = {
-              id: event.pointerId,
-              x: event.clientX,
-              y: event.clientY,
-              left: el.scrollLeft,
-              top: el.scrollTop,
-            };
+            // Nothing in hand: an area is drawn, and what it touches is selected.
+            const start = canvasPoint(event.clientX, event.clientY);
+            marqueeRef.current = { start, end: start, keep: event.shiftKey ? picked : [] };
+            setMarquee(marqueeRef.current);
+            if (!event.shiftKey) setPicked([]);
           }
         }}
         onPointerMove={(event) => {
@@ -2358,13 +2798,17 @@ export function Whiteboard({
             }
             return;
           }
+          if (marqueeRef.current) {
+            marqueeRef.current = { ...marqueeRef.current, end: canvasPoint(event.clientX, event.clientY) };
+            setMarquee(marqueeRef.current);
+            return;
+          }
           const drag = pan.current;
-          if (!drag || drag.id !== event.pointerId) return;
+          if (!drag) return;
           const scale = event.currentTarget.offsetWidth
             ? event.currentTarget.getBoundingClientRect().width / event.currentTarget.offsetWidth || 1
             : 1;
-          event.currentTarget.scrollLeft = drag.left - (event.clientX - drag.x) / scale;
-          event.currentTarget.scrollTop = drag.top - (event.clientY - drag.y) / scale;
+          showView(drag.left - (event.clientX - drag.x) / scale / drag.zoom, drag.top - (event.clientY - drag.y) / scale / drag.zoom, drag.zoom);
         }}
         onPointerUp={(event) => {
           if (canvasPointer.current === event.pointerId) {
@@ -2377,16 +2821,23 @@ export function Whiteboard({
         onPointerCancel={(event) => {
           if (canvasPointer.current === event.pointerId) finishCanvas(true);
         }}
+        onDoubleClick={(event) => {
+          if (pen || shapeTool || panning || (event.target as Element).closest("button,input,textarea,.whiteboard-item,.todo-link-hit,.todo-link-controls,.edgeless-group")) return;
+          const place = canvasPoint(event.clientX, event.clientY);
+          add("text", "", "rectangle", [], undefined, { x: place.x - 20, y: place.y - 24 });
+        }}
       >
         <div
           className="todo-canvas-size"
-          style={{ width: dimensions.width * zoom, height: dimensions.height * zoom }}
+          style={{ width: (dimensions.width + frame.left) * zoom, height: (dimensions.height + frame.top) * zoom, "--dots": `${24 * zoom * (zoom < 0.5 ? 4 : 1)}px`, backgroundPosition: `${frame.left * zoom}px ${frame.top * zoom}px` } as CSSProperties}
         >
           <div
             className="todo-canvas-inner"
             style={{
               width: dimensions.width,
               height: dimensions.height,
+              left: frame.left * zoom,
+              top: frame.top * zoom,
               transform: `scale(${zoom})`,
               transformOrigin: "top left",
             }}
@@ -2397,17 +2848,23 @@ export function Whiteboard({
               height={dimensions.height}
               aria-label="Edgeless connections and drawing"
             >
-              {[...board.strokes, ...(draftStroke ? [draftStroke] : [])].map((stroke) => (
-                <path
-                  key={stroke.id}
-                  d={strokePath(stroke.points)}
-                  fill="none"
-                  stroke={stroke.color}
-                  strokeWidth={stroke.width}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              ))}
+              <defs>
+                {[...new Set([...board.connections.map((edge) => edge.color), TODO_CONNECTION_COLOR])].map((color) => (
+                  <marker key={color} id={`edgeless-arrow-${color.slice(1)}`} markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                    <path d="M 0 0 L 6 3 L 0 6 Z" style={{ fill: color }} />
+                  </marker>
+                ))}
+              </defs>
+              {[...board.strokes, ...(draftStroke ? [draftStroke] : [])].map((stroke) => {
+                const d = strokePath(stroke.points);
+                const chosen = picked.includes(stroke.id);
+                return (
+                  <g key={stroke.id} transform={chosen ? `translate(${strokeShift.x} ${strokeShift.y})` : undefined}>
+                    <path d={d} className="todo-link-hit" style={{ strokeWidth: stroke.width + 12 }} onPointerDown={(event) => { if (!pen && !shapeTool) move(event, stroke); }} />
+                    <path d={d} fill="none" stroke={stroke.color} strokeWidth={stroke.width} strokeLinecap="round" strokeLinejoin="round" />
+                  </g>
+                );
+              })}
               {board.connections.map((edge) => {
                 const from = byId.get(edge.from);
                 const to = byId.get(edge.to);
@@ -2423,7 +2880,7 @@ export function Whiteboard({
                       role="button"
                       tabIndex={0}
                       aria-label="Select a connection"
-                      onClick={() => setSelected(key)}
+                      onClick={() => { setSelected(key); setPicked([]); setEditing(""); }}
                       onKeyDown={(event) => {
                         if (event.key === "Enter" || event.key === " ") {
                           event.preventDefault();
@@ -2431,13 +2888,14 @@ export function Whiteboard({
                         }
                       }}
                     />
-                    <path d={d} className="todo-link-line" style={{ stroke: edge.color }} />
+                    <path d={d} className="todo-link-line" style={{ stroke: edge.color }} markerEnd={`url(#edgeless-arrow-${edge.color.slice(1)})`} />
                   </g>
                 );
               })}
               {drawing && byId.has(drawing.from) && (
                 <path
                   className="todo-link-preview"
+                  markerEnd={`url(#edgeless-arrow-${TODO_CONNECTION_COLOR.slice(1)})`}
                   d={connectionGeometry(rect(byId.get(drawing.from)!), { ...drawing.end, width: 0, height: 0 }).path}
                 />
               )}
@@ -2532,8 +2990,39 @@ export function Whiteboard({
                 aria-hidden="true"
               />
             ))}
+            {marquee && (
+              <div
+                className="edgeless-marquee"
+                aria-hidden="true"
+                style={{ left: Math.min(marquee.start.x, marquee.end.x), top: Math.min(marquee.start.y, marquee.end.y), width: Math.abs(marquee.end.x - marquee.start.x), height: Math.abs(marquee.end.y - marquee.start.y) }}
+              />
+            )}
+            {groupBox && (
+              <div className="edgeless-group" data-bar-for="group" style={{ left: groupBox.x - 8, top: groupBox.y - 8, width: groupBox.width + 16, height: groupBox.height + 16 }}>
+                {removable && (
+                  <div className="edgeless-bar" role="toolbar" aria-label="Selected items" onPointerDown={(event) => event.stopPropagation()}>
+                    <span className="edgeless-bar-count">{live.length} selected</span>
+                    <ColorMenu
+                      color={byId.get(live[0])?.color ?? board.strokes.find((stroke) => stroke.id === live[0])?.color ?? "#9c9fe1"}
+                      label="Color the selected items"
+                      onChange={(color) => {
+                        const paint = <T extends { id: string; color: string }>(one: T): T => (live.includes(one.id) ? { ...one, color } : one);
+                        commit({ ...latest.current, items: latest.current.items.map(paint), strokes: latest.current.strokes.map(paint) });
+                      }}
+                    />
+                    <button type="button" aria-label="Duplicate the selected items" title="Duplicate (Ctrl+D)" onClick={() => duplicate(live)}><Copy size={15} /></button>
+                    <button type="button" aria-label="Delete the selected items" title="Delete (Del)" onClick={() => removePicked(live)}><Trash2 size={15} /></button>
+                  </div>
+                )}
+              </div>
+            )}
             {board.items.map((item) => {
               const p = point(item);
+              const subject = isSubject(item);
+              const grows = growsWithText(item);
+              const isPicked = picked.includes(item.id);
+              const alone = isPicked && live.length === 1;
+              const isEditing = editing === item.id;
               const itemSize = size(item);
               const layer = layers.indexOf(item.id);
               const extraTodos = item.todos ?? [];
@@ -2550,11 +3039,25 @@ export function Whiteboard({
 
               return (
                 <article
-                  className={`whiteboard-item whiteboard-${item.type}${item.type === "shape" && item.filled ? " is-filled" : ""}${item.type === "file" ? (item.view === "preview" ? " is-file-preview" : ` is-file-icon${itemSize.width < FILE_LABEL_ROOM ? " is-narrow" : ""}`) : ""}`}
+                  className={`whiteboard-item whiteboard-${item.type}${item.type === "shape" && item.filled ? " is-filled" : ""}${item.type === "file" ? (item.view === "preview" ? " is-file-preview" : ` is-file-icon${itemSize.width < FILE_LABEL_ROOM ? " is-narrow" : ""}`) : ""}${subject ? " is-subject" : ""}${grows ? " grows" : ""}${isPicked ? " is-picked" : ""}${alone ? " is-alone" : ""}${isEditing ? " is-editing" : ""}`}
                   data-whiteboard-id={item.id}
+                  data-bar-for={item.id}
                   key={item.id}
                   onPointerDownCapture={(event) => {
                     if (event.button === 0) bringToFront(item.id);
+                  }}
+                  onPointerDown={(event) => {
+                    if (event.button !== 0) return;
+                    const pressed = event.target as Element;
+                    if (isEditing && !arrowTool) { event.stopPropagation(); return; }
+                    // The controls inside a card answer the press themselves; the card is only selected by it.
+                    if (!arrowTool && pressed.closest("button,input,textarea,select,a,.comet-link-embed")) {
+                      if (!isPicked) setPicked([item.id]);
+                      setSelected("");
+                      setEditing("");
+                      return;
+                    }
+                    move(event, item);
                   }}
                   onFocusCapture={() => bringToFront(item.id)}
                   style={
@@ -2562,28 +3065,20 @@ export function Whiteboard({
                       left: p.x,
                       top: p.y,
                       width: itemSize.width,
-                      height: itemSize.height,
+                      minHeight: grows ? (subject ? 220 : (sizes[item.id] ?? item).height) : undefined,
+                      height: grows ? "auto" : itemSize.height,
                       zIndex: layer < 0 ? (item.type === "shape" ? 1 : 2) : layer + 3,
                       "--item-color": item.color,
                     } as CSSProperties
                   }
                 >
-                  <div
-                    className={`whiteboard-item-header${deleting === item.id ? " is-deleting" : ""}`}
-                    title="Drag to move"
-                    onPointerDown={(event) => {
-                      if (!(event.target as Element).closest("button,input,select")) move(event, item);
-                    }}
+                  {item.title && isRenamableWindow && <div className="edgeless-card-title">{item.title}</div>}
+                  {!subject && <div
+                    className={`whiteboard-item-header edgeless-bar${deleting === item.id ? " is-deleting" : ""}`}
+                    role="toolbar"
+                    aria-label={`${item.type} options`}
+                    onPointerDown={(event) => event.stopPropagation()}
                   >
-                    <button
-                      type="button"
-                      title="Drag to move"
-                      aria-label={`Drag ${item.type}`}
-                      onPointerDown={(event) => move(event, item)}
-                    >
-                      <GripVertical size={15} />
-                    </button>
-
                     {isRenamableWindow ? (
                       <>
                         <span
@@ -2663,6 +3158,9 @@ export function Whiteboard({
                         <PaintBucket size={15} />
                       </button>
                     )}
+                    <button type="button" aria-label={`Duplicate ${item.type}`} title="Duplicate (Ctrl+D)" onClick={() => duplicate([item.id])}>
+                      <Copy size={14} />
+                    </button>
                     {deleting === item.id ? (
                       <>
                         <button
@@ -2698,7 +3196,7 @@ export function Whiteboard({
                         <Trash2 size={14} />
                       </button>
                     )}
-                  </div>
+                  </div>}
 
                   {item.type === "image" ? (
                     <img src={item.image} alt={item.text || "Picture on the surface"} />
@@ -2805,6 +3303,27 @@ export function Whiteboard({
                         </button>
                       </div>
                     </div>
+                  ) : subject ? (
+                    <div className="whiteboard-item-content whiteboard-text-body">
+                      {noteText !== null && (
+                        <WhiteboardRichText
+                          note
+                          boardPath={note}
+                          itemId={item.id}
+                          text={noteText}
+                          autoFocus={pendingCardFocusId === item.id}
+                          onAutoFocused={() => setPendingCardFocusId(null)}
+                          onChange={(text) => {
+                            noteWritten.current = performance.now();
+                            setNoteText(text);
+                            onSaveNote?.(note, text);
+                          }}
+                          vault={vault}
+                          entries={entries}
+                          onOpenFile={onOpenFile}
+                        />
+                      )}
+                    </div>
                   ) : item.type === "file" ? (
                     (() => {
                       const target = findWorkspaceFile(entries, vault, item.text);
@@ -2896,17 +3415,15 @@ export function Whiteboard({
                 </article>
               );
             })}
-
-            {!board.items.length && !board.strokes.length && (
-              <div className="todo-canvas-empty">
-                <Square size={26} />
-                <strong>A blank surface</strong>
-                <span>Add an item or choose the pen to draw.</span>
-              </div>
-            )}
           </div>
         </div>
       </div>
+            {!board.items.length && !board.strokes.length && !marquee && (
+              <div className="todo-canvas-empty">
+                <strong>A blank surface</strong>
+                <span>Double-click anywhere to write a note, or choose a tool below.</span>
+              </div>
+            )}
     </section>
   );
 }

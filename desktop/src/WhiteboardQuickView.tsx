@@ -162,7 +162,7 @@ export function WhiteboardQuickView({ vault, entry, onClose, onOpen, onSaved }: 
             : loaded.kind === "failed" ? <div className="quick-view-note">Couldn't read this file. {loaded.message}</div>
             : loaded.kind === "text" && !loaded.markdown ? <textarea className="quick-view-text" aria-label={`Text of ${name}`} spellCheck={false} value={text} placeholder="Start writing…" autoFocus onChange={(event) => change(event.target.value)} onBlur={() => void save()} />
             : loaded.kind === "text" ? (editing || text.trim()
-              ? <NoteQuickEdit markdown={textRef.current} editable={editing && !closing} label={`Text of ${name}`} className="quick-view-read" onChange={change} onBlur={() => void save()} />
+              ? <NoteQuickEdit vault={vault} path={entry.path} markdown={textRef.current} editable={editing && !closing} label={`Text of ${name}`} className="quick-view-read" onChange={change} onBlur={() => void save()} />
               : <div className="quick-view-note">This note is empty. Choose Edit to write in it.</div>)
             : loaded.kind === "todo" ? (
               <div className="quick-view-todo">

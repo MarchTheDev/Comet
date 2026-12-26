@@ -6,13 +6,14 @@ import { cleanNoteMarkdown } from "../../shared/ts/markdown";
 import { CometMindMap, cometLinkExtension, noteBlockExtensions } from "./utils/noteExtensions";
 import { richTextExtensions } from "./utils/richText";
 import { SystemPaths } from "./utils/linkEmbeds";
+import { noteImage } from "./utils/noteImage";
 
 /**
  * A note as it reads, not as it is written: headings, lists and the rest, for
  * looking only. Nothing here is ever saved, so showing a note this way cannot
  * change it.
  */
-export function NoteReadOnly({ markdown, className = "" }: { markdown: string; className?: string }) {
+export function NoteReadOnly({ markdown, className = "", vault = "", path = "" }: { markdown: string; className?: string; vault?: string; path?: string }) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!host.current) return;
@@ -21,7 +22,7 @@ export function NoteReadOnly({ markdown, className = "" }: { markdown: string; c
       editable: false,
       content: cleanNoteMarkdown(markdown),
       contentType: "markdown",
-      extensions: [StarterKit.configure({ paragraph: false, heading: false, codeBlock: false, bulletList: false, orderedList: false, link: false }), cometLinkExtension, ...noteBlockExtensions, CometMindMap, ...richTextExtensions, SystemPaths, Markdown],
+      extensions: [StarterKit.configure({ paragraph: false, heading: false, codeBlock: false, bulletList: false, orderedList: false, link: false }), cometLinkExtension, ...noteBlockExtensions, CometMindMap, ...richTextExtensions, SystemPaths, noteImage(() => ({ vault, note: path })), Markdown],
       editorProps: { attributes: { class: "comet-editor-prose note-read-only-prose" } },
     });
     return () => editor.destroy();
@@ -38,7 +39,7 @@ export function NoteReadOnly({ markdown, className = "" }: { markdown: string; c
  * text lives here. `onChange` is only called when the person changes
  * something, so a note that is merely looked at is never rewritten.
  */
-export function NoteQuickEdit({ markdown, editable, label, onChange, onBlur, className = "" }: { markdown: string; editable: boolean; label: string; onChange: (markdown: string) => void; onBlur?: () => void; className?: string }) {
+export function NoteQuickEdit({ markdown, editable, label, onChange, onBlur, className = "", vault = "", path = "" }: { vault?: string; path?: string; markdown: string; editable: boolean; label: string; onChange: (markdown: string) => void; onBlur?: () => void; className?: string }) {
   const host = useRef<HTMLDivElement>(null);
   const editorRef = useRef<Editor | null>(null);
   const first = useRef({ markdown, editable });
@@ -53,7 +54,7 @@ export function NoteQuickEdit({ markdown, editable, label, onChange, onBlur, cla
       editable: first.current.editable,
       content: cleanNoteMarkdown(first.current.markdown),
       contentType: "markdown",
-      extensions: [StarterKit.configure({ paragraph: false, heading: false, codeBlock: false, bulletList: false, orderedList: false, link: false }), cometLinkExtension, ...noteBlockExtensions, CometMindMap, ...richTextExtensions, SystemPaths, Markdown],
+      extensions: [StarterKit.configure({ paragraph: false, heading: false, codeBlock: false, bulletList: false, orderedList: false, link: false }), cometLinkExtension, ...noteBlockExtensions, CometMindMap, ...richTextExtensions, SystemPaths, noteImage(() => ({ vault, note: path })), Markdown],
       editorProps: { attributes: { class: "comet-editor-prose note-read-only-prose", role: "textbox", "aria-multiline": "true", "aria-label": label, "data-placeholder": "Start writing…" } },
       onUpdate: ({ editor: current }) => {
         // The editor tidies its own copy as soon as it is clicked into (a

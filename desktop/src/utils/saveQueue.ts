@@ -23,6 +23,9 @@ export class SaveQueue {
   get unsaved(): string | null { return this.pending?.path ?? null; }
 
   queue(path: string, content: string) {
+    // One edit waits at a time. An edit of another file is written now rather than
+    // forgotten: a note and the edgeless around it are changed side by side.
+    if (this.pending && this.pending.path !== path) void this.flush().catch(this.onFailure);
     this.pending = { path, content, revision: ++this.revision };
     this.onState("unsaved");
     if (this.timer !== null) clearTimeout(this.timer);
@@ -58,7 +61,11 @@ export class SaveQueue {
       if (!this.pending && this.chain === operation) this.onState("saved");
     } catch (error) {
       // Never restore an old snapshot over a newer edit or a queued write.
-      if (snapshot.revision !== this.revision) return;
+      if (snapshot.revision !== this.revision) {
+        const newer = this.pending as Snapshot | null;
+        if (newer && newer.path !== snapshot.path) throw error;
+        return;
+      }
       if (!this.pending) this.pending = snapshot;
       this.onState("error");
       throw error;

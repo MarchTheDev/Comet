@@ -214,7 +214,7 @@ console.log('\nwhat a sync puts aside');
   const embeds = read('src/utils/linkEmbeds.tsx'), todoText = read('src/WhiteboardTodoText.tsx');
   check('a canvas is called a canvas everywhere it is seen', !board.includes('YOUR WHITEBOARD') && !board.includes('aria-label="Whiteboard') && !board.includes('>Clear board<') && !app.includes('whiteboard limits'));
   const bar = read('src/SelectionToolbar.tsx');
-  check('the selection bar centres on the first line of the words', app.includes('getClientRects()') && app.includes('firstTop') && app.includes('(rect.left + rect.right) / 2'));
+  check('the selection bar centres on the first line of the words', app.includes('firstVisibleLine(') && app.includes('(line.left + line.right) / 2'));
   check('the selection bar keeps turn-into and the font-size steps, in its own file', bar.includes('bubble-pop') && bar.includes('FONT_STEPS') && bar.includes('setHeading({ level })'));
   check('the smaller headings are one row that opens beside the list, as in AFFiNE', bar.includes('label: "Headings 4–6"') && bar.includes('submenu: [') && bar.includes('bubble-pop-sub'));
   check('canvas path clicks are routed by the canvas, not the web opener', board.includes('openOnClick: false') && board.includes('if (systemTarget) { showSystemPath(systemTarget); return; }') && embeds.includes('openOnClick?: boolean'));

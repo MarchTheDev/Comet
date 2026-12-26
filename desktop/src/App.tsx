@@ -1,6 +1,7 @@
 import { HIGHLIGHT_PALETTE, PALETTE } from "./ColorMenu";
 import { TableBar } from "./TableBar";
 import { SelectionToolbar } from "./SelectionToolbar";
+import { firstVisibleLine } from "./utils/selectionLine";
 import { arranging, cancelLift, clearArrangement, dropZone, liftForDrag, nearestRestingRow, restRect, restingRow, settleArrangement, showArrangement, hideDragGhost } from "./utils/arrange";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type MouseEvent } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
@@ -843,62 +844,20 @@ function App() {
     let timer: number | undefined;
     const show = () => {
       if (editor.isDestroyed || !editor.isEditable || loadingRef.current) { setBubble(null); return; }
-      const { from, to, empty } = editor.state.selection;
+      const { empty } = editor.state.selection;
       if (empty || "node" in editor.state.selection) { setBubble(null); return; }
       try {
         const scale = Number(document.documentElement.style.zoom) || 1;
-        // Centred over the selection's own box, middle-top of the words —
-        // not over the join of its two ends. `coordsAtPos(to).right` is
-        // where the selection *stops* (the start of the next line when a
-        // selection wraps), which dragged the bar toward wherever the
-        // mouse happened to be dropped. The live DOM range's box is the
-        // words themselves, first line top included.
         const domSelection = editor.view.dom.ownerDocument.getSelection();
-        const range = domSelection && domSelection.rangeCount ? domSelection.getRangeAt(0) : null;
-        // The words of the first line the selection touches, not the box
-        // around the whole selection: Select all stretches that box to the
-        // width of the editor, and the bar went off to the middle of the
-        // page while the text sat at its left. A box as wide as the editor is
-        // the block, not the words, so it is not measured.
-        const editorWidth = editor.view.dom.getBoundingClientRect().width;
-        const rects = range ? Array.from(range.getClientRects()).filter((box) => (box.width > 0 || box.height > 0) && box.width < editorWidth - 12) : [];
-        const firstTop = rects.length ? Math.min(...rects.map((box) => box.top)) : 0;
-        const line = rects.filter((box) => Math.abs(box.top - firstTop) <= 2);
-        // No box wide enough to be the block is left; nothing is measured
-        // from the selection as a whole, because for Select all that is the
-        // whole page. The first line is walked below instead.
-        const rect = line.length
-          ? line.reduce((all, box) => ({
-              left: Math.min(all.left, box.left),
-              right: Math.max(all.right, box.right),
-              top: Math.min(all.top, box.top),
-              bottom: Math.max(all.bottom, box.bottom),
-            }), { left: Infinity, right: -Infinity, top: firstTop, bottom: firstTop })
-          : null;
-        if (rect && (rect.right > rect.left || rect.bottom > rect.top)) {
-          setBubble({
-            x: (rect.left + rect.right) / 2 / scale,
-            y: rect.top / scale,
-            below: rect.top < 140 * scale,
-          });
-          return;
-        }
-        // The whole note selected (Ctrl+A) has no word-box to measure, so the
-        // first line is walked: from where the selection starts to the last
-        // place still on that same line. The bar then sits over the words it
-        // formats — the top middle of the text, not the middle of the page.
-        const start = editor.view.coordsAtPos(from);
-        let right = start.right;
-        for (let at = from + 1; at <= to; at += 1) {
-          const coords = editor.view.coordsAtPos(at);
-          if (Math.abs(coords.top - start.top) > 4) break;
-          right = Math.max(right, coords.right);
-          if (right - start.left > editorWidth) break;
-        }
+        const view = workspaceScrollRef.current?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
+        const line = domSelection?.rangeCount ? firstVisibleLine(domSelection.getRangeAt(0), view) : null;
+        if (!line) { setBubble(null); return; }
+        // Over the line, or under it when there is no room left above.
+        const below = line.top < view.top + 60 * scale;
         setBubble({
-          x: ((start.left + right) / 2) / scale,
-          y: start.top / scale,
-          below: start.top < 140 * scale,
+          x: (line.left + line.right) / 2 / scale,
+          y: (below ? line.bottom : line.top) / scale,
+          below,
         });
       } catch {
         setBubble(null);
@@ -925,6 +884,11 @@ function App() {
       update();
     };
     const hide = () => setBubble(null);
+    // Scrolling puts the bar away; it comes back over the words that are on
+    // screen once the note rests.
+    const scroller = workspaceScrollRef.current;
+    const scrolled = () => { if (editor.isFocused) update(); };
+    scroller?.addEventListener("scroll", scrolled);
     editor.on("selectionUpdate", update);
     editor.on("blur", hide);
     editor.view.dom.addEventListener("mousedown", down);
@@ -933,6 +897,7 @@ function App() {
       window.clearTimeout(timer);
       editor.off("selectionUpdate", update);
       editor.off("blur", hide);
+      scroller?.removeEventListener("scroll", scrolled);
       editor.view.dom.removeEventListener("mousedown", down);
       window.removeEventListener("mouseup", up, true);
     };
@@ -3058,9 +3023,9 @@ function App() {
       {bubble && viewMode === "write" && !linkOpen && !hyperlinkDialog && !linkContextMenu && (
         <div ref={bubbleRef} className="selection-bubble" role="toolbar" aria-label="Formatting for the selected text"
           style={{
-            left: (() => { const scale = Number(document.documentElement.style.zoom) || 1; const vw = window.innerWidth / scale; return Math.max(bubbleHalf + 8, Math.min(bubble.x, vw - bubbleHalf - 8)); })(),
+            left: (() => { const scale = Number(document.documentElement.style.zoom) || 1; const vw = window.innerWidth / scale; const noteLeft = (workspaceScrollRef.current?.getBoundingClientRect().left ?? 0) / scale; return Math.max(noteLeft + bubbleHalf + 8, Math.min(bubble.x, vw - bubbleHalf - 8)); })(),
             top: bubble.y,
-            translate: bubble.below ? "-50% 22px" : "-50% calc(-100% - 10px)",
+            translate: bubble.below ? "-50% 10px" : "-50% calc(-100% - 10px)",
           }}
           onMouseDown={(event) => event.preventDefault()}>
           <SelectionToolbar

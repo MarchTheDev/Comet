@@ -5,6 +5,7 @@ import { Markdown } from '@tiptap/markdown';
 import { cometLinkExtension, noteBlockExtensions } from '../src/utils/noteExtensions.ts';
 import { richTextExtensions } from '../src/utils/richText.ts';
 import { CometTriggerMenus, openSlashMenuAt } from '../../shared/ts/triggerMenus.ts';
+import { firstVisibleLine } from '../src/utils/selectionLine.ts';
 import { parseInlineLinks, safeLinkTarget } from '../src/utils/inlineLinks.ts';
 
 let failures = 0;
@@ -110,6 +111,38 @@ console.log('\nthe block controls');
   check('the plus opens no menu, and writes no "/" into the note', !document.querySelector('.comet-trigger-menu') && !editor.getMarkdown().includes('/'));
   editor.destroy();
   document.querySelector('.comet-trigger-menu')?.remove();
+}
+
+console.log('\nreaching for the block controls, and the bar over what is on screen');
+{
+  const editor = makeEditor('first block\n\n---\n\nlast block');
+  const place = (element, top, bottom) => { element.getBoundingClientRect = () => ({ left: 0, right: 500, width: 500, top, bottom, height: bottom - top }); };
+  const [first, divider, last] = editor.view.dom.children;
+  place(first, 0, 30); place(divider, 58, 59); place(last, 87, 117);
+  const widget = editor.view.dom.parentElement.querySelector('.comet-block-handle');
+  // What jsdom cannot lay out: the first words above the page, the last on it.
+  const rects = new Map([[first.firstChild, [-40, -10]], [last.firstChild, [80, 110]]]);
+  const rangeProto = dom.window.Range.prototype;
+  rangeProto.getClientRects = function () { const at = rects.get(this.startContainer); return at ? [{ left: 60, right: 160, width: 100, top: at[0], bottom: at[1], height: 30 }] : []; };
+  rangeProto.getBoundingClientRect = () => ({ left: 0, right: 500, width: 500, top: -40, bottom: 110, height: 150 });
+  const press = (y) => {
+    // The event lands on the editor itself, as it does in the empty gutter.
+    editor.view.dom.dispatchEvent(new dom.window.MouseEvent('mousemove', { bubbles: true, clientX: 10, clientY: y }));
+    widget.querySelector('.comet-block-grip').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    return editor.state.selection.$from.index(0);
+  };
+  check('the gutter beside a block belongs to that block', press(100) === 2 && press(15) === 0);
+  check('a divider can be taken too, from close by', press(62) === 1 && editor.state.selection.node?.type.name === 'horizontalRule');
+
+  const all = document.createRange();
+  all.selectNodeContents(editor.view.dom);
+  const line = firstVisibleLine(all, { top: 0, bottom: 600 });
+  check('Select all puts the bar over the first words on screen, not the top of the note', line?.top === 80 && line.left === 60 && line.right === 160);
+  check('with no words on screen it stays inside the view', firstVisibleLine(all, { top: 0, bottom: 50 })?.top === 0);
+  check('and it stays away when none of the selection is on screen', firstVisibleLine(all, { top: 200, bottom: 600 }) === null);
+  delete rangeProto.getClientRects;
+  delete rangeProto.getBoundingClientRect;
+  editor.destroy();
 }
 
 console.log('\na menu opened without a typed slash');

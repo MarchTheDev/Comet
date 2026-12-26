@@ -44,7 +44,12 @@ interface TopBlock {
 function topBlock(view: EditorView, pos: number): TopBlock | null {
   try {
     const $pos = view.state.doc.resolve(Math.max(0, Math.min(pos, view.state.doc.content.size)));
-    if ($pos.depth < 1) return null;
+    if ($pos.depth < 1) {
+      // Between two blocks, which is where a divider or an image begins: it
+      // has no inside to resolve to, so the block meant is the one after.
+      const node = $pos.nodeAfter;
+      return node ? { from: $pos.pos, to: $pos.pos + node.nodeSize, node } : null;
+    }
     return { from: $pos.before(1), to: $pos.after(1), node: $pos.node(1) };
   } catch {
     return null;
@@ -56,7 +61,7 @@ function clampPos(doc: ProseMirrorNode, pos: number): number {
 }
 
 function caretAt(view: EditorView, pos: number): void {
-  const tr = view.state.tr.setSelection(TextSelection.create(view.state.doc, clampPos(view.state.doc, pos)));
+  const tr = view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(clampPos(view.state.doc, pos))));
   view.dispatch(tr);
 }
 
@@ -216,7 +221,7 @@ const turnIntoCode: BlockAction = (view, block) => {
 
 const duplicateBlock: BlockAction = (view, block) => {
   const tr = view.state.tr.insert(block.to, block.node.copy(block.node.content));
-  tr.setSelection(TextSelection.create(tr.doc, clampPos(tr.doc, block.from + 1)));
+  tr.setSelection(TextSelection.near(tr.doc.resolve(clampPos(tr.doc, block.from + 1))));
   view.dispatch(tr);
   view.focus();
 };
@@ -246,7 +251,7 @@ const deleteBlock: BlockAction = (view, block) => {
   } else {
     tr.delete(block.from, block.to);
   }
-  tr.setSelection(TextSelection.create(tr.doc, clampPos(tr.doc, block.from + 1)));
+  tr.setSelection(TextSelection.near(tr.doc.resolve(clampPos(tr.doc, block.from + 1))));
   view.dispatch(tr);
   view.focus();
 };
@@ -316,18 +321,7 @@ class BlockHandleView {
     this.pointerInside = true;
     const target = event.target instanceof Node ? event.target : null;
     if (this.widget && target && this.widget.contains(target)) { this.queuePlace(); return; }
-    // Reach for the pair, and it holds still: the pointer is in the empty
-    // gutter beside the words, where the nearest block is not always the one
-    // the eye is on — re-aiming there is what made the pair jump away from
-    // the finger that was about to press it.
-    const words = this.view.dom.getBoundingClientRect();
-    if (event.clientX < words.left - 2) { this.queuePlace(); return; }
-    try {
-      const pos = this.view.posAtCoords({ left: event.clientX, top: event.clientY });
-      this.hoverPos = pos ? Math.max(0, Math.min(pos.pos, this.view.state.doc.content.size)) : null;
-    } catch {
-      this.hoverPos = null;
-    }
+    this.hoverPos = this.blockAtHeight(event.clientY);
     this.queuePlace();
   };
   private onDown = (event: MouseEvent) => {
@@ -481,9 +475,27 @@ class BlockHandleView {
     this.view.dom.classList.toggle("comet-block-gutter", this.view.editable);
   }
 
+  /** Where the block nearest the pointer's height starts. Only the height is
+   * asked about: the gutter beside a block belongs to it too, and the editor's
+   * own `posAtCoords` finds no block there, which is what made the pair vanish
+   * on the way to it. Nearest, because a divider is one pixel tall. */
+  private blockAtHeight(y: number): number | null {
+    let found: number | null = null;
+    let nearest = Infinity;
+    // Measures every block of the note; worth bisecting if very long ones lag.
+    this.view.state.doc.forEach((_node, offset) => {
+      const element = this.view.nodeDOM(offset);
+      if (!(element instanceof HTMLElement)) return;
+      const box = element.getBoundingClientRect();
+      const away = Math.max(box.top - y, y - box.bottom, 0);
+      if (away < nearest) { nearest = away; found = offset; }
+    });
+    return found;
+  }
+
   private currentBlock(): TopBlock | null {
-    const head = this.hoverPos ?? this.view.state.selection.head;
-    return topBlock(this.view, head);
+    const { selection } = this.view.state;
+    return topBlock(this.view, this.hoverPos ?? (selection instanceof NodeSelection ? selection.from : selection.head));
   }
 
   private queuePlace(): void {

@@ -10,7 +10,7 @@
 .tab-bar-tab:hover { background: color-mix(in srgb, var(--panel) 60%, transparent); }
 .tab-bar-tab.is-active { color: var(--text); border-color: var(--border); background: var(--panel); }
 .tab-bar-tab > button { display: flex; align-items: center; padding: 0; color: inherit; border: 0; background: none; }
-.tab-bar-tab > [role="tab"] { flex: 1; gap: 7px; min-width: 0; height: 100%; padding-left: 10px; font-size: calc(12px * var(--interface-text-scale, 1)); font-weight: 600; }
+.tab-bar-tab > button:first-child { flex: 1; gap: 7px; min-width: 0; height: 100%; padding-left: 10px; font-size: calc(12px * var(--interface-text-scale, 1)); font-weight: 600; }
 .tab-bar-tab svg { flex: none; }
 .tab-bar-tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab-bar-tab > .tab-bar-close { flex: none; justify-content: center; width: 20px; height: 20px; margin: 0 5px; color: var(--text-muted); border-radius: var(--radius-s); }
@@ -87,7 +87,6 @@
   .path-popover, .color-popover { animation: menu-in .16s ease-out; }
   .topbar-actions > button { animation: comet-pop .18s ease-out; }
   .calendar-card { animation: workspace-arrive .22s ease-out; }
-  .tree-branch .tree-branch > .tree-row { animation: tree-open .2s var(--glide); }
   .split-side { animation: comet-slide .28s var(--glide); }
   .note-card .find-bar, .split-side .find-bar { animation: menu-in .18s var(--glide) !important; }
   .note-card .note-outline { animation: comet-slide .24s var(--glide) !important; }
@@ -95,7 +94,8 @@
 @keyframes comet-fade { from { opacity: 0; } }
 @keyframes comet-rise { from { opacity: 0; transform: translateY(14px) scale(.98); } }
 @keyframes comet-slide { from { opacity: 0; transform: translateX(18px); } }
-@keyframes tree-open { from { height: 0; opacity: 0; } }
+.tree-disclosure svg { transition: transform .2s var(--glide); }
+.tree-disclosure[aria-expanded="true"] svg { transform: rotate(90deg); }
 
 /* ---- Linked from ---- */
 .linked-from { display: grid; gap: 2px; padding: 14px 32px 22px 86px; }

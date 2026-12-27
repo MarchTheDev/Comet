@@ -3,6 +3,7 @@ import { setSpelling } from "./utils/spelling";
 import { TableBar } from "./TableBar";
 import { SelectionBubble } from "./SelectionBubble";
 import { FindBar } from "./FindBar";
+import { Fold } from "./Fold";
 import { LinkedFrom, NoteOutline } from "./NoteLinks";
 import { fitsBeside, SidePane, type SideFile } from "./SidePane";
 import { TabBar, type TabItem } from "./TabBar";
@@ -3674,7 +3675,7 @@ const TreeNodeView = memo(function TreeBranch({ node, depth, selectedPath, expan
   const meta = itemMeta(metadata, node.path);
   return <div className={`tree-branch${folder && dropGroup === node.path ? " drop-group" : ""}`}>
     <div className={`tree-row${selected ? " selected" : ""}${selectedPaths.has(node.path) ? " multi-selected" : ""}${dropIndicator?.surface === "sidebar" && dropIndicator.path === node.path && dropIndicator.position !== "into" ? ` drop-${dropIndicator.position}` : ""}${dropIndicator?.surface === "sidebar" && dropIndicator.path === node.path && dropIndicator.position === "into" ? " drop-into" : ""}${folder && dropGroup === node.path && dropIndicator?.position !== "into" ? " drop-parent" : ""}`} data-tree-path={node.path} data-drop-position={dropIndicator?.surface === "sidebar" && dropIndicator.path === node.path ? dropIndicator.position : undefined} style={{ paddingLeft: `${8 + depth * 14}px`, "--row-indent": `${depth * 14}px` } as CSSProperties} draggable data-drop-folder={folder ? node.path : undefined} onDragStart={(event) => { event.stopPropagation(); onDragStart(event, node); }} onDragOver={(event) => onDragOver(event, node)} onDrop={(event) => onDrop(event, node)} onContextMenu={(event) => onContext(event, node)}>
-      {folder ? <button type="button" className="tree-disclosure" aria-label={`${openFolder ? "Collapse" : "Expand"} ${node.name}`} aria-expanded={openFolder} onClick={() => onToggle(node.path)}>{openFolder ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button> : <span className="tree-disclosure" aria-hidden="true" />}
+      {folder ? <button type="button" className="tree-disclosure" aria-label={`${openFolder ? "Collapse" : "Expand"} ${node.name}`} aria-expanded={openFolder} onClick={() => onToggle(node.path)}><ChevronRight size={14} /></button> : <span className="tree-disclosure" aria-hidden="true" />}
       <button type="button" className="tree-item" onClick={(event) => onActivate(event, node)} aria-pressed={selectedPaths.has(node.path)} aria-current={selected ? "page" : undefined} title={folder ? node.name : displayEntryName(node.name)}>
         <span className={`tree-icon ${folder ? "folder" : fileKind(node.path)}`}><FileIcon entry={node} size={16} expanded={openFolder} /></span>
         <span className="tree-name">{folder ? node.name : isMarkdown(node.name) ? noteTitle(node.name) : displayEntryName(node.name)}</span>{(meta.favorite || meta.pinned) && <Star size={11} className="tree-badge" />}
@@ -3682,7 +3683,7 @@ const TreeNodeView = memo(function TreeBranch({ node, depth, selectedPath, expan
       <button type="button" className="tree-drag-handle" aria-label={`Drag to arrange ${node.name}`} title="Drag to arrange or move" onPointerDown={(event) => onPointerDrag(event, node)} onClick={(event) => event.stopPropagation()}><GripVertical size={14} /></button>
       <button type="button" className="tree-action" aria-label={`More options for ${node.name}`} title={`More options for ${node.name}`} onClick={(event) => onContext(event, node)}><MoreHorizontal size={16} /></button>
     </div>
-    {folder && openFolder && node.children.map((child) => <TreeNodeView key={child.path} node={child} depth={depth + 1} selectedPath={selectedPath} expanded={expanded} metadata={metadata} onToggle={onToggle} onActivate={onActivate} selectedPaths={selectedPaths} onContext={onContext} onDragStart={onDragStart} onDragOver={onDragOver} onDrop={onDrop} onPointerDrag={onPointerDrag} dropIndicator={dropIndicator} dropGroup={dropGroup} />)}
+    {folder && <Fold open={openFolder}>{node.children.map((child) => <TreeNodeView key={child.path} node={child} depth={depth + 1} selectedPath={selectedPath} expanded={expanded} metadata={metadata} onToggle={onToggle} onActivate={onActivate} selectedPaths={selectedPaths} onContext={onContext} onDragStart={onDragStart} onDragOver={onDragOver} onDrop={onDrop} onPointerDrag={onPointerDrag} dropIndicator={dropIndicator} dropGroup={dropGroup} />)}</Fold>}
   </div>;
 });
 

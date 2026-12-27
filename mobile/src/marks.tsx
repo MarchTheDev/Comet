@@ -65,7 +65,7 @@ export function EntrySheet({ workspace, entry, onClose, extra = [], through, dis
   if (step === "rename") return <RenameSheet workspace={workspace} entry={entry} onClose={onClose} through={through} />;
   if (step === "move") return <MoveSheet workspace={workspace} entry={entry} onClose={onClose} through={through} />;
   if (step === "delete") return <DeleteSheet workspace={workspace} entry={entry} onClose={onClose} before={discard} />;
-  const leads = (label: string, icon: ReactNode, to: "rename" | "move" | "delete", danger = false): Choice => ({ label, icon, danger, stay: true, run: () => setStep(to) });
+  const leads = (label: string, icon: ReactNode, to: "rename" | "move" | "delete", danger = false): Choice => ({ label, icon, danger, quick: true, stay: true, run: () => setStep(to) });
   return (
     <ChoiceSheet title={nameOf(entry.path)} onClose={onClose} choices={[
       ...extra,
@@ -73,7 +73,7 @@ export function EntrySheet({ workspace, entry, onClose, extra = [], through, dis
       { label: mine.favorite ? "Remove from favorites" : "Add to favorites", icon: Icon.star(mine.favorite), run: () => marks.change(entry.path, { favorite: !mine.favorite }) },
       { label: mine.pinned ? "Unpin" : "Pin to the top", icon: Icon.pin(), run: () => marks.change(entry.path, { pinned: !mine.pinned }) },
       leads("Rename", Icon.edit(), "rename"),
-      leads("Move to a folder", Art.folderMove(), "move"),
+      leads("Move", Art.folderMove(), "move"),
       leads("Delete", Art.trash(), "delete", true),
     ]} />
   );

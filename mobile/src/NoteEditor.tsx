@@ -10,6 +10,7 @@
  * text its shape (WritingBar.tsx).
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Editor } from "@tiptap/core";
 import Image from "@tiptap/extension-image";
 import { Markdown } from "@tiptap/markdown";
@@ -40,6 +41,10 @@ export interface NoteEditorProps {
   loadPicture(path: string): Promise<Uint8Array>;
   /** Notes of the workspace `@` may link to; the dates every Comet offers are added by the menu itself. */
   mentions?: MentionItem[];
+  /** It is written in from the start, with the caret at this place of the window or, without one, at the end. */
+  begin?: { x: number; y: number } | null;
+  /** Where the bar goes when the text stands in something smaller than the page. */
+  bar?: HTMLElement | null;
 }
 
 /** The text of a note as its file holds it. */
@@ -114,12 +119,15 @@ export function NoteEditor(props: NoteEditorProps) {
       content: cleanNoteMarkdown(live.current.text),
       contentType: "markdown",
       editable: live.current.writing,
-      editorProps: { attributes: { class: "note-reading note-rich", role: "textbox", "aria-multiline": "true", "aria-label": live.current.label, spellcheck: "true", autocapitalize: "sentences" } },
+      editorProps: { scrollThreshold: { top: 70, bottom: 12, left: 0, right: 0 }, scrollMargin: { top: 84, bottom: 24, left: 0, right: 0 }, attributes: { class: "note-reading note-rich", role: "textbox", "aria-multiline": "true", "aria-label": live.current.label, spellcheck: "true", autocapitalize: "sentences" } },
       onUpdate: ({ editor: changed, transaction }) => { if (transaction.docChanged) live.current.onChange(noteMarkdown(changed)); },
       onTransaction: ({ editor: changed }) => setMade({ editor: changed }),
     });
     editorRef.current = editor;
     setMade({ editor });
+    const { begin } = live.current;
+    // During the tap itself: only then does the keyboard of an iPhone come up.
+    if (begin !== undefined) editor.commands.focus((begin && editor.view.posAtCoords({ left: begin.x, top: begin.y })?.pos) ?? "end", { scrollIntoView: false });
     return () => { editorRef.current = null; editor.destroy(); };
   }, []);
 
@@ -159,7 +167,7 @@ export function NoteEditor(props: NoteEditorProps) {
         {props.head}
         <div className={props.writing ? "note-host is-writing" : "note-host"} ref={host} onClick={onClick} />
       </div>
-      {props.writing && made && !made.editor.isDestroyed ? <WritingBar editor={made.editor} onDone={() => props.onWriting(false)} /> : null}
+      {props.writing && made && !made.editor.isDestroyed ? (props.bar ? createPortal(<WritingBar editor={made.editor} onDone={() => props.onWriting(false)} />, props.bar) : <WritingBar editor={made.editor} path={props.path} onDone={() => props.onWriting(false)} />) : null}
     </>
   );
 }

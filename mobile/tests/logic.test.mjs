@@ -5,6 +5,8 @@
  */
 import { afterRename as navAfterRename, begin, closeTab, goneWith, here, open, stepTo, without } from '../src/nav.ts';
 import { restingPlace } from '../src/drawers.ts';
+import { follow } from '../src/tabSwipe.ts';
+import { flatten, onPhoto, whiten } from '../src/scan.ts';
 import { directionOf, moveUnit, removeUnit } from '../src/padActions.ts';
 import { EditorState, TextSelection } from '@tiptap/pm/state';
 import { Schema } from '@tiptap/pm/model';
@@ -69,6 +71,16 @@ console.log('\nwhere the person is');
   check('a removed folder takes the places inside it with it, a workspace all of its own', goneWith(file('Trips/Rome.md'), 'Notes', 'Trips') && !goneWith(file('Ideas.md'), 'Notes', 'Trips') && goneWith({ kind: 'brain', workspace: 'Notes' }, 'Notes', '') && !goneWith(file('Ideas.md'), 'Journal', '') && !goneWith({ kind: 'sync' }, 'Notes', ''));
   const less = without(nav, (route) => goneWith(route, 'Notes', 'Trips'));
   check('without them, what was before is seen', here(less).kind === 'home' && less.at === 0 && less.trail.length === 1 && less.tabs.length === 1);
+  check('swiping to another tab the page goes with the finger, and gives only a little where there is none', follow(-120, 400, true) === -120 && follow(900, 400, true) === 400 && follow(120, 400, false) > 0 && follow(120, 400, false) < 40);
+  {
+    const corners = [{ x: 20, y: 10 }, { x: 90, y: 25 }, { x: 80, y: 95 }, { x: 5, y: 80 }], at = onPhoto(corners), near = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-6;
+    check('a scanned page has its corners where they were put', near(at(0, 0), corners[0]) && near(at(1, 0), corners[1]) && near(at(1, 1), corners[2]) && near(at(0, 1), corners[3]));
+    // Grey paper, darker to the right, with a black line down its middle.
+    const width = 100, height = 60, data = new Uint8ClampedArray(width * height * 4).fill(255);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) data.fill(Math.abs(x - 50) < 3 ? 20 : 210 - x / 3, (y * width + x) * 4, (y * width + x) * 4 + 3);
+    const page = flatten({ data, width, height }, [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 60 }, { x: 0, y: 60 }]), clean = whiten(page), light = (x) => clean.data[(30 * width + x) * 4];
+    check('its paper comes out white, shadow and all, and its ink stays dark', page.width === 100 && page.height === 60 && light(10) === 255 && light(90) === 255 && light(50) < 40);
+  }
   check('a drawer comes to rest where it was going, not where it was let go', restingPlace(60, 0, [0, 300]) === 0 && restingPlace(60, 1, [0, 300]) === 300 && restingPlace(250, -1, [0, 300]) === 0);
 }
 

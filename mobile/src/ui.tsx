@@ -1,8 +1,8 @@
 /** The few building blocks every page of the app is made of. */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useApp } from "./App";
-import { create, folderHere } from "./create";
+import { bringIn, create, folderHere, openToday } from "./create";
 import { Icon, More } from "./icons";
 import { freeName, joinPath, nameProblem } from "./paths";
 
@@ -11,10 +11,10 @@ import { freeName, joinPath, nameProblem } from "./paths";
  * `large`: the first page of a part of the app, whose name is written big. `quiet`: the page says its own name,
  * so the top only says where it is.
  */
-export function Header({ title, subtitle, children, large, quiet }: { title: string; subtitle?: string; children?: ReactNode; large?: boolean; quiet?: boolean }) {
+export function Header({ title, subtitle, children, large, quiet, floats }: { title: string; subtitle?: string; children?: ReactNode; large?: boolean; quiet?: boolean; /** On a phone its buttons lie over the page, which has the whole screen. */ floats?: boolean }) {
   const app = useApp();
   return (
-    <header className={`bar${large ? " is-large" : ""}${quiet ? " is-quiet" : ""}`}>
+    <header className={`bar${large ? " is-large" : ""}${quiet ? " is-quiet" : ""}${floats ? " floats" : ""}`}>
       {app.wide ? <span className="bar-gap" aria-hidden="true" /> : <button type="button" className="bar-button is-glass" onClick={() => app.toggleSide("left")} aria-label="Sidebar">{More.sidebar()}</button>}
       <div className="bar-title">
         <h1>{title}</h1>
@@ -44,13 +44,13 @@ export const beside = (onClose: () => void) => {
   };
 };
 /** Something that comes up from the bottom of a phone, or sits in the middle of a tablet, and is closed by tapping beside it. */
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, onClose, children, alert }: { title: string; onClose: () => void; children: ReactNode; /** One question, asked in the middle of the page as the system asks its own. */ alert?: boolean }) {
   useOver(onClose);
   // It lies over the whole app, also when it was asked for in a drawer.
   return createPortal(
-    <div className="sheet-back" {...beside(onClose)}>
+    <div className={alert ? "sheet-back is-alert" : "sheet-back"} {...beside(onClose)}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title}>
-        <div className="sheet-head"><h2>{title}</h2><button type="button" className="bar-button" onClick={onClose} aria-label="Close">{Icon.close()}</button></div>
+        <div className="sheet-head"><h2>{title}</h2>{alert ? null : <button type="button" className="bar-button" onClick={onClose} aria-label="Close">{Icon.close()}</button>}</div>
         {children}
       </div>
     </div>,
@@ -70,20 +70,70 @@ export function useOver(onClose: () => void): void {
   }, []);
 }
 
-export interface Choice { label: string; icon?: ReactNode; danger?: boolean; /** It leads to another step in the same sheet, which is not closed. */ stay?: boolean; run: () => void }
-export function ChoiceSheet({ title, choices, onClose, none }: { title: string; choices: Choice[]; onClose: () => void; none?: string }) {
-  return (
-    <Sheet title={title} onClose={onClose}>
-      <div className="choices">
-        {choices.map((choice) => (
-          <button key={choice.label} type="button" className={choice.danger ? "choice is-danger" : "choice"} onClick={() => { if (!choice.stay) onClose(); choice.run(); }}>
-            <span className="choice-icon">{choice.icon}</span>{choice.label}
-          </button>
-        ))}
-        {choices.length ? null : <p className="hint">{none}</p>}
-      </div>
-    </Sheet>
+/** Where a finger last went down: a menu comes out of what was pressed. */
+let pressed = { left: 0, right: 0, top: 0, bottom: 0 };
+export function usePressed(): void {
+  useEffect(() => {
+    const down = (event: PointerEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      // A menu that leads to another one stays where it is.
+      if (!target?.closest(".menu")) pressed = (target?.closest("button, [role=button]") ?? target)?.getBoundingClientRect() ?? pressed;
+    };
+    window.addEventListener("pointerdown", down, true);
+    return () => window.removeEventListener("pointerdown", down, true);
+  }, []);
+}
+/** A menu beside what was pressed, under it or above it, whichever has the room. */
+export function Menu({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useOver(onClose);
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const menu = box.current, frame = menu?.offsetParent;
+    if (!menu || !frame) return;
+    const { width, height, left, top } = frame.getBoundingClientRect(), middle = (pressed.left + pressed.right) / 2 - left;
+    const x = Math.max(10, Math.min(width - menu.offsetWidth - 10, middle - menu.offsetWidth * (middle / width)));
+    const under = pressed.bottom - top + 8, over = pressed.top - top - 8, below = height - under >= Math.min(menu.scrollHeight, over);
+    Object.assign(menu.style, { left: `${x}px`, maxHeight: `${Math.max(160, (below ? height - under : over) - 12)}px`, transformOrigin: `${middle - x}px ${below ? "top" : "bottom"}`, ...(below ? { top: `${Math.min(under, height - 180)}px` } : { bottom: `${height - over}px` }) });
+  }, []);
+  return createPortal(
+    <div className="sheet-back is-menu" {...beside(onClose)}><div ref={box} className="menu" role="menu" aria-label={title}>{children}</div></div>,
+    document.querySelector(".app") ?? document.body,
   );
+}
+
+export interface Choice { label: string; icon?: ReactNode; danger?: boolean; /** One of the few that stand side by side at the top. */ quick?: boolean; /** A line comes before it. */ apart?: boolean; /** It leads to another step in the same sheet, which is not closed. */ stay?: boolean; run: () => void }
+export function ChoiceSheet({ title, choices, onClose, none }: { title: string; choices: Choice[]; onClose: () => void; none?: string }) {
+  const row = (choice: Choice) => (
+    <button key={choice.label} type="button" role="menuitem" className={`choice${choice.danger ? " is-danger" : ""}${choice.apart ? " is-apart" : ""}`} onClick={() => { if (!choice.stay) onClose(); choice.run(); }}>
+      <span className="choice-icon">{choice.icon}</span><span className="choice-label">{choice.label}</span>
+    </button>
+  );
+  const quick = choices.filter((choice) => choice.quick);
+  return (
+    <Menu title={title} onClose={onClose}>
+      <p className="menu-title">{title}</p>
+      {quick.length ? <div className="menu-quick">{quick.map(row)}</div> : null}
+      {choices.filter((choice) => !choice.quick).map(row)}
+      {choices.length ? null : <p className="hint">{none}</p>}
+    </Menu>
+  );
+}
+
+/** How long a finger rests on something before what can be done with it is shown. */
+const LONG = 450;
+
+/** Handlers for something that is tapped, or held for more. */
+export function useHold(hold: () => void, tap: () => void) {
+  const timer = useRef(0), held = useRef(false), from = useRef({ x: 0, y: 0 });
+  const stop = () => window.clearTimeout(timer.current);
+  useEffect(() => stop, []);
+  return {
+    onPointerDown: (event: React.PointerEvent) => { held.current = false; from.current = { x: event.clientX, y: event.clientY }; stop(); if (event.button === 0) timer.current = window.setTimeout(() => { held.current = true; try { navigator.vibrate?.(8); } catch { /* a buzz is a nicety */ } hold(); }, LONG); },
+    onPointerMove: (event: React.PointerEvent) => { if (Math.hypot(event.clientX - from.current.x, event.clientY - from.current.y) > 8) stop(); },
+    onPointerUp: stop, onPointerCancel: stop, onPointerLeave: stop,
+    onContextMenu: (event: React.MouseEvent) => { event.preventDefault(); stop(); if (!held.current) { held.current = true; hold(); } },
+    onClick: () => { stop(); if (held.current) held.current = false; else tap(); },
+  };
 }
 
 /** Ask for a name. `check` says what is wrong with it, or "" when it will do; `submit` may still fail, and what it says is shown. */
@@ -100,7 +150,7 @@ export function NameSheet({ title, label, initial = "", action, check, submit, o
     try { await submit(name.trim()); onClose(); } catch (error) { setProblem(error instanceof Error ? error.message : "That didn't work."); setBusy(false); }
   };
   return (
-    <Sheet title={title} onClose={onClose}>
+    <Sheet title={title} onClose={onClose} alert>
       <form className="form" onSubmit={(event) => { event.preventDefault(); void go(); }}>
         <label className="field"><span>{label}</span>
           <input ref={field} value={name} onChange={(event) => { setName(event.target.value); setProblem(""); }} autoCapitalize="sentences" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="done" />
@@ -121,7 +171,7 @@ export function ConfirmSheet({ title, text, action, danger, run, onClose }: { ti
   const [problem, setProblem] = useState("");
   const go = async () => { setBusy(true); try { await run(); onClose(); } catch (error) { setProblem(error instanceof Error ? error.message : "That didn't work."); setBusy(false); } };
   return (
-    <Sheet title={title} onClose={onClose}>
+    <Sheet title={title} onClose={onClose} alert>
       <div className="form">
         <p className="sheet-text">{text}</p>
         {problem ? <p className="problem" role="alert">{problem}</p> : null}
@@ -156,6 +206,7 @@ export function useWide(): boolean {
 export function NewSheet({ folder, onClose }: { folder?: string; onClose: () => void }) {
   const app = useApp();
   const [naming, setNaming] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
   const into = folder ?? folderHere(app);
   const make = (kind: Parameters<typeof create>[1]) => { onClose(); void create(app, kind, into); };
   if (naming) {
@@ -169,14 +220,17 @@ export function NewSheet({ folder, onClose }: { folder?: string; onClose: () => 
     );
   }
   return (
-    <Sheet title={into ? `New in ${into.split("/").pop()}` : "New"} onClose={onClose}>
-      <div className="new-grid">
-        <button type="button" className="new-card" onClick={() => make("note")}><Tile tone="accent">{Icon.note()}</Tile>Note</button>
-        <button type="button" className="new-card" onClick={() => make("whiteboard")}><Tile tone="violet">{Icon.board()}</Tile>Edgeless</button>
-        <button type="button" className="new-card" onClick={() => make("todo")}><Tile tone="amber">{More.todo()}</Tile>To-do board</button>
-        <button type="button" className="new-card" onClick={() => (app.workspace ? setNaming(true) : make("note"))}><Tile tone="grey">{Icon.folder()}</Tile>Folder</button>
-      </div>
-    </Sheet>
+    <>
+      <ChoiceSheet title={into ? `New in ${into.split("/").pop()}` : "New"} onClose={onClose} choices={[
+        { label: "New note", icon: Icon.edit(), run: () => make("note") },
+        { label: "New edgeless", icon: More.pen(), run: () => make("whiteboard") },
+        { label: "New to-do board", icon: More.todo(), run: () => make("todo") },
+        { label: "New folder", icon: Icon.folder(), stay: true, run: () => (app.workspace ? setNaming(true) : make("note")) },
+        { label: "Today's note", icon: More.today(), apart: true, run: () => { onClose(); void openToday(app); } },
+        { label: "Bring in files", icon: More.clip(), stay: true, run: () => (app.workspace ? picker.current?.click() : make("note")) },
+      ]} />
+      <input ref={picker} type="file" multiple hidden aria-label="Files to bring in" onChange={(event) => { const files = [...(event.target.files ?? [])]; onClose(); void bringIn(app, files, into).then((paths) => { if (paths.length === 1) app.open({ kind: "file", workspace: app.workspace, path: paths[0] }); else if (paths.length) app.say(`${paths.length} files brought in.`); }); }} />
+    </>
   );
 }
 

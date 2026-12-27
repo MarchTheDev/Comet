@@ -150,16 +150,20 @@ and the links to it and from it. On a tablet the drawers stand beside the page,
 under a row of tabs.
 
 - **Notes** are written with the same editor as on a computer. A tap on the
-  text starts writing. The row above the keyboard holds what is used most, and
-  two of its buttons take the keyboard's place: **Aa** shapes the text, and the
-  **gamepad** has a pad that moves the caret, a pad that moves or indents the
-  line, and keys for blocks, the selection, or the table the caret is in.
-- **Edgeless**: cards, to-dos, shapes and a pen. A pencil draws at once, and
+  text starts writing, and scrolling up puts the keyboard away. The row above
+  the keyboard holds what is used most, and two of its buttons take the
+  keyboard's place: **Aa** shapes the text, and the **gamepad** has a stick that
+  moves the caret, a cross that moves or indents the line, and keys for blocks,
+  the selection, or the table the caret is in. The paperclip puts in photos, a
+  scanned page, a drawing, or a file.
+- **Edgeless**: cards, to-dos, shapes, pictures and a pen. A tap chooses a card,
+  another writes in it where it lies; two taps on an empty place make a new one. A pencil draws at once, and
   thicker the harder it is pressed; fingers then move the surface.
 - **To-do boards** with their categories, notes and steps, and the **Brain**, a
   map of the notes of a workspace and the links between them.
 - **Search**, in the bar at the bottom, finds files, words in notes, and things
-  to do. The number beside it shows the pages that are open.
+  to do. The number beside it shows the pages that are open; swiping along the
+  bar goes from one to the next.
 - **Calendar**, **Feeds** (articles as plain text and pictures, never as the
   page the site wrote) and **Tools**: a calculator, dates, percentages and tax,
   a unit converter, and subscriptions.
@@ -177,7 +181,7 @@ pairing codes. The events of the calendar, the feeds followed and the
 subscriptions are files of the workspace, so they are the same on every device
 it syncs with; which articles were read or saved is kept on each device.
 
-Not on the phone yet: adding pictures, links or files to
+Not on the phone yet: adding links or files to
 a whiteboard, and making or changing the lines between cards and between
 tasks. What a board made on a computer has of these is shown, and kept when
 the board is changed on the phone.

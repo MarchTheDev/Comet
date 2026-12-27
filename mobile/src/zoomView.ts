@@ -13,6 +13,13 @@ export function zoomToFit(bounds: Box | null, view: { width: number; height: num
   return Math.max(least, Math.min(1, view.width / (bounds.right - bounds.left + 48), view.height / (bounds.bottom - bounds.top + 48)));
 }
 
+/** The zoom a surface opens at: near enough to read, and the whole of it only when that fits. */
+export const zoomToRead = (bounds: Box | null, view: { width: number; height: number }) => zoomToFit(bounds, view, 0.85);
+/** How each surface was last looked at, until the app is closed. */
+const looks = new Map<string, { zoom: number; left: number; top: number }>();
+/** What floats over the top of the view: the surface begins under it. */
+const topOf = (element: Element | null | undefined) => (element ? Number.parseFloat(getComputedStyle(element).paddingTop) || 0 : 0);
+
 export interface ZoomView {
   view: RefObject<HTMLDivElement | null>;
   zoom: number;
@@ -23,11 +30,15 @@ export interface ZoomView {
   zoomTo(next: number, at?: { x: number; y: number }): void;
   /** Show everything. */
   fit(): void;
+  /** Bring one thing on it into sight, near enough to be written in. */
+  show(box: Box): void;
+  /** Where on the surface a point of the window is. */
+  place(point: { clientX: number; clientY: number }): { x: number; y: number };
   least: number;
 }
 
-/** `ready` says the surface is there and can be seen (a page that is hidden has no size to fit to). */
-export function useZoomView(bounds: Box | null, ready: boolean, least = 0.2): ZoomView {
+/** `ready` says the surface is there and can be seen (a page that is hidden has no size to fit to). With `name` it opens near enough to read, or as it was last looked at; without, everything is shown. */
+export function useZoomView(bounds: Box | null, ready: boolean, least = 0.2, name = ""): ZoomView {
   const view = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   const now = useRef(1);
@@ -38,21 +49,39 @@ export function useZoomView(bounds: Box | null, ready: boolean, least = 0.2): Zo
     const element = view.current, before = now.current, after = keep(next);
     if (after === before) return;
     const point = at ?? { x: (element?.clientWidth ?? 0) / 2, y: (element?.clientHeight ?? 0) / 2 };
-    const world = { x: ((element?.scrollLeft ?? 0) + point.x) / before, y: ((element?.scrollTop ?? 0) + point.y) / before };
+    const world = { x: ((element?.scrollLeft ?? 0) + point.x) / before, y: ((element?.scrollTop ?? 0) + point.y - topOf(element)) / before };
     now.current = after;
     setZoom(after);
     // The window is moved once the surface has its new size, so the point stays under the fingers.
-    requestAnimationFrame(() => { if (element) { element.scrollLeft = world.x * after - point.x; element.scrollTop = world.y * after - point.y; } });
+    requestAnimationFrame(() => { if (element) { element.scrollLeft = world.x * after - point.x; element.scrollTop = world.y * after - point.y + topOf(element); } });
   }, [keep]);
 
   const latest = useRef(bounds);
   latest.current = bounds;
   const fit = useCallback(() => {
     const element = view.current, box = latest.current;
-    const next = zoomToFit(box, { width: element?.clientWidth || 360, height: element?.clientHeight || 560 }, least);
+    const next = zoomToFit(box, { width: element?.clientWidth || 360, height: (element?.clientHeight || 560) - topOf(element) }, least);
     now.current = next; setZoom(next);
-    requestAnimationFrame(() => { if (element && box) { element.scrollLeft = Math.max(0, (box.left - 24) * next); element.scrollTop = Math.max(0, (box.top - 24) * next); } });
+    if (box) scrollTo.current({ left: (box.left - 24) * next, top: (box.top - 24) * next });
   }, [least]);
+  /** The window is moved once the surface has its new size. */
+  const scrollTo = useRef((to: { left: number; top: number }) => { requestAnimationFrame(() => { const element = view.current; if (element) { element.scrollLeft = Math.max(0, to.left); element.scrollTop = Math.max(0, to.top); } }); });
+  const begin = useCallback(() => {
+    const element = view.current, box = latest.current, last = looks.get(name);
+    if (!name) { fit(); return; }
+    const next = last?.zoom ?? zoomToRead(box, { width: element?.clientWidth || 360, height: (element?.clientHeight || 560) - topOf(element) });
+    now.current = next; setZoom(next);
+    scrollTo.current(last ?? { left: ((box?.left ?? 0) - 16) * next, top: ((box?.top ?? 0) - 16) * next });
+  }, [name, fit]);
+  const show = useCallback((box: Box) => {
+    const wide = view.current?.clientWidth || 360, next = Math.max(Math.min(now.current, 1.4), Math.min(1.1, (wide - 32) / (box.right - box.left)), 0.6);
+    now.current = next; setZoom(next);
+    scrollTo.current({ left: ((box.left + box.right) / 2) * next - wide / 2, top: (box.top - 12) * next });
+  }, []);
+  const place = useCallback((point: { clientX: number; clientY: number }) => {
+    const element = view.current, box = element?.getBoundingClientRect();
+    return { x: (point.clientX - (box?.left ?? 0) + (element?.scrollLeft ?? 0)) / now.current, y: (point.clientY - (box?.top ?? 0) + (element?.scrollTop ?? 0) - topOf(element)) / now.current };
+  }, []);
 
   // The size of the window, and everything in sight the first time there is something to see.
   const fitted = useRef(false);
@@ -61,11 +90,18 @@ export function useZoomView(bounds: Box | null, ready: boolean, least = 0.2): Zo
     if (!element || !ready) return;
     const measure = () => setRoom({ width: element.clientWidth || 360, height: element.clientHeight || 560 });
     measure();
-    if (!fitted.current) { fitted.current = true; fit(); }
+    if (!fitted.current) { fitted.current = true; begin(); }
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure); observer.observe(element);
     return () => observer.disconnect();
-  }, [ready, fit]);
+  }, [ready, begin]);
+  useEffect(() => {
+    const element = view.current;
+    if (!element || !ready || !name) return;
+    const keepLook = () => { looks.set(name, { zoom: now.current, left: element.scrollLeft, top: element.scrollTop }); };
+    element.addEventListener("scroll", keepLook, { passive: true });
+    return () => element.removeEventListener("scroll", keepLook);
+  }, [ready, name]);
 
   useEffect(() => {
     const element = view.current;
@@ -90,5 +126,5 @@ export function useZoomView(bounds: Box | null, ready: boolean, least = 0.2): Zo
     return () => { element.removeEventListener("touchstart", start); element.removeEventListener("touchmove", move); element.removeEventListener("touchend", end); element.removeEventListener("touchcancel", end); };
   }, [zoomTo, ready]);
 
-  return { view, zoom, now, room, zoomTo, fit, least };
+  return { view, zoom, now, room, zoomTo, fit, show, place, least };
 }

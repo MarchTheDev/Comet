@@ -1,28 +1,32 @@
 /**
  * An edgeless board, on a phone or tablet: everything lies where it lies on a
  * computer. One finger moves across the board, two fingers (or the buttons)
- * make it larger and smaller. A tap chooses a card; a chosen card can be
- * dragged, made another size, changed, coloured or removed.
+ * make it larger and smaller. A tap chooses a card, which can then be
+ * dragged, made another size, coloured, copied or removed; another tap writes
+ * in it, right where it lies. Two taps beside the cards make a new one there.
  *
  * It is drawn on with the pen: with a finger once the pen is taken up, with a
  * pencil at any time. The harder a pencil is pressed the thicker its line,
  * and once there is a pencil a finger or a palm no longer draws, but moves
  * the board.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { TODO_MAX_COORD } from "../../shared/ts/todo";
 import { connectionGeometry } from "../../shared/ts/todoGeometry";
 import { newWhiteboardTodo, parseWhiteboard, serializeWhiteboard, strokeOutline, type WhiteboardDocument, type WhiteboardItem, type WhiteboardShape, type WhiteboardStroke, type WhiteboardStrokePoint } from "../../shared/ts/whiteboard";
 import { useApp } from "./App";
-import { boardBounds, cardTodos, sizeOf, strokesAt, withCardTodos, withItem, withItemAt, withNewCard, withoutItem, withStroke, type CardTodo } from "./boards";
+import { useAttach } from "./Attach";
+import { boardBounds, cardTodos, clearOf, sizeOf, strokesAt, withCardTodos, withCopy, withItem, withItemAt, withNewCard, withoutItem, withPicture, withStroke } from "./boards";
+import { BoardTodos, Words } from "./BoardTodos";
 import { Icon, More as Art } from "./icons";
 import { NoteEditor } from "./NoteEditor";
 import { TEXT_COLOURS } from "./WritingBar";
 import { NoteView } from "./NoteView";
 import { fileKind, shownTitle } from "./paths";
 import type { BoardProps } from "./TodoPage";
-import { ChoiceSheet, Empty, Sheet, Switch, TextField } from "./ui";
-import { ZOOM_MOST, useZoomView } from "./zoomView";
+import { ChoiceSheet, Empty, Menu } from "./ui";
+import { ZOOM_MOST, useZoomView, zoomToFit } from "./zoomView";
 
 function Outline({ shape }: { shape: WhiteboardShape }) {
   return shape === "ellipse" ? <ellipse cx="50" cy="50" rx="48" ry="47" /> : shape === "diamond" ? <polygon points="50,2 98,50 50,98 2,50" /> : shape === "triangle" ? <polygon points="50,3 98,96 2,96" /> : <rect x="2" y="2" width="96" height="96" rx="3" />;
@@ -56,11 +60,15 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
   useEffect(() => { setBoard(read); }, [read]);
   const [chosen, setChosen] = useState<string | null>(null);
   const [moved, setMoved] = useState<{ id: string; x: number; y: number; width: number; height: number } | null>(null);
-  const [sheet, setSheet] = useState<"shape" | "edit" | "colour" | null>(null);
+  const [sheet, setSheet] = useState<"shape" | "colour" | null>(null);
+  /** The card that is written in, and where it was tapped. */
+  const [editing, setEditing] = useState<{ id: string; at: { x: number; y: number } | null } | null>(null);
+  const [below, setBelow] = useState<HTMLDivElement | null>(null);
+  const dragged = useRef(false), tapped = useRef({ x: 0, y: 0, t: 0 });
   const loadPicture = useCallback((place: string) => device.bytes(workspace, place), [device, workspace]);
 
   const bounds = useMemo(() => (board ? boardBounds(board) : null), [board]);
-  const { view, zoom, now: zoomNow, room, zoomTo, fit, least } = useZoomView(bounds, board !== null);
+  const { view, zoom, now: zoomNow, room, zoomTo, fit, show: lookAt, place, least } = useZoomView(bounds, board !== null, 0.2, `${workspace}/${path}`);
 
   // --- drawing ---------------------------------------------------------------------------------------------------------
   const [tool, setTool] = useState<"pen" | "eraser" | null>(null);
@@ -76,12 +84,12 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
   hands.current = (event) => {
     const element = view.current, penned = event.pointerType === "pen";
     if (!board || !element || event.button > 0 && event.button !== 5 || !(event.target instanceof Element)) return null;
-    if (!tool && (!penned || event.target.closest(".card-on-board"))) return null;
+    if (editing || event.target.closest(".card-bar") || !tool && (!penned || event.target.closest(".card-on-board"))) return null;
     if (penned) { if (!pen.pencil) setPen({ pencil: true }); if (!tool) { setTool("pen"); setChosen(null); } }
     else if (pen.pencil && event.pointerType === "touch") return null;
     const at = (from: PointerEvent) => {
-      const box = element.getBoundingClientRect(), keep = (value: number) => Math.max(0, Math.min(TODO_MAX_COORD, Math.round(value * 10) / 10));
-      return { x: keep((from.clientX - box.left + element.scrollLeft) / zoomNow.current), y: keep((from.clientY - box.top + element.scrollTop) / zoomNow.current) };
+      const spot = place(from), keep = (value: number) => Math.max(0, Math.min(TODO_MAX_COORD, Math.round(value * 10) / 10));
+      return { x: keep(spot.x), y: keep(spot.y) };
     };
     // Some pencils have an eraser at their other end.
     if (tool === "eraser" || event.buttons & 32) {
@@ -141,6 +149,15 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
     return () => { element.removeEventListener("pointerdown", start); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", end); window.removeEventListener("pointercancel", end); element.removeEventListener("touchstart", still); element.removeEventListener("touchmove", still); };
   }, [view, board === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // While a pen or the keyboard is at work, the bar at the bottom of the app makes room.
+  const busy = tool !== null || editing !== null;
+  useEffect(() => { document.documentElement.classList.toggle("is-writing", busy); return () => document.documentElement.classList.remove("is-writing"); }, [busy]);
+  const attach = useAttach({ picture: (address) => { const image = new Image(); image.onload = () => addPicture.current(address, image.naturalWidth, image.naturalHeight); image.src = address; } });
+  const addPicture = useRef<(address: string, width: number, height: number) => void>(() => undefined);
+  // A card that is written in grows with its words.
+  const grow = useRef<() => void>(() => undefined);
+  useLayoutEffect(() => grow.current(), [board, editing]);
+
   if (!board) return <div className="scroll"><Empty title="This edgeless can't be read" text="Its file isn't a surface Comet knows. Nothing in it was changed." /></div>;
 
   const show = (next: WhiteboardDocument, soon: boolean) => { setBoard(next); onChange(serializeWhiteboard(next), soon); };
@@ -152,7 +169,7 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
     future.current = [];
     show(next, soon);
   }
-  const back = (from: typeof past, to: typeof future) => { const next = from.current.pop(); if (next) { to.current.push(board); changed.current = 0; setChosen(null); show(next, true); } };
+  const back = (from: typeof past, to: typeof future) => { const next = from.current.pop(); if (next) { to.current.push(board); changed.current = 0; setChosen(null); setEditing(null); show(next, true); } };
   const item = chosen ? board.items.find((found) => found.id === chosen) ?? null : null;
   const placeOf = (found: WhiteboardItem) => (moved?.id === found.id ? { ...found, ...moved } : found);
   const byId = new Map(board.items.map((found) => [found.id, placeOf(found)]));
@@ -160,7 +177,8 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
 
   // A chosen card follows the finger; it is put down where the finger leaves it.
   const drag = (event: ReactPointerEvent<HTMLElement>, found: WhiteboardItem, resize = false) => {
-    if (tool || chosen !== found.id || (event.target instanceof Element && event.target.closest("button, a, input"))) return;
+    dragged.current = false;
+    if (tool || chosen !== found.id || editing?.id === found.id || (event.target instanceof Element && event.target.closest("button, a, input"))) return;
     const element = event.currentTarget, start = { x: event.clientX, y: event.clientY }, pointer = event.pointerId;
     let last = { x: found.x, y: found.y, width: found.width, height: found.height }, went = false;
     if (resize) event.stopPropagation();
@@ -169,7 +187,7 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
       if (moving.pointerId !== pointer) return;
       const dx = (moving.clientX - start.x) / zoomNow.current, dy = (moving.clientY - start.y) / zoomNow.current;
       if (!went && Math.hypot(dx, dy) < 4) return;
-      went = true;
+      went = dragged.current = true;
       last = resize ? { ...last, ...sizeOf(found, found.width + dx, found.height + dy) } : { ...last, x: Math.max(0, found.x + dx), y: Math.max(0, found.y + dy) };
       setMoved({ id: found.id, ...last });
     };
@@ -182,14 +200,57 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
     element.addEventListener("pointermove", move); element.addEventListener("pointerup", end); element.addEventListener("pointercancel", end);
   };
 
-  const add = (type: "text" | "todo" | "shape", shape?: WhiteboardShape) => {
-    const element = view.current;
-    const made = withNewCard(board, type, { x: ((element?.scrollLeft ?? 0) + room.width / 2) / zoom, y: ((element?.scrollTop ?? 0) + room.height / 2) / zoom }, shape);
-    if (!made) { app.say("This board is full."); return; }
-    put(made.board, true); setChosen(made.id); if (type !== "shape") setSheet("edit");
+  const middle = () => { const box = view.current?.getBoundingClientRect(); return place({ clientX: (box?.left ?? 0) + room.width / 2, clientY: (box?.top ?? 0) + room.height * 0.42 }); };
+  grow.current = () => {
+    const box = editing && view.current?.querySelector(".is-editing .card-grow"), found = editing && board.items.find((other) => other.id === editing.id);
+    const over = box ? box.scrollHeight - box.clientHeight : 0;
+    if (found && over > 1 && found.height < 1200) put(withItem(board, found.id, { height: Math.min(1200, Math.ceil(found.height + over)) }));
   };
+  addPicture.current = (address, wide, high) => { const made = withPicture(board, address, { width: wide, height: high }, middle()); if (made) { put(made.board, true); setChosen(made.id); } else app.say("That picture is too large for this board."); };
+  /** Write in a card. It is there to be written in before the tap is over, or the keyboard of an iPhone would stay away. */
+  const write = (found: WhiteboardItem, at: { x: number; y: number } | null) => {
+    if (found.type !== "text" && found.type !== "todo" && found.type !== "shape") return;
+    flushSync(() => { setChosen(found.id); setEditing({ id: found.id, at }); });
+    lookAt({ left: found.x, top: found.y, right: found.x + found.width, bottom: found.y + found.height });
+  };
+  /** Done writing. A card nothing was written in is not left lying there. */
+  const finish = () => {
+    const found = editing && board.items.find((other) => other.id === editing.id);
+    setEditing(null);
+    if (found && (found.type === "text" || found.type === "todo") && !found.text.trim() && !found.title && !found.todos?.length) { put(withoutItem(board, found.id), true); setChosen(null); }
+  };
+  const add = (type: "text" | "todo" | "shape", shape?: WhiteboardShape, at?: { x: number; y: number }) => {
+    const made = withNewCard(board, type, at ?? middle(), shape);
+    if (!made) { app.say("This board is full."); return; }
+    // Asked for with the button it covers nothing: it goes under what lies there.
+    if (!at) made.board = clearOf(made.board, made.id);
+    put(made.board, true); setChosen(made.id);
+    if (type !== "shape") write(made.board.items[made.board.items.length - 1], null);
+  };
+  const onCard = (event: React.MouseEvent, found: WhiteboardItem) => {
+    // What was tapped may be gone by the time the board hears of it.
+    event.stopPropagation();
+    if (tool || editing?.id === found.id) return;
+    // The end of a drag is no tap.
+    if (dragged.current) { dragged.current = false; return; }
+    if (editing) finish();
+    if (chosen === found.id) write(found, { x: event.clientX, y: event.clientY }); else setChosen(found.id);
+  };
+  const onBoard = (event: React.MouseEvent) => {
+    if (tool || (event.target instanceof Element && event.target.closest(".card-on-board, .card-bar"))) return;
+    const { x, y, t } = tapped.current;
+    tapped.current = { x: event.clientX, y: event.clientY, t: event.timeStamp };
+    if (editing) { finish(); setChosen(null); }
+    else if (event.timeStamp - t < 350 && Math.hypot(event.clientX - x, event.clientY - y) < 30) { tapped.current.t = 0; add("text", undefined, place(event)); }
+    else setChosen(null);
+  };
+  const open = (found: WhiteboardItem) => device.all(workspace).then((entries) => { if (entries.some((entry) => entry.path === found.text && !entry.dir)) app.open({ kind: "file", workspace, path: found.text }); else app.say("That file is no longer in this workspace."); }, () => undefined);
 
   const body = (found: WhiteboardItem): ReactNode => {
+    if (editing?.id === found.id) {
+      if (found.type === "text") return <div className="card-text card-grow"><NoteEditor text={found.text} revision={revision} path={path} writing begin={editing.at} bar={below} onWriting={(on) => { if (!on) finish(); }} label="Text of the card" onChange={(markdown) => put(withItem(board, found.id, { text: markdown.slice(0, 10_000) }))} onLink={onLink} loadPicture={loadPicture} /></div>;
+      if (found.type === "todo") return <BoardTodos item={found} change={(todos) => put(withCardTodos(board, found.id, todos))} />;
+    }
     if (found.type === "text") return <div className="card-text"><NoteView text={found.text} path={path} onLink={onLink} loadPicture={loadPicture} /></div>;
     if (found.type === "todo") {
       const todos = cardTodos(found);
@@ -210,15 +271,21 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
     return (
       <>
         <svg className="card-shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style={{ color: found.color }} data-filled={found.filled || undefined}><Outline shape={found.shape} /></svg>
-        {found.text ? <span className="card-shape-text">{found.text}</span> : null}
+        {editing?.id === found.id ? <Words className="card-shape-text" label="Words in the shape" begin value={found.text} onChange={(value) => put(withItem(board, found.id, { text: value.slice(0, 2000) }))} /> : found.text ? <span className="card-shape-text">{found.text}</span> : null}
       </>
     );
   };
   const nameOf = (found: WhiteboardItem) => found.title || (found.type === "todo" ? "To-do" : found.type === "link" ? "Links" : found.type === "file" ? "File" : found.type === "image" ? "Picture" : found.type === "shape" ? "Shape" : "Text");
 
+  /** The bar of a chosen card lies above it, or under it where there is no room above; never out of sight. */
+  const barAt = (found: WhiteboardItem) => {
+    const at = placeOf(found), seen = view.current?.scrollTop ?? 0, over = at.y * zoom - 62, under = (at.y + at.height) * zoom + 16;
+    const top = over >= seen - 4 ? over : under + 60 < seen + room.height * 0.8 ? under : seen + 70;
+    return { top, left: Math.max(room.width / 2 > 130 ? 130 : room.width / 2, (at.x + at.width / 2) * zoom) };
+  };
   return (
     <>
-      <div className={tool ? "board-view is-drawing" : "board-view"} data-pencil={pen.pencil || undefined} ref={view} onClick={(event) => { if (!(event.target instanceof Element && event.target.closest(".card-on-board"))) setChosen(null); }}>
+      <div className={tool ? "board-view is-drawing" : "board-view"} data-pencil={pen.pencil || undefined} ref={view} onClick={onBoard}>
         <div className="board-space" style={{ width: width * zoom, height: height * zoom }}>
           <div className="board-layer" style={{ width, height, transform: `scale(${zoom})` }}>
             <svg className="board-lines" width={width} height={height} aria-hidden="true">
@@ -230,22 +297,32 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
               const at = placeOf(found);
               return (
                 <div key={found.id} role="button" tabIndex={0} aria-label={`${nameOf(found)}${chosen === found.id ? ", chosen" : ""}`} aria-pressed={chosen === found.id}
-                  className={`card-on-board is-${found.type}${chosen === found.id ? " is-chosen" : ""}${moved?.id === found.id ? " is-moving" : ""}`}
+                  className={`card-on-board is-${found.type}${chosen === found.id ? " is-chosen" : ""}${editing?.id === found.id ? " is-editing" : ""}${moved?.id === found.id ? " is-moving" : ""}`}
                   style={{ left: at.x, top: at.y, width: at.width, height: at.height, "--card": found.color } as React.CSSProperties}
-                  onClick={() => setChosen(found.id)} onKeyDown={(event) => { if (event.key === "Enter" && event.target === event.currentTarget) setChosen(found.id); }} onPointerDown={(event) => drag(event, found)}>
-                  {found.type === "text" || found.type === "todo" || found.type === "link" ? (found.title || found.type !== "text" ? <div className="card-title">{nameOf(found)}</div> : null) : null}
+                  onClick={(event) => onCard(event, found)} onKeyDown={(event) => { if (event.key === "Enter" && event.target === event.currentTarget) { event.preventDefault(); if (chosen === found.id) write(found, null); else setChosen(found.id); } }} onPointerDown={(event) => drag(event, found)}>
+                  {editing?.id === found.id && found.type !== "shape" ? <input className="card-title" aria-label="Title" placeholder="Title" value={found.title ?? ""} maxLength={80} autoComplete="off" onChange={(event) => put(withItem(board, found.id, { title: event.target.value }))} /> : found.type === "text" || found.type === "todo" || found.type === "link" ? (found.title || found.type !== "text" ? <div className="card-title">{nameOf(found)}</div> : null) : null}
                   {body(found)}
-                  {chosen === found.id && found.type !== "file" ? <span className="card-size" aria-hidden="true" onPointerDown={(event) => drag(event, found, true)} /> : null}
+                  {chosen === found.id && editing?.id !== found.id && found.type !== "file" ? <span className="card-size" aria-hidden="true" onPointerDown={(event) => drag(event, found, true)} /> : null}
                 </div>
               );
             })}
           </div>
+          {item && !busy && !moved ? (
+            <div className="card-bar" role="toolbar" aria-label={nameOf(item)} style={barAt(item)}>
+              {item.type === "text" || item.type === "todo" || item.type === "shape" ? <button type="button" className="bar-button" aria-label="Edit" onClick={() => write(item, null)}>{Icon.edit()}</button> : null}
+              {item.type === "file" ? <button type="button" className="text-button" onClick={() => void open(item)}>Open</button> : null}
+              {item.type === "shape" ? <button type="button" className={item.filled ? "bar-button is-active" : "bar-button"} aria-label="Filled" aria-pressed={!!item.filled} onClick={() => put(withItem(board, item.id, { filled: !item.filled }), true)}>{Art.fill()}</button> : null}
+              {item.type === "image" ? null : <button type="button" className="bar-button" aria-label="Colour" onClick={() => setSheet("colour")}><i className="card-colour" style={{ background: item.color }} /></button>}
+              <button type="button" className="bar-button" aria-label="Duplicate" onClick={() => { const made = withCopy(board, item.id); if (made) { put(made.board, true); setChosen(made.id); } }}>{Art.copy()}</button>
+              <button type="button" className="bar-button is-danger" aria-label="Delete" onClick={() => { put(withoutItem(board, item.id), true); setChosen(null); }}>{Art.trash()}</button>
+            </div>
+          ) : null}
         </div>
-        {board.items.length === 0 && board.strokes.length === 0 ? <div className="board-empty"><Empty title="Nothing on this surface yet" text="Add a card, or take the pen and draw." /></div> : null}
+        {board.items.length === 0 && board.strokes.length === 0 ? <div className="board-empty"><Empty title="Nothing on this surface yet" text="Tap twice to write somewhere, or take the pen and draw." /></div> : null}
       </div>
       <div className="board-zoom" role="group" aria-label="Size of the surface">
         <button type="button" aria-label="Smaller" disabled={zoom <= least} onClick={() => zoomTo(zoomNow.current / 1.25)}>−</button>
-        <button type="button" aria-label="Show the whole surface" onClick={fit}>{Math.round(zoom * 100)}%</button>
+        <button type="button" aria-label="Show the whole surface" onClick={() => { if (Math.abs(zoom - zoomToFit(bounds, room, least)) < 0.06) zoomTo(1); else fit(); }}>{Math.round(zoom * 100)}%</button>
         <button type="button" aria-label="Larger" disabled={zoom >= ZOOM_MOST} onClick={() => zoomTo(zoomNow.current * 1.25)}>+</button>
       </div>
       <div className="board-tools">
@@ -256,13 +333,8 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
             {WIDTHS.map(({ width: wide, label }) => <button key={wide} type="button" className={pen.width === wide ? "nib is-on" : "nib"} aria-label={label} aria-pressed={pen.width === wide} onClick={() => setPen({ width: wide })}><i style={{ width: Math.min(18, wide + 1), height: Math.min(18, wide + 1) }} /></button>)}
           </div>
         ) : null}
-        {item && !tool ? (
-          <div className="board-bar" role="toolbar" aria-label={nameOf(item)}>
-            {item.type === "text" || item.type === "todo" || item.type === "shape" ? <button type="button" className="button" onClick={() => setSheet("edit")}>Edit</button> : null}
-            {item.type === "file" ? <button type="button" className="button" onClick={() => device.all(workspace).then((entries) => { if (entries.some((entry) => entry.path === item.text && !entry.dir)) app.open({ kind: "file", workspace, path: item.text }); else app.say("That file is no longer in this workspace."); }, () => undefined)}>Open</button> : null}
-            <button type="button" className="button" onClick={() => setSheet("colour")}>Colour</button>
-            <button type="button" className="button is-quiet-danger" onClick={() => { put(withoutItem(board, item.id), true); setChosen(null); }}>Delete</button>
-          </div>
+        {editing ? (
+          item?.type === "text" ? null : <div className="board-bar"><button type="button" className="button is-main" onClick={finish}>Done</button></div>
         ) : (
           <div className="board-bar" role="toolbar" aria-label="Tools">
             <button type="button" className={tool === "pen" ? "bar-button is-active" : "bar-button"} aria-label="Pen" aria-pressed={tool === "pen"} onClick={() => { setChosen(null); setTool(tool === "pen" ? null : "pen"); }}>{Art.pen()}</button>
@@ -271,6 +343,7 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
                 <button type="button" className="bar-button" aria-label="Add text" onClick={() => add("text")}>{Art.text()}</button>
                 <button type="button" className="bar-button" aria-label="Add to-dos" onClick={() => add("todo")}>{Art.todo()}</button>
                 <button type="button" className="bar-button" aria-label="Add a shape" onClick={() => setSheet("shape")}>{Art.shapes()}</button>
+                <button type="button" className="bar-button" aria-label="Add a picture" onClick={attach.open}>{Icon.image()}</button>
               </>
             )}
             {tool && pen.pencil ? <button type="button" className="bar-button" aria-label="Draw with a finger again" title="Draw with a finger again" onClick={() => { setPen({ pencil: false }); app.say("A finger draws again. Two fingers move the board."); }}>{Art.hand()}</button> : null}
@@ -284,62 +357,12 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
       <p className={failed ? "save-state is-failed" : "save-state"} role="status">{state}</p>
       {sheet === "shape" ? <ChoiceSheet title="Add a shape" onClose={() => setSheet(null)} choices={SHAPES.map((shape) => ({ label: shape.label, icon: <svg className="card-shape is-small" viewBox="0 0 100 100"><Outline shape={shape.id} /></svg>, run: () => add("shape", shape.id) }))} /> : null}
       {sheet === "colour" && item ? (
-        <Sheet title="Colour" onClose={() => setSheet(null)}>
+        <Menu title="Colour" onClose={() => setSheet(null)}>
           <div className="swatches">{["#9c9fe1", ...TEXT_COLOURS.filter((colour) => colour !== "#9c9fe1")].map((colour) => <button key={colour} type="button" className={item.color.toLowerCase() === colour ? "swatch is-on" : "swatch"} style={{ background: colour }} aria-label={`Colour ${colour}`} aria-pressed={item.color.toLowerCase() === colour} onClick={() => { put(withItem(board, item.id, { color: colour }), true); setSheet(null); }} />)}</div>
-        </Sheet>
+        </Menu>
       ) : null}
-      {sheet === "edit" && item?.type === "text" ? (
-        <Sheet title="Text" onClose={() => setSheet(null)}>
-          <div className="form card-editor">
-            <TextField label="Title" value={item.title ?? ""} onChange={(value) => put(withItem(board, item.id, { title: value.slice(0, 80) }))} />
-            <div className="card-editor-text"><NoteEditor key={item.id} text={item.text} revision={revision} path={path} writing onWriting={(on) => { if (!on) setSheet(null); }} label="Text of the card" onChange={(markdown) => put(withItem(board, item.id, { text: markdown.slice(0, 10_000) }))} onLink={onLink} loadPicture={loadPicture} /></div>
-            <div className="form-actions"><button type="button" className="button is-main" onClick={() => setSheet(null)}>Done</button></div>
-          </div>
-        </Sheet>
-      ) : null}
-      {sheet === "edit" && item?.type === "shape" ? (
-        <Sheet title="Shape" onClose={() => setSheet(null)}>
-          <div className="form">
-            <TextField label="Words in it" value={item.text} onChange={(value) => put(withItem(board, item.id, { text: value.slice(0, 2000) }))} />
-            <div className="setting"><div><strong>Filled</strong></div><Switch label="Filled" on={!!item.filled} onChange={(filled) => put(withItem(board, item.id, { filled }), true)} /></div>
-            <div className="form-actions"><button type="button" className="button is-main" onClick={() => setSheet(null)}>Done</button></div>
-          </div>
-        </Sheet>
-      ) : null}
-      {sheet === "edit" && item?.type === "todo" ? <CardTodosSheet key={item.id} item={item} onClose={() => setSheet(null)} title={(value) => put(withItem(board, item.id, { title: value.slice(0, 80) }))} change={(todos) => put(withCardTodos(board, item.id, todos), true)} /> : null}
+      {attach.element}
+      <div ref={setBelow} className="board-writing" />
     </>
-  );
-}
-
-function CardTodosSheet({ item, title, change, onClose }: { item: WhiteboardItem; title(value: string): void; change(todos: CardTodo[]): void; onClose(): void }) {
-  // The list is kept here while it is worked on, so a line being retyped is not lost the moment it is empty.
-  const [todos, setTodos] = useState<CardTodo[]>(() => cardTodos(item).map((entry) => ({ ...entry, id: entry.id || newWhiteboardTodo().id })));
-  const [draft, setDraft] = useState("");
-  const put = (next: CardTodo[]) => { setTodos(next); change(next); };
-  const add = (event: FormEvent) => { event.preventDefault(); const text = draft.trim().slice(0, 2000); if (!text || todos.length >= 200) return; put([...todos, { id: newWhiteboardTodo().id, text, done: false }]); setDraft(""); };
-  return (
-    <Sheet title="To-do list" onClose={onClose}>
-      <div className="form">
-        <TextField label="Title" value={item.title ?? ""} onChange={title} />
-        <div className="field"><span>To-dos</span>
-          {todos.length ? (
-            <ul className="steps">
-              {todos.map((entry) => (
-                <li key={entry.id} className={entry.done ? "is-done" : undefined}>
-                  <button type="button" role="checkbox" aria-checked={entry.done} aria-label={entry.done ? `Not done: ${entry.text}` : `Done: ${entry.text}`} className={entry.done ? "tick is-done" : "tick"} onClick={() => put(todos.map((other) => (other.id === entry.id ? { ...other, done: !other.done } : other)))}>{entry.done ? Icon.check() : null}</button>
-                  <input className="step-text" value={entry.text} maxLength={2000} aria-label="To-do" onChange={(event) => put(todos.map((other) => (other.id === entry.id ? { ...other, text: event.target.value } : other)))} />
-                  <button type="button" className="bar-button" aria-label={`Remove ${entry.text}`} onClick={() => put(todos.filter((other) => other.id !== entry.id))}>{Icon.close()}</button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <form className="todo-add" onSubmit={add}>
-            <input className="field-box" value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={2000} aria-label="New to-do" enterKeyHint="done" />
-            <button type="submit" className="button" disabled={!draft.trim()}>Add</button>
-          </form>
-        </div>
-        <div className="form-actions"><button type="button" className="button is-main" onClick={onClose}>Done</button></div>
-      </div>
-    </Sheet>
   );
 }

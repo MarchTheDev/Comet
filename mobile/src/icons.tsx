@@ -31,6 +31,14 @@ export const Icon = {
 /** The drawings of the app's parts and of what the newer pages need. */
 export const More = {
   sidebar: () => svg(<><rect x="3.5" y="5" width="17" height="14" rx="3" /><path d="M9.5 5v14M6 8.5h1M6 11.5h1" /></>),
+  fill: () => svg(<><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M4.500 13L13 4.500M5 19L19 5M11 19.500l8.500-8.500" /></>),
+  clip: () => svg(<path d="M19.5 11.5l-7.6 7.6a4.6 4.6 0 0 1-6.500-6.500l8-8a3.100 3.100 0 0 1 4.400 4.400l-7.900 7.900a1.500 1.500 0 0 1-2.200-2.200l7.200-7.200" />),
+  camera: () => svg(<><path d="M4 8.500a2 2 0 0 1 2-2h2l1.500-2h5l1.500 2h2a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" /><circle cx="12" cy="12.700" r="3.500" /></>),
+  scan: () => svg(<><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" /><path d="M8 9h8M8 12h8M8 15h5" /></>),
+  caret: () => svg(<path d="M8.500 4.500h1.500a2 2 0 0 1 2 2 2 2 0 0 1 2-2h1.500M12 6.500v11M8.500 19.500h1.500a2 2 0 0 0 2-2 2 2 0 0 0 2 2h1.500" />),
+  line: () => svg(<><rect x="4" y="9" width="16" height="6" rx="1.500" /><path d="M7 5h10M7 19h10" /></>),
+  lineUp: () => svg(<><path d="M12 13V5M8.500 8.500L12 5l3.500 3.500" /><path d="M5 18h14" /></>),
+  lineDown: () => svg(<><path d="M12 11v8M8.500 15.500L12 19l3.500-3.500" /><path d="M5 6h14" /></>),
   gamepad: () => svg(<><path d="M8 6.5h8a5 5 0 0 1 5 4.6l.4 4.4a2.6 2.6 0 0 1-4.700 1.700L15 15H9l-1.700 2.200a2.600 2.600 0 0 1-4.700-1.700l.4-4.400a5 5 0 0 1 5-4.600z" /><path d="M8.500 9v3.500M6.750 10.750h3.500" /><circle cx="15" cy="12" r=".8" fill="currentColor" /><circle cx="17" cy="9.800" r=".8" fill="currentColor" /></>),
   keyboardDown: () => svg(<><rect x="3" y="4" width="18" height="11.500" rx="2" /><path d="M6.500 8h.01M10 8h.01M14 8h.01M17.500 8h.01M8.500 11.800h7M9.500 18.500L12 21l2.500-2.500" /></>),
   trash: () => svg(<><path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500M10.300 10.500v6M13.700 10.500v6" /></>),

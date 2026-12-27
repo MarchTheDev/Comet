@@ -3,7 +3,7 @@
  * the settings and the icons, without drawing anything.
  */
 import { readFileSync } from 'node:fs';
-import { boardBounds, cardTodos, sizeOf, strokesAt, withStroke, todoGroups, todoTally, withCardTodos, withItemAt, withNewCard, withNewTask, withSubtask, withTask, withoutItem, withoutTask } from '../src/boards.ts';
+import { boardBounds, cardTodos, clearOf, withCopy, sizeOf, strokesAt, withStroke, todoGroups, todoTally, withCardTodos, withItemAt, withNewCard, withNewTask, withSubtask, withTask, withoutItem, withoutTask } from '../src/boards.ts';
 import { linkTarget } from '../src/FilePage.tsx';
 import { linksOf, MAP_MOST, treeRows, workspaceMap } from '../src/graph.ts';
 import { dayText, latest } from '../src/HomePage.tsx';
@@ -11,7 +11,7 @@ import { DEFAULTS, isDark, NOTE_SIZES, readSettings, saveSettings, THEMES } from
 import { THEME_LOOKS } from '../src/SettingsPage.tsx';
 import { markOf } from '../src/SiteIcon.tsx';
 import { standInDevice } from '../src/standIn.ts';
-import { zoomToFit } from '../src/zoomView.ts';
+import { zoomToFit, zoomToRead } from '../src/zoomView.ts';
 import { newTodoDocument, parseTodo, serializeTodo, TODO_MAX_COORD } from '../../shared/ts/todo.ts';
 import { newWhiteboard, parseWhiteboard, serializeWhiteboard, strokeOutline } from '../../shared/ts/whiteboard.ts';
 
@@ -72,6 +72,13 @@ console.log('\nchanging a whiteboard');
   board = { ...board, connections: [{ from: text.id, to: todo.id, color: '#9c9fe1' }], strokes: [{ id: 's', color: '#e78383', width: 4, points: [{ x: 1500, y: 20 }, { x: 1600, y: 900 }] }] };
   const bounds = boardBounds(board);
   check('the room a board takes counts cards and pen strokes', bounds.left === card.x && bounds.top === 20 && bounds.right === 1600 && bounds.bottom === 900);
+  {
+    const one = withNewCard(newWhiteboard(), 'todo', { x: 300, y: 300 }), two = withNewCard(one.board, 'text', { x: 310, y: 320 }), free = clearOf(two.board, two.id), [first, second] = free.items;
+    check('a card made with the button lies under what is there, covering nothing', second.y >= first.y + first.height && second.x === two.board.items[1].x);
+    const filled = withCardTodos(free, first.id, [{ id: 'a', text: 'One', done: false }, { id: 'b', text: 'Two', done: true }]), copied = withCopy(filled, first.id), copy = copied.board.items.at(-1);
+    check('a copy of a card is a card of its own, in a file that can be read', copy.id !== first.id && copy.text === 'One' && copy.todos[0].text === 'Two' && copy.todos[0].id !== 'b' && parseWhiteboard(serializeWhiteboard(copied.board))?.items.length === 3);
+  }
+  check('it opens near enough to read, and whole only when that fits', zoomToRead(bounds, { width: 360, height: 600 }) === 0.85 && zoomToRead({ left: 0, top: 0, right: 100, bottom: 100 }, { width: 360, height: 600 }) === 1);
   check('a board is shown whole, never larger than life, never smaller than can be read', zoomToFit(bounds, { width: 360, height: 600 }, 0.2) < 0.4 && zoomToFit({ left: 0, top: 0, right: 100, bottom: 100 }, { width: 360, height: 600 }, 0.2) === 1 && zoomToFit({ left: 0, top: 0, right: 90000, bottom: 100 }, { width: 360, height: 600 }, 0.2) === 0.2);
   const moved = withItemAt(board, text.id, -40.4, 123.6);
   check('a card is put down on whole numbers, and never off the board', moved.items[0].x === 0 && moved.items[0].y === 124 && withItemAt(board, text.id, 1e9, 5).items[0].x === TODO_MAX_COORD);

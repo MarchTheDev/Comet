@@ -85,6 +85,8 @@ export function applySettings(settings: Settings): void {
   root.dataset.animations = settings.animations ? "on" : "off";
   root.style.setProperty("--note-size", `${settings.noteSize}px`);
 }
+/** May things move? The setting says so, and the system's wish for less movement wins over it. */
+export const moves = () => document.documentElement.dataset.animations !== "off" && !(typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
 /** Follow the system's light and dark while the person has not chosen one. */
 export function followSystem(): void {
   applySettings(readSettings());

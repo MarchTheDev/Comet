@@ -233,6 +233,16 @@ pub async fn mobile_create_note(home: tauri::State<'_, Home>, path: String, text
 }
 
 /// A new folder; a new workspace when it is made directly in the folder of the workspaces.
+/// Bring a file of any kind into a workspace: a photo, a document picked on the phone.
+/// ponytail: its bytes come as a list of numbers, which is slow for large files; a raw request body once Android passes one on.
+#[tauri::command]
+pub async fn mobile_add_file(home: tauri::State<'_, Home>, path: String, bytes: Vec<u8>) -> Result<(), String> {
+    let path = below(&home.0, &path)?;
+    named(&path)?;
+    if path.exists() { return Err("There is already something with that name here.".into()); }
+    write_whole(&path, &bytes)
+}
+
 #[tauri::command]
 pub async fn mobile_create_folder(home: tauri::State<'_, Home>, path: String) -> Result<(), String> {
     let path = below(&home.0, &path)?;

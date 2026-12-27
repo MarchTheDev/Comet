@@ -16,7 +16,7 @@ export function restingPlace(at: number, speed: number, places: readonly number[
 }
 /** Something under the finger that moves sideways itself, or is worked with a finger. */
 function hasItsOwn(target: Element, frame: Element): boolean {
-  if (target.closest(".board-view, .writing, .sheet-back, input, textarea, .comet-trigger-menu")) return true;
+  if (target.closest(".board-view, .dock, .tabs-view, .over, .writing, .sheet-back, input, textarea, .comet-trigger-menu")) return true;
   for (let element: Element | null = target; element && element !== frame; element = element.parentElement) {
     if (element.scrollWidth > element.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(element).overflowX)) return true;
   }

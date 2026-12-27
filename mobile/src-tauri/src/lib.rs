@@ -71,6 +71,7 @@ pub fn run() {
             files::mobile_bytes,
             files::mobile_create_note,
             files::mobile_create_folder,
+            files::mobile_add_file,
             files::mobile_rename,
             files::mobile_move,
             files::mobile_delete,

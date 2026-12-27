@@ -1,5 +1,5 @@
 /** The drawer at the left: the workspace, its files as a tree, its favorites and tags, and the way to every other part of the app. */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useApp } from "./App";
 import { readKept } from "./feedReader";
 import { treeRows } from "./graph";
@@ -9,27 +9,10 @@ import type { Route } from "./nav";
 import { markedIn, marksOf } from "./organization";
 import { kindLabel, fileKind, nameOf, parentOf, shownTitle } from "./paths";
 import { fileIcon } from "./Tabs";
-import { ChoiceSheet, IconButton, NewSheet, Segments } from "./ui";
+import { ChoiceSheet, IconButton, NewSheet, Segments, useHold } from "./ui";
 
 type View = "files" | "favorites" | "tags";
 const SORT = "comet-mobile:latest-first";
-/** How long a finger rests on something before what can be done with it is shown. */
-const LONG = 450;
-
-/** Handlers for something that is tapped, or held for more. */
-function useHold(hold: () => void, tap: () => void) {
-  const timer = useRef(0), held = useRef(false), from = useRef({ x: 0, y: 0 });
-  const stop = () => window.clearTimeout(timer.current);
-  useEffect(() => stop, []);
-  return {
-    onPointerDown: (event: React.PointerEvent) => { held.current = false; from.current = { x: event.clientX, y: event.clientY }; stop(); if (event.button === 0) timer.current = window.setTimeout(() => { held.current = true; try { navigator.vibrate?.(8); } catch { /* a buzz is a nicety */ } hold(); }, LONG); },
-    onPointerMove: (event: React.PointerEvent) => { if (Math.hypot(event.clientX - from.current.x, event.clientY - from.current.y) > 8) stop(); },
-    onPointerUp: stop, onPointerCancel: stop, onPointerLeave: stop,
-    onContextMenu: (event: React.MouseEvent) => { event.preventDefault(); stop(); if (!held.current) { held.current = true; hold(); } },
-    onClick: () => { stop(); if (held.current) held.current = false; else tap(); },
-  };
-}
-
 function Line({ icon, title, note, depth = 0, arrow, on, marks, onOpen, onMore }: { icon: ReactNode; title: string; note?: ReactNode; depth?: number; arrow?: boolean; on?: boolean; marks?: ReactNode; onOpen: () => void; onMore: () => void }) {
   const hold = useHold(onMore, onOpen);
   return (

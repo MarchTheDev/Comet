@@ -43,6 +43,8 @@ export interface Device {
   bytes(workspace: string, path: string): Promise<Uint8Array>;
   createNote(workspace: string, path: string, text: string): Promise<void>;
   createFolder(workspace: string, path: string): Promise<void>;
+  /** Bring in a file of any kind, under a name nothing there has yet. */
+  addFile(workspace: string, path: string, bytes: Uint8Array): Promise<void>;
   /** Says the new place inside the workspace. */
   rename(workspace: string, path: string, name: string): Promise<string>;
   /** Put a file or folder into another folder of its workspace ("" for the top). Says the new place. */
@@ -132,6 +134,7 @@ async function tauriDevice(): Promise<Device> {
     bytes: async (workspace, path) => new Uint8Array(await ask<ArrayBuffer>("mobile_bytes", { path: full(workspace, path) })),
     createNote: (workspace, path, text) => ask("mobile_create_note", { path: full(workspace, path), text }),
     createFolder: (workspace, path) => ask("mobile_create_folder", { path: full(workspace, path) }),
+    addFile: (workspace, path, bytes) => ask("mobile_add_file", { path: full(workspace, path), bytes: Array.from(bytes) }),
     rename: async (workspace, path, name) => placeOf(home, await ask<string>("mobile_rename", { path: full(workspace, path), name }))?.path ?? path,
     move: async (workspace, path, folder) => placeOf(home, await ask<string>("mobile_move", { path: full(workspace, path), folder: full(workspace, folder) }))?.path ?? path,
     remove: (workspace, path) => ask("mobile_delete", { path: full(workspace, path) }),

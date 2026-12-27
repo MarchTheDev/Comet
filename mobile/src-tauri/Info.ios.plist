@@ -6,6 +6,10 @@
 	     iPad lets no app talk to another device on the same network. -->
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Comet syncs your workspaces with your own computers on this network.</string>
+	<!-- Asked the first time a photo is taken or a page is scanned for a note:
+	     without it an iPhone closes the app instead of opening the camera. -->
+	<key>NSCameraUsageDescription</key>
+	<string>Comet puts the photos you take and the pages you scan into your notes.</string>
 	<!-- The workspaces are ordinary files: these two show them in the Files
 	     app under Comet, where they can be copied in and out. -->
 	<key>UIFileSharingEnabled</key>

@@ -13,8 +13,9 @@ import { beside, useOver } from "./ui";
 
 interface Found { id: string; icon: ReactNode; title: string; line?: string; run: () => void }
 
-export function QuickSheet({ onClose }: { onClose: () => void }) {
-  const app = useApp();
+export function QuickSheet({ onClose, fresh = false }: { onClose: () => void; /** What is chosen gets a tab of its own. */ fresh?: boolean }) {
+  const shell = useApp();
+  const app = useMemo(() => (fresh ? { ...shell, open: (route: Parameters<typeof shell.open>[0]) => shell.open(route, true) } : shell), [shell, fresh]);
   const { workspace, device } = app;
   useOver(onClose);
   const [query, setQuery] = useState("");

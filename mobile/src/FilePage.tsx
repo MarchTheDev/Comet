@@ -63,6 +63,26 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
   const write = useCallback((next: boolean) => { if (!next) void save(); setWriting(next); }, [save]);
   // The bar at the bottom of a phone makes room for the one a note is written with.
   useEffect(() => { document.documentElement.classList.toggle("is-writing", writing && writable); return () => document.documentElement.classList.remove("is-writing"); }, [writing, writable]);
+  // Pulling the text down while writing means looking around: the keyboard goes, and the bar at the bottom is back.
+  useEffect(() => {
+    if (!writable) return;
+    let from: { y: number; top: number } | null = null;
+    const scroller = (event: Event) => (event.target instanceof Element ? event.target.closest<HTMLElement>(".stage .note-scroll") : null);
+    const start = (event: TouchEvent) => { const at = scroller(event); from = at && event.touches.length === 1 && at.contains(document.activeElement) ? { y: event.touches[0].clientY, top: at.scrollTop } : null; };
+    const look = (event: Event) => {
+      const at = from && scroller(event);
+      if (!from || !at || !(window.getSelection()?.isCollapsed ?? true)) return;
+      const pulled = "touches" in event && at.scrollTop <= 0 ? (event as TouchEvent).touches[0].clientY - from.y - from.top : 0;
+      if (from.top - at.scrollTop < 48 && pulled < 70) return;
+      from = null;
+      (document.activeElement as HTMLElement | null)?.blur();
+      setWriting(false); void save();
+    };
+    const end = () => { from = null; };
+    document.addEventListener("touchstart", start, { passive: true }); document.addEventListener("touchmove", look, { passive: true });
+    document.addEventListener("scroll", look, true); document.addEventListener("touchend", end); document.addEventListener("touchcancel", end);
+    return () => { document.removeEventListener("touchstart", start); document.removeEventListener("touchmove", look); document.removeEventListener("scroll", look, true); document.removeEventListener("touchend", end); document.removeEventListener("touchcancel", end); };
+  }, [writable, save]);
   useEffect(() => { if (writable && text !== null) app.live.current = { path, text }; }, [app.live, writable, path, text]);
   useEffect(() => { const { live } = app; return () => { live.current = null; }; }, [app.live]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -123,13 +143,13 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
   const title = shownTitle(path);
   const state = file.saving === "failed" ? "Couldn't save. Comet tries again at the next change." : file.saving === "waiting" ? "Saving…" : "Saved";
   const named = writable && text !== null && !problem;
-  const head = named ? <Title workspace={workspace} path={path} fresh={fresh} onEnter={() => { setWriting(true); (document.activeElement as HTMLElement | null)?.blur(); if (writing) document.querySelector<HTMLElement>(".stage .note-rich, .stage .note-editor")?.focus(); }}
-    rename={async (name) => app.renamed(workspace, path, await file.move(() => device.rename(workspace, path, name)))} /> : null;
+  const where = [workspace, ...parentOf(path).split("/").filter(Boolean)].join(" › ");
+  const head = named ? <>{app.wide ? null : <p className="note-where">{where}</p>}<Title workspace={workspace} path={path} fresh={fresh} onEnter={() => { setWriting(true); (document.activeElement as HTMLElement | null)?.blur(); if (writing) document.querySelector<HTMLElement>(".stage .note-rich, .stage .note-editor")?.focus(); }}
+    rename={async (name) => app.renamed(workspace, path, await file.move(() => device.rename(workspace, path, name)))} /></> : null;
   return (
     <>
-      <Header title={title} subtitle={[workspace, ...parentOf(path).split("/").filter(Boolean)].join(" › ")} quiet={named}>
+      <Header title={title} subtitle={(named || kind === "whiteboard") && !app.wide ? undefined : where} quiet={named} floats={named || (kind === "whiteboard" && !problem)}>
         {named ? <IconButton label={writing ? "Done" : "Edit"} active={writing} onClick={() => write(!writing)}>{writing ? Icon.check() : Icon.edit()}</IconButton> : null}
-        {named && kind === "note" && !app.wide ? <IconButton label="Outline and links" onClick={() => app.toggleSide("right")}>{Art.list()}</IconButton> : null}
         {problem ? null : <IconButton label="More" onClick={() => setSheet({ kind: "more" })}>{Icon.more()}</IconButton>}
       </Header>
       {problem === "missing" ? <div className="scroll"><Empty title="This file is no longer here" text="It was removed or renamed, here or on another device." /></div>
@@ -164,7 +184,8 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
             </Empty>
           </div>
         )}
-      {sheet?.kind === "more" ? <EntrySheet workspace={workspace} entry={{ path, dir: false }} onClose={() => setSheet(null)} through={file.move} discard={file.discard} /> : null}
+      {sheet?.kind === "more" ? <EntrySheet workspace={workspace} entry={{ path, dir: false }} onClose={() => setSheet(null)} through={file.move} discard={file.discard}
+        extra={named && kind === "note" && !app.wide ? [{ label: "Outline and links", icon: Art.list(), run: () => app.toggleSide("right") }] : []} /> : null}
       {sheet?.kind === "link" ? (
         <Sheet title="Link" onClose={() => setSheet(null)}>
           <div className="form">

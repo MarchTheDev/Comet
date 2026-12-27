@@ -27,9 +27,12 @@ import { applySettings, readSettings, saveSettings, type Settings } from "./sett
 import { SettingsPage } from "./SettingsPage";
 import { Sidebar } from "./Sidebar";
 import { SyncPage } from "./SyncPage";
-import { routeIcon, routeTitle, TabsSheet } from "./Tabs";
+import { Preview } from "./Preview";
+import { routeIcon, routeTitle } from "./Tabs";
+import { useTabSwipe } from "./tabSwipe";
+import { TabsView } from "./TabsView";
 import { ToolPage, ToolsPage } from "./ToolsPages";
-import { NewSheet, openSheets, useWide } from "./ui";
+import { ChoiceSheet, NewSheet, openSheets, useHold, usePressed, useWide } from "./ui";
 import { WorkspacesPage } from "./WorkspacesPage";
 
 export interface AppState {
@@ -109,6 +112,13 @@ function starting(settings: Settings): Nav {
   } catch { return begin(); }
 }
 
+/** What is seen at a place. */
+export function pageOf(route: Route): ReactNode {
+  return route.kind === "home" ? <HomePage /> : route.kind === "workspaces" ? <WorkspacesPage /> : route.kind === "calendar" ? <CalendarPage /> : route.kind === "tools" ? <ToolsPage />
+    : route.kind === "sync" ? <SyncPage /> : route.kind === "settings" ? <SettingsPage /> : route.kind === "file" ? <FilePage workspace={route.workspace} path={route.path} /> : route.kind === "brain" ? <BrainPage workspace={route.workspace} />
+    : route.kind === "feeds" ? <FeedsPage /> : route.kind === "articles" ? <ArticlesPage feed={route.feed} /> : route.kind === "article" ? <ArticlePage id={route.id} /> : <ToolPage tool={route.tool} />;
+}
+
 export function App({ device }: { device: Device }) {
   const wide = useWide();
   const [settings, setSettings] = useState<Settings>(readSettings);
@@ -123,7 +133,7 @@ export function App({ device }: { device: Device }) {
   const [lastSync, setLastSync] = useState({ workspace: "", paths: [] as string[], count: 0 });
   const [woken, setWoken] = useState(0);
   const [message, setMessage] = useState("");
-  const [sheet, setSheet] = useState<"quick" | "tabs" | "new" | null>(null);
+  const [sheet, setSheet] = useState<"quick" | "another" | "tabs" | "tab" | "new" | null>(null);
   const savers = useRef(new Set<() => Promise<void>>());
   const live = useRef<{ path: string; text: string } | null>(null);
   const frame = useRef<HTMLDivElement>(null);
@@ -136,7 +146,7 @@ export function App({ device }: { device: Device }) {
     if (next === navRef.current) return;
     setDir(next.at < navRef.current.at ? "back" : "forward");
     navRef.current = next; setNav(next);
-    frame.current?.removeAttribute("data-quiet");
+    frame.current?.removeAttribute("data-quiet"); frame.current?.removeAttribute("data-swiped");
     keep(OPEN, JSON.stringify({ tabs: next.tabs.map((place) => place.route), tab: next.tab }));
   }, []);
   /** The drawer that is in, on a phone. It has a step of its own in the window's history, so going back puts it away. */
@@ -273,6 +283,11 @@ export function App({ device }: { device: Device }) {
     beforeSync: (save) => { savers.current.add(save); return () => { savers.current.delete(save); }; },
   }), [device, data, wide, nav, route, status, filesVersion, marksVersion, lastSync, woken, open, goBack, refreshStatus, shown, toggleSide, setPanel, saveAll, leave, goTo, changeMarks, settings, changeSettings, current, names, chooseWorkspace]);
 
+  usePressed();
+  /** The page beside this one, while swiping to it. */
+  const [peek, setPeek] = useState(0);
+  useTabSwipe(frame, { count: nav.tabs.length, tab: nav.tab, peek: setPeek, go: (tab) => { open(nav.tabs[tab].route); frame.current?.setAttribute("data-swiped", ""); } });
+  const count = useHold(() => setSheet("tab"), () => setSheet("tabs"));
   useDrawers(frame, { wide, shown, right: noted, put: setPanel, stand });
 
   // A tablet with a keyboard is worked like a computer.
@@ -316,9 +331,7 @@ export function App({ device }: { device: Device }) {
     return () => window.clearTimeout(timer);
   }, [place.id]);
 
-  const page: ReactNode = route.kind === "home" ? <HomePage /> : route.kind === "workspaces" ? <WorkspacesPage /> : route.kind === "calendar" ? <CalendarPage /> : route.kind === "tools" ? <ToolsPage />
-    : route.kind === "sync" ? <SyncPage /> : route.kind === "settings" ? <SettingsPage /> : route.kind === "file" ? <FilePage workspace={route.workspace} path={route.path} /> : route.kind === "brain" ? <BrainPage workspace={route.workspace} />
-    : route.kind === "feeds" ? <FeedsPage /> : route.kind === "articles" ? <ArticlesPage feed={route.feed} /> : route.kind === "article" ? <ArticlePage id={route.id} /> : <ToolPage tool={route.tool} />;
+  const page = pageOf(route);
   // A page that shows a workspace's own things starts anew for another workspace.
   const key = `${place.id}:${"workspace" in route ? "" : current}`;
   const back = nav.at > 0, forward = nav.at < nav.trail.length - 1;
@@ -352,19 +365,26 @@ export function App({ device }: { device: Device }) {
             </div>
           ) : null}
           <div key={key} className={`page is-${route.kind}`}>{page}</div>
+          {peek && nav.tabs[nav.tab + peek] ? <div className={peek > 0 ? "beside is-next" : "beside is-before"}><Preview key={nav.tabs[nav.tab + peek].id} route={nav.tabs[nav.tab + peek].route} /></div> : null}
           {wide ? null : (
             <nav className="dock" aria-label="Comet">
               {steps}
-              <button type="button" className="bar-button is-main" aria-label="New" onClick={() => setSheet("new")}>{Icon.plus()}</button>
+              <button type="button" className="bar-button" aria-label="New" onClick={() => setSheet("new")}>{Icon.plus()}</button>
               <button type="button" className="bar-button" aria-label="Search" onClick={() => setSheet("quick")}>{Icon.search()}</button>
-              <button type="button" className="bar-button" aria-label={`Open pages: ${nav.tabs.length}`} onClick={() => setSheet("tabs")}><span className="dock-count">{nav.tabs.length}</span></button>
+              <button type="button" className="bar-button" aria-label={`Open pages: ${nav.tabs.length}`} {...count}><span className="dock-count">{nav.tabs.length}</span></button>
             </nav>
           )}
         </main>
         {wide ? null : <div className="veil" onClick={() => setPanel(null)} />}
         <aside className="side is-right" aria-label="About this note" inert={!shown.right}>{noted ? <NotePanel key={place.id} workspace={route.workspace} path={route.path} shown={shown.right} /> : null}</aside>
-        {sheet === "quick" ? <QuickSheet onClose={() => setSheet(null)} /> : null}
-        {sheet === "tabs" ? <TabsSheet close={shut} onClose={() => setSheet(null)} onNew={() => setSheet("quick")} /> : null}
+        {sheet === "tabs" || sheet === "another" ? <TabsView close={shut} onClose={() => setSheet(null)} onNew={() => setSheet("another")} /> : null}
+        {sheet === "quick" || sheet === "another" ? <QuickSheet fresh={sheet === "another"} onClose={() => setSheet(null)} /> : null}
+        {sheet === "tab" ? <ChoiceSheet title={routeTitle(route)} onClose={() => setSheet(null)} choices={[
+          { label: "New note in a new tab", icon: Icon.edit(), run: () => void create({ ...app, open: (made) => open(made, true) }, "note") },
+          { label: "Open another page", icon: Icon.plus(), run: () => setSheet("another") },
+          { label: "Close this page", icon: Icon.close(), apart: true, run: () => shut(nav.tab) },
+          ...(nav.tabs.length > 1 ? [{ label: "Close the others", icon: Art.trash(), run: () => stepForward({ ...navRef.current, tabs: [navRef.current.tabs[navRef.current.tab]], tab: 0 }) }] : []),
+        ]} /> : null}
         {sheet === "new" ? <NewSheet onClose={() => setSheet(null)} /> : null}
         {message ? <div className="toast" role="status">{message}</div> : null}
       </div>

@@ -26,6 +26,21 @@ export async function create(app: AppState, kind: Kind, folder = folderHere(app)
     app.open({ kind: "file", workspace, path });
   } catch (error) { app.say(error instanceof Error ? error.message : "That couldn't be made just now."); }
 }
+/** Put files picked on the device into the workspace. Says where they went; what could not be brought in is told. */
+export async function bringIn(app: AppState, files: readonly File[], folder = folderHere(app)): Promise<string[]> {
+  const { workspace, device } = app, paths: string[] = [];
+  for (const file of files) {
+    try {
+      if (file.size > 25 * 1024 * 1024) throw new Error(`"${file.name}" is larger than 25 MB. Copy it with the Files app or bring it over with the sync.`);
+      const dot = file.name.lastIndexOf("."), stem = (dot > 0 ? file.name.slice(0, dot) : file.name).replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ").replace(/^[\s.]+|[\s.]+$/g, "").slice(0, 120) || "File";
+      const path = joinPath(folder, freeName((await device.list(workspace, folder)).map((entry) => entry.name), stem, dot > 0 ? file.name.slice(dot) : ""));
+      await device.addFile(workspace, path, new Uint8Array(await file.arrayBuffer()));
+      paths.push(path);
+    } catch (error) { app.say(error instanceof Error ? error.message : "That file couldn't be brought in."); }
+  }
+  if (paths.length) { device.poke(workspace); app.filesChanged(); }
+  return paths;
+}
 /** The note of today, made the first time it is asked for. */
 export async function openToday(app: AppState): Promise<void> {
   const name = dateKey(new Date()), path = `${name}.md`;

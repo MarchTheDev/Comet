@@ -86,6 +86,29 @@ export function withNewCard(board: WhiteboardDocument, type: "text" | "todo" | "
   const placed = withItemAt({ ...board, items: [...board.items, type === "todo" ? { ...made, todos: [] } : made] }, made.id, centre.x - made.width / 2, centre.y - made.height / 2);
   return { board: placed, id: made.id };
 }
+/** With this card moved down until it lies on none of the others. */
+export function clearOf(board: WhiteboardDocument, id: string): WhiteboardDocument {
+  const item = board.items.find((found) => found.id === id);
+  if (!item) return board;
+  let y = item.y;
+  // From the highest to the lowest, so one way down is enough.
+  for (const other of board.items.filter((found) => found.id !== id && found.x < item.x + item.width && found.x + found.width > item.x).sort((a, b) => a.y - b.y)) if (other.y < y + item.height && other.y + other.height > y) y = other.y + other.height + 20;
+  return withItemAt(board, id, item.x, y);
+}
+/** A copy of a card, a little beside it. */
+export function withCopy(board: WhiteboardDocument, id: string): { board: WhiteboardDocument; id: string } | null {
+  const item = board.items.find((found) => found.id === id);
+  if (!item || board.items.length >= 1000) return null;
+  const made = todoId(), fresh = <T extends { id: string }>(list: T[] | undefined) => list?.map((entry) => ({ ...entry, id: todoId() }));
+  const copy: WhiteboardItem = { ...item, id: made, ...(item.todos ? { todos: fresh(item.todos) } : {}), ...(item.links ? { links: fresh(item.links) } : {}) };
+  return { board: withItemAt({ ...board, items: [...board.items, copy] }, made, item.x + 24, item.y + 24), id: made };
+}
+/** A picture, as wide as a card, with its middle at a point of the board. */
+export function withPicture(board: WhiteboardDocument, image: string, size: { width: number; height: number }, centre: { x: number; y: number }): { board: WhiteboardDocument; id: string } | null {
+  if (board.items.length >= 1000 || image.length > 2_900_000) return null;
+  const made = newWhiteboardItem("image", 0, 0, image), scale = 300 / Math.max(size.width, size.height, 1), { width, height } = sizeOf(made, size.width * scale, size.height * scale);
+  return { board: withItemAt({ ...board, items: [...board.items, { ...made, width, height }] }, made.id, centre.x - width / 2, centre.y - height / 2), id: made.id };
+}
 export interface CardTodo { id: string; text: string; done: boolean }
 /**
  * The to-dos of a card, as the desktop app keeps them: the first is the card's own text and tick, the others are

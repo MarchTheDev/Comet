@@ -62,7 +62,7 @@ await fire(document.querySelector('.todo-link-remove'), new dom.window.MouseEven
 check('removing a connection keeps both tasks', current.connections.length === 0 && current.tasks.length === 2);
 await fire(document.querySelector('[data-todo-id="first"]'), new dom.window.MouseEvent('contextmenu', { bubbles: true, button: 2, clientX: 40, clientY: 40 }));
 check('right-click exposes useful to-do actions', document.querySelector('.todo-context-menu')?.textContent.includes('Add item'));
-const addItem = [...document.querySelectorAll('.todo-context-menu button')].find(button => button.textContent === 'Add item');
+const addItem = [...document.querySelectorAll('.todo-context-menu button')].find(button => button.textContent.trim() === 'Add item');
 await fire(addItem, new dom.window.MouseEvent('click', { bubbles: true }));
 const itemInput = document.querySelector('[aria-label="New item for First"]');
 await act(async () => { Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set.call(itemInput, 'Meeting'); const property = new dom.window.Event('propertychange', { bubbles: true }); Object.defineProperty(property, 'propertyName', { value: 'value' }); itemInput.dispatchEvent(property); itemInput.dispatchEvent(new dom.window.Event('input', { bubbles: true })); });

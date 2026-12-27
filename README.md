@@ -55,8 +55,8 @@ and a split view with a second file beside the one you are in, both open for
 writing. A long note has an outline of its headings and find and replace
 (`Ctrl/Cmd + F`), and under every note are the notes that link to it.
 
-**Calendar:** A calendar for each workspace with events, notes and `.ics`
-export, kept on this device.
+**Calendar:** A calendar for each workspace with events and notes, kept on this
+device.
 
 **RSS:** Custom RSS, Atom and JSON feeds with custom names and icons, full-post
 reading with images and tables, and OPML import/export.

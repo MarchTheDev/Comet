@@ -33,10 +33,10 @@ export function NoteOutline({ editor, scroller }: { editor: Editor; scroller: Re
   // With more headings than fit, the one being read stays in sight.
   const list = useRef<HTMLElement>(null);
   useEffect(() => { const nav = list.current, at = nav?.querySelector<HTMLElement>(".active"); if (nav && at) nav.scrollTop = at.offsetTop - nav.clientHeight / 2; }, [reading]);
+  if (!headings.length) return null;
   const top = Math.min(...headings.map((heading) => heading.level));
   return <aside className="note-outline" aria-label="Outline"><nav ref={list}>
     <span className="note-outline-title">OUTLINE</span>
-    {!headings.length && <p>Headings you add to this note show up here.</p>}
     {headings.map((heading, index) => <button key={`${index}:${heading.text}`} type="button" title={heading.text} className={index === reading ? "active" : ""} aria-current={index === reading ? "location" : undefined} style={{ "--depth": heading.level - top } as CSSProperties} onClick={() => { const dom = editor.view.nodeDOM(heading.pos); if (dom instanceof HTMLElement) dom.scrollIntoView({ block: "start", behavior: motionAllowed() ? "smooth" : "auto" }); }}>{heading.text}</button>)}
   </nav></aside>;
 }

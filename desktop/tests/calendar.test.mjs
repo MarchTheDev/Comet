@@ -2,7 +2,7 @@ import { JSDOM } from 'jsdom';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CalendarView } from '../src/CalendarView.tsx';
-import { calendarIcs, dateKey, monthDays, parseCalendarDate, readCalendar, saveCalendar } from '../src/utils/calendar.ts';
+import { dateKey, monthDays, parseCalendarDate, readCalendar, saveCalendar } from '../src/utils/calendar.ts';
 
 let failures = 0;
 function check(name, ok) { if (ok) console.log(`  ok   ${name}`); else { failures++; console.log(`  FAIL ${name}`); } }
@@ -22,8 +22,6 @@ memory.set(key, '');
 check('empty, malformed stored data is protected', readCalendar('/one', store).status === 'invalid' && !saveCalendar('/one', [], store));
 const unavailable = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
 check('unavailable storage is surfaced rather than treated as an empty calendar', readCalendar('/one', unavailable).status === 'unavailable' && !saveCalendar('/one', [event], unavailable));
-const ics = calendarIcs([event, { ...event, id: 'e-2', title: '🗻'.repeat(40), time: '' }]);
-check('exports local timed and all-day events with escaped notes and folded UTF-8 lines', ics.includes('DTSTART:20240229T103000') && ics.includes('DTSTART;VALUE=DATE:20240229') && ics.includes('SUMMARY:Trip\\, Milan') && ics.includes('DESCRIPTION:First line\\nSecond\\; line') && ics.split('\r\n').every(line => Buffer.byteLength(line) <= 75));
 
 const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { pretendToBeVisual: true, url: 'https://comet-calendar.test/' });
 dom.window.HTMLElement.prototype.attachEvent = function(name, listener) { this.addEventListener(name.replace(/^on/, ''), listener); };

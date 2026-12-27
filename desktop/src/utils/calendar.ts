@@ -34,29 +34,3 @@ export function saveCalendar(vault: string, events: CalendarEvent[], store: Stor
     return true;
   } catch { return false; }
 }
-const escapeIcs = (value: string) => value.replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/;/g, "\\;").replace(/,/g, "\\,");
-// RFC 5545 folds content lines at 75 UTF-8 octets, never inside a character.
-function foldIcsLine(line: string): string {
-  const encoder = new TextEncoder(); let part = "", bytes = 0; const segments: string[] = [];
-  for (const character of line) {
-    const count = encoder.encode(character).length;
-    if (bytes + count > 75) { segments.push(part); part = " "; bytes = 1; }
-    part += character; bytes += count;
-  }
-  segments.push(part); return segments.join("\r\n");
-}
-/** Export floating local times and all-day dates without an implicit timezone conversion. */
-/** `extra` are ready-made entries (repeating ones, say) put after the events. */
-export function calendarIcs(events: CalendarEvent[], extra: (stamp: string) => string[] = () => []): string {
-  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Comet//Calendar//EN", "CALSCALE:GREGORIAN"];
-  for (const event of events) {
-    const date = event.date.replace(/-/g, "");
-    lines.push("BEGIN:VEVENT", `UID:${escapeIcs(event.id)}@comet.local`, `DTSTAMP:${stamp}`,
-      event.time ? `DTSTART:${date}T${event.time.replace(":", "")}00` : `DTSTART;VALUE=DATE:${date}`,
-      `SUMMARY:${escapeIcs(event.title)}`);
-    if (event.notes) lines.push(`DESCRIPTION:${escapeIcs(event.notes)}`);
-    lines.push("END:VEVENT");
-  }
-  return [...lines, ...extra(stamp), "END:VCALENDAR"].map(foldIcsLine).join("\r\n") + "\r\n";
-}

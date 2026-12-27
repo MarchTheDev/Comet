@@ -9,12 +9,11 @@ import {
   siJcb, siKlarna, siMastercard, siMonzo, siN26, siPaypal, siRevolut, siSamsungpay, siSepa, siStripe, siVenmo, siVisa,
   siWechat, siWise, type SimpleIcon,
 } from "simple-icons";
-import { parseCalendarDate } from "./calendar";
 import { brandIconForName } from "./siteIcons";
 import { pathParts } from "./svgPath";
 import { joinPath } from "./vault";
 // The list itself and the sums are shared with Comet Mobile.
-import { PAYMENT_OPTIONS, SUBSCRIPTIONS_FILE, SUBSCRIPTIONS_FOLDER, formatMoney, inkOn, type PaymentOption, type Subscription } from "../../../shared/ts/subscriptions";
+import { PAYMENT_OPTIONS, SUBSCRIPTIONS_FILE, SUBSCRIPTIONS_FOLDER, inkOn, type PaymentOption, type Subscription } from "../../../shared/ts/subscriptions";
 export * from "../../../shared/ts/subscriptions";
 
 export const subscriptionsPath = (vault: string) => joinPath(joinPath(vault, SUBSCRIPTIONS_FOLDER), SUBSCRIPTIONS_FILE);
@@ -108,24 +107,3 @@ export function paymentArt(method: PaymentMethod): PaymentArt {
 
 export const subscriptionBrand = (subscription: Pick<Subscription, "name">) => brandIconForName(subscription.name);
 
-const escapeIcs = (value: string) => value.replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/([,;])/g, "\\$1");
-/** One repeating entry per subscription, for the calendar export. */
-export function subscriptionIcsLines(subscriptions: readonly Subscription[], stamp: string): string[] {
-  const lines: string[] = [];
-  for (const item of subscriptions) {
-    const start = parseCalendarDate(item.date);
-    if (!start) continue;
-    const day = start.getDate();
-    const lastDays = day > 28 ? `;BYMONTHDAY=${Array.from({ length: day - 27 }, (_, index) => 28 + index).join(",")};BYSETPOS=-1` : "";
-    const rule = item.cycle === "weekly" ? "FREQ=WEEKLY" : item.cycle === "monthly" ? `FREQ=MONTHLY${lastDays}` : item.cycle === "quarterly" ? `FREQ=MONTHLY;INTERVAL=3${lastDays}`
-      : item.cycle === "halfyearly" ? `FREQ=MONTHLY;INTERVAL=6${lastDays}` : item.cycle === "yearly" ? (start.getMonth() === 1 && day === 29 ? "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=28,29;BYSETPOS=-1" : "FREQ=YEARLY") : "";
-    const method = paymentMethod(item.payment);
-    const notes = [method.id ? `Paid with ${method.label}` : "", item.notes].filter(Boolean).join("\n");
-    lines.push("BEGIN:VEVENT", `UID:subscription-${escapeIcs(item.id)}@comet.local`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${item.date.replace(/-/g, "")}`);
-    if (rule) lines.push(`RRULE:${rule}`);
-    lines.push(`SUMMARY:${escapeIcs(`${item.name} · ${formatMoney(item.amount, item.currency)}`)}`);
-    if (notes) lines.push(`DESCRIPTION:${escapeIcs(notes)}`);
-    lines.push("END:VEVENT");
-  }
-  return lines;
-}

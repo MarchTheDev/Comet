@@ -37,11 +37,11 @@ export function ToolsView({ active: controlled, onToolChange }: { active?: ToolI
   };
   return <section ref={root} className="tools-page" aria-labelledby="tools-title">
     {!tool ? <>
-      <div className="tools-section-heading"><div><span className="tools-kicker">READY WHEN YOU ARE</span><h1 id="tools-title">Everyday tools</h1></div><span className="tools-count">{String(TOOLS.length).padStart(2, "0")} TOOLS</span></div>
+      <div className="tools-section-heading"><div><span className="tools-kicker">READY WHEN YOU ARE</span><h1 id="tools-title">Everyday tools</h1></div><span className="tools-count">{TOOLS.length} TOOLS</span></div>
       <div className="tools-grid">
-        {TOOLS.map(({ id, title, description, icon: Icon }, index) => <button type="button" className={`tools-tile tools-tile-${id}`} key={id} onClick={() => changeTool(id)}>
+        {TOOLS.map(({ id, title, description, icon: Icon }) => <button type="button" className={`tools-tile tools-tile-${id}`} key={id} onClick={() => changeTool(id)}>
           <span className="tools-tile-top"><span className="tools-tile-icon"><Icon size={21} strokeWidth={1.8} aria-hidden="true" /></span><ArrowRight size={16} className="tools-tile-arrow" aria-hidden="true" /></span>
-          <span className="tools-tile-copy"><strong>{title}</strong><small>{description}</small></span><span className="tools-tile-number">0{index + 1}</span>
+          <span className="tools-tile-copy"><strong>{title}</strong><small>{description}</small></span>
         </button>)}
       </div>
       <div className="tools-privacy"><ShieldCheck size={17} aria-hidden="true" /><span><strong>Made for your workspace.</strong> These tools work offline; their inputs and results aren't saved by the tools.</span></div>

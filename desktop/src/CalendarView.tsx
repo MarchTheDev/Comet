@@ -1,8 +1,8 @@
 import { dataBus } from "./utils/dataBus";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Download, Pencil, Plus, Trash2, WalletCards, X } from "lucide-react";
-import { calendarDate, calendarId, calendarIcs, dateKey, MAX_CALENDAR_EVENTS, monthDays, parseCalendarDate, readCalendar, saveCalendar, type CalendarEvent } from "./utils/calendar";
-import { isSubscriptionEvent, parseSubscriptions, subscriptionEvents, subscriptionIcsLines, SUBSCRIPTIONS_FILE, type Subscription } from "./utils/subscriptions";
+import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Pencil, Plus, Trash2, WalletCards, X } from "lucide-react";
+import { calendarDate, calendarId, dateKey, MAX_CALENDAR_EVENTS, monthDays, parseCalendarDate, readCalendar, saveCalendar, type CalendarEvent } from "./utils/calendar";
+import { isSubscriptionEvent, parseSubscriptions, subscriptionEvents, SUBSCRIPTIONS_FILE, type Subscription } from "./utils/subscriptions";
 import { readAppFile } from "./utils/vaultBridge";
 
 const fullDate = (date: Date) => new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(date);
@@ -100,13 +100,9 @@ export function CalendarView({ vault, name, showSubscriptions = false }: { vault
     if (!saveCalendar(vault, next, undefined, events)) { setError("Couldn't save the deletion. The event hasn't been removed; check device storage or reload if this calendar changed elsewhere."); return; }
     setEvents(next); setDeleting(""); setError("");
   };
-  const exportCalendar = () => {
-    const url = URL.createObjectURL(new Blob([calendarIcs(events, (stamp) => subscriptionIcsLines(subscriptions, stamp))], { type: "text/calendar;charset=utf-8" }));
-    const link = document.createElement("a"); link.href = url; link.download = "comet-calendar.ics"; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
   const ready = initial.status === "ready";
   return <section className="calendar-card" aria-labelledby="calendar-title">
-    <div className="calendar-heading"><span className="calendar-heading-icon"><CalendarDays size={21} /></span><div><span className="section-eyebrow">MAKE ROOM FOR WHAT MATTERS</span><h1 id="calendar-title">Calendar</h1><p>Plans for {name}, kept with the workspace.</p></div><div className="calendar-heading-actions"><button type="button" className="secondary-button" disabled={(!events.length && !subscriptions.length) || !ready} onClick={exportCalendar} title="Export events as an iCalendar file"><Download size={15} /> Export</button><button type="button" className="primary-button" disabled={!ready || events.length >= MAX_CALENDAR_EVENTS} onClick={createEvent}><Plus size={16} /> New event</button></div></div>
+    <div className="calendar-heading"><span className="calendar-heading-icon"><CalendarDays size={21} /></span><div><span className="section-eyebrow">MAKE ROOM FOR WHAT MATTERS</span><h1 id="calendar-title">Calendar</h1><p>Plans for {name}, kept with the workspace.</p></div><div className="calendar-heading-actions"><button type="button" className="primary-button" disabled={!ready || events.length >= MAX_CALENDAR_EVENTS} onClick={createEvent}><Plus size={16} /> New event</button></div></div>
     {!ready && <div className="dialog-error" role="alert">{initial.status === "invalid" ? "This calendar has an unknown or damaged format. Its stored data has not been changed." : "Calendar storage isn't available on this device. Your stored events have not been changed."}</div>}
     <div className="calendar-layout">
       <div ref={monthPanelRef} className="calendar-month">

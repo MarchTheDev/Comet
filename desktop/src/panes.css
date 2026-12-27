@@ -71,13 +71,12 @@
 .note-outline button { width: max(8px, calc(26px - var(--depth) * 6px)); height: 5px; padding: 0; overflow: hidden; color: transparent; border: 0; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--text-muted) 55%, transparent); font-size: calc(12px * var(--interface-text-scale, 1)); line-height: 28px; text-align: left; text-overflow: ellipsis; white-space: nowrap; transition: width .24s var(--glide) .1s, height .24s var(--glide) .1s, padding .24s var(--glide) .1s, color .16s .1s, background-color .2s .1s; }
 .note-outline button.active { background: var(--accent); }
 .note-outline-title { height: 0; margin-bottom: -9px; overflow: hidden; justify-self: start; color: var(--text-muted); font-size: calc(10px * var(--interface-text-scale, 1)); font-weight: 750; letter-spacing: .055em; line-height: 22px; white-space: nowrap; opacity: 0; transition: height .24s var(--glide) .1s, margin .24s var(--glide) .1s, opacity .16s .1s; }
-.note-outline p { margin: 0; padding: 0 8px 4px; color: var(--text-muted); font-size: calc(12px * var(--interface-text-scale, 1)); line-height: 1.5; }
-.note-outline nav:is(:hover, :has(:focus-visible), :has(p)) { gap: 1px; width: 236px; padding: 10px 6px; overflow-y: auto; border-color: var(--border-strong); background: var(--panel-raised); box-shadow: 0 8px 26px #0b1a2426; scrollbar-width: thin; }
-.note-outline nav:is(:hover, :has(:focus-visible), :has(p)) .note-outline-title { height: 24px; margin: 0 8px; opacity: 1; }
+.note-outline nav:is(:hover, :has(:focus-visible)) { gap: 1px; width: 236px; padding: 10px 6px; overflow-y: auto; border-color: var(--border-strong); background: var(--panel-raised); box-shadow: 0 8px 26px #0b1a2426; scrollbar-width: thin; }
+.note-outline nav:is(:hover, :has(:focus-visible)) .note-outline-title { height: 24px; margin: 0 8px; opacity: 1; }
 .note-outline nav:is(:hover, :has(:focus-visible)) button { width: 100%; height: 28px; padding: 0 8px 0 calc(8px + var(--depth) * 12px); color: var(--text-secondary); background: transparent; }
 .note-outline nav:is(:hover, :has(:focus-visible)) button:hover { color: var(--accent-ink); background: var(--accent-soft); }
 .note-outline nav:is(:hover, :has(:focus-visible)) button.active { color: var(--accent-ink); font-weight: 650; }
-.note-outline nav:is(:hover, :has(:focus-visible), :has(p)), .note-outline nav:is(:hover, :has(:focus-visible), :has(p)) * { transition-delay: 0s; }
+.note-outline nav:is(:hover, :has(:focus-visible)), .note-outline nav:is(:hover, :has(:focus-visible)) * { transition-delay: 0s; }
 .comet-editor-prose :is(h1, h2, h3, h4, h5, h6) { scroll-margin-top: 24px; }
 
 /* ---- Arriving ---- */

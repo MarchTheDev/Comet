@@ -39,6 +39,7 @@ const SIDES: Record<MindMapSide, [string, string]> = {
   left: ["Grow to the left", icon('<rect x="15" y="9" width="6" height="6" rx="1.5"/><path d="M15 12h-3M3 6h4c3 0 2 6 5 6M3 18h4c3 0 2-6 5-6"/>')],
   both: ["Grow to both sides", icon('<rect x="9" y="9" width="6" height="6" rx="1.5"/><path d="M2 6h2c3 0 2 6 5 6M2 18h2c3 0 2-6 5-6M22 6h-2c-3 0-2 6-5 6M22 18h-2c-3 0-2-6-5-6"/>')],
   right: ["Grow to the right", icon('<rect x="3" y="9" width="6" height="6" rx="1.5"/><path d="M9 12h3M21 6h-4c-3 0-2 6-5 6M21 18h-4c-3 0-2-6-5-6"/>')],
+  spread: ["Spread out: both sides, long lists in columns", icon('<rect x="9" y="2.5" width="6" height="5" rx="1.5"/><path d="M9 5H5.5a1.5 1.5 0 0 0-1.5 1.5V21M15 5h3.5A1.5 1.5 0 0 1 20 6.5V21M4 12h5M4 17h5M20 12h-5M20 17h-5"/>')],
   tree: ["Tree: one branch to a row", icon('<rect x="3" y="3" width="8" height="5" rx="1.5"/><path d="M6 8v10a1.5 1.5 0 0 0 1.5 1.5H11M6 12.5h5M14 12.5h7M14 19.5h7"/>')],
 };
 const LOOKS: Record<MindMapLook, string> = { color: "Filled colours", outline: "Coloured outlines", plain: "No colours" };
@@ -98,7 +99,7 @@ class MindMapView {
   private padX = PAD_X;
   private padY = PAD_Y;
 
-  constructor(node: ProseMirrorNode, private editor: Editor, private getPos: () => number | undefined) {
+  constructor(node: ProseMirrorNode, private editor: Editor, private getPos: () => number | undefined, private usual: MindMapSide) {
     this.dom = make("div", "comet-mindmap");
     this.dom.setAttribute("data-mindmap", "");
     this.svg.setAttribute("class", "comet-mindmap-links");
@@ -171,7 +172,7 @@ class MindMapView {
 
   private read(node: ProseMirrorNode): void {
     this.root = parseOutline(node.textContent);
-    const { side, look, scale } = readMapOptions(String(node.attrs.options ?? ""), this.root);
+    const { side, look, scale } = readMapOptions(String(node.attrs.options ?? ""), this.root, this.usual);
     this.side = side;
     this.look = look;
     this.scale = scale;
@@ -185,7 +186,7 @@ class MindMapView {
     // A map that is only being read can still be folded; that is not kept.
     if (!this.editor.isEditable || !at) { this.draw(); return; }
     const words = formatOutline(this.root);
-    const options = writeMapOptions(this.side, this.look, this.root, this.scale);
+    const options = writeMapOptions(this.side, this.look, this.root, this.scale, this.usual);
     if (words === at.node.textContent && options === at.node.attrs.options) { this.draw(); return; }
     const { state, view } = this.editor;
     const tr = step ? closeHistory(state.tr) : state.tr;
@@ -354,7 +355,7 @@ class MindMapView {
       // A card with nothing in it is not written into the note: an outline has
       // no such line, and its branches would lose their parent.
       if (now && field.value.trim()) { now.text = field.value.replace(/\s+/g, " ").trim(); this.save(false); }
-      this.arrange();
+      else this.arrange();
     });
     field.addEventListener("blur", () => { if (this.writing?.field === field) this.finish(); });
     field.focus({ preventScroll: true });
@@ -474,6 +475,16 @@ class MindMapView {
       return;
     }
     let to: MindMapCard | undefined;
+    if (this.side === "spread") {
+      // Cards stand in columns here: the nearest one that way, those straight ahead before those aside.
+      const across = way === "left" || way === "right", back = way === "left" || way === "up";
+      const [at, size, side, breadth] = across ? (["x", "width", "y", "height"] as const) : (["y", "height", "x", "width"] as const);
+      const gap = (a: number, aSize: number, b: number, bSize: number) => Math.max(b - a - aSize, a - b - bSize);
+      const far = (card: MindMapCard) => gap(from[at], from[size], card[at], card[size]) + 2 * Math.max(0, gap(from[side], from[breadth], card[side], card[breadth]));
+      to = this.layout.cards.filter((card) => (back ? card[at] + card[size] <= from[at] : card[at] >= from[at] + from[size])).sort((a, b) => far(a) - far(b))[0];
+      if (to) this.focusCard(to.id);
+      return;
+    }
     if (way === "up" || way === "down") {
       const column = this.layout.cards.filter((card) => card.depth === from.depth && card.side === from.side).sort((a, b) => a.y - b.y);
       to = column[column.indexOf(from) + (way === "up" ? -1 : 1)];
@@ -611,7 +622,7 @@ class MindMapView {
     if (!card || this.mark.hidden) return;
     this.mark.style.left = `${card.x + this.padX}px`;
     this.mark.style.width = `${card.width}px`;
-    this.mark.style.top = `${card.y + this.padY + (this.side === "tree" ? (drop?.place === "before" ? -4 : card.height + 1) : drop?.place === "before" ? -8 : card.height + 5)}px`;
+    this.mark.style.top = `${card.y + this.padY + (this.side === "tree" || this.side === "spread" ? (drop?.place === "before" ? -4 : card.height + 1) : drop?.place === "before" ? -8 : card.height + 5)}px`;
   }
 
   // --- what the editor asks of a block's view ------------------------------------
@@ -643,7 +654,7 @@ class MindMapView {
  * The block itself: one piece to the editor (`atom`), with the outline as its
  * text so the words never leave the note's plain text.
  */
-export const CometMindMap = Node.create({
+export const CometMindMap = Node.create<{ usual: MindMapSide }>({
   name: "mindMap",
   group: "block",
   content: "text*",
@@ -656,6 +667,10 @@ export const CometMindMap = Node.create({
   // paragraph (900), because the first block kind in the schema is the one an
   // empty note is filled with, and an empty note is a paragraph, not a map.
   priority: 890,
+  addOptions() {
+    // How a map is laid out when its fence does not say: a file of its own has the room to spread.
+    return { usual: "right" as MindMapSide };
+  },
   addAttributes() {
     // What stands after the fence's name: `both outline folded=2,5`.
     return {
@@ -709,8 +724,9 @@ export const CometMindMap = Node.create({
     };
   },
   addNodeView() {
+    const { usual } = this.options;
     return (props: NodeViewRendererProps) =>
-      new MindMapView(props.node, props.editor, () => (typeof props.getPos === "function" ? props.getPos() : undefined));
+      new MindMapView(props.node, props.editor, () => (typeof props.getPos === "function" ? props.getPos() : undefined), usual);
   },
 });
 

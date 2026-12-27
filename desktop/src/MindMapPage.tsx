@@ -113,7 +113,7 @@ export function MindMapPage({ text, name, saveState, actions, onChange, onRename
     const editor = new Editor({
       element: el,
       content: mapDocument(first.current),
-      extensions: [MapDocument, StarterKit.configure({ document: false, trailingNode: false }), CometMindMap],
+      extensions: [MapDocument, StarterKit.configure({ document: false, trailingNode: false }), CometMindMap.configure({ usual: "spread" })],
       editorProps: {
         attributes: { class: "mindmap-page-editor", "aria-label": "Mind map" },
         // With no card chosen the block itself has the keyboard. It is the

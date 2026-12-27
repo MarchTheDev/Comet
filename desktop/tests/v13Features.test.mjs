@@ -45,6 +45,17 @@ console.log('\na mind map is an outline, drawn');
 
   const rows = layoutMindMap(root, 'tree').cards;
   check('the tree is one branch to a row, in the order it is read, each a step in from its parent', rows.map((card) => card.id).join() === shownIds(root).join() && !overlaps(rows) && rows.every((card, index) => index === 0 || (card.y > rows[index - 1].y && card.x > rows.find((other) => other.id === card.id.slice(0, card.id.lastIndexOf('.'))).x)));
+  // Twelve branches of seven, every third of those with four more: 133 cards.
+  const large = parseOutline(['Roadmap', ...Array.from({ length: 12 }, (_, a) => [`  Part ${a}`, ...Array.from({ length: 7 }, (_, b) => [`    Step ${b} of this part`, ...(b % 3 ? [] : ['a', 'b', 'c', 'd'].map((c) => `      ${c}`))])])].flat(3).join('\n'));
+  const spread = layoutMindMap(large, 'spread');
+  const middle = spread.cards.find((card) => card.id === '0');
+  check('a large map spreads out: wider than tall, on both sides, no card on another', spread.cards.length === shownIds(large).length && spread.links.length === spread.cards.length - 1 && !overlaps(spread.cards)
+    && spread.width > spread.height * 1.3 && spread.width < spread.height * 2.3 && layoutMindMap(large).height > spread.height * 2 && spread.cards.some((card) => card.x < middle.x) && spread.cards.some((card) => card.x > middle.x)
+    && spread.cards.every((card) => card.x >= 0 && card.y >= 0 && card.x + card.width <= spread.width && card.y + card.height <= spread.height));
+  check('and a small one, or only a centre, is laid out the same way', ['A', 'A\n  B', outline].every((text) => { const one = layoutMindMap(parseOutline(text), 'spread'); return one.cards.length === parseOutline(text).children.length + 1 + (text === outline ? 1 : 0) && !overlaps(one.cards) && one.width > 0 && one.height > 0; }));
+  const places = (width) => layoutMindMap(large, 'spread', (_branch, id) => ({ width: id === '0.3.2' ? width : 120, height: 28 })).cards.map((card) => card.y).join();
+  check('a card growing under the pen sends no other to a new column', places(120) === places(160));
+  check('a file is spread unless it says otherwise, a note grows to the right', readMapOptions('', root, 'spread').side === 'spread' && readMapOptions('', root).side === 'right' && writeMapOptions('right', 'color', root, '', 'spread') === 'right' && writeMapOptions('spread', 'color', root) === 'spread');
   const closed = parseOutline(outline); foldAll(closed);
   const shut = shownIds(closed).length; foldAll(closed);
   check('everything folds at once, and opens again', shut === 4 && shownIds(closed).length === 5);

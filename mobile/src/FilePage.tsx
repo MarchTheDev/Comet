@@ -7,6 +7,7 @@ import { MediaPage } from "./MediaPage";
 import { fromTemplate } from "./create";
 import { EntrySheet } from "./marks";
 import { NoteEditor } from "./NoteEditor";
+import { noteFilePlace } from "../../shared/ts/noteMedia";
 import { pictureInWorkspace } from "./NoteView";
 import { fileKind, isTemplate, mediaType, kindLabel, nameOf, nameProblem, noteRelativeHref, parentOf, shownTitle, sizeText, titleOf } from "./paths";
 import { SpreadsheetPage } from "./SpreadsheetPage";
@@ -24,6 +25,7 @@ type Sheets = { kind: "more" } | { kind: "page" } | { kind: "link"; address: str
 /** Where a link in a file leads: to a file of the workspace, or to an address that can only be copied. */
 export function linkTarget(notePath: string, address: string, known: ReadonlySet<string>): { file: string } | { address: string } {
   const place = pictureInWorkspace(notePath, address);
+  if (place && noteFilePlace(place)) return { file: place };
   if (place) { const found = [place, `${place}.md`].find((candidate) => known.has(candidate)); if (found) return { file: found }; }
   return { address };
 }

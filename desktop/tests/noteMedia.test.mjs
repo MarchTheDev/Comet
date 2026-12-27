@@ -1,6 +1,6 @@
 // Pictures, PDFs and media in a note, and the paths that lead to files.
 import { JSDOM } from 'jsdom';
-import { mediaKind, pageNumbers, readMedia, writeMedia, writePages } from '../../shared/ts/noteMedia.ts';
+import { mediaKind, newNoteFileFolder, noteFilePlace, pageNumbers, readMedia, writeMedia, writePages } from '../../shared/ts/noteMedia.ts';
 import { linkForPath, noteAsset } from '../src/utils/noteMedia.tsx';
 import { findKnownPaths, findSystemPaths } from '../src/utils/systemPaths.ts';
 import { workspaceMentionItems } from '../src/utils/triggerItems.ts';
@@ -17,6 +17,7 @@ check('the ending of the name says what is shown', ['a.PNG', 'b.pdf#page=2', 'c.
 check('pages are kept inside the document, once each and in order', same(pageNumbers('8, 2-4,3,99', 9), [2, 3, 4, 8]) && same(pageNumbers('5-3', 4), [3, 4]) && pageNumbers('nonsense', 3).length === 3 && pageNumbers('1-999999999', 3).length === 3 && writePages([2, 3, 4, 8]) === '2-4,8');
 
 console.log('\npaths to files');
+const kept = `${newNoteFileFolder()}/My photo.png`;
 const vault = '/home/marco/My notes', file = (path) => ({ path: `${vault}/${path}`, name: path.split('/').pop(), kind: 'file' });
 const entries = [{ path: `${vault}/Big trips`, name: 'Big trips', kind: 'folder' }, file('Big trips/Rome trip.md'), file('Big trips/Rome'), file('Attachments/My photo.png'), file('Home.md')];
 const where = { vault, note: `${vault}/Home.md`, entries };
@@ -30,6 +31,9 @@ check('a place written in a sentence ends where the file does', same(places('See
 check('also by its full path, and nothing is made up', same(places(`at ${vault}/Attachments/My photo.png today`), [[`${vault}/Attachments/My photo.png`, 'Attachments/My photo.png']]) && !places('this and/or that, Big trips/Paris').length);
 check('on Windows as well', findKnownPaths('C:\\My notes\\Big trips\\Rome trip.md', 'C:\\My notes', new Map([['Big trips/Rome trip.md', 'x']]))[0]?.path === 'x');
 check('a path alone on its line keeps its spaces; in a sentence it ends at the first', findSystemPaths('C:\\Users\\me\\My docs\\Rome trip.pdf')[0].path === 'C:\\Users\\me\\My docs\\Rome trip.pdf' && findSystemPaths('/home/me is where it is')[0].path === '/home/me' && findSystemPaths('/home/a.txt and /home/b.txt').length === 2 && findSystemPaths('/home/a.txt and b.txt')[0].path === '/home/a.txt');
+const own = `../${kept.replace(' ', '%20')}`;
+check('a file of a note has a folder of its own, and is known by its place', noteFilePlace(kept) === kept && noteFilePlace(`C:\\Notes\\${kept.replace(/\//g, '\\')}`) === kept && newNoteFileFolder() !== newNoteFileFolder() && !noteFilePlace('.comet/files/x.png') && !noteFilePlace('.comet/files/../../x.png') && !noteFilePlace('a/x.png'));
+check('it is found from wherever its note is moved to, also when the workspace has a file of that name', [`${vault}/Home.md`, `${vault}/a/b/c.md`, `${vault}/Big trips/Rome trip.md`].every((note) => noteAsset({ vault, note, entries }, own) === `${vault}/${kept}` && noteAsset({ vault, note, entries }, `${own}#page=2`) === `${vault}/${kept}`));
 check('a file that was moved is found by its name, unless two have it', noteAsset(where, 'Old/My%20photo.png') === `${vault}/Attachments/My photo.png` && noteAsset({ ...where, entries: [...entries, file('B/My photo.png')] }, 'Old/My%20photo.png') === `${vault}/Old/My photo.png` && noteAsset(where, '../../etc/x.png') === null);
 check('the pages of a PDF are no part of its name', noteAsset({ ...where, entries: [file('a.pdf')] }, 'a.pdf#page=3') === `${vault}/a.pdf`);
 check('a name that is taken gets a number before its ending', freeFilePath(vault, 'Home.md', entries).endsWith('/Home 2.md') && freeFilePath(vault, 'x.png', entries).endsWith('/x.png'));

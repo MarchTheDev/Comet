@@ -83,7 +83,7 @@ pub async fn begin_dropped_upload(state: tauri::State<'_, DroppedUploads>, vault
     tauri::async_runtime::spawn_blocking(move || {
         let mut sessions = shared.lock().map_err(|_| "Couldn't prepare the file import.")?;
         if sessions.len() >= MAX_ACTIVE { return Err("Too many file imports are active; wait for one to finish.".into()); }
-        let staged = StagedUpload::new(&vault, &path, size, false)?;
+        let staged = StagedUpload::new(&vault, &path, size, true)?;
         let id = staged.temporary.file_name().and_then(|s| s.to_str()).ok_or("Couldn't prepare a file import.")?.to_string();
         sessions.insert(id.clone(), staged); Ok(id)
     }).await.map_err(|_| "The file import was interrupted.".to_string())?

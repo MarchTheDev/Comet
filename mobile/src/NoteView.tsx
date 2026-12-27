@@ -7,6 +7,7 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { parseBlocks, type Block, type Inline, type ListItem } from "../../shared/ts/markdown";
+import { noteFilePlace } from "../../shared/ts/noteMedia";
 import { fileKind, mediaType, nameOf, parentOf } from "./paths";
 
 /** The desktop editor writes a few things that are not Markdown: spaces that don't break, and some marks as tags. For reading they are taken out; the file is not changed. */
@@ -19,6 +20,8 @@ export function pictureInWorkspace(notePath: string, source: string): string | n
   if (/^[a-z][a-z0-9+.-]*:/i.test(source) || source.startsWith("//")) return null;
   let wanted = source.split(/[?#]/)[0];
   try { wanted = decodeURIComponent(wanted); } catch { /* used as written */ }
+  const own = noteFilePlace(wanted);
+  if (own) return own;
   const parts = wanted.startsWith("/") ? [] : parentOf(notePath).split("/").filter(Boolean);
   for (const part of wanted.replace(/\\/g, "/").split("/")) {
     if (part === "" || part === ".") continue;

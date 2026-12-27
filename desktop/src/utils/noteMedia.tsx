@@ -5,7 +5,7 @@ import { Fragment, Slice, type Node as ProseMirrorNode } from "@tiptap/pm/model"
 import { Plugin, TextSelection, type EditorState } from "@tiptap/pm/state";
 import { dropPoint } from "@tiptap/pm/transform";
 import { createRoot } from "react-dom/client";
-import { mediaKind, readMedia, writeMedia, type NoteMedia, type NoteMediaKind } from "../../../shared/ts/noteMedia";
+import { mediaKind, noteFilePlace, readMedia, writeMedia, type NoteMedia, type NoteMediaKind } from "../../../shared/ts/noteMedia";
 import type { MediaMenuItem } from "../../../shared/ts/triggerMenus";
 import { NoteMediaBlock } from "../NoteMediaBlock";
 import { pathToFileUrl, systemPath } from "./systemPaths";
@@ -16,10 +16,10 @@ import { desktopAvailable, isSamplePath } from "./vaultBridge";
 
 /** What the app does for the files of a note. An editor without it shows them, and adds none. */
 export interface NoteFiles {
-  /** Copy files into a folder of the workspace, the one the note is in; the paths they got. */
-  save: (files: File[], folder: string) => Promise<string[]>;
-  /** Let someone choose files of one kind; those from elsewhere are copied into the folder. */
-  pick: (kind: NoteMediaKind, folder: string) => Promise<string[]>;
+  /** Copy files into the workspace: into this folder, or to where the files of notes are kept. Gives the paths they got. */
+  save: (files: File[], folder?: string) => Promise<string[]>;
+  /** Let someone choose files of one kind; those from elsewhere are copied to where the files of notes are kept. */
+  pick: (kind: NoteMediaKind) => Promise<string[]>;
   /** Files are held over the note, or were let go in it: no folder is the target. */
   hover: () => void;
   open: (path: string) => void;
@@ -35,7 +35,7 @@ interface Where { vault: string; note: string; entries?: Entry[] }
 export function noteAsset({ vault, note, entries = [] }: Where, href: string): string | null {
   const whole = resolveVaultAsset(vault, note, href);
   const path = href.includes("#") && !entries.some((entry) => entry.path === whole) ? resolveVaultAsset(vault, note, href.replace(/#.*$/, "")) : whole;
-  if (!path || entries.some((entry) => normalizePath(entry.path) === normalizePath(path))) return path;
+  if (!path || noteFilePlace(path) || entries.some((entry) => normalizePath(entry.path) === normalizePath(path))) return path;
   const name = fileName(path).toLowerCase(), same = entries.filter((entry) => entry.kind === "file" && entry.name.toLowerCase() === name);
   return same.length === 1 ? same[0].path : path;
 }
@@ -283,7 +283,7 @@ export const mediaMenuItems = (editor: Editor, note: () => string, files: NoteFi
   id, label, hint, keywords, group: "Media",
   run: () => {
     const into = note();
-    void files.pick(kind, parentPath(into)).then((paths) => { if (note() === into) insertFiles(editor, into, paths); });
+    void files.pick(kind).then((paths) => { if (note() === into) insertFiles(editor, into, paths); });
   },
 }));
 
@@ -304,7 +304,9 @@ const mediaIntake = (where: () => Where, files?: () => NoteFiles | undefined) =>
         let place = at;
         const follow = ({ transaction }: { transaction: { mapping: { map: (pos: number) => number } } }) => { if (place !== undefined) place = transaction.mapping.map(place); };
         editor.on("transaction", follow);
-        void host.save(list, parentPath(note)).then((paths) => { if (where().note === note) insertFiles(editor, note, paths, place); }).finally(() => editor.off("transaction", follow));
+        // What the note shows is part of it. What it only links to is a file of its own, beside it.
+        const shown = list.filter((file) => mediaKind(file.name)), linked = list.filter((file) => !mediaKind(file.name));
+        void (async () => [...shown.length ? await host.save(shown) : [], ...linked.length ? await host.save(linked, parentPath(note)) : []])().then((paths) => { if (where().note === note) insertFiles(editor, note, paths, place); }).finally(() => editor.off("transaction", follow));
         return true;
       };
       return [new Plugin({
@@ -363,4 +365,4 @@ export const noteMedia = (where: () => Where, files?: () => NoteFiles | undefine
   }).configure({ allowBase64: true });
 
 /** Whether a link leads to something Comet opens itself. */
-export const opensInComet = (path: string, entries: Entry[]) => isMarkdown(path) || entries.some((entry) => entry.path === path);
+export const opensInComet = (path: string, entries: Entry[]) => isMarkdown(path) || Boolean(noteFilePlace(path)) || entries.some((entry) => entry.path === path);

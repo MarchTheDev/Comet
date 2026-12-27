@@ -10,6 +10,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import type { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import { alignColumn, caretSpot, columnAlign, deleteLine, deleteTable, duplicateLine, insertLine, moveLine, tableAt } from "../../shared/ts/tableActions";
+import { newNoteFileFolder } from "../../shared/ts/noteMedia";
 import { openSlashMenuAt } from "../../shared/ts/triggerMenus";
 import { Icon, More as Art } from "./icons";
 import { slide, useLeaving } from "./motion";
@@ -112,10 +113,10 @@ export function WritingBar({ editor, path, onDone }: { editor: Editor; /** The n
       const { $from, to } = editor.state.selection, line = $from.parent.isTextblock && $from.depth > 0;
       chain().insertContentAt(line ? { from: $from.parent.content.size ? $from.after() : $from.before(), to: $from.after() } : to, [{ type: "image", attrs: { src, alt } }, { type: "paragraph" }]).run();
     },
-    // A film, music or a PDF stands in the note as a picture does; any other file is linked to. Both are kept beside the note, as the desktop app does.
+    // A film, music or a PDF stands in the note as a picture does; any other file is linked to. What is shown is kept with the files of notes, which no list shows; what is linked to is kept beside the note.
     file: (file) => {
       const shown = isMedia(file.name);
-      void bringIn(app, [file], parentOf(path ?? "")).then(([place]) => {
+      void bringIn(app, [file], shown ? newNoteFileFolder() : parentOf(path ?? "")).then(([place]) => {
         if (!place || editor.isDestroyed) return;
         const name = nameOf(place), address = noteRelativeHref(path ?? "", place);
         if (shown) under().insertContent([{ type: "image", attrs: { src: address, alt: titleOf(place).replace(/[[\]|]/g, " ") } }, { type: "paragraph" }]).run();

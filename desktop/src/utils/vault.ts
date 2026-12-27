@@ -1,3 +1,5 @@
+import { noteFilePlace } from "../../../shared/ts/noteMedia";
+
 export interface Entry {
   name: string;
   path: string;
@@ -110,9 +112,9 @@ export function resolveVaultAsset(vault: string, notePath: string, source: strin
     return null;
   }
   if (/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(decoded)) return null;
-  const parts = parentPath(note).split("/");
-  const rootDepth = root.split("/").length;
-  for (const part of decoded.split("/")) {
+  const rootDepth = root.split("/").length, own = noteFilePlace(decoded);
+  const parts = (own ? root : parentPath(note)).split("/");
+  for (const part of (own ?? decoded).split("/")) {
     if (!part || part === ".") continue;
     if (part === "..") {
       if (parts.length <= rootDepth) return null;

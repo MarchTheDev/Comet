@@ -43,7 +43,8 @@ values), and EPUB books in a built-in reader.
 **In a note:** Drop a picture, a PDF, a video or a song into a note, or choose
 one from the `/` menu. Pictures and PDFs can be resized, a PDF can show only
 some of its pages, and players fold to one line. They are ordinary Markdown
-pictures; files from elsewhere are copied next to the note.
+pictures; files from elsewhere are copied into the workspace's
+hidden `.comet/files` folder, so they sync but stay out of the file list.
 
 **Write:** Notes carry tables, to-do lists, equations and mind maps, and two
 menus that appear as you type: `/` for blocks (headings, lists, quotes, tables,

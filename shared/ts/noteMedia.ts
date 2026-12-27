@@ -76,3 +76,14 @@ export function writePages(pages: number[]): string {
   }
   return runs.map(([from, to]) => from === to ? `${from}` : `${from}-${to}`).join(",");
 }
+
+/**
+ * What is put in a note from elsewhere belongs to the note, not to the lists of
+ * the workspace: it is kept in Comet's own folder, which no list shows and the
+ * sync carries. Each file has a folder of its own, so two devices that both add
+ * an `image.png` never write the same file.
+ */
+const NOTE_FILES = ".comet/files";
+export const newNoteFileFolder = (): string => `${NOTE_FILES}/${Math.random().toString(36).slice(2, 10).padEnd(8, "0")}`;
+/** The place of such a file in the workspace, from any path or decoded address to it; null for every other file. An address holds also after its note was moved, however many `../` it starts with. */
+export const noteFilePlace = (path: string): string | null => /(?:^|[\\/])(\.comet[\\/]files[\\/][^\\/]+[\\/][^\\/]+)$/.exec(path)?.[1].replace(/\\/g, "/") ?? null;

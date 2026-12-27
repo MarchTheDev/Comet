@@ -9,7 +9,7 @@ import { fitsBeside, SidePane, type SideFile } from "./SidePane";
 import { TabBar, type TabItem } from "./TabBar";
 import { noteEditorExtensions, type NoteHost } from "./utils/noteEditor";
 import { linkForPath, noteAsset, opensInComet, type NoteFiles } from "./utils/noteMedia";
-import { MEDIA_EXTENSIONS } from "../../shared/ts/noteMedia";
+import { MEDIA_EXTENSIONS, newNoteFileFolder } from "../../shared/ts/noteMedia";
 import { arranging, cancelLift, clearArrangement, dropZone, liftForDrag, nearestRestingRow, restRect, restingRow, settleArrangement, showArrangement, hideDragGhost } from "./utils/arrange";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
@@ -699,7 +699,7 @@ function App() {
   const noteHost = useMemo<NoteHost>(() => ({
     note: () => selectedRef.current, vault: () => vaultRef.current, entries: () => entriesRef.current, metadata: () => metaRef.current, paths: () => pathWorkspaceRef.current,
     files: {
-      save: (files, folder) => noteFilesRef.current!.save(files, folder), pick: (kind, folder) => noteFilesRef.current!.pick(kind, folder),
+      save: (files, folder) => noteFilesRef.current!.save(files, folder), pick: (kind) => noteFilesRef.current!.pick(kind),
       hover: () => noteFilesRef.current!.hover(), open: (path) => noteFilesRef.current!.open(path),
     },
   }), []);
@@ -2315,10 +2315,11 @@ function App() {
     finishUpload(id, imported, errors);
   }, [flushAll, refresh, beginUpload, updateUpload, finishUpload]);
 
-  /** `forNote`: a name that is taken gets a number, and the workspace stays folded as it is. Gives the paths the files got. */
-  const importBrowserFiles = async (files: File[], folder: string, forNote = false): Promise<string[]> => {
+  const noteFileFolder = (vault: string) => newNoteFileFolder().split("/").reduce(joinPath, vault);
+  /** `forNote`: a name that is taken gets a number, the workspace stays folded as it is, and without a folder each file goes to where the files of notes are kept. Gives the paths the files got. */
+  const importBrowserFiles = async (files: File[], into: string | null, forNote = false): Promise<string[]> => {
     const vault = vaultRef.current, saved: string[] = [];
-    if (!files.length || !isPathInside(folder, vault)) return saved;
+    if (!files.length || (into && !isPathInside(into, vault))) return saved;
     const id = beginUpload(files.length); if (!id) return saved; let imported = 0;
     const errors: string[] = [];
     const readFile = (file: File, asDataUrl: boolean): Promise<ArrayBuffer | string> => new Promise((resolve, reject) => {
@@ -2334,6 +2335,7 @@ function App() {
       for (const file of files) {
         if (vaultRef.current !== vault) { errors.push("The workspace changed; remaining files were left in place."); break; }
         updateUpload(id, { current: file.name, phase: "reading", loaded: undefined, bytes: undefined });
+        const folder = into ?? noteFileFolder(vault);
         try {
           if (file.size <= 32_768 && /\.(?:download|crdownload|part|webloc|desktop|url)$/i.test(file.name)) {
             const probeBuf = await readFile(file, false).catch(() => null);
@@ -2357,7 +2359,7 @@ function App() {
           }
           const checked = validEntryName(file.name, "file");
           if (checked.error) throw new Error(checked.error);
-          const path = forNote ? freeFilePath(folder, checked.name, await listVault(vault)) : joinPath(folder, checked.name);
+          const path = forNote ? into ? freeFilePath(folder, checked.name, await listVault(vault)) : joinPath(folder, checked.name) : joinPath(folder, checked.name);
           if (isSamplePath(vault)) {
             const text = isTextFile(file.name) || isPageFile(file.name);
             ensureSampleStorageCapacity(file.size, text, localStorage);
@@ -2381,7 +2383,7 @@ function App() {
         } catch (error) { errors.push(`${file.name}: ${errorMessage(error)}`); }
       }
       if (vaultRef.current === vault) {
-        await refresh(vault); if (!forNote) setExpanded((previous) => new Set([...previous, folder]));
+        await refresh(vault); if (!forNote && into) setExpanded((previous) => new Set([...previous, into]));
       }
       if (isSamplePath(vault) && !sampleVault.isPersisted()) errors.push("Browser storage is full or unavailable; sample changes last only for this session.");
     } catch (error) { errors.push(`Couldn't import: ${errorMessage(error)}`); }
@@ -2394,8 +2396,8 @@ function App() {
   noteFilesRef.current = {
     hover: () => showDropIndicator(null),
     open: (path) => void selectNote(path),
-    save: (files, folder) => importBrowserFiles(files, folder, true),
-    pick: async (kind, folder) => {
+    save: (files, folder) => importBrowserFiles(files, folder ?? null, true),
+    pick: async (kind) => {
       const vault = vaultRef.current, extensions = MEDIA_EXTENSIONS[kind];
       if (isSamplePath(vault)) {
         const files = await new Promise<File[]>((resolve) => {
@@ -2404,7 +2406,7 @@ function App() {
           input.addEventListener("change", done); input.addEventListener("cancel", done);
           input.hidden = true; document.body.append(input); input.click();
         });
-        return importBrowserFiles(files, folder, true);
+        return importBrowserFiles(files, null, true);
       }
       const added: string[] = [];
       try {
@@ -2412,9 +2414,9 @@ function App() {
         for (const path of chosen ? [chosen].flat() : []) {
           // A file of the workspace is shown from where it is.
           if (isPathInside(path, vault)) { added.push(path); continue; }
-          const copy = freeFilePath(folder, fileName(path), await listVault(vault));
-          await importFile(vault, path, folder, fileName(copy));
-          added.push(copy);
+          const folder = noteFileFolder(vault);
+          await importFile(vault, path, folder);
+          added.push(joinPath(folder, fileName(path)));
         }
       } catch (error) { setNotice(`Couldn't add the file: ${errorMessage(error)}`); }
       if (added.length) await refresh(vault);

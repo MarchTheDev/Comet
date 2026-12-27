@@ -5,6 +5,8 @@
 //! engine the desktop app uses, from `shared/sync`.
 
 mod files;
+#[cfg(target_os = "ios")]
+mod keychain;
 mod sync;
 mod web;
 
@@ -34,11 +36,19 @@ pub fn run() {
             let _ = std::fs::create_dir_all(&home);
 
             let settings = app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir().join("comet-mobile"));
+            #[allow(unused_mut)]
+            let mut options = comet_sync::Options::default();
+            // Removing the app takes its settings with it, but not what is in the keychain.
+            #[cfg(target_os = "ios")]
+            {
+                options.keep = Some(keychain::keep);
+                if let Some(kept) = keychain::kept() { comet_sync::restore(&settings, &home, &kept); }
+            }
             // The system may have moved the app's folder since last time.
             comet_sync::rehome(&settings, &home);
             // The sync opens no connection until it is turned on in the app.
             let events = app.handle().clone();
-            app.manage(comet_sync::Engine::new(settings, comet_sync::Options::default(), Box::new(move |event: &str, payload: serde_json::Value| {
+            app.manage(comet_sync::Engine::new(settings, options, Box::new(move |event: &str, payload: serde_json::Value| {
                 let _ = events.emit(event, payload);
             })));
             app.manage(files::Home(home));

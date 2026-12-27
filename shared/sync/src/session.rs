@@ -53,7 +53,8 @@ pub fn store<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
     let bytes = serde_json::to_vec(value).map_err(|error| error.to_string())?;
     if let Some(parent) = path.parent() { std::fs::create_dir_all(parent).map_err(|error| error.to_string())?; }
     let part = path.with_extension("part");
-    std::fs::write(&part, bytes).map_err(|error| error.to_string())?;
+    // on the disk before it takes the old one's place: a device switched off right after keeps one of the two
+    std::fs::File::create(&part).and_then(|mut file| { file.write_all(&bytes)?; file.sync_all() }).map_err(|error| error.to_string())?;
     std::fs::rename(&part, path).map_err(|error| error.to_string())
 }
 

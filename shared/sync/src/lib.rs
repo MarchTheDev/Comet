@@ -40,6 +40,8 @@ pub const PORT: u16 = 47820;
 pub const DISCOVERY_PORT: u16 = 47821;
 const ANNOUNCE: Duration = Duration::from_secs(4);
 const ONLINE: Duration = Duration::from_secs(15);
+/// How often an iPhone that sees no computer looks for one, address by address.
+const SEARCH: Duration = Duration::from_secs(20);
 const PAIRING: Duration = Duration::from_secs(600);
 const CONNECT: Duration = Duration::from_secs(4);
 /// How long one side waits for the other's next message.
@@ -170,11 +172,14 @@ pub struct Options {
     /// when it comes. A change then reaches this device even when nothing can
     /// connect to it, which is how it often is for a phone.
     pub watch: bool,
+    /// Given the settings each time they are saved, to keep a copy where the
+    /// app being removed doesn't reach. `restore` takes that copy back.
+    pub keep: Option<fn(&[u8])>,
 }
 
 impl Default for Options {
     fn default() -> Options {
-        Options { port: PORT, discovery: true, schedule: true, rounds: 200_000, flush_wait: Duration::from_millis(1500), period: Duration::from_secs(30), watch: true }
+        Options { port: PORT, discovery: true, schedule: true, rounds: 200_000, flush_wait: Duration::from_millis(1500), period: Duration::from_secs(30), watch: true, keep: None }
     }
 }
 
@@ -245,15 +250,47 @@ pub fn rehome(dir: &Path, home: &Path) -> usize {
             moved += 1;
         }
     }
-    if moved > 0 && session::store(&file, &config).is_ok() {
-        // the keys of the paired devices are in this file: for this person only
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600));
-        }
-    }
+    if moved > 0 { let _ = write_config(&file, &config); }
     moved
+}
+
+/// A phone loses everything an app had when the app is removed, or is installed
+/// anew instead of over the old one. With the settings gone, this puts back the
+/// copy that `Options::keep` was given, so that this is still the same device to
+/// the computers it was paired with. The folders of its workspaces are made
+/// again, empty: nothing is remembered of an earlier sync, so the next one
+/// fetches the files and removes none. Settings that are there are left alone.
+/// Called before `Engine::new`; true when the copy was put back.
+pub fn restore(dir: &Path, home: &Path, kept: &[u8]) -> bool {
+    let file = dir.join("sync.json");
+    let here: Config = session::load(&file);
+    if valid_id(&here.id) { return false; }
+    let Ok(mut config) = serde_json::from_slice::<Config>(kept) else { return false; };
+    if !valid_id(&config.id) { return false; }
+    for share in &mut config.shares {
+        let Some(name) = Path::new(&share.path).file_name() else { continue };
+        let folder = home.join(name);
+        let _ = std::fs::create_dir_all(&folder);
+        share.path = folder.to_string_lossy().to_string();
+    }
+    write_config(&file, &config).is_ok()
+}
+
+/// The keys of the paired devices are in this file: it is for this person only.
+fn write_config(file: &Path, config: &Config) -> Result<(), String> {
+    session::store(file, config)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
+}
+
+/// Every other address of the home network this one is on.
+fn neighbours(own: Ipv4Addr) -> impl Iterator<Item = Ipv4Addr> {
+    let [a, b, c, d] = own.octets();
+    (1..255).filter(move |last| *last != d).map(move |last| Ipv4Addr::new(a, b, c, last))
 }
 
 fn now_ms() -> u64 {
@@ -347,13 +384,9 @@ impl Inner {
     }
 
     fn save(&self, config: &Config) {
-        if session::store(&self.config_file(), config).is_ok() {
-            // the keys of the paired computers are in this file: for this person only
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let _ = std::fs::set_permissions(self.config_file(), std::fs::Permissions::from_mode(0o600));
-            }
+        let _ = write_config(&self.config_file(), config);
+        if let Some(keep) = self.options.keep {
+            if let Ok(bytes) = serde_json::to_vec(config) { keep(&bytes); }
         }
     }
 
@@ -519,6 +552,7 @@ impl Inner {
         let mut socket = Some(socket);
         let mut failures = 0u32;
         let mut announced: Option<Instant> = None;
+        let mut searched: Option<Instant> = None;
         let mut buffer = [0u8; 1024];
         while !stop.load(Ordering::Relaxed) {
             let Some(open) = socket.as_ref() else {
@@ -532,9 +566,21 @@ impl Inner {
             if announced.is_none_or(|at| at.elapsed() >= ANNOUNCE) {
                 self.announce(open, port);
                 announced = Some(Instant::now());
+                // An iPhone lets an app neither send nor hear a broadcast without a permission only
+                // Apple gives, so a computer whose address changed would never be found again. While
+                // none is in sight each address is asked by itself, which is allowed.
+                if cfg!(target_os = "ios") && searched.is_none_or(|at| at.elapsed() >= SEARCH) && !self.in_sight() {
+                    searched = Some(Instant::now());
+                    // ponytail: the 254 addresses of a home network; a larger one needs its real mask
+                    if let Some(own) = own_address() { self.greet(open, port, neighbours(own)); }
+                }
             }
             match open.recv_from(&mut buffer) {
-                Ok((length, from)) => { failures = 0; self.heard(&buffer[..length], from); }
+                Ok((length, from)) => {
+                    failures = 0;
+                    // whoever is new is answered at once: it may not hear what is said to everyone
+                    if let (true, IpAddr::V4(newcomer)) = (self.heard(&buffer[..length], from), from.ip()) { self.greet(open, port, [newcomer]); }
+                }
                 Err(error) if matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => { failures = 0; }
                 Err(_) => {
                     failures += 1;
@@ -546,12 +592,7 @@ impl Inner {
 
     /// Say "I am here" to the network. Nothing private is in it: a name, and where to connect.
     fn announce(&self, socket: &UdpSocket, port: u16) {
-        let (message, known) = {
-            let state = self.lock();
-            let message = json!({ "comet": "sync", "v": 1, "id": state.config.id, "name": state.config.name, "port": port }).to_string();
-            let known: Vec<String> = state.config.peers.iter().map(|peer| peer.address.clone()).collect();
-            (message, known)
-        };
+        let known: Vec<String> = self.lock().config.peers.iter().map(|peer| peer.address.clone()).collect();
         let mut targets: Vec<Ipv4Addr> = vec![Ipv4Addr::BROADCAST];
         if let Some(own) = own_address() {
             let [a, b, c, _] = own.octets();
@@ -563,18 +604,35 @@ impl Inner {
                 if !targets.contains(&v4) { targets.push(v4); }
             }
         }
+        self.greet(socket, port, targets);
+    }
+
+    fn greet(&self, socket: &UdpSocket, port: u16, targets: impl IntoIterator<Item = Ipv4Addr>) {
+        let message = {
+            let state = self.lock();
+            json!({ "comet": "sync", "v": 1, "id": state.config.id, "name": state.config.name, "port": port }).to_string()
+        };
         for target in targets { let _ = socket.send_to(message.as_bytes(), (target, DISCOVERY_PORT)); }
     }
 
-    fn heard(&self, bytes: &[u8], from: SocketAddr) {
-        if !nearby(&from.ip()) { return; }
-        let Ok(message) = serde_json::from_slice::<Value>(bytes) else { return; };
-        if message["comet"] != "sync" || message["v"] != 1 { return; }
-        let (Some(id), Some(port)) = (message["id"].as_str(), message["port"].as_u64()) else { return; };
-        if !valid_id(id) || port == 0 || port > 65535 { return; }
+    /// Is any paired device, or before there is one any device at all, on the network now?
+    fn in_sight(&self) -> bool {
+        let state = self.lock();
+        state.seen.iter().any(|(id, seen)| seen.at.elapsed() < ONLINE && (state.config.peers.is_empty() || state.config.peers.iter().any(|peer| &peer.id == id)))
+    }
+
+    /// Another device said it is here. True when that is news.
+    fn heard(&self, bytes: &[u8], from: SocketAddr) -> bool {
+        if !nearby(&from.ip()) { return false; }
+        let Ok(message) = serde_json::from_slice::<Value>(bytes) else { return false; };
+        if message["comet"] != "sync" || message["v"] != 1 { return false; }
+        let (Some(id), Some(port)) = (message["id"].as_str(), message["port"].as_u64()) else { return false; };
+        if !valid_id(id) || port == 0 || port > 65535 { return false; }
         let name = clean_name(message["name"].as_str().unwrap_or(""));
         let address = SocketAddr::new(from.ip(), port as u16).to_string();
-        if self.met(id, &name, &address, false) { self.tell(); }
+        let news = self.met(id, &name, &address, false);
+        if news { self.tell(); }
+        news
     }
 
     /// Remember that a computer is reachable. True when that is news.
@@ -1054,18 +1112,17 @@ impl Engine {
     /// `dir` holds this computer's sync settings. `emit` tells the window things.
     pub fn new(dir: PathBuf, options: Options, emit: Emit) -> Engine {
         let mut config: Config = session::load(&dir.join("sync.json"));
-        let mut fresh = false;
         if !valid_id(&config.id) {
             config.id = crypto::random::<16>().map(|bytes| crypto::hex(&bytes)).unwrap_or_default();
-            fresh = true;
         }
-        if clean_name(&config.name).is_empty() { config.name = host_name(); fresh = true; }
+        if clean_name(&config.name).is_empty() { config.name = host_name(); }
         config.peers.retain(|peer| valid_id(&peer.id) && crypto::unhex32(&peer.key).is_some());
         config.shares.retain(|share| valid_id(&share.id));
         let enabled = config.enabled && valid_id(&config.id);
         let epoch = crypto::random::<8>().map(|bytes| crypto::hex(&bytes)).unwrap_or_else(|_| now_ms().to_string());
         let inner = Arc::new(Inner { dir, epoch, options, emit, state: Mutex::new(State { config: config.clone(), ..State::default() }), flushed: Mutex::new(0), flush_signal: Condvar::new() });
-        if fresh && valid_id(&config.id) && (enabled || !config.peers.is_empty()) { inner.save(&config); }
+        // also when nothing is new: settings from before there was a copy get one now
+        if valid_id(&config.id) && (enabled || !config.peers.is_empty()) { inner.save(&config); }
         if enabled { inner.start(); }
         Engine(inner)
     }

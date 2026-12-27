@@ -30,6 +30,10 @@ comet-sync = { path = "../../shared/sync" }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "http2", "charset"] }
 url = "2"
 
+# The iPhone's keychain, which keeps the sync's pairing when the app is removed.
+[target.'cfg(target_os = "ios")'.dependencies]
+security-framework = { version = "3", default-features = false }
+
 [profile.release]
 codegen-units = 1
 lto = true

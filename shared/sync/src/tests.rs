@@ -23,7 +23,7 @@ impl Computer {
         let settings = Folder::new(name);
         let heard: Heard = Arc::new(Mutex::new(Vec::new()));
         let log = heard.clone();
-        let options = Options { port: 0, discovery: false, schedule: by_itself, rounds: 100, flush_wait: Duration::ZERO, period: Duration::from_secs(3600), watch: by_itself };
+        let options = Options { port: 0, discovery: false, schedule: by_itself, rounds: 100, flush_wait: Duration::ZERO, period: Duration::from_secs(3600), watch: by_itself, keep: None };
         let engine = Engine::new(settings.0.clone(), options, Box::new(move |event: &str, payload: Value| log.lock().unwrap().push((event.to_string(), payload))));
         engine.set_name(name).unwrap();
         engine.set_enabled(true).unwrap();
@@ -407,7 +407,7 @@ fn sync_turned_off_answers_nobody_and_a_workspace_no_longer_shared_stays_as_it_i
 #[test]
 fn settings_survive_a_restart_and_keys_are_for_this_person_only() {
     let settings = Folder::new("settings");
-    let options = Options { port: 0, discovery: false, schedule: false, rounds: 100, flush_wait: Duration::ZERO, period: Duration::from_secs(3600), watch: false };
+    let options = Options { port: 0, discovery: false, schedule: false, rounds: 100, flush_wait: Duration::ZERO, period: Duration::from_secs(3600), watch: false, keep: None };
     let first = Engine::new(settings.0.clone(), options.clone(), Box::new(|_: &str, _: Value| {}));
     assert_eq!(first.status()["enabled"], false);
     assert_eq!(first.status()["running"], false);
@@ -470,7 +470,7 @@ fn a_workspace_whose_folder_the_system_moved_is_found_again_by_its_name() {
     before.write("Recipes/b.md", "two");
     let stays = Folder::new("phone-stays");
     stays.write("Work/c.md", "three");
-    let options = Options { port: 0, discovery: false, schedule: false, rounds: 100, flush_wait: Duration::ZERO, period: Duration::from_secs(3600), watch: false };
+    let options = Options { port: 0, discovery: false, schedule: false, rounds: 100, flush_wait: Duration::ZERO, period: Duration::from_secs(3600), watch: false, keep: None };
     let place = |folder: &Path, name: &str| folder.join(name).to_string_lossy().to_string();
     {
         let first = Engine::new(settings.0.clone(), options.clone(), Box::new(|_: &str, _: Value| {}));
@@ -700,4 +700,66 @@ fn replaced_files_are_counted_limited_and_cleared() {
     let cleared = laptop.engine.clear_replaced().unwrap();
     assert_eq!(cleared["files"], 0);
     assert_eq!(cleared["bytes"], 0);
+}
+
+/// What the phone keeps outside the app, in the test of an app that is removed.
+static KEPT: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+
+#[test]
+fn an_app_removed_and_installed_anew_is_still_the_same_device() {
+    let desk = Computer::new("Desk");
+    let options = Options { port: 0, discovery: false, schedule: false, rounds: 100, flush_wait: Duration::ZERO, period: Duration::from_secs(3600), watch: false, keep: Some(|bytes: &[u8]| *KEPT.lock().unwrap() = bytes.to_vec()) };
+    let notes = Folder::new("workspace");
+    notes.write("a.md", "one");
+    notes.write("sub/b.md", "two");
+    desk.engine.share(&notes.0.to_string_lossy(), true).unwrap();
+
+    let (settings, home) = (Folder::new("phone-settings"), Folder::new("phone-home"));
+    let phone = Engine::new(settings.0.clone(), options.clone(), Box::new(|_: &str, _: Value| {}));
+    phone.set_enabled(true).unwrap();
+    let code = desk.engine.pair_start().unwrap();
+    phone.pair(&desk.address(), &code).unwrap();
+    let offered = phone.remote_shares(&desk.id()).unwrap();
+    phone.join(offered[0]["id"].as_str().unwrap(), "Notes", &home.0.to_string_lossy(), false).unwrap();
+    settled(&desk);
+    assert_eq!(phone.sync_now(), 1);
+    settled(&desk);
+    let id = phone.status()["id"].clone();
+    phone.set_enabled(false).unwrap();
+    phone.set_enabled(true).unwrap();
+    phone.0.stop();
+    let kept = KEPT.lock().unwrap().clone();
+    assert!(!restore(&settings.0, &home.0, &kept), "settings that are there are left alone");
+
+    // the app is removed with all it had, and installed anew in another place
+    drop((phone, settings, home));
+    let (settings, home) = (Folder::new("phone-settings-2"), Folder::new("phone-home-2"));
+    assert!(!restore(&settings.0, &home.0, b"not settings"));
+    assert!(restore(&settings.0, &home.0, &kept));
+    let phone = Engine::new(settings.0.clone(), options, Box::new(|_: &str, _: Value| {}));
+    assert_eq!(phone.status()["id"], id);
+    assert_eq!(phone.status()["enabled"], true);
+    assert_eq!(phone.status()["peers"][0]["id"], desk.id());
+    assert_eq!(phone.sync_now(), 1);
+    settled(&desk);
+    assert_eq!(home.read("Notes/a.md").as_deref(), Some("one"));
+    assert_eq!(home.read("Notes/sub/b.md").as_deref(), Some("two"));
+    assert_eq!(notes.all(), vec!["a.md=one", "sub/", "sub/b.md=two"], "nothing is removed on the computer");
+    assert_eq!(desk.engine.status()["peers"].as_array().unwrap().len(), 1, "no second device");
+}
+
+#[test]
+fn a_paired_computer_whose_address_changed_is_found_again_when_it_says_hello() {
+    let (phone, desk) = (Computer::new("Phone"), Computer::new("Desk"));
+    pair(&desk, &phone);
+    let hello = json!({ "comet": "sync", "v": 1, "id": desk.id(), "name": "Desk", "port": 47820 }).to_string();
+    let from: SocketAddr = "192.168.1.77:47821".parse().unwrap();
+    assert!(phone.engine.0.heard(hello.as_bytes(), from), "at a new address it is news, and is answered");
+    assert!(!phone.engine.0.heard(hello.as_bytes(), from), "and only once");
+    assert!(phone.engine.0.in_sight());
+    assert_eq!(phone.engine.status()["peers"][0]["address"], "192.168.1.77:47820");
+
+    let around: Vec<Ipv4Addr> = neighbours(Ipv4Addr::new(192, 168, 1, 20)).collect();
+    assert_eq!(around.len(), 253);
+    assert!(around.contains(&Ipv4Addr::new(192, 168, 1, 77)) && !around.contains(&Ipv4Addr::new(192, 168, 1, 20)));
 }

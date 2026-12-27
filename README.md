@@ -192,6 +192,10 @@ of the app.
   signed, because that needs an Apple developer account. An iPhone does not
   install it as it is; tools such as AltStore or Sideloadly sign it with your
   own Apple ID.
+  To update, install the new one over the old one with the same tool and the
+  same Apple ID: everything stays. If the app was removed first, its pairing
+  comes back from the iPhone's keychain and the workspaces that synced are
+  fetched again from the computer; a workspace that didn't sync is gone.
 
 Mobile releases are tagged `mobile-v<version>`. The desktop app only looks at
 releases tagged `v<version>`, so it never offers a mobile release as an update.
@@ -266,6 +270,7 @@ mobile/                    Comet Mobile (Android, iPhone, iPad)
   src-tauri/
     src/files.rs           the files of the workspaces kept on the device
     src/sync.rs            what the window can ask of the sync engine
+    src/keychain.rs        the pairing, kept on an iPhone when the app is removed
     tauri.conf.json        identifier, icons, Android and iOS settings
     Info.ios.plist         what the app tells iOS it needs
   packaging/android/       the Android screen that keeps clear of the system's bars

@@ -86,6 +86,27 @@ runs:
         mkdir -p ../mobile-out
         out="../mobile-out/Comet-Mobile-${VERSION}-ios-unsigned.ipa"
         cp "$ipa" "$out"
+        # Tauri's packer can write the .ipa twice into the same file. When the second is shorter, the end of the
+        # first stays behind it, and a phone's installer says it can't be extracted. The file is cut where the
+        # zip that was written last ends, and then every file in it is tested.
+        python3 - "$out" <<'PY'
+        import struct, sys
+        data = open(sys.argv[1], "rb").read()
+        at = data.find(b"PK\x05\x06")
+        while at >= 0:
+            size, start, comment = struct.unpack("<LLH", data[at + 12:at + 22])
+            if start + size == at:
+                break
+            at = data.find(b"PK\x05\x06", at + 4)
+        if at >= 0 and at + 22 + comment < len(data):
+            print(f"::notice title=iOS::cut {len(data) - at - 22 - comment} leftover bytes off the end of the .ipa")
+            with open(sys.argv[1], "r+b") as file:
+                file.truncate(at + 22 + comment)
+        PY
+        if ! unzip -tq "$out"; then
+          echo "::error ::The .ipa is damaged: it can't be extracted."
+          exit 1
+        fi
         # What is inside, for reading without downloading it.
         plist="$(unzip -Z1 "$out" | grep -E '^Payload/[^/]+\.app/Info\.plist$' | head -1)"
         if [ -z "$plist" ]; then

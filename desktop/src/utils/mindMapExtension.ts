@@ -19,11 +19,12 @@ import { closeHistory } from "@tiptap/pm/history";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
 import {
-  branchAt, foldAll, formatOutline, layoutMindMap, mindMapFence, mindMapWords, moveBranch, parentId, parseOutline, pastedBranches, placeBranch,
+  branchAt, foldAll, formatOutline, layoutMindMap, mindMapFence, mindMapWords, moveBranch, parentId, parseOutline, pastedBranches, placeBranch, planColumns,
   readMapOptions, shownIds, takeBranch, writeMapOptions, MIND_MAP_LANGUAGE, MIND_MAP_LOOKS, MIND_MAP_SIDES, MIND_MAP_START, NEW_BRANCH,
   type MindMapBranch, type MindMapCard, type MindMapLayout, type MindMapLook, type MindMapPlace, type MindMapSide,
 } from "../../../shared/ts/mindMap";
 import { undoRedoKey } from "./undoHistory";
+import { motionAllowed } from "./useGlide";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 /** Room around the map for the presses that stand beside its outer cards. */
@@ -32,6 +33,31 @@ const PAD_Y = 8;
 /** A wide map is drawn smaller to fit, but never too small to read. */
 const SMALLEST = 0.75;
 const TONES = 6;
+/** Where in a card the lines of its branches come out of, while they open. */
+const TREE_IN = 16;
+/** How long the cards take to their new places when branches are folded or the view changes. */
+const GLIDE = 240;
+/** Two presses closer than this are one double press. */
+const DOUBLE = 400;
+
+type Spot = { x: number; y: number; seen: number };
+/** The numbers of a link's path in the order they stand, and the path without them. */
+type Line = { shape: string; at: number[] };
+
+const lineOf = (path: string): Line => ({ shape: path.replace(/-?[\d.]+(?:e-?\d+)?/g, "#"), at: (path.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number) });
+/** Every number of a line, changed by whether it is across or down. */
+function bend({ shape, at }: Line, change: (value: number, across: boolean, index: number) => number): number[] {
+  let command = "", nth = 0, index = 0;
+  const bent: number[] = [];
+  for (const mark of shape.match(/[A-Z]|#/g) ?? []) {
+    if (mark !== "#") { command = mark; nth = 0; continue; }
+    bent.push(change(at[index], command === "H" || (command !== "V" && nth % 2 === 0), index));
+    nth += 1;
+    index += 1;
+  }
+  return bent;
+}
+const drawn = ({ shape }: Line, at: number[]): string => { let index = 0; return shape.replace(/#/g, () => String(at[index++])); };
 
 const icon = (body: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const PLUS = icon('<path d="M12 6v12M6 12h12"/>');
@@ -39,7 +65,6 @@ const SIDES: Record<MindMapSide, [string, string]> = {
   left: ["Grow to the left", icon('<rect x="15" y="9" width="6" height="6" rx="1.5"/><path d="M15 12h-3M3 6h4c3 0 2 6 5 6M3 18h4c3 0 2-6 5-6"/>')],
   both: ["Grow to both sides", icon('<rect x="9" y="9" width="6" height="6" rx="1.5"/><path d="M2 6h2c3 0 2 6 5 6M2 18h2c3 0 2-6 5-6M22 6h-2c-3 0-2 6-5 6M22 18h-2c-3 0-2-6-5-6"/>')],
   right: ["Grow to the right", icon('<rect x="3" y="9" width="6" height="6" rx="1.5"/><path d="M9 12h3M21 6h-4c-3 0-2 6-5 6M21 18h-4c-3 0-2-6-5-6"/>')],
-  spread: ["Spread out: both sides, long lists in columns", icon('<rect x="9" y="2.5" width="6" height="5" rx="1.5"/><path d="M9 5H5.5a1.5 1.5 0 0 0-1.5 1.5V21M15 5h3.5A1.5 1.5 0 0 1 20 6.5V21M4 12h5M4 17h5M20 12h-5M20 17h-5"/>')],
   tree: ["Tree: one branch to a row", icon('<rect x="3" y="3" width="8" height="5" rx="1.5"/><path d="M6 8v10a1.5 1.5 0 0 0 1.5 1.5H11M6 12.5h5M14 12.5h7M14 19.5h7"/>')],
 };
 const LOOKS: Record<MindMapLook, string> = { color: "Filled colours", outline: "Coloured outlines", plain: "No colours" };
@@ -90,6 +115,17 @@ class MindMapView {
   private look: MindMapLook = "color";
   /** Kept for the edgeless, which sets `--map-scale` from it. */
   private scale = "";
+  /** Set in columns, because it would be too tall otherwise. */
+  private packed = false;
+  /** The next drawing is glided to instead of jumped to. */
+  private glides = false;
+  private stopGlide: (() => void) | null = null;
+  /** Where every card and link is drawn right now, also on its way. */
+  private canvasWas = { width: 0, padX: PAD_X, padY: PAD_Y };
+  private spots = new Map<string, Spot>();
+  private lines = new Map<string, Line>();
+  /** The press before this one, for the tree's double press. */
+  private pressed = { id: "", at: 0 };
   private layout: MindMapLayout = { cards: [], links: [], width: 0, height: 0 };
   /** The card being written: its field, and the words it had before. */
   private writing: { id: string; field: HTMLTextAreaElement; before: string; fresh: boolean } | null = null;
@@ -133,15 +169,16 @@ class MindMapView {
 
   private buildHead(): void {
     const add = press("comet-mindmap-press comet-mindmap-add", "Add a branch to the chosen card, or to the centre", `${PLUS}<span>Branch</span>`, () => this.add(this.chosen() || "0", "into"));
-    const hint = make("span", "comet-mindmap-hint", "<kbd>Enter</kbd> new below <kbd>Shift Enter</kbd> new inside <kbd>Tab</kbd> next · type to rename, drag to move");
+    const hint = make("span", "comet-mindmap-hint", "<kbd>Enter</kbd> new below <kbd>Shift Enter</kbd> new inside <kbd>Tab</kbd> next · <span></span>");
     const sides = make("div", "comet-mindmap-choice");
     sides.append(...MIND_MAP_SIDES.map((side) => {
-      const button = press("comet-mindmap-press", SIDES[side][0], SIDES[side][1], () => { this.side = side; this.save(true); });
+      const button = press("comet-mindmap-press", SIDES[side][0], SIDES[side][1], () => { this.side = side; this.glides = true; this.save(true); });
       button.dataset.side = side;
       return button;
     }));
     const fold = press("comet-mindmap-press", "Fold every branch, or open them all", icon('<path d="M7 20l5-5 5 5M7 4l5 5 5-5"/>'), () => {
       foldAll(this.root);
+      this.glides = true;
       this.save(true);
     });
     const looks = make("div", "comet-mindmap-choice");
@@ -204,14 +241,7 @@ class MindMapView {
     dom.tabIndex = id === "0" ? 0 : -1;
     const words = make("span", "comet-mindmap-text");
     const grow = make("span", "comet-mindmap-grow");
-    const fold = press("comet-mindmap-fold", "", "", () => {
-      const branch = branchAt(this.root, id);
-      if (!branch) return;
-      branch.folded = !branch.folded;
-      // The keyboard must not be left on a card that is being put away.
-      if (this.chosen().startsWith(`${id}.`)) this.focusCard(id);
-      this.save(true);
-    });
+    const fold = press("comet-mindmap-fold", "", "", () => this.fold(id));
     const more = press("comet-mindmap-more", "Add a branch inside (Shift+Enter)", PLUS, () => this.add(id, "into"));
     fold.tabIndex = more.tabIndex = -1;
     grow.append(fold, more);
@@ -219,7 +249,21 @@ class MindMapView {
     return { dom, words, fold };
   }
 
+  private fold(id: string): void {
+    const branch = branchAt(this.root, id);
+    if (!branch) return;
+    branch.folded = !branch.folded;
+    // The keyboard must not be left on a card that is being put away.
+    if (this.chosen().startsWith(`${id}.`)) this.focusCard(id);
+    this.glides = true;
+    this.save(true);
+  }
+
   private draw(): void {
+    const from = this.glides && this.spots.size && motionAllowed() ? this.canvas.getBoundingClientRect() : null;
+    this.glides = false;
+    this.stopGlide?.();
+    const leaving = new Map<string, HTMLElement>();
     const chosen = this.chosen();
     const shown = new Set<string>();
     const show = (branch: MindMapBranch, id: string) => {
@@ -259,7 +303,8 @@ class MindMapView {
     for (const [id, card] of this.cards) {
       if (shown.has(id)) continue;
       if (this.writing?.id === id) this.writing = null;
-      card.dom.remove();
+      if (from) leaving.set(id, card.dom);
+      else card.dom.remove();
       this.cards.delete(id);
     }
     this.dom.dataset.look = this.look;
@@ -268,18 +313,24 @@ class MindMapView {
     for (const button of this.head.querySelectorAll<HTMLElement>("[data-side], [data-look]")) {
       button.setAttribute("aria-pressed", String((button.dataset.side ?? button.dataset.look) === (button.dataset.side ? this.side : this.look)));
     }
+    this.head.querySelector(".comet-mindmap-hint span")!.textContent = this.side === "tree" ? "press to fold or open, twice to rename" : "type to rename, drag to move";
     this.map.setAttribute("aria-label", `Mind map: ${mindMapWords(this.root)}`);
-    this.arrange();
+    this.arrange(from ? { from, leaving } : undefined);
   }
 
   /** Measure the cards and put each one, and each curve, in its place. */
-  private arrange(): void {
+  private arrange(glide?: { from: DOMRect; leaving: Map<string, HTMLElement> }): void {
+    this.stopGlide?.();
+    // On the edgeless a map lies on the surface itself: as large as its branches, with nothing to be cut off at its sides.
+    const free = Boolean(this.dom.closest(".is-mindmap"));
+    const columns = planColumns(this.root, this.side, free || !this.map.clientWidth ? Infinity : this.map.clientWidth / SMALLEST - PAD_X * 2);
+    this.packed = Boolean(columns);
+    // Before measuring: cards in columns are lower.
+    this.dom.toggleAttribute("data-packed", this.packed);
     this.layout = layoutMindMap(this.root, this.side, (_branch, id) => {
       const dom = this.cards.get(id)?.dom;
       return { width: dom?.offsetWidth || 96, height: dom?.offsetHeight || 34 };
-    });
-    // On the edgeless a map lies on the surface itself: as large as its branches, with nothing to be cut off at its sides.
-    const free = Boolean(this.dom.closest(".is-mindmap"));
+    }, columns);
     const padX = (this.padX = free ? 12 : PAD_X);
     const padY = (this.padY = free ? 12 : PAD_Y);
     const width = this.layout.width + padX * 2;
@@ -300,13 +351,97 @@ class MindMapView {
       dom.dataset.tone = String(card.tone % TONES);
     }
     this.svg.setAttribute("viewBox", `${-padX} ${-padY} ${width} ${height}`);
-    this.svg.replaceChildren(...this.layout.links.map((link) => {
+    const paths = new Map<string, SVGPathElement>();
+    for (const link of this.layout.links) {
       const path = document.createElementNS(SVG_NS, "path");
       path.setAttribute("d", link.path);
       path.dataset.tone = String(link.tone % TONES);
-      return path;
-    }));
+      paths.set(link.to, path);
+    }
+    const oldPaths = new Map([...this.svg.children].map((path, index) => [[...this.lines.keys()][index], path as SVGPathElement]));
+    this.svg.replaceChildren(...paths.values());
     this.dom.dispatchEvent(new CustomEvent(MIND_MAP_ARRANGED, { bubbles: true }));
+
+    const spots = new Map(this.layout.cards.map((card): [string, Spot] => [card.id, { x: card.x, y: card.y, seen: 1 }]));
+    const lines = new Map(this.layout.links.map((link) => [link.to, lineOf(link.path)]));
+    if (glide) this.glide(glide.from, glide.leaving, spots, lines, paths, oldPaths, padX, padY);
+    this.canvasWas = { width, padX, padY };
+    this.spots = this.stopGlide ? this.spots : spots;
+    this.lines = this.stopGlide ? this.lines : lines;
+  }
+
+  /**
+   * Take every card and link from where it was seen to where it now belongs.
+   * Branches that open come out of the card they hang from, and those put away
+   * go back into it.
+   */
+  private glide(from: DOMRect, leaving: Map<string, HTMLElement>, spots: Map<string, Spot>, lines: Map<string, Line>, paths: Map<string, SVGPathElement>, oldPaths: Map<string, SVGPathElement>, padX: number, padY: number): void {
+    const now = this.canvas.getBoundingClientRect();
+    const scale = now.width / (this.canvas.offsetWidth || 1) || 1;
+    const before = from.width / (this.canvasWas.width || 1) || scale;
+    // The page may have moved or zoomed the map with this drawing, so places are compared as they were seen.
+    const x = (value: number) => (from.left + (value + this.canvasWas.padX) * before - now.left) / scale - padX;
+    const y = (value: number) => (from.top + (value + this.canvasWas.padY) * before - now.top) / scale - padY;
+    const seen = new Map([...this.spots].map(([id, spot]): [string, Spot] => [id, { x: x(spot.x), y: y(spot.y), seen: spot.seen }]));
+    const nearest = (places: Map<string, Spot>, id: string): Spot => {
+      let at = id;
+      while (at && !places.has(at)) at = parentId(at);
+      return { ...(places.get(at) ?? spots.get("0")!), seen: 0 };
+    };
+
+    const cards = [
+      ...[...spots].map(([id, to]) => ({ id, dom: this.cards.get(id)!.dom, rest: to, from: seen.get(id) ?? nearest(seen, id), to })),
+      // One that goes stays where its place on the page was, and is only carried from there.
+      ...[...leaving].map(([id, dom]) => ({ id, dom, rest: { x: parseFloat(dom.style.left) - padX, y: parseFloat(dom.style.top) - padY }, from: seen.get(id) ?? nearest(seen, id), to: nearest(spots, id) })),
+    ];
+    for (const dom of leaving.values()) {
+      dom.removeAttribute("data-mindmap-card");
+      dom.inert = true;
+    }
+    const into = (line: Line, spot: Spot) => bend(line, (_value, across) => (across ? spot.x + TREE_IN : spot.y + TREE_IN));
+    const links = [...lines].map(([id, line]) => {
+      const old = this.lines.get(id);
+      return { id, path: paths.get(id)!, line, from: old?.shape === line.shape ? bend(old, (value, across) => (across ? x(value) : y(value))) : into(line, nearest(seen, parentId(id))), to: line.at };
+    });
+    for (const id of leaving.keys()) {
+      const old = this.lines.get(id), path = oldPaths.get(id);
+      if (!old || !path) continue;
+      this.svg.append(path);
+      links.push({ id, path, line: old, from: bend(old, (value, across) => (across ? x(value) : y(value))), to: into(old, nearest(spots, id)) });
+    }
+
+    const start = performance.now();
+    let frame = 0;
+    const show = (part: number) => {
+      const between = (a: number, b: number) => a + (b - a) * part;
+      this.spots = new Map(cards.map(({ id, dom, rest, from: a, to: b }) => {
+        const spot = { x: between(a.x, b.x), y: between(a.y, b.y), seen: between(a.seen, b.seen) };
+        dom.style.transform = `translate(${spot.x - rest.x}px, ${spot.y - rest.y}px)`;
+        dom.style.opacity = spot.seen === 1 ? "" : String(spot.seen);
+        // What comes and goes does so behind the cards that stay.
+        dom.style.zIndex = spot.seen === 1 ? "" : "-1";
+        return [id, spot];
+      }));
+      this.lines = new Map(links.map(({ id, path, line, from: a, to: b }) => {
+        const at = a.map((value, index) => between(value, b[index]));
+        path.setAttribute("d", drawn(line, at));
+        return [id, { shape: line.shape, at }];
+      }));
+    };
+    const step = (time: number) => {
+      const part = Math.min(1, Math.max(0, (time - start) / GLIDE));
+      if (part === 1) { this.stopGlide?.(); this.spots = spots; this.lines = lines; return; }
+      show(1 - (1 - part) ** 3);
+      frame = requestAnimationFrame(step);
+    };
+    this.stopGlide = () => {
+      this.stopGlide = null;
+      cancelAnimationFrame(frame);
+      for (const { dom } of cards) dom.style.transform = dom.style.opacity = dom.style.zIndex = "";
+      for (const [id, dom] of leaving) { dom.remove(); oldPaths.get(id)?.remove(); }
+    };
+    show(0);
+    frame = requestAnimationFrame(step);
   }
 
   // --- choosing and writing -----------------------------------------------------
@@ -475,7 +610,7 @@ class MindMapView {
       return;
     }
     let to: MindMapCard | undefined;
-    if (this.side === "spread") {
+    if (this.packed) {
       // Cards stand in columns here: the nearest one that way, those straight ahead before those aside.
       const across = way === "left" || way === "right", back = way === "left" || way === "up";
       const [at, size, side, breadth] = across ? (["x", "width", "y", "height"] as const) : (["y", "height", "x", "width"] as const);
@@ -572,8 +707,7 @@ class MindMapView {
       if (last.pointerId !== event.pointerId) return;
       stop();
       if (drop) this.move(id, drop.id, drop.place);
-      // A press on the card that is already chosen writes in it.
-      else if (!moving && id && was === id) this.write(id, "end");
+      else if (!moving && id) this.press(id, was === id);
     };
     const escape = (key: KeyboardEvent) => {
       if (key.key !== "Escape") return;
@@ -586,6 +720,19 @@ class MindMapView {
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", stop);
     window.addEventListener("keydown", escape, true);
+  }
+
+  /** A press on the card that is already chosen writes in it. In the tree a
+   * branch with others in it opens and closes instead, and a double press writes. */
+  private press(id: string, again: boolean): void {
+    const now = performance.now();
+    const twice = this.pressed.id === id && now - this.pressed.at < DOUBLE;
+    this.pressed = { id: twice ? "" : id, at: now };
+    if (this.side !== "tree" || id === "0" || !branchAt(this.root, id)?.children.length) { if (again) this.write(id, "end"); return; }
+    // The first of the two presses has folded or opened it; that is put back.
+    if (twice && this.editor.isEditable) { this.glides = true; this.editor.commands.undo(); }
+    else this.fold(id);
+    if (twice) this.write(id, "end");
   }
 
   /** Where the pointer is on the map, whatever the page, the edgeless surface
@@ -622,7 +769,7 @@ class MindMapView {
     if (!card || this.mark.hidden) return;
     this.mark.style.left = `${card.x + this.padX}px`;
     this.mark.style.width = `${card.width}px`;
-    this.mark.style.top = `${card.y + this.padY + (this.side === "tree" || this.side === "spread" ? (drop?.place === "before" ? -4 : card.height + 1) : drop?.place === "before" ? -8 : card.height + 5)}px`;
+    this.mark.style.top = `${card.y + this.padY + (this.side === "tree" || this.packed ? (drop?.place === "before" ? -4 : card.height + 1) : drop?.place === "before" ? -8 : card.height + 5)}px`;
   }
 
   // --- what the editor asks of a block's view ------------------------------------
@@ -645,6 +792,7 @@ class MindMapView {
 
   destroy(): void {
     this.stopDrag?.();
+    this.stopGlide?.();
     this.writing = null;
     this.resize?.disconnect();
   }

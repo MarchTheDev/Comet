@@ -18,14 +18,13 @@ export interface MindMapBranch {
   folded?: boolean;
 }
 
-/** Which way the map grows from its centre. `spread` is for a large map: both
- * sides, with long lists set in columns, so it is wider than it is tall.
- * `tree` is one branch to a row, each a step in from its parent. */
-export type MindMapSide = "right" | "both" | "left" | "spread" | "tree";
+/** Which way the map grows from its centre, or `tree`: one branch to a row,
+ * each a step in from its parent. */
+export type MindMapSide = "right" | "both" | "left" | "tree";
 /** Filled branches, outlined ones, or no colour at all. */
 export type MindMapLook = "color" | "outline" | "plain";
 
-export const MIND_MAP_SIDES: readonly MindMapSide[] = ["left", "both", "right", "spread", "tree"];
+export const MIND_MAP_SIDES: readonly MindMapSide[] = ["left", "both", "right", "tree"];
 export const MIND_MAP_LOOKS: readonly MindMapLook[] = ["color", "outline", "plain"];
 
 export interface MindMapCard {
@@ -74,9 +73,10 @@ const TREE_GAP = 6;
 /** How far a row of the tree stands in from its parent's, and where in that step its line runs. */
 const TREE_STEP = 34;
 const TREE_LINE = 16;
-/** The spread map: how much wider than tall it wants to be, and the room
- * beside the centre, between families, between columns, and over a row of columns. */
-const SPREAD_SHAPE = 1.7;
+/** A map in columns: the height from which one is worth it, how much wider
+ * than tall it wants to be, and the room beside the centre, between families, between columns, and over a row of columns. */
+const TALL = 640;
+const WIDE_SHAPE = 1.7;
 const CENTRE_GAP = 96;
 const FAMILY_GAP = 26;
 const LIST_GAP = 22;
@@ -157,7 +157,8 @@ export function readMapOptions(options: string, root: MindMapBranch, usual: Mind
   const branches = branchesInOrder(root);
   for (const line of folded) if (line > 0 && branches[line]?.children.length) branches[line].folded = true;
   return {
-    side: MIND_MAP_SIDES.find((side) => words.includes(side)) ?? usual,
+    // `spread` was a view of its own for a day; both sides do what it did.
+    side: MIND_MAP_SIDES.find((side) => words.includes(side)) ?? (words.includes("spread") ? "both" : usual),
     look: MIND_MAP_LOOKS.find((look) => words.includes(look)) ?? "color",
     // How large the edgeless draws it; a note always draws it at its own size.
     scale: words.find((word) => /^scale=[\d.]+$/.test(word)) ?? "",
@@ -255,15 +256,17 @@ function guessedSize(branch: MindMapBranch): { width: number; height: number } {
  * Where every card of the map stands, and the curve that joins it to the
  * branch it grew from. The arrangement is AFFiNE's: a branch takes as much
  * height as its family needs and stands in the middle of it, one step out
- * from its parent, to the right, to the left, or half on each side.
+ * from its parent, to the right, to the left, or half on each side. A map
+ * that would be tall and narrow that way is put in columns (`planColumns`).
  */
 export function layoutMindMap(
   root: MindMapBranch,
   side: MindMapSide = "right",
   sizeOf: (branch: MindMapBranch, id: string) => { width: number; height: number } = guessedSize,
+  plan: MindMapColumns | null = planColumns(root, side),
 ): MindMapLayout {
   if (side === "tree") return layoutRows(root, sizeOf);
-  if (side === "spread") return layoutSpread(root, sizeOf);
+  if (plan) return layoutColumns(root, sizeOf, plan);
   const cards: MindMapCard[] = [];
   const joined: [MindMapCard, MindMapCard][] = [];
   const sizes = new Map<string, { width: number; height: number; family: number }>();
@@ -352,54 +355,79 @@ function cutList(heights: number[], most: number): number[] {
   }
 }
 
+/** Which lists of a map go on in another column, and how many first-level branches stand to the right. */
+export interface MindMapColumns {
+  cuts: Map<string, number[]>;
+  toRight: number;
+}
+
+type SizeOf = (branch: MindMapBranch, id: string) => { width: number; height: number };
+
+/** Measure a branch with its family; `cut` says how many of a list go into each column. */
+function gather(branch: MindMapBranch, id: string, size: SizeOf, cut: (id: string, inside: Family[]) => number[]): Family {
+  const own = size(branch, id);
+  const inside = branch.folded ? [] : branch.children.map((child, index) => gather(child, `${id}.${index}`, size, cut));
+  const columns: Family["columns"] = [];
+  let next = 0;
+  for (const count of inside.length ? cut(id, inside) : []) {
+    const families = inside.slice(next, (next += count));
+    columns.push({ families, width: TREE_STEP + Math.max(...families.map((family) => family.width)) });
+  }
+  return {
+    id, branch, own, columns,
+    width: Math.max(own.width, columns.reduce((total, column) => total + column.width + LIST_GAP, -LIST_GAP)),
+    height: own.height + (columns.length ? (columns.length > 1 ? BUS : TREE_GAP) + Math.max(...columns.map((column) => stacked(column.families, TREE_GAP))) : 0),
+  };
+}
+
+const reach = (families: Family[]) => (families.length ? CENTRE_GAP + Math.max(...families.map((family) => family.width)) : 0);
+
 /**
- * The spread map: every first-level branch heads a block with its family in it,
- * the blocks stand on both sides of the centre, and a list too long for its
- * block goes on in a column beside the first. How long is too long is what
- * brings the whole map nearest to the shape of a screen.
+ * Whether a map is better in columns, and which. Every first-level branch then
+ * heads a block with its family in it, the blocks stand beside the centre, and
+ * a list too long for its block goes on in a column beside the first. How long
+ * is too long is what brings the map nearest to the shape of a screen, and
+ * within `room` where there is an edge to run into.
  *
- * Where a list is cut is decided from rough sizes, so that a card growing by a
- * letter does not send the others to new places while it is being written.
+ * This is decided from rough sizes and as if nothing were folded, so that
+ * neither a letter typed nor a branch put away sends the others to new places.
  *
  * ponytail: first-level branches always stand in one stack to a side, so a
  * hundred of them with nothing under them is still a tall map.
  */
-function layoutSpread(root: MindMapBranch, sizeOf: (branch: MindMapBranch, id: string) => { width: number; height: number }): MindMapLayout {
-  const roughly = (branch: MindMapBranch) => ({ width: Math.min(240, 70 + 84 * Math.floor(branch.text.length / 12)), height: 30 + 19 * Math.floor(branch.text.length / 34) });
-  const gather = (branch: MindMapBranch, id: string, size: typeof sizeOf, cuts: Map<string, number[]>, limit?: number): Family => {
-    const own = size(branch, id);
-    const inside = branch.folded ? [] : branch.children.map((child, index) => gather(child, `${id}.${index}`, size, cuts, limit && Math.max(limit - own.height, 60)));
-    if (limit && inside.length) {
-      cuts.set(id, cutList(inside.map((family) => family.height), Math.min(inside.length, Math.ceil(stacked(inside, TREE_GAP) / limit))));
-    }
-    const columns: Family["columns"] = [];
-    for (const count of inside.length ? cuts.get(id)! : []) {
-      const families = inside.splice(0, count);
-      columns.push({ families, width: TREE_STEP + Math.max(...families.map((family) => family.width)) });
-    }
-    return {
-      id, branch, own, columns,
-      width: Math.max(own.width, columns.reduce((total, column) => total + column.width + LIST_GAP, -LIST_GAP)),
-      height: own.height + (columns.length ? (columns.length > 1 ? BUS : TREE_GAP) + Math.max(...columns.map((column) => stacked(column.families, TREE_GAP))) : 0),
-    };
-  };
+export function planColumns(map: MindMapBranch, side: MindMapSide, room = Infinity): MindMapColumns | null {
+  if (side === "tree") return null;
+  const opened = (branch: MindMapBranch): MindMapBranch => ({ text: branch.text, children: branch.children.map(opened) });
+  const root = opened(map);
+  const roughly: SizeOf = (branch) => ({ width: Math.min(240, 70 + 84 * Math.floor(branch.text.length / 12)), height: 30 + 19 * Math.floor(branch.text.length / 34) });
+  const curves = layoutMindMap(root, side, roughly, null);
+  if (curves.height < TALL || curves.width > curves.height * 1.2) return null;
+
   const plan = (limit: number) => {
     const cuts = new Map<string, number[]>();
-    const families = root.children.map((branch, index) => gather(branch, `0.${index}`, roughly, cuts, limit));
+    const families = root.children.map((branch, index) => gather(branch, `0.${index}`, roughly, (id, inside) => {
+      // What is deeper has less of the height left to it.
+      const left = Math.max(60, limit - 36 * (id.split(".").length - 1));
+      const cut = cutList(inside.map((family) => family.height), Math.min(inside.length, Math.ceil(stacked(inside, TREE_GAP) / left)));
+      cuts.set(id, cut);
+      return cut;
+    }));
     // The first of them go to the right, as many as make the two sides equally tall.
     const tall = (count: number) => Math.max(stacked(families.slice(0, count), FAMILY_GAP), stacked(families.slice(count), FAMILY_GAP));
-    let toRight = families.length;
-    for (let count = families.length - 1; count > 0; count -= 1) if (tall(count) < tall(toRight)) toRight = count;
-    const wide = (some: Family[]) => (some.length ? CENTRE_GAP + Math.max(...some.map((family) => family.width)) : 0);
-    const shape = (wide(families.slice(0, toRight)) + 160 + wide(families.slice(toRight))) / Math.max(44, tall(toRight));
-    return { cuts, toRight, off: Math.abs(Math.log(shape / SPREAD_SHAPE)) };
+    let toRight = side === "left" ? 0 : families.length;
+    if (side === "both") for (let count = families.length - 1; count > 0; count -= 1) if (tall(count) < tall(toRight)) toRight = count;
+    const width = reach(families.slice(0, toRight)) + 160 + reach(families.slice(toRight)), height = tall(toRight);
+    return { cuts, toRight, height, off: Math.abs(Math.log(width / height / WIDE_SHAPE)) + 5 * Math.max(0, width / room - 1) };
   };
   let best = plan(4000);
   for (let limit = 3000; limit > 90; limit /= 1.25) {
     const next = plan(limit);
     if (next.off < best.off - 0.001) best = next;
   }
+  return best.height < curves.height * 0.85 ? best : null;
+}
 
+function layoutColumns(root: MindMapBranch, sizeOf: SizeOf, plan: MindMapColumns): MindMapLayout {
   const cards: MindMapCard[] = [];
   const links: MindMapLink[] = [];
   const add = (id: string, branch: MindMapBranch, side: "left" | "right", x: number, y: number, size: { width: number; height: number }): MindMapCard => {
@@ -408,12 +436,11 @@ function layoutSpread(root: MindMapBranch, sizeOf: (branch: MindMapBranch, id: s
     return card;
   };
   const middle = sizeOf(root, "0");
-  const families = root.children.map((branch, index) => gather(branch, `0.${index}`, sizeOf, best.cuts));
-  const right = families.slice(0, best.toRight), left = families.slice(best.toRight);
-  const reach = (some: Family[]) => (some.length ? CENTRE_GAP + Math.max(...some.map((family) => family.width)) : 0);
+  const families = root.children.map((branch, index) => gather(branch, `0.${index}`, sizeOf, (id) => plan.cuts.get(id)!));
+  const right = families.slice(0, plan.toRight), left = families.slice(plan.toRight);
   const height = Math.max(middle.height, stacked(right, FAMILY_GAP), stacked(left, FAMILY_GAP));
   const start = reach(left), end = start + middle.width;
-  add("0", root, "right", start, (height - middle.height) / 2, middle);
+  add("0", root, plan.toRight ? "right" : "left", start, (height - middle.height) / 2, middle);
 
   for (const [way, side] of [[1, right], [-1, left]] as const) {
     // Both sides are laid out as the right one is; the left is its mirror image.

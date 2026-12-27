@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
-import { foldAll, formatOutline, layoutMindMap, mindMapFence, readMindMapFile, shownIds, lineIndent, moveBranch, outlineLines, parseOutline, pastedBranches, readMapOptions, takeBranch, writeMapOptions } from '../../shared/ts/mindMap.ts';
+import { foldAll, formatOutline, layoutMindMap, mindMapFence, readMindMapFile, shownIds, lineIndent, moveBranch, outlineLines, parseOutline, pastedBranches, planColumns, readMapOptions, takeBranch, writeMapOptions } from '../../shared/ts/mindMap.ts';
 import { fileKind, fileKindLabel } from '../src/utils/fileTypes.ts';
 import { displayEntryName, preserveRenamedExtension } from '../src/utils/vault.ts';
 import { isNoteSurfacePath, noteSurfacePath, remapWithSurface, surfaceFolder, surfaceNotePath, withNoteCard } from '../src/utils/noteSurface.ts';
@@ -47,15 +47,24 @@ console.log('\na mind map is an outline, drawn');
   check('the tree is one branch to a row, in the order it is read, each a step in from its parent', rows.map((card) => card.id).join() === shownIds(root).join() && !overlaps(rows) && rows.every((card, index) => index === 0 || (card.y > rows[index - 1].y && card.x > rows.find((other) => other.id === card.id.slice(0, card.id.lastIndexOf('.'))).x)));
   // Twelve branches of seven, every third of those with four more: 133 cards.
   const large = parseOutline(['Roadmap', ...Array.from({ length: 12 }, (_, a) => [`  Part ${a}`, ...Array.from({ length: 7 }, (_, b) => [`    Step ${b} of this part`, ...(b % 3 ? [] : ['a', 'b', 'c', 'd'].map((c) => `      ${c}`))])])].flat(3).join('\n'));
-  const spread = layoutMindMap(large, 'spread');
+  const spread = layoutMindMap(large, 'both');
   const middle = spread.cards.find((card) => card.id === '0');
   check('a large map spreads out: wider than tall, on both sides, no card on another', spread.cards.length === shownIds(large).length && spread.links.length === spread.cards.length - 1 && !overlaps(spread.cards)
-    && spread.width > spread.height * 1.3 && spread.width < spread.height * 2.3 && layoutMindMap(large).height > spread.height * 2 && spread.cards.some((card) => card.x < middle.x) && spread.cards.some((card) => card.x > middle.x)
+    && spread.width > spread.height * 1.3 && spread.width < spread.height * 2.3 && layoutMindMap(large, 'both', undefined, null).height > spread.height * 2 && spread.cards.some((card) => card.x < middle.x) && spread.cards.some((card) => card.x > middle.x)
     && spread.cards.every((card) => card.x >= 0 && card.y >= 0 && card.x + card.width <= spread.width && card.y + card.height <= spread.height));
-  check('and a small one, or only a centre, is laid out the same way', ['A', 'A\n  B', outline].every((text) => { const one = layoutMindMap(parseOutline(text), 'spread'); return one.cards.length === parseOutline(text).children.length + 1 + (text === outline ? 1 : 0) && !overlaps(one.cards) && one.width > 0 && one.height > 0; }));
-  const places = (width) => layoutMindMap(large, 'spread', (_branch, id) => ({ width: id === '0.3.2' ? width : 120, height: 28 })).cards.map((card) => card.y).join();
+  check('and a small one, or only a centre, is laid out the same way', ['A', 'A\n  B', outline].every((text) => { const one = layoutMindMap(parseOutline(text), 'both'); return one.cards.length === parseOutline(text).children.length + 1 + (text === outline ? 1 : 0) && !overlaps(one.cards) && one.width > 0 && one.height > 0; }));
+  const places = (width) => layoutMindMap(large, 'both', (_branch, id) => ({ width: id === '0.3.2' ? width : 120, height: 28 })).cards.map((card) => card.y).join();
   check('a card growing under the pen sends no other to a new column', places(120) === places(160));
-  check('a file is spread unless it says otherwise, a note grows to the right', readMapOptions('', root, 'spread').side === 'spread' && readMapOptions('', root).side === 'right' && writeMapOptions('right', 'color', root, '', 'spread') === 'right' && writeMapOptions('spread', 'color', root) === 'spread');
+  // What Marco sent: five branches with thirty between them, growing to the right.
+  const exam = parseOutline(['CompTIA A+ Core 1 exam', ...[6, 8, 7, 3, 6].flatMap((count, a) => [`  Hardware and networks ${a}`, ...Array.from({ length: count }, (_, b) => `    Configuration and function of ${b}`)])].join('\n'));
+  const toRight = layoutMindMap(exam, 'right'), toLeft = layoutMindMap(exam, 'left');
+  check('a map that grows one way takes the width as well, and still grows that way', [toRight, toLeft].every((one) => one.width > one.height && !overlaps(one.cards)) && toRight.cards.every((card) => card.x >= toRight.cards[0].x) && toLeft.cards.every((card) => card.x <= toLeft.cards[0].x));
+  check('no wider than the note it is in, when there is an edge', layoutMindMap(exam, 'right', undefined, planColumns(exam, 'right', 1000)).width <= 1000);
+  const some = structuredClone(exam); some.children[1].folded = true;
+  const xs = (one) => one.cards.filter((card) => !card.id.startsWith('0.1.')).map((card) => card.x).join();
+  check('folding a branch leaves the others in their columns', xs(layoutMindMap(some, 'right')) === xs(toRight));
+  check('a small map keeps its curves', planColumns(root, 'right') === null);
+  check('a file grows to both sides unless it says otherwise, a note grows to the right', readMapOptions('', root, 'both').side === 'both' && readMapOptions('spread', root).side === 'both' && readMapOptions('', root).side === 'right' && writeMapOptions('right', 'color', root, '', 'both') === 'right');
   const closed = parseOutline(outline); foldAll(closed);
   const shut = shownIds(closed).length; foldAll(closed);
   check('everything folds at once, and opens again', shut === 4 && shownIds(closed).length === 5);
@@ -214,6 +223,14 @@ console.log('\nthe mind map block holds its words as a fence');
   check('a fold and the side are kept in the fence', map.getMarkdown().startsWith('```mindmap both folded=1\n') && !card(map, '0.0.0'));
   const again = make(map.getMarkdown());
   check('and read back from it', again.getMarkdown() === map.getMarkdown() && !card(again, '0.0.0'));
+  const rows = make('```mindmap tree\nRoot\n  A\n    B\n  C\n```');
+  const pointer = (type) => { const event = new dom.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0 }); event.pointerId = 1; return event; };
+  const pressCard = (id) => { card(rows, id).querySelector('.comet-mindmap-text').dispatchEvent(pointer('pointerdown')); dom.window.dispatchEvent(pointer('pointerup')); };
+  pressCard('0.0');
+  check('in the tree one press on a branch folds it', !card(rows, '0.0.0') && !rows.view.dom.querySelector('textarea'));
+  pressCard('0.0');
+  check('and the second of a double press writes in it, with the branch as it was', Boolean(card(rows, '0.0.0')) && rows.view.dom.querySelector('textarea')?.value === 'A' && rows.getMarkdown().startsWith('```mindmap tree\n'));
+  rows.destroy();
   again.setEditable(false);
   card(again, '0.0').querySelector('.comet-mindmap-fold').click();
   check('a map that is only read can be unfolded without changing the note', Boolean(card(again, '0.0.0')) && again.getMarkdown() === map.getMarkdown());

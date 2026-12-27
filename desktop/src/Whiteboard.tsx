@@ -349,6 +349,7 @@ function WhiteboardRichText({
   itemId,
   text,
   autoFocus,
+  focusAt,
   onAutoFocused,
   onChange,
   vault = "",
@@ -362,6 +363,8 @@ function WhiteboardRichText({
   itemId: string;
   text: string;
   autoFocus: boolean;
+  /** Where the box was pressed, for the caret; without it the caret goes to the end. */
+  focusAt: { current: Point | null };
   onAutoFocused: () => void;
   onChange: (next: string) => void;
   /** The board's workspace: typed places inside it (`folder/note.md`) become links to its files. */
@@ -482,7 +485,12 @@ function WhiteboardRichText({
       // A new mind map is written from its centre.
       const centre = editor.view.dom.querySelector<HTMLElement>("[data-mindmap-card]");
       if (centre) centre.focus({ preventScroll: true });
-      else editor.commands.focus("end", { scrollIntoView: false });
+      else {
+        const at = focusAt.current;
+        focusAt.current = null;
+        const pressed = at && editor.view.posAtCoords({ left: at.x, top: at.y });
+        editor.commands.focus(pressed ? pressed.pos : "end", { scrollIntoView: false });
+      }
     } catch {
       editor.view.dom.focus();
     }
@@ -1468,8 +1476,9 @@ export function Whiteboard({
       setPicked([created.id]);
       setEditing(type === "text" || mindmap ? created.id : "");
       if (type === "text" || type === "link" || mindmap) {
+        writeAt.current = null;
         setPendingCardFocusId(created.id);
-      }
+      } else if (type === "todo") setPendingTodoFocus({ itemId: created.id, entryId: null });
       return created.id;
     }
     return "";
@@ -1812,10 +1821,17 @@ export function Whiteboard({
     }
   };
 
+  /** Where on the screen the card was pressed to be written in: the caret goes there. */
+  const writeAt = useRef<Point | null>(null);
   /** Write in a card: its words take the keyboard until something else is pressed. */
-  const write = (item: WhiteboardItem) => {
+  const write = (item: WhiteboardItem, at: Point | null = null) => {
+    writeAt.current = at;
     if (item.type === "file" && !isSubject(item)) return;
     setPicked([item.id]);
+    if (item.type === "todo") {
+      setPendingTodoFocus({ itemId: item.id, entryId: item.todos?.at(-1)?.id ?? null });
+      return;
+    }
     setEditing(item.id);
     if (item.type === "shape") {
       window.setTimeout(() => stage.current?.querySelector<HTMLTextAreaElement>(`[data-whiteboard-id="${escapeAttr(item.id)}"] .shape-content textarea`)?.focus(), 0);
@@ -1834,7 +1850,7 @@ export function Whiteboard({
     event.preventDefault();
     event.stopPropagation();
     cleanupDrag.current?.();
-    if (document.activeElement instanceof HTMLElement && !event.currentTarget.contains(document.activeElement)) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement && document.activeElement !== event.currentTarget) document.activeElement.blur();
     setSelected("");
     setDeleting("");
     setEditing("");
@@ -1886,12 +1902,13 @@ export function Whiteboard({
       if (e.pointerId !== id) return;
       cleanup();
       // The first press on a card selects it; what it holds answers the next one.
-      if (movedYet || !already || event.shiftKey) swallowClick();
+      if (movedYet || event.shiftKey || (!already && card?.type !== "todo")) swallowClick();
       if (movedYet) shiftBy(ids, by);
       else if (!event.shiftKey) {
         if (onClick) onClick();
-        else if (card && before.length === 1 && already && (card.type === "text" || card.type === "shape" || isSubject(card))) {
-          write(card);
+        else if (card && (isSubject(card) || (card.type === "text" && !isMapCard(card)) ? !already || before.length === 1 : already && before.length === 1 && (card.type === "text" || card.type === "shape" || card.type === "todo"))) {
+          // Words are written in from the first press, where it was; a map and a shape are selected by it.
+          write(card, { x: e.clientX, y: e.clientY });
           // The branch that was pressed is the one that is written.
           if (isMapCard(card)) window.requestAnimationFrame(() => document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-mindmap-card]")?.focus({ preventScroll: true }));
         } else setPicked([item.id]);
@@ -2176,6 +2193,8 @@ export function Whiteboard({
     if (event.key === "Escape") {
       // Out of the words first, then out of the tool, then the selection.
       if (editing) { (document.activeElement as HTMLElement | null)?.blur?.(); setPicked([editing]); setEditing(""); return true; }
+      // A to-do gives the keyboard back to its card.
+      if ((event.target as Element | null)?.matches?.(".whiteboard-todo-input")) { (event.target as HTMLElement).blur(); return true; }
       if (isTyping(event.target) || shapeTool || placing) return false;
       if (hand || pen || arrowTool) { selectTool(); return true; }
       if (picked.length || selected) { setPicked([]); setSelected(""); setDeleting(""); return true; }
@@ -2200,9 +2219,9 @@ export function Whiteboard({
     const step = event.shiftKey ? 10 : 1;
     const by = { x: key === "arrowright" ? step : key === "arrowleft" ? -step : 0, y: key === "arrowdown" ? step : key === "arrowup" ? -step : 0 };
     if (!control && (by.x || by.y) && !(event.target as Element | null)?.closest?.(".whiteboard-item button")) { shiftBy(new Set(picked), by, "nudge"); return true; }
-    if (event.key === "Enter" && picked.length === 1 && !(event.target as Element | null)?.closest?.("button, a")) {
+    if (event.key === "Enter" && !placing && picked.length === 1 && !(event.target as Element | null)?.closest?.("button, a")) {
       const item = latest.current.items.find((one) => one.id === picked[0]);
-      if (item && (item.type === "text" || item.type === "shape" || isSubject(item))) { write(item); return true; }
+      if (item && (["text", "shape", "todo"].includes(item.type) || isSubject(item))) { write(item); return true; }
     }
     return false;
   };
@@ -2928,7 +2947,8 @@ export function Whiteboard({
                   onPointerDown={(event) => {
                     if (event.button !== 0) return;
                     const pressed = event.target as Element;
-                    if (isEditing && !arrowTool) { event.stopPropagation(); return; }
+                    // The strip beside the title still drags a card that is being written.
+                    if (isEditing && !arrowTool && !pressed.matches(".whiteboard-title-row")) { event.stopPropagation(); return; }
                     // The controls inside a card answer the press themselves; the card is only selected by it.
                     if (!arrowTool && pressed.closest(item.type === "link" ? "button,input" : "button,input,textarea,select,a,.comet-link-embed")) {
                       if (!isPicked) setPicked([item.id]);
@@ -3186,6 +3206,7 @@ export function Whiteboard({
                           itemId={item.id}
                           text={noteText}
                           autoFocus={pendingCardFocusId === item.id}
+                          focusAt={writeAt}
                           onAutoFocused={() => setPendingCardFocusId(null)}
                           onChange={(text) => {
                             noteWritten.current = performance.now();
@@ -3231,6 +3252,7 @@ export function Whiteboard({
                         itemId={item.id}
                         text={item.text}
                         autoFocus={pendingCardFocusId === item.id}
+                        focusAt={writeAt}
                         onAutoFocused={() => setPendingCardFocusId(null)}
                         onChange={(nextText) => update(item.id, { text: nextText }, `text:${item.id}`)}
                         vault={vault}

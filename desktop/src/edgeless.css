@@ -70,6 +70,9 @@
 .whiteboard .whiteboard-item:hover { --ring: 0 0 0 calc(1.5px / var(--z)) color-mix(in srgb, var(--accent) 45%, transparent); }
 .whiteboard .whiteboard-item:is(.is-picked, .is-editing, .is-target) { --ring: 0 0 0 calc(2px / var(--z)) var(--accent); }
 .whiteboard .whiteboard-item.is-editing { cursor: text; }
+.whiteboard .whiteboard-item.is-editing > .whiteboard-title-row { cursor: grab; }
+/* As wide as the title, so the rest of the strip is free to drag the card by. */
+.whiteboard .whiteboard-title-row .whiteboard-title-input { width: 0; min-width: 100%; }
 /* Words wait until the card is written in, so a press anywhere on it can move it. */
 .whiteboard .whiteboard-item:not(.is-editing) > :is(.whiteboard-text-body, .shape-content), .whiteboard .whiteboard-item > img { pointer-events: none; }
 .whiteboard .shape-content textarea { position: relative; field-sizing: content; flex: 0 1 auto; width: 82%; max-height: 90%; text-align: center; font-size: calc(13px * var(--interface-text-scale, 1)); }
@@ -145,7 +148,7 @@
 .edgeless-join { position: absolute; z-index: 4; display: none; width: 22px; height: 22px; margin: -11px; padding: 0; border: 0; background: none; cursor: crosshair; touch-action: none; transform: scale(calc(1 / var(--z))); }
 .edgeless-join::after { position: absolute; inset: 6px; border-radius: 50%; background: var(--accent); opacity: .55; content: ""; transition: inset .12s ease, opacity .12s ease; }
 .edgeless-join:hover::after, .edgeless-join:focus-visible::after { inset: 3px; opacity: 1; }
-.is-alone:not(.is-editing) > .edgeless-join { display: block; }
+.is-alone:not(.is-mindmap.is-editing) > .edgeless-join { display: block; }
 .edgeless-join.is-top { top: calc(-14px / var(--z)); left: 50%; }
 .edgeless-join.is-right { top: 50%; left: calc(100% + 14px / var(--z)); }
 .edgeless-join.is-bottom { top: calc(100% + 14px / var(--z)); left: 50%; }

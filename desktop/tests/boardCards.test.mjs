@@ -339,9 +339,10 @@ const todoItem = () => current.items.find((item) => item.type === 'todo');
   );
   await click(anchors[1]);
   check('clicking a link opens it', opened.length === 1 && opened[0] === 'https://example.org/notes' && document.activeElement !== input());
-  const press = new dom.window.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 });
+  const press = new dom.window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
   await fire(todoCard().querySelector('.whiteboard-todo-shown span'), press);
-  check('clicking the words edits the to-do', document.activeElement === input() && press.defaultPrevented);
+  // On the click: the card's own press cancels the mousedown a browser would send.
+  check('clicking the words edits the to-do', document.activeElement === input());
 
   // Link the selected words through the card's Link button.
   await type(input(), 'Read the guide');

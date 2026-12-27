@@ -165,8 +165,6 @@ export function WhiteboardTodoText({
     if (event.button !== 0 || (event.target as Element).closest("a")) return;
     const field = input.current;
     if (!field) return;
-    // Otherwise the press would move focus to the page and straight back out.
-    event.preventDefault();
     const caret = shown.current
       ? textOffsetAt(shown.current, event.clientX, event.clientY, value.length)
       : value.length;
@@ -211,7 +209,8 @@ export function WhiteboardTodoText({
       <div
         ref={shown}
         className={`whiteboard-todo-shown${!editing && !value ? " is-empty" : ""}`}
-        onMouseDown={startEditing}
+        // On the click, not the press: a press that moves drags the card.
+        onClick={startEditing}
       >
         {live
           ? [

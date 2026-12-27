@@ -9,6 +9,7 @@ console.log('\nwhiteboard interactions');
 const dom=new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>',{pretendToBeVisual:true,url:'https://comet-whiteboard.test/'});
 globalThis.window=dom.window;globalThis.document=dom.window.document;globalThis.localStorage=dom.window.localStorage;globalThis.Node=dom.window.Node;globalThis.HTMLElement=dom.window.HTMLElement;globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 Object.defineProperty(globalThis,'navigator',{value:dom.window.navigator,configurable:true});
+dom.window.HTMLElement.prototype.attachEvent=function(name,listener){this.addEventListener(name.replace(/^on/,''),listener);};dom.window.HTMLElement.prototype.detachEvent=function(name,listener){this.removeEventListener(name.replace(/^on/,''),listener);};
 let current=newWhiteboard(), changes=0, rejectChange=false;function Harness(){const [board,setBoard]=useState(current);return React.createElement(Whiteboard,{board,name:'Canvas',path:'vault/Canvas.comet-whiteboard',saveState:'saved',onChange(next){changes++;if(rejectChange)return false;current=next;setBoard(next);return true;},onRename(){},onRetry(){}});}
 const root=createRoot(document.getElementById('root'));await act(async()=>root.render(React.createElement(Harness)));
 const click=async element=>act(async()=>element.dispatchEvent(new dom.window.MouseEvent('click',{bubbles:true,cancelable:true})));
@@ -17,6 +18,12 @@ const pointer=(type,x,y)=>{const event=new dom.window.MouseEvent(type,{bubbles:t
 const fire=async(element,event)=>act(async()=>element.dispatchEvent(event));
 const put=async name=>{await click(button(name));await act(async()=>window.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true})));};
 await put('Note');await put('To-do');
+check('a new to-do is ready to be typed in',document.activeElement.matches('.whiteboard-todo-input'));
+{const press=async element=>{const down=pointer('pointerdown',100,100);await fire(element,down);await fire(window,pointer('pointerup',100,100));if(!down.defaultPrevented)throw Error('the card did not take the press');await click(element);};
+const card=type=>document.querySelector(`.whiteboard-${type}`);
+await press(card('text'));check('one press on a text box writes in it',card('text').classList.contains('is-editing')&&card('text').contains(document.activeElement));
+await press(card('todo').querySelector('.whiteboard-todo-shown'));check('one press on a to-do writes in it',document.activeElement.matches('.whiteboard-todo-input')&&!card('text').classList.contains('is-editing'));
+await act(async()=>document.activeElement.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})));check('Escape gives the keys back to its card',!document.activeElement.matches('.whiteboard-todo-input')&&card('todo').classList.contains('is-picked'));}
 check('new whiteboard items are spaced apart',current.items.length===2 && (current.items[0].x!==current.items[1].x || current.items[0].y!==current.items[1].y));
 const stage=document.querySelector('.whiteboard-stage');stage.setPointerCapture=()=>{};Object.defineProperty(stage,'offsetWidth',{value:500});stage.getBoundingClientRect=()=>({left:0,top:0,width:500,height:400});stage.scrollLeft=200;stage.scrollTop=200;
 await click(button('Hand'));await fire(stage,pointer('pointerdown',300,250));await fire(stage,pointer('pointermove',240,200));await fire(stage,pointer('pointerup',240,200));await click(button('Select'));
@@ -26,7 +33,7 @@ await fire(document.querySelector('.whiteboard-todo'),right('pointerdown',300,25
 check('a drag with the right button moves the canvas, from a card too',stage.scrollLeft===230&&stage.scrollTop===220);
 document.elementFromPoint=()=>document.querySelector('.whiteboard-todo');await fire(document.querySelector('[aria-label="Connect text to another item"]'),pointer('pointerdown',100,100));await fire(window,pointer('pointermove',200,200));await fire(window,pointer('pointerup',200,200));
 check('dragging a connection dot links whiteboard items', current.connections.length===1 && !!document.querySelector('[aria-label="Select a connection"]'));
-const css=readFileSync('src/index.css','utf8');const canvasCss=readFileSync('src/edgeless.css','utf8');check('a selected card shows one still connection point on each side',document.querySelectorAll('.whiteboard-todo > .edgeless-join').length===4&&/\.is-alone:not\(\.is-editing\) > \.edgeless-join \{ display: block; \}/.test(canvasCss));
+const css=readFileSync('src/index.css','utf8');const canvasCss=readFileSync('src/edgeless.css','utf8');check('a selected card shows one still connection point on each side',document.querySelectorAll('.whiteboard-todo > .edgeless-join').length===4&&/\.is-alone:not\(\.is-mindmap\.is-editing\) > \.edgeless-join \{ display: block; \}/.test(canvasCss));
 {const before=current;await click(button('Note'));
 check('choosing a note only takes it in hand',current===before&&!!document.querySelector('.whiteboard-shape-hint'));
 await fire(stage,pointer('pointerdown',100,50));await fire(stage,pointer('pointermove',400,250));await fire(stage,pointer('pointerup',400,250));const put=current.items.at(-1);

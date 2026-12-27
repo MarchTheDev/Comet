@@ -27,7 +27,7 @@ function player(video: VideoLink, onDismiss: () => void): HTMLElement {
     wrap.appendChild(inner);
     const root = createRoot(inner);
     roots.set(wrap, root);
-    root.render(createElement(VideoPlayer, { url: video.url, name: "Linked video" }));
+    root.render(createElement(VideoPlayer, { url: video.url, name: "Linked video", embedded: true }));
   }
   const dismiss = document.createElement("button");
   dismiss.type = "button";

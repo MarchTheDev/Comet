@@ -579,6 +579,49 @@ function collapseRedundantAutolinks(markdown: string): string {
   }
   return changed ? lines.join("\n") : markdown;
 }
+/**
+ * A picture is a block of its own, but Markdown writes it inside a paragraph.
+ * Left there the note holds something its own rules forbid: it was drawn with
+ * empty room around it, and undoing a change to it failed. The words before and
+ * after it become paragraphs beside it.
+ */
+function liftPictures(node: JSONContent): JSONContent {
+  if (!node.content?.length) return node;
+  const content: JSONContent[] = [];
+  for (const child of node.content) {
+    if ((child.type !== "paragraph" && child.type !== "heading") || !child.content?.some((part) => part.type === "image")) { content.push(liftPictures(child)); continue; }
+    let words: JSONContent[] = [];
+    const flush = () => {
+      const blank = (part?: JSONContent) => part?.type === "hardBreak" || (part?.type === "text" && !part.text?.trim());
+      while (blank(words[0])) words.shift();
+      while (blank(words[words.length - 1])) words.pop();
+      const first = words[0], last = words[words.length - 1];
+      if (first?.type === "text") words[0] = { ...first, text: first.text!.trimStart() };
+      if (last?.type === "text") words[words.length - 1] = { ...last, text: (last === first ? words[0] : last).text!.trimEnd() };
+      if (words.length) content.push({ ...child, content: words });
+      words = [];
+    };
+    for (const part of child.content) {
+      if (part.type !== "image") { words.push(part); continue; }
+      flush();
+      // A list item begins with a paragraph, even when all it holds is a picture.
+      if (!content.length && (node.type === "listItem" || node.type === "taskItem")) content.push({ type: "paragraph" });
+      content.push(part);
+    }
+    flush();
+  }
+  return { ...node, content };
+}
+
+/** The way back, for writing: a list item that is only a picture is `- ![…](…)`. On the line below its dash it would be read as words. */
+function lowerPictures(node: JSONContent): JSONContent {
+  if (!node.content?.length) return node;
+  const [first, second, ...rest] = node.content;
+  if ((node.type === "listItem" || node.type === "taskItem") && first.type === "paragraph" && !first.content?.length && second?.type === "image")
+    return { ...node, content: [{ ...first, content: [second] }, ...rest.map(lowerPictures)] };
+  return { ...node, content: node.content.map(lowerPictures) };
+}
+
 function installCometMarkdownBlankLineRules(): void {
   const proto = MarkdownManager.prototype as unknown as InternalMarkdownManager;
   if (proto.__cometBlankLinesPatched) return;
@@ -598,7 +641,7 @@ function installCometMarkdownBlankLineRules(): void {
       docOrContent.type === "doc" &&
       Array.isArray(docOrContent.content)
     ) {
-      const blocks = docOrContent.content;
+      const blocks = docOrContent.content.map(lowerPictures);
       const items = blocks.map((child, idx) => {
         const rendered = this.renderNodeToMarkdown(child, docOrContent, idx, 0);
         const isEmptyParagraph =
@@ -637,7 +680,7 @@ function installCometMarkdownBlankLineRules(): void {
     const prevRoot = this.__cometRootParseActive;
     this.__cometRootParseActive = true;
     try {
-      return origParse.call(this, normalizeEmptyListMarkersForParse(markdown));
+      return liftPictures(origParse.call(this, normalizeEmptyListMarkersForParse(markdown)));
     } finally {
       this.__cometRootParseActive = prevRoot;
     }
@@ -702,6 +745,9 @@ export const cometLinkExtension = Link.extend({
   // besides the web: a folder or a file of this computer, written as it is typed (`C:\Users\…`, `%APPDATA%\…`, `~/Documents`, `/home/…`) or as a `file:` address
   isAllowedUri: (url, context) => context.defaultValidate(url) || /^file:\/\/\//i.test(url) || /^[A-Za-z]:[\\/]/.test(url) || /^%[^%\s]+%/.test(url) || url.startsWith("~/") || /^\/(?:Users|home|Volumes|Applications|Library|System|private|mnt|media|tmp|var|etc|opt|usr|srv|root)(?:\/|$)/.test(url),
   autolink: true,
+  // "guide.md" and "main.rs" are names of files, though .md and .rs are countries' web addresses too.
+  // The rest is the extension's own rule: no bare number addresses, no word without a dot.
+  shouldAutoLink: (text) => /^[a-z][a-z0-9+.-]*:/i.test(text) || (text.includes(".") && !/^\d{1,3}(?:\.\d{1,3}){3}(?:[/?#:]|$)/.test(text) && !/^[^/@]+\.(?:md|rs|py|sh|pl|ps|zip|mov)$/i.test(text)),
   linkOnPaste: true,
   markdownLinks: true,
   HTMLAttributes: { rel: "noopener noreferrer nofollow", target: null },

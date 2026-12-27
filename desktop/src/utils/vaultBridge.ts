@@ -87,9 +87,9 @@ export async function moveEntry(vault: string, path: string, folder: string): Pr
   return isSamplePath(vault) ? sampleVault.move(path, folder) : invoke<string>("move_entry", { vault, path, folder });
 }
 
-export async function importFile(vault: string, src: string, dest: string): Promise<void> {
+export async function importFile(vault: string, src: string, dest: string, name = fileName(src)): Promise<void> {
   if (isSamplePath(vault)) throw new Error("Use the browser file picker to add files to the sample.");
-  await invoke("copy_asset", { vault, src, dest: joinPath(dest, fileName(src)) });
+  await invoke("copy_asset", { vault, src, dest: joinPath(dest, name) });
 }
 
 export async function deleteEntry(vault: string, path: string): Promise<void> {

@@ -40,6 +40,11 @@ saved out as one.
 spreadsheets (`.xlsx`, `.xlsm` and `.ods`, with formulas shown beside their
 values), and EPUB books in a built-in reader.
 
+**In a note:** Drop a picture, a PDF, a video or a song into a note, or choose
+one from the `/` menu. Pictures and PDFs can be resized, a PDF can show only
+some of its pages, and players fold to one line. They are ordinary Markdown
+pictures; files from elsewhere are copied to `Attachments`.
+
 **Write:** Notes carry tables, to-do lists, equations and mind maps, and two
 menus that appear as you type: `/` for blocks (headings, lists, quotes, tables,
 mind maps, code, dividers) and `@` for linking other notes, tags and dates. A

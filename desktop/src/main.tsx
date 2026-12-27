@@ -4,6 +4,7 @@ import App from "./App";
 import "./index.css";
 import "./edgeless.css";
 import "./panes.css";
+import "./noteMedia.css";
 import { startEnterGuard } from "./utils/enterGuard";
 import { startTypingLog } from "./utils/typingLog";
 import { startFullScreenKey } from "./utils/windowChrome";

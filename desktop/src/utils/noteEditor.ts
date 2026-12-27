@@ -4,7 +4,7 @@ import { CometTriggerMenus } from "../../../shared/ts/triggerMenus";
 import { FindInNote } from "./findInNote";
 import { LinkEmbeds, openExternalWebUrl, SystemPaths, type SystemPathWorkspace } from "./linkEmbeds";
 import { cometLinkExtension, CometMindMap, noteBlockExtensions } from "./noteExtensions";
-import { noteImage } from "./noteImage";
+import { mediaMenuItems, noteMedia, type NoteFiles } from "./noteMedia";
 import { richTextExtensions } from "./richText";
 import { templateItems } from "./templates";
 import { workspaceMentionItems } from "./triggerItems";
@@ -19,6 +19,7 @@ export interface NoteHost {
   entries: () => Entry[];
   metadata: () => WorkspaceMeta;
   paths: () => SystemPathWorkspace | null;
+  files?: NoteFiles;
 }
 
 /** The whole note editor: the note in the main pane and the one beside it are written the same way. */
@@ -31,12 +32,13 @@ export const noteEditorExtensions = (host: NoteHost) => [
   CometTriggerMenus.configure({
     getMentions: () => workspaceMentionItems(host.entries(), host.metadata(), host.note(), host.vault()),
     getTemplates: () => templateItems(host.vault(), host.entries()),
+    getMedia: host.files && ((editor) => mediaMenuItems(editor, host.note, host.files!)),
   }),
   ...richTextExtensions,
   VideoEmbeds.configure({ getScope: () => host.note() || "__note__" }),
   LinkEmbeds.configure({ getScope: () => host.note() || "__note__", onOpenUrl: (href) => openExternalWebUrl(href) }),
   SystemPaths.configure({ getWorkspace: host.paths }),
-  noteImage(() => ({ vault: host.vault(), note: host.note() })),
+  noteMedia(() => ({ vault: host.vault(), note: host.note(), entries: host.entries() }), () => host.files),
   FindInNote,
   Markdown,
 ];

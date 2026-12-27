@@ -7,6 +7,8 @@ import { LinkedFrom, NoteOutline } from "./NoteLinks";
 import { fitsBeside, SidePane, type SideFile } from "./SidePane";
 import { TabBar, type TabItem } from "./TabBar";
 import { noteEditorExtensions, type NoteHost } from "./utils/noteEditor";
+import { linkForPath, noteAsset, opensInComet, type NoteFiles } from "./utils/noteMedia";
+import { MEDIA_EXTENSIONS } from "../../shared/ts/noteMedia";
 import { arranging, cancelLift, clearArrangement, dropZone, liftForDrag, nearestRestingRow, restRect, restingRow, settleArrangement, showArrangement, hideDragGhost } from "./utils/arrange";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
@@ -64,7 +66,7 @@ import { UploadProgress, type UploadInfo } from "./UploadProgress";
 import { ensureSampleStorageCapacity, streamDroppedFile } from "./utils/droppedUpload";
 import { MediaView } from "./MediaView";
 import { isEmbedDismissed, openExternalWebUrl, setEmbedDismissed, showSystemPath, type SystemPathWorkspace } from "./utils/linkEmbeds";
-import { fileUrlToPath, systemPath } from "./utils/systemPaths";
+import { fileUrlToPath, findKnownPaths, systemPath } from "./utils/systemPaths";
 import { SearchDialog, type Command } from "./SearchDialog";
 import { TagDialog } from "./TagDialog";
 import { fileKind, isPageFile, isTextFile } from "./utils/fileTypes";
@@ -99,6 +101,7 @@ import { clearSession, readOpenTabs, readSampleSelection, readSession, saveOpenT
 import {
   buildTree,
   fileName,
+  freeFilePath,
   freePath,
   isMarkdown,
   isPathInside,
@@ -426,10 +429,7 @@ function App() {
    * things — a note in the editor, a folder as a folder.
    */
   const workspaceFileMapRef = useRef<{ vault: string; entries: Entry[]; map: Map<string, string> } | null>(null);
-  const pathWorkspaceFor = (here: () => string): SystemPathWorkspace => ({
-    resolve: (place) => {
-      const vault = vaultRef.current;
-      if (!vault) return null;
+  const workspaceFiles = (vault: string): Map<string, string> => {
       const list = entriesRef.current;
       const cached = workspaceFileMapRef.current;
       let map = cached && cached.vault === vault && cached.entries === list ? cached.map : null;
@@ -441,6 +441,14 @@ function App() {
         }
         workspaceFileMapRef.current = { vault, entries: list, map };
       }
+      return map;
+  };
+  const pathWorkspaceFor = (here: () => string): SystemPathWorkspace => ({
+    find: (text) => vaultRef.current ? findKnownPaths(text, vaultRef.current, workspaceFiles(vaultRef.current)) : [],
+    resolve: (place) => {
+      const vault = vaultRef.current;
+      if (!vault) return null;
+      const map = workspaceFiles(vault);
       const inside = (value: string): string | null => {
         const parts: string[] = [];
         for (const part of value.split("/")) {
@@ -686,8 +694,13 @@ function App() {
   }, []);
   const updateSettings = useCallback((patch: Partial<Settings>) => setSettings((previous) => ({ ...previous, ...patch })), []);
 
+  const noteFilesRef = useRef<NoteFiles | null>(null);
   const noteHost = useMemo<NoteHost>(() => ({
     note: () => selectedRef.current, vault: () => vaultRef.current, entries: () => entriesRef.current, metadata: () => metaRef.current, paths: () => pathWorkspaceRef.current,
+    files: {
+      save: (files, folder) => noteFilesRef.current!.save(files, folder), pick: (kind) => noteFilesRef.current!.pick(kind),
+      hover: () => noteFilesRef.current!.hover(), open: (path) => noteFilesRef.current!.open(path),
+    },
   }), []);
   const extensions = useMemo(() => noteEditorExtensions(noteHost), [noteHost]);
   const sideHost = useMemo(() => ({ ...noteHost, paths: () => sidePaths.current }), [noteHost]);
@@ -718,8 +731,9 @@ function App() {
     // Ctrl with a press selects the block in the editor; that is not someone selecting words.
     if (!event.ctrlKey && !event.metaKey && selection && !selection.isCollapsed) return;
     const href = link.getAttribute("href") || "";
-    const notePath = resolveVaultAsset(vaultRef.current, from, href);
-    if (notePath && isMarkdown(notePath)) {
+    const notePath = noteAsset({ vault: vaultRef.current, note: from, entries: entriesRef.current }, href);
+    if (notePath && entriesRef.current.some((entry) => entry.path === notePath && entry.kind === "folder")) { showFolderRef.current(notePath); return; }
+    if (notePath && opensInComet(notePath, entriesRef.current)) {
       openNote(notePath, event);
       return;
     }
@@ -1442,13 +1456,13 @@ function App() {
     handle.onlostpointercapture = () => { handle.onpointermove = null; handle.onlostpointercapture = null; try { localStorage.setItem("comet:split-width", String(last)); } catch {} };
   };
   /** A link followed with Ctrl (or Cmd) opens in a new tab, as in a browser. */
-  const openLinked = (path: string, event: MouseEvent) => { if (event.ctrlKey || event.metaKey) void openInTab("note", path); else void selectNote(path); };
+  const openLinked = (path: string, event: MouseEvent) => { if (event.ctrlKey || event.metaKey) void openInTab(viewOfFile(path), path); else void selectNote(path); };
   // The middle button opens a file, a folder or a link to a note in a new tab.
   const middlePath = (event: MouseEvent) => {
     const target = event.target as Element;
     if (event.button !== 1 || target.closest(".whiteboard")) return null;
     const place = target.closest<HTMLElement>("[data-open-path], [data-workspace-path], .tree-row[data-tree-path]"), link = target.closest("a");
-    const path = place ? place.dataset.openPath ?? place.dataset.workspacePath ?? place.dataset.treePath : link ? resolveVaultAsset(vaultRef.current, link.closest(".split-side") ? sideRef.current : selectedRef.current, link.getAttribute("href") ?? "") : null;
+    const path = place ? place.dataset.openPath ?? place.dataset.workspacePath ?? place.dataset.treePath : link ? noteAsset({ vault: vaultRef.current, note: link.closest(".split-side") ? sideRef.current : selectedRef.current, entries }, link.getAttribute("href") ?? "") : null;
     return entries.find((entry) => entry.path === path) ?? null;
   };
 
@@ -1767,9 +1781,12 @@ function App() {
       const raw = linkValue.trim();
       // a folder or a file of this computer: saved with the path as typed
       // ([Path](C:\Users\…)), and opened in the file manager when clicked
-      const place = systemPath(raw);
+      const typed = systemPath(raw);
+      const known = linkForPath({ vault: vaultRef.current, note: current === editorRef.current ? selectedRef.current : sideRef.current, entries: entriesRef.current }, raw);
+      // An address with a space in it is no Markdown link, so such a path is written as a `file:` address.
+      const place = known?.href ?? typed;
       if (place) {
-        if (current.state.selection.empty && !current.isActive("link")) current.chain().focus().insertContent({ type: "text", text: raw.replace(/^["']|["']$/g, ""), marks: [{ type: "link", attrs: { href: place } }] }).unsetMark("link").run();
+        if (current.state.selection.empty && !current.isActive("link")) current.chain().focus().insertContent({ type: "text", text: known?.label ?? raw.replace(/^["']|["']$/g, ""), marks: [{ type: "link", attrs: { href: place } }] }).unsetMark("link").run();
         else if (current.isActive("link")) current.chain().focus().extendMarkRange("link").setLink({ href: place }).run();
         else current.chain().focus().setLink({ href: place }).run();
         setLinkOpen(false);
@@ -2297,10 +2314,11 @@ function App() {
     finishUpload(id, imported, errors);
   }, [flushAll, refresh, beginUpload, updateUpload, finishUpload]);
 
-  const importBrowserFiles = async (files: File[], folder: string) => {
-    const vault = vaultRef.current;
-    if (!files.length || !isPathInside(folder, vault)) return;
-    const id = beginUpload(files.length); if (!id) return; let imported = 0;
+  /** `forNote`: a name that is taken gets a number, and the workspace stays folded as it is. Gives the paths the files got. */
+  const importBrowserFiles = async (files: File[], folder: string, forNote = false): Promise<string[]> => {
+    const vault = vaultRef.current, saved: string[] = [];
+    if (!files.length || !isPathInside(folder, vault)) return saved;
+    const id = beginUpload(files.length); if (!id) return saved; let imported = 0;
     const errors: string[] = [];
     const readFile = (file: File, asDataUrl: boolean): Promise<ArrayBuffer | string> => new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -2327,7 +2345,9 @@ function App() {
                 const baseLabel = yt?.kind === "youtube" ? `YouTube - ${yt.id}` : host;
                 const stamp = new Date().toISOString().replace(/[:.]/g, "-");
                 const suffix = globalThis.crypto?.randomUUID?.().slice(0, 6) ?? Math.random().toString(36).slice(2, 8);
-                await createNote(vault, joinPath(folder, `${baseLabel} - ${stamp}-${suffix}.url`), serializeShortcut(shortcutUrl));
+                const shortcut = joinPath(folder, `${baseLabel} - ${stamp}-${suffix}.url`);
+                await createNote(vault, shortcut, serializeShortcut(shortcutUrl));
+                saved.push(shortcut);
                 imported++;
                 updateUpload(id, { completed: imported });
                 continue;
@@ -2336,7 +2356,7 @@ function App() {
           }
           const checked = validEntryName(file.name, "file");
           if (checked.error) throw new Error(checked.error);
-          const path = joinPath(folder, checked.name);
+          const path = forNote ? freeFilePath(folder, checked.name, await listVault(vault)) : joinPath(folder, checked.name);
           if (isSamplePath(vault)) {
             const text = isTextFile(file.name) || isPageFile(file.name);
             ensureSampleStorageCapacity(file.size, text, localStorage);
@@ -2356,15 +2376,51 @@ function App() {
           } else {
             await streamDroppedFile(file, vault, path, invoke, (loaded, bytes) => updateUpload(id, { phase: "copying", loaded, bytes }), () => vaultRef.current === vault);
           }
-          imported++; updateUpload(id, { completed: imported });
+          saved.push(path); imported++; updateUpload(id, { completed: imported });
         } catch (error) { errors.push(`${file.name}: ${errorMessage(error)}`); }
       }
       if (vaultRef.current === vault) {
-        await refresh(vault); setExpanded((previous) => new Set([...previous, folder]));
+        await refresh(vault); if (!forNote) setExpanded((previous) => new Set([...previous, folder]));
       }
       if (isSamplePath(vault) && !sampleVault.isPersisted()) errors.push("Browser storage is full or unavailable; sample changes last only for this session.");
     } catch (error) { errors.push(`Couldn't import: ${errorMessage(error)}`); }
     finishUpload(id, imported, errors);
+    // In the note the file itself shows that it is there.
+    if (forNote && !errors.length) setUploads((previous) => previous.filter((item) => item.id !== id));
+    return vaultRef.current === vault ? saved : [];
+  };
+
+  /** Where files that are put in a note from elsewhere are kept. */
+  const attachments = () => joinPath(vaultRef.current, "Attachments");
+  noteFilesRef.current = {
+    hover: () => showDropIndicator(null),
+    open: (path) => void selectNote(path),
+    save: (files, folder) => importBrowserFiles(files, folder ?? attachments(), true),
+    pick: async (kind) => {
+      const vault = vaultRef.current, extensions = MEDIA_EXTENSIONS[kind];
+      if (isSamplePath(vault)) {
+        const files = await new Promise<File[]>((resolve) => {
+          const input = Object.assign(document.createElement("input"), { type: "file", multiple: true, accept: extensions.map((extension) => `.${extension}`).join(",") });
+          const done = () => { input.remove(); resolve([...(input.files ?? [])]); };
+          input.addEventListener("change", done); input.addEventListener("cancel", done);
+          input.hidden = true; document.body.append(input); input.click();
+        });
+        return importBrowserFiles(files, attachments(), true);
+      }
+      const added: string[] = [];
+      try {
+        const chosen = await open({ directory: false, multiple: true, title: "Add to the note", filters: [{ name: { image: "Pictures", pdf: "PDF documents", video: "Videos", audio: "Music" }[kind], extensions }] });
+        for (const path of chosen ? [chosen].flat() : []) {
+          // A file of the workspace is shown from where it is.
+          if (isPathInside(path, vault)) { added.push(path); continue; }
+          const copy = freeFilePath(attachments(), fileName(path), await listVault(vault));
+          await importFile(vault, path, attachments(), fileName(copy));
+          added.push(copy);
+        }
+      } catch (error) { setNotice(`Couldn't add the file: ${errorMessage(error)}`); }
+      if (added.length) await refresh(vault);
+      return vaultRef.current === vault ? added : [];
+    },
   };
 
   const importLink = async (url: string, folder: string) => {
@@ -3180,7 +3236,7 @@ function App() {
           <div className={`split-side-place${side ? " is-open" : ""}`} style={{ "--split-width": `${sideWidth}%` } as CSSProperties}>
             {side && <SidePane key={side} path={side} vault={vaultPath} entries={entries} host={sideHost} file={sideFile} queue={sideQueue.current} saveState={sideSaveState} readOnly={quitPending} spellcheck={settings.spellcheck} autoCoverArt={settings.autoCoverArt}
                 find={find?.pane === "side" ? find.asked : 0} onFind={() => askFind("side")} onFindClose={() => setFind(null)} bubbleHidden={bubbleHidden} onAddLink={openLink}
-                onFollow={(event, from) => followNoteLink(event, from, (path, press) => press.ctrlKey || press.metaKey ? void openInTab("note", path) : void openBeside(path))} onOpen={(path, press) => press.ctrlKey || press.metaKey ? void openInTab("note", path) : void openBeside(path)}
+                onFollow={(event, from) => followNoteLink(event, from, (path, press) => press.ctrlKey || press.metaKey ? void openInTab(viewOfFile(path), path) : void openBeside(path))} onOpen={(path, press) => press.ctrlKey || press.metaKey ? void openInTab(viewOfFile(path), path) : void openBeside(path)}
                 onOpenExternal={(path) => void invoke("open_vault_file", { vault: vaultPath, path }).catch((error) => setNotice(`Couldn't open file: ${errorMessage(error)}`))}
                 onSwap={() => void selectNote(side)} onMenu={entryContext} onClose={() => void closeSide()} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} />}
           </div>
@@ -3255,6 +3311,7 @@ function App() {
           <button role="menuitem" type="button" onClick={() => openTags(contextMenu.node!.path)}><Tag size={16} /> Edit tags</button>
           {contextMenu.node.kind === "file" && <button role="menuitem" type="button" onClick={() => void duplicateEntry(contextMenu.node!)}><Copy size={16} /> Duplicate</button>}
           {contextMenu.node.path === surfaceNote && <button role="menuitem" type="button" title="The note keeps its own edgeless too" onClick={() => void saveEdgelessAsFile(contextMenu.node!.path)}><FilePlus2 size={16} /> Save edgeless as a file</button>}
+          <button role="menuitem" type="button" title="The place in this workspace. Paste it in a note to link to it" onClick={() => { const path = relativePath(contextMenu.node!.path, vaultPath); setContextMenu(null); void navigator.clipboard?.writeText(path).then(() => setNotice("Comet path copied. Paste it in a note to link to it.")).catch(() => setNotice("Couldn't copy the path.")); }}><Link2 size={16} /> Copy Comet path</button>
           {contextMenu.node.kind === "file" && <button role="menuitem" type="button" onClick={() => { const path = contextMenu.node!.path; setContextMenu(null); void navigator.clipboard?.writeText(path).then(() => setNotice("Path copied.")).catch(() => setNotice("Couldn't copy the path.")); }}><Link2 size={16} /> Copy path</button>}
 
           <button role="menuitem" type="button" onClick={() => { setMoveDialog(contextMenu.node!); setMoveFolder(parentPath(contextMenu.node!.path) || vaultPath); setContextMenu(null); }}><FolderOpen size={16} /> Move to…</button>

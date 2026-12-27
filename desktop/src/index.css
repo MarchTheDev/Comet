@@ -4493,6 +4493,7 @@ button.whiteboard-file-head { touch-action: none; }
 .comet-trigger-hint { flex: 0 1 auto; overflow: hidden; color: var(--text-muted); font-size: calc(10.5px * var(--interface-text-scale, 1)); text-overflow: ellipsis; white-space: nowrap; }
 /* The `/` menu names its blocks and nothing more: the one-line hint belongs
    to the `@` menu, where it says what a mention would insert. */
+.comet-trigger-menu:not(.is-slash) { width: 320px; }
 .comet-trigger-menu.is-slash .comet-trigger-hint:not(.is-keys) { display: none; }
 .comet-trigger-hint.is-keys { flex: 0 0 auto; margin-left: auto; color: var(--text-muted); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: calc(10px * var(--interface-text-scale, 1)); }
 .comet-trigger-chevron { flex: 0 0 auto; color: var(--text-muted); font-size: 13px; line-height: 1; }

@@ -129,6 +129,8 @@ const BY_ID: Record<string, BlockIconName> = {
   audio: "audio",
   file: "file",
   embed: "embed",
+  video: "embed",
+  pdf: "file",
   bookmark: "bookmark",
   notelink: "notelink",
   date: "date",

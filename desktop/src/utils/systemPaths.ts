@@ -102,6 +102,46 @@ export function findWorkspacePathCandidates(text: string): WorkspacePathCandidat
   return found;
 }
 
+const NEXT_PATH = new RegExp(`\\s"?${START}`, "i");
+/** A path that is all there is on its line and ends in a file ending keeps the spaces in it: `C:\My notes\Rome trip.pdf`. */
+function aloneOnLine(text: string, start: number): string | null {
+  const from = text.lastIndexOf("\n", start - 1) + 1, to = text.indexOf("\n", start);
+  if (text.slice(from, start).trim()) return null;
+  const line = text.slice(start, to < 0 ? undefined : to).trimEnd();
+  if (!/\s/.test(line) || !/\.\w{1,8}$/.test(line) || NEXT_PATH.test(line)) return null;
+  // "C:/a.txt and b.txt" is a sentence: its first word is a file already.
+  return /\.\w{1,8}$/.test(trimEnd(line.split(/\s/)[0])) ? null : line;
+}
+
+/** The first folders of a list of known paths, worked out once per list. */
+const firstFolders = new WeakMap<Map<string, string>, Set<string>>();
+/**
+ * Files and folders of the workspace written with spaces in their names, by
+ * their full path or from the top of the workspace. Where such a path ends can
+ * only be told by looking at what is there: the longest one that exists is it.
+ * `known` leads from a place in the workspace (`Trips/Rome trip.md`) to its path.
+ */
+export function findKnownPaths(text: string, vault: string, known: Map<string, string>): FoundPath[] {
+  const found: FoundPath[] = [];
+  if (!/[\\/]/.test(text) || !/\s/.test(text)) return found;
+  let folders = firstFolders.get(known);
+  if (!folders) { folders = new Set([...known.keys()].filter((key) => key.includes("/")).map((key) => key.slice(0, key.indexOf("/")))); firstFolders.set(known, folders); }
+  const plain = text.replace(/\\/g, "/"), root = `${vault.replace(/\\/g, "/").replace(/\/+$/, "")}/`;
+  const starts = /(?:^|[\s("'[{])(?=[^\s("'[{])/g;
+  for (let match = starts.exec(plain); match; match = starts.exec(plain)) {
+    const start = match.index + match[0].length;
+    const full = plain.slice(start, start + root.length).toLowerCase() === root.toLowerCase();
+    const inside = start + (full ? root.length : 0), slash = plain.indexOf("/", inside);
+    if (!full && (slash < 0 || !folders.has(plain.slice(inside, slash)))) { starts.lastIndex = Math.max(start, match.index + 1); continue; }
+    const line = plain.slice(inside).split("\n")[0].slice(0, 1024);
+    let end = line.length;
+    while (end > 0 && !((end === line.length || !/[\p{L}\p{N}_/-]/u.test(line[end])) && known.has(line.slice(0, end)))) end--;
+    if (end > 0) found.push({ start, end: inside + end, path: known.get(line.slice(0, end))! });
+    starts.lastIndex = Math.max(end > 0 ? inside + end : start, match.index + 1);
+  }
+  return found;
+}
+
 /** Every path in a piece of text, in order. */
 export function findSystemPaths(text: string): FoundPath[] {
   const found: FoundPath[] = [];
@@ -114,7 +154,7 @@ export function findSystemPaths(text: string): FoundPath[] {
       continue;
     }
     const start = match.index + match[2].length;
-    const shown = trimEnd(match[3]);
+    const shown = aloneOnLine(text, start) ?? trimEnd(match[3]);
     const path = systemPath(shown);
     if (path && path.length > 2) found.push({ start, end: start + shown.length, path });
     IN_TEXT.lastIndex = Math.max(start + Math.max(shown.length, 1), match.index + 1);

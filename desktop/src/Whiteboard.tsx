@@ -73,7 +73,7 @@ import {
 } from "./utils/noteExtensions";
 import { CometTriggerMenus } from "../../shared/ts/triggerMenus";
 import { templateItems } from "./utils/templates";
-import { noteImage } from "./utils/noteImage";
+import { noteMedia } from "./utils/noteMedia";
 import { readNote } from "./utils/vaultBridge";
 import { richTextExtensions } from "./utils/richText";
 import type { SaveState } from "./utils/saveQueue";
@@ -407,7 +407,7 @@ function WhiteboardRichText({
           getTemplates: () => templateItems(workspaceRef.current.vault, workspaceRef.current.entries),
         }),
         ...richTextExtensions,
-        noteImage(() => ({ vault: workspaceRef.current.vault, note: workspaceRef.current.boardPath })),
+        noteMedia(() => ({ vault: workspaceRef.current.vault, note: workspaceRef.current.boardPath })),
         VideoEmbeds.configure({ getScope: () => scopeRef.current }),
         LinkEmbeds.configure({
           getScope: () => scopeRef.current,

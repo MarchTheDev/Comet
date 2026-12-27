@@ -177,6 +177,12 @@ export function freePath(folder: string, stem: string, extension: string, entrie
   }
 }
 
+/** The same for a file of any kind: `photo.jpg`, or `photo 2.jpg`. */
+export function freeFilePath(folder: string, name: string, entries: Entry[]): string {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? freePath(folder, name.slice(0, dot), name.slice(dot), entries) : freePath(folder, name, "", entries);
+}
+
 export function validEntryName(value: string, kind: "note" | "folder" | "file"): { name: string; error: string } {
   const name = value.trim();
   if (!name) return { name: "", error: `Enter a ${kind} name.` };

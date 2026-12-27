@@ -4,7 +4,24 @@ import { ChevronLeft, ChevronRight, ExternalLink, Minus, Plus } from "lucide-rea
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
 import PdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?worker&inline";
 
-function PdfPage({ document: pdf, page, zoom }: { document: PDFDocumentProxy; page: number; zoom: number }) {
+/** The documents that are open, so that several pages of one PDF in a note read it once. */
+const openPdfs = new Map<string, { document: Promise<PDFDocumentProxy>; uses: number; end: () => void }>();
+/** Open a PDF, or join the one that is open already. `close` lets go of it. */
+export function loadPdf(url: string): { document: Promise<PDFDocumentProxy>; close: () => void } {
+  let open = openPdfs.get(url);
+  if (!open) {
+    const port = new PdfWorker();
+    GlobalWorkerOptions.workerPort = port;
+    const base = new URL("./pdfjs/", window.location.href).href;
+    const task = getDocument({ url, cMapUrl: `${base}cmaps/`, cMapPacked: true, standardFontDataUrl: `${base}standard_fonts/`, wasmUrl: `${base}wasm/`, iccUrl: `${base}iccs/`, maxImageSize: 32_000_000 });
+    open = { document: task.promise, uses: 0, end: () => { void task.destroy().catch(() => undefined).finally(() => port.terminate()); } };
+    openPdfs.set(url, open);
+  }
+  const joined = open; joined.uses++;
+  return { document: joined.document, close: () => { if (--joined.uses === 0) { openPdfs.delete(url); joined.end(); } } };
+}
+
+export function PdfPage({ document: pdf, page, zoom }: { document: PDFDocumentProxy; page: number; zoom: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [rendering, setRendering] = useState(true);
   const [hasRendered, setHasRendered] = useState(false);
@@ -63,12 +80,9 @@ export function PdfView({ url, sample, onOpenExternal }: { url: string; sample: 
   useEffect(() => {
     let active = true;
     setPdf(null); setPage(1); setError("");
-    const port = new PdfWorker();
-    GlobalWorkerOptions.workerPort = port;
-    const base = new URL("./pdfjs/", window.location.href).href;
-    const task = getDocument({ url, cMapUrl: `${base}cmaps/`, cMapPacked: true, standardFontDataUrl: `${base}standard_fonts/`, wasmUrl: `${base}wasm/`, iccUrl: `${base}iccs/`, maxImageSize: 32_000_000 });
-    void task.promise.then((result) => { if (active) setPdf(result); }).catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : "Couldn't read this PDF."); });
-    return () => { active = false; void task.destroy().catch(() => undefined).finally(() => port.terminate()); };
+    const { document: opened, close } = loadPdf(url);
+    void opened.then((result) => { if (active) setPdf(result); }).catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : "Couldn't read this PDF."); });
+    return () => { active = false; close(); };
   }, [url]);
   const changeZoom = (value: number, cursor?: Point) => {
     const next = Math.max(.1, Math.min(4, Math.round(value * 100) / 100));

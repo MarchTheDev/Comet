@@ -23,7 +23,8 @@ function useVolumeWheel(ref: React.RefObject<HTMLElement | null>, change: (delta
 }
 
 
-function usePlayerKeys(player: React.RefObject<HTMLElement | null>, onKey: (key: string) => void) {
+/** `embedded`: one of several things in a note, so its keys only work while it has the focus. */
+function usePlayerKeys(player: React.RefObject<HTMLElement | null>, onKey: (key: string) => void, embedded: boolean) {
   const handler = useRef(onKey); handler.current = onKey;
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -31,7 +32,7 @@ function usePlayerKeys(player: React.RefObject<HTMLElement | null>, onKey: (key:
       const insidePlayer = !!target && !!player.current?.contains(target);
       const playerRange = insidePlayer && target?.tagName === "INPUT" && (target as HTMLInputElement).type === "range";
       const editing = target?.isContentEditable || /^(TEXTAREA|SELECT)$/.test(target?.tagName ?? "") || (target?.tagName === "INPUT" && !playerRange);
-      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || editing || (!insidePlayer && /^(BUTTON|A)$/.test(target?.tagName ?? "")) || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      if ((embedded && !insidePlayer) || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || editing || (!insidePlayer && /^(BUTTON|A)$/.test(target?.tagName ?? "")) || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       if (event.repeat && !event.key.startsWith("Arrow")) return;
       if (![" ", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "m", "M", "f", "F"].includes(event.key)) return;
       event.preventDefault(); handler.current(event.key);
@@ -262,7 +263,7 @@ function useOnlineCover(info: AudioInfo, name: string, automatic: boolean, vault
   }, [source, fingerprint, restoration, info.loading, info.artwork, info.artist, info.title, name, automatic, retry]);
   return { cover: displayed.source === source ? displayed.cover : "", message, searching, search: () => setRetry((value) => value + 1) };
 }
-export function AudioPlayer({ url, name, vault = "", path = "", sample = false, autoCoverArt = true }: { url: string; name: string; vault?: string; path?: string; sample?: boolean; autoCoverArt?: boolean }) {
+export function AudioPlayer({ url, name, vault = "", path = "", sample = false, autoCoverArt = true, embedded = false }: { url: string; name: string; vault?: string; path?: string; sample?: boolean; autoCoverArt?: boolean; embedded?: boolean }) {
   const audio = useRef<HTMLAudioElement>(null); const player = useRef<HTMLDivElement>(null); const visualizer = useRef<HTMLCanvasElement>(null); const volumeArea = useRef<HTMLDivElement>(null);
   const context = useRef<AudioContext | null>(null); const analyser = useRef<AnalyserNode | null>(null); const nativeFullscreen = useRef(false);
   const [playing, setPlaying] = useState(false); const [current, setCurrent] = useState(0); const [duration, setDuration] = useState(0); const [volume, setVolume] = useState(1); const [failed, setFailed] = useState(""); const [fullPlayer, setFullPlayer] = useState(false);
@@ -291,7 +292,7 @@ export function AudioPlayer({ url, name, vault = "", path = "", sample = false, 
   const seek = (value: number) => { const element = audio.current; if (!element || !Number.isFinite(element.duration)) return; element.currentTime = Math.min(Math.max(0, value), element.duration); setCurrent(element.currentTime); };
   const closeFullscreen = () => { setFullPlayer(false); if (document.fullscreenElement === player.current) void document.exitFullscreen().catch(() => undefined); nativeFullscreen.current = false; };
   const openFullscreen = () => { setFullPlayer(true); if (player.current?.requestFullscreen) void player.current.requestFullscreen().then(() => { nativeFullscreen.current = true; }).catch(() => undefined); };
-  usePlayerKeys(player, (key) => { if (key === " ") void toggle(); else if (key === "ArrowLeft") seek((audio.current?.currentTime ?? current) - 10); else if (key === "ArrowRight") seek((audio.current?.currentTime ?? current) + 10); else if (key === "ArrowUp") adjustVolume(.05); else if (key === "ArrowDown") adjustVolume(-.05); else if (key.toLowerCase() === "m") changeVolume(volume ? 0 : 1); else if (key.toLowerCase() === "f") fullPlayer ? closeFullscreen() : openFullscreen(); });
+  usePlayerKeys(player, (key) => { if (key === " ") void toggle(); else if (key === "ArrowLeft") seek((audio.current?.currentTime ?? current) - 10); else if (key === "ArrowRight") seek((audio.current?.currentTime ?? current) + 10); else if (key === "ArrowUp") adjustVolume(.05); else if (key === "ArrowDown") adjustVolume(-.05); else if (key.toLowerCase() === "m") changeVolume(volume ? 0 : 1); else if (key.toLowerCase() === "f") fullPlayer ? closeFullscreen() : openFullscreen(); }, embedded);
   useEffect(() => {
     const change = () => { if (nativeFullscreen.current && document.fullscreenElement !== player.current) { nativeFullscreen.current = false; setFullPlayer(false); } };
     const key = (event: KeyboardEvent) => { if (event.key === "Escape" && fullPlayer) { event.stopPropagation(); closeFullscreen(); } };
@@ -340,7 +341,7 @@ export function AudioPlayer({ url, name, vault = "", path = "", sample = false, 
 }
 
 /** Custom controls live over the video itself; no platform-native control bar. */
-export function VideoPlayer({ url, name }: { url: string; name: string }) {
+export function VideoPlayer({ url, name, embedded = false }: { url: string; name: string; embedded?: boolean }) {
   const video = useRef<HTMLVideoElement>(null); const player = useRef<HTMLDivElement>(null); const volumeArea = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false); const [current, setCurrent] = useState(0); const [duration, setDuration] = useState(0); const [volume, setVolume] = useState(1); const [rate, setRate] = useState(1); const [failed, setFailed] = useState(false);
   const changeVolume = (value: number) => { const next = boundVolume(value); if (video.current) video.current.volume = next; setVolume(next); };
@@ -349,8 +350,8 @@ export function VideoPlayer({ url, name }: { url: string; name: string }) {
   const toggle = () => { const element = video.current; if (!element) return; if (element.paused) void element.play().catch(() => setFailed(true)); else element.pause(); };
   const seek = (value: number) => { const element = video.current; if (!element || !Number.isFinite(element.duration)) return; element.currentTime = Math.min(Math.max(0, value), element.duration); setCurrent(element.currentTime); };
   const fullscreen = () => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); else if (player.current?.requestFullscreen) void player.current.requestFullscreen().catch(() => undefined); };
-  usePlayerKeys(player, (key) => { if (key === " ") toggle(); else if (key === "ArrowLeft") seek((video.current?.currentTime ?? current) - 10); else if (key === "ArrowRight") seek((video.current?.currentTime ?? current) + 10); else if (key === "ArrowUp") adjustVolume(.05); else if (key === "ArrowDown") adjustVolume(-.05); else if (key.toLowerCase() === "m") changeVolume(volume ? 0 : 1); else if (key.toLowerCase() === "f") fullscreen(); });
-  useEffect(() => { player.current?.focus({ preventScroll: true }); }, []);
+  usePlayerKeys(player, (key) => { if (key === " ") toggle(); else if (key === "ArrowLeft") seek((video.current?.currentTime ?? current) - 10); else if (key === "ArrowRight") seek((video.current?.currentTime ?? current) + 10); else if (key === "ArrowUp") adjustVolume(.05); else if (key === "ArrowDown") adjustVolume(-.05); else if (key.toLowerCase() === "m") changeVolume(volume ? 0 : 1); else if (key.toLowerCase() === "f") fullscreen(); }, embedded);
+  useEffect(() => { if (!embedded) player.current?.focus({ preventScroll: true }); }, []);
   return <div className="video-stage comet-video" ref={player} onPointerDown={(event) => { if (!(event.target as Element).closest("button,input,select,a")) event.currentTarget.focus({ preventScroll: true }); }} tabIndex={-1} role="group" aria-label={`Video player: ${name}`}>
     <video ref={video} playsInline preload="metadata" src={url} onClick={toggle} onLoadedMetadata={(event) => setDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)} onDurationChange={(event) => setDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)} onTimeUpdate={(event) => setCurrent(event.currentTarget.currentTime)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onError={() => setFailed(true)}>Your browser cannot play this video format.</video>
     {!playing && !failed && <button type="button" className="video-center-play" aria-label="Play video" onClick={toggle}><Play size={26} fill="currentColor" /></button>}

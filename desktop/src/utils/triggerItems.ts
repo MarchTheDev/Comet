@@ -24,7 +24,7 @@ export function noteRelativeHref(fromAbsolute: string, toAbsolute: string): stri
 
 /**
  * What `@` offers on the desktop beyond the dates every Comet offers: the
- * workspace's own notes (inserted as a Markdown link to the note) and its
+ * workspace's own notes and other files (inserted as a Markdown link) and its
  * tags (inserted as `#tag`). A note already being written is left out.
  */
 export function workspaceMentionItems(
@@ -35,8 +35,9 @@ export function workspaceMentionItems(
 ): MentionItem[] {
   const here = normalizePath(currentPath);
   const notes: MentionItem[] = [];
-  for (const entry of entries) {
-    if (entry.kind !== "file" || !isMarkdown(entry.path)) continue;
+  // Notes first: they are what is mentioned most.
+  for (const entry of [...entries].sort((a, b) => Number(isMarkdown(b.path)) - Number(isMarkdown(a.path)))) {
+    if (entry.kind !== "file") continue;
     if (normalizePath(entry.path) === here) continue;
     const placed = relativeInside(entry.path, vault);
     notes.push({
@@ -45,7 +46,7 @@ export function workspaceMentionItems(
       hint: placed && placed.includes("/") ? placed.slice(0, placed.lastIndexOf("/")) : "In this workspace",
       href: noteRelativeHref(currentPath || `${normalizePath(vault)}/note.md`, entry.path),
     });
-    if (notes.length >= 500) break;
+    if (notes.length >= 5000) break;
   }
   const tags: MentionItem[] = (metadata?.tags ?? []).map((tag) => ({
     id: `tag:${tag.id}`,

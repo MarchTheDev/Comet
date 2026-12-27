@@ -7,7 +7,7 @@ import { ExternalLink, Globe, X } from "lucide-react";
 import { useEffect, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { safeWebUrl, videoLink } from "./links";
-import { fileUrlToPath, findSystemPaths, findWorkspacePathCandidates, pathToFileUrl, systemPath } from "./systemPaths";
+import { fileUrlToPath, findSystemPaths, findWorkspacePathCandidates, pathToFileUrl, systemPath, type FoundPath } from "./systemPaths";
 import { faviconUrl } from "./siteIcons";
 import { desktopAvailable } from "./vaultBridge";
 
@@ -617,6 +617,8 @@ const systemPathsKey = new PluginKey<DecorationSet>("cometSystemPaths");
 export interface SystemPathWorkspace {
   /** The absolute place `place`, exactly as typed, names in the workspace — or null when there is none. */
   resolve: (place: string) => string | null;
+  /** The places of the workspace in a text whose names have spaces in them. */
+  find?: (text: string) => FoundPath[];
   /** Open a workspace file or folder the way the host opens one. */
   open: (absolute: string) => void;
 }
@@ -639,7 +641,13 @@ function systemPathDecorations(doc: ProseMirrorNode, getWorkspace?: () => System
     // a link that leads somewhere else keeps leading there
     if (node.marks.some((mark) => mark.type.name === "link")) return undefined;
     const systemRanges: Array<{ start: number; end: number }> = [];
+    const inWorkspace = (start: number, end: number, absolute: string) => decorations.push(Decoration.inline(pos + start, pos + end, { tag: "a", href: pathToFileUrl(absolute), class: "system-path workspace-path", "data-workspace-path": absolute, title: "Open in Comet" }));
+    for (const found of workspace?.find?.(node.text) ?? []) {
+      systemRanges.push(found);
+      inWorkspace(found.start, found.end, found.path);
+    }
     for (const found of findSystemPaths(node.text)) {
+      if (systemRanges.some((range) => found.start < range.end && range.start < found.end)) continue;
       systemRanges.push(found);
       // A real anchor, exactly like a web link's: it reads as a hyperlink to
       // assistive technology and to the browser, carries the `file:` address
@@ -653,8 +661,7 @@ function systemPathDecorations(doc: ProseMirrorNode, getWorkspace?: () => System
         if (systemRanges.some((range) => candidate.start < range.end && range.start < candidate.end)) continue;
         const absolute = workspace.resolve(candidate.place);
         if (!absolute) continue;
-        const href = pathToFileUrl(absolute);
-        decorations.push(Decoration.inline(pos + candidate.start, pos + candidate.end, { tag: "a", href, class: "system-path workspace-path", "data-workspace-path": absolute, title: "Open in Comet" }));
+        inWorkspace(candidate.start, candidate.end, absolute);
       }
     }
     return undefined;

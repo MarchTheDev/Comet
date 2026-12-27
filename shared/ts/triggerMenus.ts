@@ -21,7 +21,7 @@
  * host app only supplies the `@` items; the `/` items and the dates are the
  * same everywhere a note is edited.
  */
-import { Extension } from "@tiptap/core";
+import { Extension, type Editor } from "@tiptap/core";
 import { Fragment } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
@@ -39,11 +39,16 @@ export interface MentionItem {
   text?: string;
 }
 
+/** Something the host puts in from a file: a picture, a PDF, a film, music. */
+export interface MediaMenuItem { id: string; label: string; hint: string; keywords: string; group: string; run: () => void }
+
 export interface TriggerMenuOptions {
   /** The `@` items this editor can offer beyond dates: the host's notes, tags and the like. */
   getMentions?: () => MentionItem[];
   /** The host's templates, listed at the end of the `/` menu; `load` gives the Markdown. */
   getTemplates?: () => { label: string; load: () => Promise<string> }[];
+  /** What the host can put in from a file. One with the id of a built-in item takes its place. */
+  getMedia?: (editor: Editor) => MediaMenuItem[];
 }
 
 interface MenuItem extends MentionItem {
@@ -168,7 +173,7 @@ function mentionsFor(query: string, supplied: MentionItem[]): MenuItem[] {
 
 function slashFor(query: string, hasTable: boolean, extra: MenuItem[]): MenuItem[] {
   const needle = query.trim().toLowerCase();
-  return [...SLASH_ITEMS, ...extra].filter((item) => item.id !== "table" || hasTable)
+  return [...SLASH_ITEMS.filter((item) => !extra.some((other) => other.id === item.id)), ...extra].filter((item) => item.id !== "table" || hasTable)
     .filter((item) => !needle || `${item.label} ${item.hint ?? ""} ${item.keywords ?? ""}`.toLowerCase().includes(needle));
 }
 
@@ -830,13 +835,13 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
   // After the typing guards, before anything else reads the same keys.
   priority: 950,
   addOptions() {
-    return { getMentions: undefined, getTemplates: undefined };
+    return { getMentions: undefined, getTemplates: undefined, getMedia: undefined };
   },
   addProseMirrorPlugins() {
     const getMentions = this.options.getMentions;
     const editor = this.editor;
-    const listTemplates = this.options.getTemplates;
-    const getTemplates = (): MenuItem[] => (listTemplates?.() ?? []).map((template) => ({
+    const listTemplates = this.options.getTemplates, listMedia = this.options.getMedia;
+    const getTemplates = (): MenuItem[] => [...(listMedia?.(editor) ?? []), ...(listTemplates?.() ?? []).map((template) => ({
       id: `template:${template.label}`,
       label: template.label,
       hint: "Insert this template",
@@ -846,7 +851,7 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
       run: () => void template.load().then((markdown) => {
         if (!editor.isDestroyed) editor.commands.insertContent(markdown, { contentType: "markdown" });
       }),
-    }));
+    }))];
     return [
       new Plugin<TriggerState>({
         key: pluginKey,

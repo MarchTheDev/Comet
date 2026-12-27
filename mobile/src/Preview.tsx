@@ -11,6 +11,8 @@ import { routeIcon, routeTitle } from "./Tabs";
 
 /** So much of a note fills any screen. */
 const ENOUGH = 6000;
+/** What each file held when it was last shown so: the next time it is drawn at once, and read again behind that. */
+const shownBefore = new Map<string, string>();
 /** The pictures of a note by their place in the workspace; a film, music or a PDF only by its name. */
 const placed = (text: string, from: string) => text.replace(/!\[([^\]\n]*)\]\(([^)\s]*)\)/g, (_, words: string, address: string) => {
   const place = pictureInWorkspace(from, address);
@@ -40,12 +42,14 @@ function At({ depth, className, children }: { depth: number; className: string; 
 export function Preview({ route, whole = false, depth = 0 }: { route: Route; /** It is the page that is gone back to: the lists of the feeds are shown as well. */ whole?: boolean; depth?: number }) {
   const { device, live, wide } = useApp();
   const file = route.kind === "file" ? route : null, kind = file ? fileKind(file.path) : null;
-  const [text, setText] = useState<string | null>(null);
+  const held = file ? `${file.workspace}/${file.path}` : "";
+  const [text, setText] = useState<string | null>(() => shownBefore.get(held) ?? null);
   useEffect(() => {
     if (!file || !kind || !["note", "text", "todo", "whiteboard"].includes(kind)) return;
     let alive = true;
-    if (live.current?.path === file.path) setText(live.current.text);
-    else device.read(file.workspace, file.path).then((found) => { if (alive) setText(found); }, () => undefined);
+    const show = (found: string | null) => { if (found !== null) shownBefore.set(held, found); if (alive) setText(found); };
+    if (live.current?.path === file.path) show(live.current.text);
+    else device.read(file.workspace, file.path).then(show, () => undefined);
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [device, file?.workspace, file?.path]);

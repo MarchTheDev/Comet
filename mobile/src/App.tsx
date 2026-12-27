@@ -353,7 +353,8 @@ export function App({ device }: { device: Device }) {
   const last = useRef(0);
   const onScroll = (event: React.UIEvent<HTMLElement>) => {
     const element = event.target;
-    if (!(element instanceof HTMLElement) || !element.classList.contains("scroll")) return;
+    // The pages of a PDF inside a note scroll by themselves: the page around them has not moved.
+    if (!(element instanceof HTMLElement) || !element.classList.contains("scroll") || element.closest(".note-pdf")) return;
     // Past its end a page springs back by itself: that is not a move up.
     const top = Math.max(0, Math.min(element.scrollTop, element.scrollHeight - element.clientHeight)), by = top - last.current;
     if (Math.abs(by) < 6) return;

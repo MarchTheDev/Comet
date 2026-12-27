@@ -36,9 +36,9 @@ export const isWithin = (path: string, folder: string) => folder === "" || path 
 export const TEMPLATES = "Templates";
 export const isTemplate = (path: string) => isWithin(path, TEMPLATES);
 
-export type FileKind = "note" | "text" | "image" | "todo" | "whiteboard" | "spreadsheet" | "pdf" | "video" | "audio" | "other";
+export type FileKind = "note" | "text" | "image" | "todo" | "whiteboard" | "spreadsheet" | "pdf" | "video" | "audio" | "mindmap" | "other";
 const SPREADSHEETS = new Set(["xlsx", "xlsm", "ods", "xls"]);
-const TEXT = new Set(["txt", "text", "log", "csv", "tsv", "json", "xml", "yaml", "yml", "toml", "ini", "html", "htm", "css", "js", "ts", "py", "rs", "sh", "sql", "tex", "mindmap"]);
+const TEXT = new Set(["txt", "text", "log", "csv", "tsv", "json", "xml", "yaml", "yml", "toml", "ini", "html", "htm", "css", "js", "ts", "py", "rs", "sh", "sql", "tex"]);
 const IMAGES = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "avif", "heic", "heif", "svg"]);
 const VIDEOS = new Set(["mp4", "m4v", "mov", "webm", "mkv", "avi", "3gp", "ogv", "mpg", "mpeg"]);
 const SOUNDS = new Set(["mp3", "m4a", "aac", "wav", "flac", "ogg", "oga", "opus", "aif", "aiff"]);
@@ -54,12 +54,13 @@ export function fileKind(path: string): FileKind {
   if (extension === "edgeless" || extension === "canva" || extension === "comet-whiteboard") return "whiteboard";
   if (SPREADSHEETS.has(extension)) return "spreadsheet";
   if (extension === "pdf") return "pdf";
+  if (extension === "mindmap") return "mindmap";
   if (VIDEOS.has(extension)) return "video";
   if (SOUNDS.has(extension)) return "audio";
   return "other";
 }
 /** The name a file is shown under. Comet's own kinds are told apart by their icon and the line below the name, so their ending is left out; every other file keeps it. */
-export const shownTitle = (path: string) => { const kind = fileKind(path); return kind === "note" || kind === "todo" || kind === "whiteboard" ? titleOf(path) : nameOf(path); };
+export const shownTitle = (path: string) => { const kind = fileKind(path); return kind === "note" || kind === "todo" || kind === "whiteboard" || kind === "mindmap" ? titleOf(path) : nameOf(path); };
 export const mediaType = (path: string) => TYPES[extensionOf(path)] ?? "application/octet-stream";
 /** What kind of file this is, in words. */
 export function kindLabel(path: string): string {
@@ -71,6 +72,7 @@ export function kindLabel(path: string): string {
   if (kind === "whiteboard") return "Edgeless";
   if (kind === "spreadsheet") return "Spreadsheet";
   if (kind === "pdf") return "PDF document";
+  if (kind === "mindmap") return "Mind map";
   if (kind === "video") return "Video";
   if (kind === "audio") return "Audio";
   return extension ? `${extension.toUpperCase()} file` : "File";

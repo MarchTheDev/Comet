@@ -137,7 +137,7 @@ small { font-size: 13px; color: var(--text-secondary); }
 .app.is-wide.has-left .page { padding-left: 0; }
 
 /* what floats over the page is glass */
-.dock, .side-view, .side-foot .bar-button, .bar-button.is-glass, .bar-actions, .board-bar, .board-zoom, .menu, .tabs-foot, .card-bar, .app:not(.is-wide) .bar.floats h1 { background: var(--glass); backdrop-filter: blur(18px) saturate(1.6); -webkit-backdrop-filter: blur(18px) saturate(1.6); border: 1px solid var(--border); box-shadow: var(--lift); }
+.dock, .bar-button.is-glass, .bar-actions, .board-bar, .board-zoom, .menu, .tabs-foot, .card-bar, .app:not(.is-wide) .bar.floats h1 { background: var(--glass); backdrop-filter: blur(18px) saturate(1.6); -webkit-backdrop-filter: blur(18px) saturate(1.6); border: 1px solid var(--border); box-shadow: var(--lift); }
 @media (prefers-reduced-transparency: reduce) { .app { --glass: var(--panel) !important; } }
 
 .dock { position: absolute; z-index: 8; left: calc(16px + var(--left)); right: calc(16px + var(--right)); bottom: calc(12px + var(--bottom) * .7); max-width: 440px; margin: 0 auto; display: flex; justify-content: space-between; padding: 4px 6px; border-radius: 999px; touch-action: none; transition: transform var(--glide), opacity .2s; }
@@ -173,13 +173,26 @@ small { font-size: 13px; color: var(--text-secondary); }
 .strip-close svg { width: 15px; height: 15px; }
 .strip-close:active { background: var(--accent-soft); }
 
-/* the drawer at the left: one list, with one column of icons */
-.side-head { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; padding: calc(var(--top) + 8px) 8px 4px 20px; }
-.side-where { flex: 1 1 auto; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 4px; }
-.side-where strong { min-width: 0; font-size: 20px; font-weight: 700; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the drawer at the left, as the sidebar of the desktop app: the workspace, search and New, then one list */
+.side-head { flex: 0 0 auto; display: flex; align-items: center; gap: 2px; padding: calc(var(--top) + 8px) 8px 4px 12px; }
+.side-where { flex: 1 1 auto; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 10px; text-align: left; }
+.side-where i { flex: 0 0 auto; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-style: normal; font-weight: 700; }
+.side-where strong { min-width: 0; font-size: 17px; font-weight: 650; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-where svg { flex: 0 0 auto; transform: rotate(90deg); color: var(--text-secondary); }
-.side-list { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px calc(88px + var(--bottom)); }
+.side-actions { flex: 0 0 auto; display: flex; gap: 8px; padding: 4px 12px 8px; }
+.side-actions button { height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 12px; font-size: 15px; transition: transform .15s; }
+.side-actions button:active { transform: scale(.96); }
+.side-actions svg { width: 18px; height: 18px; }
+.side-search { flex: 1 1 auto; border: 1px solid var(--border); background: var(--panel); color: var(--text-secondary); }
+.side-new { flex: 0 0 auto; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.side-list { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px calc(24px + var(--bottom)); }
 .side-list .quiet { padding: 12px 8px; }
+.side-group { margin-top: 16px; }
+.side-group h2 { display: flex; align-items: center; min-height: 32px; margin: 0 0 2px; padding-left: 8px; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+.side-group h2 .bar-button { width: 36px; height: 32px; }
+.side-group h2 .bar-button:first-of-type { margin-left: auto; }
+.side-group h2 svg { width: 17px; height: 17px; }
+.tag-group .line-icon i { width: 10px; height: 10px; border-radius: 50%; }
 .part, .line { position: relative; display: flex; align-items: center; min-height: 44px; border-radius: 12px; transition: background .25s; }
 .part { width: 100%; gap: 12px; padding: 0 12px 0 8px; font-size: 16px; }
 .part em { margin-left: auto; color: var(--text-secondary); font-size: 14px; font-style: normal; font-variant-numeric: tabular-nums; }
@@ -201,17 +214,6 @@ small { font-size: 13px; color: var(--text-secondary); }
 .line.is-on .line-more, .line-more:focus-visible { position: static; flex: 0 0 40px; width: 40px; height: 44px; display: grid; place-items: center; clip-path: none; }
 @media (hover: hover) { .line:hover .line-more { position: static; flex: 0 0 40px; width: 40px; height: 44px; display: grid; place-items: center; clip-path: none; } }
 .line-more svg { width: 18px; height: 18px; }
-.tag-group h2 { display: flex; align-items: center; gap: 8px; padding: 16px 8px 4px; font-size: 14px; font-weight: 600; color: var(--text-secondary); }
-.tag-group h2 i { width: 10px; height: 10px; border-radius: 50%; }
-.tag-group h2 small { font-weight: 500; }
-/* what is listed and what can be done with it float over the end of the list, under the thumb */
-.side-foot { position: absolute; z-index: 2; left: var(--left); right: 0; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 24px 12px calc(12px + var(--bottom) * .7); background: linear-gradient(transparent, var(--canvas) 60%); pointer-events: none; }
-.side-foot > button { pointer-events: auto; }
-.side-foot .bar-button { width: 48px; height: 48px; color: var(--text); }
-.side-view { height: 48px; display: flex; align-items: center; gap: 4px; padding: 0 12px 0 20px; border-radius: 999px; font-weight: 600; transition: transform .15s; }
-.side-view:active { transform: scale(.96); }
-.side-view svg { color: var(--text-secondary); }
-.side-gap { flex: 1 1 auto; }
 
 /* the drawer at the right */
 .about { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: calc(var(--top) + 6px) 12px calc(20px + var(--bottom)); }
@@ -997,9 +999,11 @@ body:has(.app:not(.is-wide)) > .comet-trigger-menu { left: 8px !important; right
 .tab-card:has(.is-going) { z-index: 5; }
 .tab-look.is-going { flex: 0 0 auto; aspect-ratio: auto; }
 .tab-card:has(.is-going) .tab-close { display: none; }
-.tab-card .tab-look.is-going { box-shadow: none; }
+
 .tab-look { aspect-ratio: .7; overflow: hidden; border-radius: 18px; background: var(--panel); box-shadow: 0 0 0 1px var(--border), var(--lift); transform-origin: 0 0; }
 .tab-card.is-on .tab-look { box-shadow: 0 0 0 2.5px var(--accent); }
+/* while it grows into the page it has no ring and no corners of its own: they would be grown with it */
+.tab-card .tab-look.is-going { box-shadow: none; border-radius: 0; }
 .tab-page { width: calc(100% / var(--shrink)); height: calc(100% / var(--shrink)); transform: scale(var(--shrink)); transform-origin: 0 0; }
 .tab-card-title { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 4px; font-size: 13.5px; }
 .tab-card-title svg { flex: 0 0 auto; width: 15px; height: 15px; color: var(--text-secondary); }
@@ -1055,4 +1059,144 @@ body:has(.app:not(.is-wide)) > .comet-trigger-menu { left: 8px !important; right
 ::highlight(comet-here) { background: var(--accent); color: var(--on-accent); }
 
 /* the files are a group of their own, below the parts of the app */
-.parts { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.parts { padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+
+/* files and parts wear the colours they have on the desktop, so a list is read at a glance */
+.kind { display: grid; place-items: center; color: #6b7f8c; }
+.kind-folder { color: #b97d25; } .kind-note { color: #2b7cae; } .kind-image { color: #2f8f62; } .kind-pdf { color: #c4514c; }
+.kind-video { color: #bd6b1c; } .kind-audio { color: #b4528c; } .kind-todo { color: #6f56c4; } .kind-whiteboard { color: #1f8299; }
+.kind-spreadsheet { color: #358a3b; } .kind-mindmap { color: #7a5fb0; } .kind-other { color: #73718a; }
+.parts .part-home { color: #2b7cae; } .parts .part-calendar { color: #c4514c; } .parts .part-feeds { color: #bd6b1c; }
+.parts .part-subscriptions { color: #2f8f62; } .parts .part-templates { color: #6f56c4; } .parts .part-tools { color: #1f8299; }
+:root[data-theme="dark"] .kind { color: #9fb0bb; }
+:root[data-theme="dark"] :is(.kind-folder) { color: #dfad70; }
+:root[data-theme="dark"] :is(.kind-note, .part-home) { color: #76b9df; }
+:root[data-theme="dark"] :is(.kind-image, .part-subscriptions) { color: #78c9a2; }
+:root[data-theme="dark"] :is(.kind-pdf, .part-calendar) { color: #ef8c89; }
+:root[data-theme="dark"] :is(.kind-video, .part-feeds) { color: #ecaa73; }
+:root[data-theme="dark"] .kind-audio { color: #db8fc2; }
+:root[data-theme="dark"] :is(.kind-todo, .part-templates) { color: #b8a2ef; }
+:root[data-theme="dark"] :is(.kind-whiteboard, .part-tools) { color: #78c6df; }
+:root[data-theme="dark"] .kind-spreadsheet { color: #6fbf73; }
+:root[data-theme="dark"] .kind-mindmap { color: #c3a6f0; }
+:root[data-theme="dark"] .kind-other { color: #a9a8ba; }
+.line .kind svg, .line-icon .kind svg { width: 20px; height: 20px; }
+
+/* the calendar turns the way the finger went */
+.month { touch-action: pan-y; }
+@media (prefers-reduced-motion: no-preference) {
+  .month.from-after { animation: from-after .24s cubic-bezier(.32,.72,.24,1); }
+  .month.from-before { animation: from-before .24s cubic-bezier(.32,.72,.24,1); }
+}
+@keyframes from-after { from { transform: translateX(32%); opacity: 0; } }
+@keyframes from-before { from { transform: translateX(-32%); opacity: 0; } }
+
+/* mind maps, as the desktop app draws them */
+.comet-mindmap {
+  --tone: var(--accent);
+  margin: 18px 0 22px;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--panel) 92%, var(--panel-soft));
+  user-select: none;
+  -webkit-user-select: none;
+}
+.comet-mindmap.ProseMirror-selectednode { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); outline: 0; }
+.comet-mindmap-head { display: flex; align-items: center; gap: 4px; padding: 6px 8px; color: var(--text-secondary); }
+.comet-mindmap-press { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 26px; height: 26px; padding: 0 5px; color: var(--text-secondary); border: 0; border-radius: 10px; background: none; font: inherit; font-size: 12px; font-weight: 600; line-height: 1; cursor: pointer; }
+.comet-mindmap-press svg { width: 16px; height: 16px; }
+.comet-mindmap-press:hover { color: var(--text); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.comet-mindmap-press[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent-soft); }
+.comet-mindmap-press:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.comet-mindmap-add { padding: 0 8px 0 5px; }
+.comet-mindmap-choice { display: flex; flex: 0 0 auto; gap: 1px; padding-right: 4px; margin-right: 2px; border-right: 1px solid var(--border); }
+.comet-mindmap-swatch { width: 14px; height: 14px; border: 1.5px solid #8b6fd6; border-radius: 4px; }
+.comet-mindmap-swatch.is-color { background: #8b6fd666; }
+.comet-mindmap-swatch.is-plain { border-color: var(--text-secondary); }
+.comet-mindmap.is-read-only .comet-mindmap-head, .comet-mindmap.is-read-only .comet-mindmap-more { display: none; }
+
+.comet-mindmap-map { padding: 6px 0 14px; overflow-x: auto; overflow-y: hidden; cursor: grab; }
+.comet-mindmap-map:active { cursor: grabbing; }
+.comet-mindmap-sizer { position: relative; margin: 0 auto; }
+.comet-mindmap-canvas { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.comet-mindmap-links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.comet-mindmap-links path { fill: none; stroke: color-mix(in srgb, var(--tone) 75%, var(--panel)); stroke-width: 2; stroke-linecap: round; }
+.comet-mindmap [data-tone="0"] { --tone: #8b6fd6; }
+.comet-mindmap [data-tone="1"] { --tone: #d6609f; }
+.comet-mindmap [data-tone="2"] { --tone: #dd8440; }
+.comet-mindmap [data-tone="3"] { --tone: #c4a01f; }
+.comet-mindmap [data-tone="4"] { --tone: #4fa565; }
+.comet-mindmap [data-tone="5"] { --tone: #35a3a0; }
+.comet-mindmap[data-look="plain"] [data-tone] { --tone: var(--text-secondary); }
+
+.comet-mindmap-card {
+  position: absolute;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 48px;
+  max-width: 240px;
+  padding: 6px 12px;
+  color: var(--text);
+  border: 1.5px solid color-mix(in srgb, var(--tone) 60%, var(--panel));
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+  touch-action: none;
+}
+.comet-mindmap[data-look="color"] .comet-mindmap-card { border-color: transparent; background: color-mix(in srgb, var(--tone) 20%, var(--panel)); }
+.comet-mindmap .comet-mindmap-card.is-root { padding: 9px 18px; color: var(--panel); border-color: transparent; border-radius: 16px; background: var(--accent-ink); font-size: 15px; font-weight: 700; }
+.comet-mindmap-card.is-empty .comet-mindmap-text { opacity: .6; }
+.comet-mindmap-card:hover { z-index: 2; }
+.comet-mindmap-card:focus, .comet-mindmap-card:focus-within { z-index: 3; outline: 2px solid var(--accent); outline-offset: 2px; }
+.comet-mindmap-text { display: block; overflow-wrap: anywhere; white-space: pre-wrap; }
+/* The field lies exactly over the words, which stay to give the card its size. */
+.comet-mindmap-card.is-writing { cursor: text; }
+.comet-mindmap-card.is-writing .comet-mindmap-text { color: transparent; }
+.comet-mindmap-field { position: absolute; inset: 0; box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: inherit; overflow: hidden; color: inherit; border: 0; border-radius: inherit; outline: 0; background: none; font: inherit; letter-spacing: inherit; text-align: inherit; overflow-wrap: anywhere; white-space: pre-wrap; resize: none; user-select: text; -webkit-user-select: text; }
+
+/* What stands where a card grows: the fold on its curve, then the plus. The
+   strip touches the card, so reaching for the plus never leaves it. */
+.comet-mindmap-grow { position: absolute; top: 50%; left: 100%; display: flex; align-items: center; gap: 3px; padding: 5px 0 5px 5px; transform: translateY(-50%); }
+.comet-mindmap-card[data-side="left"] .comet-mindmap-grow { right: 100%; left: auto; flex-direction: row-reverse; padding: 5px 5px 5px 0; }
+.comet-mindmap-grow button { display: grid; flex: 0 0 auto; place-items: center; min-width: 18px; height: 18px; padding: 0; color: var(--text-secondary); border: 1.5px solid var(--tone); border-radius: 10px; background: var(--panel); font: inherit; font-size: 10.5px; font-weight: 700; line-height: 1; opacity: 0; cursor: pointer; }
+.comet-mindmap-grow button[hidden] { display: none; }
+.comet-mindmap-card:is(:hover, :focus, :focus-within) .comet-mindmap-grow button, .comet-mindmap-grow button.is-folded { opacity: 1; }
+.comet-mindmap-grow .is-folded { padding: 0 4px; color: var(--panel); background: var(--tone); }
+.comet-mindmap-more svg { width: 12px; height: 12px; stroke-width: 2.6; }
+.comet-mindmap-grow button:hover { color: var(--panel); background: var(--tone); }
+@media (hover: none) { .comet-mindmap-grow button { opacity: 1; } }
+
+/* The tree: rows to be read down, so they are lower and may be longer. */
+.comet-mindmap:is([data-side="tree"], [data-packed]) .comet-mindmap-card:not(.is-root) { padding-block: 4px; }
+.comet-mindmap[data-side="tree"] .comet-mindmap-card:not(.is-root) { max-width: 420px; }
+
+/* A branch being carried, and where it would land. */
+.comet-mindmap-card.is-lifted { opacity: .35; }
+.comet-mindmap-card.is-ghost { z-index: 5; outline: 0; box-shadow: 0 8px 22px -8px #0a1a2466; opacity: .92; pointer-events: none; }
+.comet-mindmap-card.is-ghost .comet-mindmap-grow { display: none; }
+.comet-mindmap-card.is-drop { outline: 2px dashed var(--accent); outline-offset: 3px; }
+.comet-mindmap-drop { position: absolute; z-index: 4; height: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; }
+.comet-mindmap-drop[hidden] { display: none; }
+.comet-mindmap-hint { display: none; }
+/* in a note the page scrolls under a finger that is on the map, and every branch can be grown without hovering */
+.note-rich .comet-mindmap-card { touch-action: auto; }
+.comet-mindmap-grow button { opacity: 1; }
+.comet-mindmap-head { overflow-x: auto; scrollbar-width: none; }
+.comet-mindmap-head > * { flex: 0 0 auto; }
+.comet-mindmap-press { min-width: 34px; height: 34px; }
+/* a mind map file: the whole page is its surface */
+.map-stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: clip; touch-action: none; }
+.map-stage > div { height: 100%; outline: 0; }
+.map-stage .comet-mindmap { position: static; margin: 0; border: 0; background: none; }
+.map-stage .comet-mindmap-map { position: absolute; top: 0; left: 0; padding: 0; overflow: visible; cursor: inherit; transform: translate(var(--pan-x, 0), var(--pan-y, 0)); }
+.map-stage .comet-mindmap-head { position: absolute; z-index: 6; top: 8px; left: 50%; max-width: calc(100% - 24px); padding: 4px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel); box-shadow: var(--lift); transform: translateX(-50%); }
+.map-stage .comet-mindmap-head > button:last-child, .map-stage .comet-mindmap-keep { display: none; }
+
+/* the pages of a PDF inside a note: a window of them, read by scrolling in it */
+.note-pdf { height: min(62vh, 460px); display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; }
+.note-pdf .pdf { padding-bottom: 8px; overscroll-behavior: auto; }
+.comet-mindmap-keep { display: none; } /* keeping a map as a file of its own is the desktop app's */

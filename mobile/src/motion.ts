@@ -67,6 +67,12 @@ export function useGlide(list: RefObject<HTMLElement | null>, when: unknown): vo
   }, [list, when]);
 }
 
+/** Run `then` once the page that is on the screen has read its file, or after half a second: until then it is blank. */
+export function whenReady(app: ParentNode | null | undefined, then: () => void, tries = 30): void {
+  if (tries && app?.querySelector(".stage > .page:not(.is-leaving) .scroll:empty")) window.setTimeout(() => whenReady(app, then, tries - 1), 16);
+  else then();
+}
+
 /** A short tap that is felt: `tick` when something snaps into place, `bump` when something held gives way. */
 export function feel(kind: "tick" | "bump"): void {
   try {

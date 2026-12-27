@@ -31,7 +31,7 @@ export function ToolsPage() {
       <Header title="Tools" large />
       <div className="scroll">
         <div className="tool-grid">
-          {TOOLS.map((tool) => (
+          {TOOLS.filter((tool) => tool.id !== "subscriptions").map((tool) => (
             <button key={tool.id} type="button" className="tool-card" onClick={() => app.open({ kind: "tool", tool: tool.id })}>
               <Tile tone={tool.tone}>{tool.icon()}</Tile>
               <strong>{tool.name}</strong>

@@ -4,6 +4,7 @@ import { useApp } from "./App";
 import { FindBar } from "./FindBar";
 import { Icon, More as Art } from "./icons";
 import { MediaPage } from "./MediaPage";
+import { MindMapPage } from "./MindMapPage";
 import { fromTemplate } from "./create";
 import { EntrySheet } from "./marks";
 import { NoteEditor } from "./NoteEditor";
@@ -57,7 +58,7 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
   const app = useApp();
   const { device } = app;
   const kind = fileKind(path);
-  const board = kind === "todo" || kind === "whiteboard";
+  const board = kind === "todo" || kind === "whiteboard" || kind === "mindmap";
   const writable = kind === "note" || kind === "text";
   const [sheet, setSheet] = useState<Sheets>(null);
   const [finding, setFinding] = useState(false);
@@ -199,6 +200,7 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
           )
         ) : kind === "todo" ? (text === null ? <div className="scroll" /> : <TodoPage text={text} revision={file.revision} onChange={file.change} state={state} failed={file.saving === "failed"} />)
         : kind === "whiteboard" ? (text === null ? <div className="scroll" /> : <WhiteboardPage text={text} revision={file.revision} onChange={file.change} state={state} failed={file.saving === "failed"} workspace={workspace} path={path} onLink={(address) => setSheet({ kind: "link", address })} />)
+        : kind === "mindmap" ? (text === null ? <div className="scroll" /> : <MindMapPage text={text} revision={file.revision} onChange={file.change} />)
         : kind === "image" ? (
           <div className="scroll picture-scroll">{picture ? <img className="picture" src={picture} alt={title} onError={() => setOtherProblem("This device can't show this kind of picture.")} /> : null}</div>
         ) : kind === "spreadsheet" ? (

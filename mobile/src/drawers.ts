@@ -26,7 +26,7 @@ export function restingPlace(at: number, speed: number, places: readonly number[
 export const glideTime = (left: number, speed: number) => (left * speed > 0 ? Math.max(160, Math.min(380, (Math.abs(left) / Math.abs(speed)) * 2.6)) : 340);
 /** Something under the finger that moves sideways itself, or is worked with a finger. */
 function hasItsOwn(target: Element, frame: Element): boolean {
-  if (target.closest(".board-view, .dock, .tabs-view, .over, .writing, .sheet-back, input, textarea, .comet-trigger-menu")) return true;
+  if (target.closest(".board-view, .dock, .tabs-view, .over, .writing, [data-own-swipe], .note-pdf, .comet-mindmap, .sheet-back, input, textarea, .comet-trigger-menu")) return true;
   for (let element: Element | null = target; element && element !== frame; element = element.parentElement) {
     if (element.scrollWidth > element.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(element).overflowX)) return true;
   }

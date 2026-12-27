@@ -4,6 +4,7 @@
  * pages near the one that is read are kept drawn.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { pageNumbers } from "../../shared/ts/noteMedia";
 import { GlobalWorkerOptions, getDocument, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist/legacy/build/pdf.mjs";
 import PdfWorker from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker&inline";
 
@@ -45,7 +46,7 @@ function Page({ pdf, number, zoom, shape }: { pdf: PDFDocumentProxy; number: num
   return <div ref={box} className="pdf-page" style={{ aspectRatio: `1 / ${ratio}` }}><canvas ref={canvas} role="img" aria-label={`Page ${number}`} />{failed ? <p>This page can't be shown.</p> : null}</div>;
 }
 
-export function PdfPage({ bytes, wanted, onPlace, onProblem }: { bytes: Uint8Array; /** The page that was last asked for. */ wanted: { page: number } | null; onPlace: (page: number, of: number) => void; onProblem: (text: string) => void }) {
+export function PdfPage({ bytes, only = "", wanted, onPlace, onProblem }: { bytes: Uint8Array; /** The pages to show, as written in a note ("2-5,8"); all of them when empty. */ only?: string; /** The page that was last asked for. */ wanted: { page: number } | null; onPlace: (page: number, of: number) => void; onProblem: (text: string) => void }) {
   const [opened, setOpened] = useState<{ pdf: PDFDocumentProxy; shape: number } | null>(null);
   const [zoom, setZoom] = useState(1);
   const view = useRef<HTMLDivElement>(null), sheet = useRef<HTMLDivElement>(null), now = useRef(1);
@@ -129,7 +130,7 @@ export function PdfPage({ bytes, wanted, onPlace, onProblem }: { bytes: Uint8Arr
 
   return (
     <div ref={view} className="scroll pdf" onScroll={onScroll}>
-      {opened ? <div ref={sheet} className="pdf-pages" style={{ "--zoom": zoom } as React.CSSProperties}>{Array.from({ length: opened.pdf.numPages }, (_, index) => <Page key={index} pdf={opened.pdf} number={index + 1} zoom={zoom} shape={opened.shape} />)}</div> : <p className="notice" role="status">Opening the PDF…</p>}
+      {opened ? <div ref={sheet} className="pdf-pages" style={{ "--zoom": zoom } as React.CSSProperties}>{pageNumbers(only, opened.pdf.numPages).map((number) => <Page key={number} pdf={opened.pdf} number={number} zoom={zoom} shape={opened.shape} />)}</div> : <p className="notice" role="status">Opening the PDF…</p>}
     </div>
   );
 }

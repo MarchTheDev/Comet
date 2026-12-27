@@ -76,13 +76,13 @@ async function start({ wide = false } = {}) {
   const part = async (name) => { await drawer(); await tap(name, name === 'Settings' ? 'button' : '.part'); };
   /** Write in the note that is open. */
   const edit = async () => { await tap('More'); await tap('Edit', '.choice'); };
-  const list = async (what) => { await tap('What to list: '); await tap(what, '.choice'); };
-  /** What the drawer lists. */
-  const files = () => all('.line-name').map((name) => name.textContent);
+  /** What the drawer lists among all the files, and among the favorites. */
+  const files = () => all('.tree .line-name').map((name) => name.textContent);
+  const starred = () => all('.side-group:not(.tree) > .line .line-name').map((name) => name.textContent);
   const rows = () => all('.row-title').map((row) => row.textContent);
   const text = () => all('.page, .sheet').map((page) => page.textContent).join('\n');
   const close = async () => { await act(async () => root.unmount()); window.close(); delete globalThis.IS_REACT_ACT_ENVIRONMENT; };
-  return { device, window, settle, all, find, tap, type, submit, systemBack, systemForward, title, rows, text, close, events, note, write, into, drawer, line, part, files, edit, list, send: (event) => act(async () => { tell(event); }) };
+  return { device, window, settle, all, find, tap, type, submit, systemBack, systemForward, title, rows, text, close, events, note, write, into, drawer, line, part, files, starred, edit, send: (event) => act(async () => { tell(event); }) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -97,11 +97,11 @@ console.log('\na phone: reading, ticking and writing a note');
   await app.into('Notes');
   check('the drawer lists the files of the workspace as a tree, pinned ones first', app.files().join('|') === 'Welcome|Trips|Before the trip|Ideas|Kitchen plan|Shopping.txt');
   check('while it is in, the page behind it can\'t be reached', app.title().length === 0);
-  await app.list('Favorites');
-  check('favorites are listed wherever they are in the workspace', app.files().join() === 'Rome');
-  await app.list('Tags');
-  check('and tags with what has them', app.all('.tag-group h2').map((head) => head.textContent).join() === 'Travel1,Home1' && app.files().join() === 'Rome,Shopping.txt');
-  await app.list('Files');
+  check('favorites are listed wherever they are in the workspace', app.starred().join() === 'Rome');
+  check('and the tags, closed until asked for', app.all('.tag-group > .part').map((head) => head.textContent).join() === 'Travel1,Home1' && app.all('.tag-group .line').length === 0);
+  await app.tap('Travel1', '.part'); await app.tap('Home1', '.part');
+  check('a tag opens to what has it', app.all('.tag-group .line-name').map((name) => name.textContent).join() === 'Rome,Shopping.txt');
+  await app.tap('Travel1', '.part'); await app.tap('Home1', '.part');
   check('Comet\'s own folder is never listed', !app.files().some((name) => name.startsWith('.')));
   await app.line('Welcome');
   const page = () => app.all('.note-rich')[0];
@@ -274,7 +274,7 @@ console.log('\na phone: making, renaming, marking and removing');
   await app.settle(900);
   const doc = parseDoc('organization', await device.read('Notes', '.comet/organization.json'));
   check('a favorite set on the phone is in the workspace\'s file, for the sync to carry', doc.status === 'ready' && doc.records['item:Shopping list.md']?.value?.favorite === true && doc.records['item:Trips/Rome.md']?.value?.favorite === true);
-  const favorites = async () => { await app.list('Favorites'); const found = app.files().slice().sort().join(); await app.list('Files'); return found; };
+  const favorites = async () => app.starred().slice().sort().join();
   check('and is shown among the favorites', await favorites() === 'Rome,Shopping list');
 
   await app.tap('More for Trips');
@@ -581,17 +581,17 @@ console.log('\na phone: a workspace as a tree, and as a map');
   const app = await start();
   await app.into('Notes');
   await app.line('Trips');
-  check('a folder opens in place', app.files().join('|') === 'Welcome|Trips|Packing|Rome|Before the trip|Ideas|Kitchen plan|Shopping.txt' && app.all('.line')[2].style.paddingLeft === '28px');
-  await app.tap('More for the files'); await app.tap('Close all folders', '.choice');
+  check('a folder opens in place', app.files().join('|') === 'Welcome|Trips|Packing|Rome|Before the trip|Ideas|Kitchen plan|Shopping.txt' && app.all('.tree .line')[2].style.paddingLeft === '28px');
+  await app.tap('Close all folders');
   check('all can be closed at once', !app.files().includes('Rome'));
-  await app.tap('More for the files'); await app.tap('Open all folders', '.choice');
+  await app.tap('Open all folders');
   check('and opened', app.files().includes('Rome'));
-  await app.tap('More for the files'); await app.tap('Sort by last change', '.choice');
+  await app.tap('Sort by last change');
   check('the list can go by the last change', app.files().join('|') === 'Welcome|Trips|Rome|Packing|Ideas|Shopping.txt|Kitchen plan|Before the trip');
   await app.line('Rome');
   check('a file opens from the tree', app.title().join() === 'Rome');
   await app.drawer();
-  await app.tap('More for the files'); await app.tap('See it as a map', '.choice');
+  await app.tap('See it as a map');
   await app.settle(80);
   const nodes = () => app.all('.brain-node').map((node) => node.textContent);
   check('the map shows every folder and file around the workspace', app.title().join() === 'Brain' && nodes()[0] === 'Notes' && [...nodes()].sort().join('|') === 'Before the trip|Ideas|Kitchen plan|Notes|Packing|Rome|Shopping.txt|Trips|Welcome');
@@ -652,8 +652,7 @@ console.log('\na phone: swiping, and the icons of sites');
     { id: 's2', name: 'Gym', website: 'https://palestra-milano.it', amount: 40, currency: 'EUR', cycle: 'monthly', date: '2026-01-10', payment: '', notes: '' },
     { id: 's3', name: 'Rent', website: '', amount: 900, currency: 'EUR', cycle: 'monthly', date: '2026-01-01', payment: '', notes: '' },
   ] }));
-  await app.part('Tools');
-  await app.tap('Subscriptions', '.tool-card');
+  await app.part('Subscriptions');
   await app.settle(60);
   const tiles = () => app.all('.rows .row-icon .tile');
   const byName = (name) => tiles()[app.rows().indexOf(name)];
@@ -670,9 +669,9 @@ console.log('\na phone: the parts of the app, and what is open at once');
 {
   const app = await start();
   await app.drawer();
-  check('every part of the app is in the drawer', app.all('.part').map((part) => part.textContent).join() === 'Home,Calendar,Feeds,Templates,Tools' && !!app.find('Settings') && !!app.find('Sync is off'));
+  check('every part of the app is in the drawer', app.all('.part').map((part) => part.textContent).join() === 'Home,Calendar,Feeds,Subscriptions,Templates,Tools' && !!app.find('Settings') && !!app.find('Sync is off'));
   await app.part('Tools');
-  check('a tap goes to a part', app.title().join() === 'Tools' && app.all('.tool-card strong').map((card) => card.textContent).join() === 'Calculator,Dates,Percent & tax,Unit converter,Subscriptions');
+  check('a tap goes to a part', app.title().join() === 'Tools' && app.all('.tool-card strong').map((card) => card.textContent).join() === 'Calculator,Dates,Percent & tax,Unit converter');
   await app.part('Feeds'); await app.part('Calendar');
   await app.systemBack();
   check('the way back goes one step at a time', app.title().join() === 'Feeds');
@@ -790,7 +789,7 @@ console.log('\na phone: the tools');
   await app.systemBack();
 
   // subscriptions are a file of the workspace, the same one the desktop reads
-  await app.tap('Subscriptions', '.tool-card');
+  await app.part('Subscriptions');
   check('subscriptions belong to a workspace, and say which', app.title().join() === 'Subscriptions' && app.all('.stage .bar-title p')[0]?.textContent === 'Journal' && app.text().includes('No subscriptions yet'));
   await app.tap('Add a subscription');
   await app.submit();
@@ -831,6 +830,17 @@ console.log('\na phone: the calendar');
   await app.part('Calendar');
   const today = new Date();
   check('the calendar opens on this month, with today chosen', app.title().join() === 'Calendar' && app.all('.day').length % 7 === 0 && app.all('.day.is-today.is-chosen span')[0]?.textContent === String(today.getDate()) && app.text().includes('Nothing on this day.'));
+  const shown = () => app.all('.day.is-chosen span')[0]?.textContent + '|' + app.all('.day').map((day) => day.textContent).join();
+  const swipe = async (from, to) => {
+    for (const [type, x] of [['touchstart', from], ['touchend', to]]) await act(async () => { const at = [{ clientX: x, clientY: 300 }]; app.all('.month')[0].dispatchEvent(new app.window.TouchEvent(type, { bubbles: true, touches: type === 'touchstart' ? at : [], changedTouches: at })); });
+    await app.settle();
+  };
+  const before = shown();
+  await swipe(300, 100);
+  const after = shown();
+  await swipe(100, 300);
+  check('a swipe across the month turns to the next one, and back', after !== before && shown().split('|')[1] === before.split('|')[1]);
+  await app.tap('Today');
   await app.tap('New event');
   await app.submit();
   check('an event without a title is refused', app.all('[role=alert]')[0]?.textContent === 'Give the event a title.');
@@ -895,6 +905,22 @@ console.log('\na phone: feeds');
   await app.tap('Stop following');
   await app.tap('Stop following', '.button.is-danger');
   check('a feed is let go after asking', app.text().includes('No feeds yet') && !(app.window.localStorage.getItem('comet-mobile:feeds:v1:Journal') ?? '').includes('"url":"https://journal.example'));
+  await app.close();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+console.log('\na phone: mind maps');
+{
+  const app = await start();
+  await app.device.write('Notes', 'Plan.mindmap', '```mindmap\nHoliday\n  Flights\n```\n');
+  await app.device.write('Notes', 'Zed.md', 'Before\n\n```mindmap\nHoliday\n  Hotel\n```\n');
+  await act(async () => { document.dispatchEvent(new app.window.Event('visibilitychange')); }); await app.settle();
+  await app.into('Notes');
+  const cards = () => app.all('[data-mindmap-card] .comet-mindmap-text').map((card) => card.textContent).sort().join();
+  await app.line('Plan'); await app.settle(60);
+  check('a mind map file is drawn as its map', app.title().join() === 'Plan' && cards() === 'Flights,Holiday');
+  await app.line('Zed'); await app.settle(60);
+  check('and so is the map written inside a note', cards() === 'Holiday,Hotel' && !app.text().includes('mindmap'));
   await app.close();
 }
 

@@ -46,7 +46,7 @@ export const here = (nav: Nav): Route => nav.tabs[nav.tab].route;
 
 /** The part of the app a page belongs under; null when it is one, or belongs to none. */
 export const partOf = (route: Route): "feeds" | "tools" | "templates" | null =>
-  route.kind === "articles" || route.kind === "article" ? "feeds" : route.kind === "tool" ? "tools" : route.kind === "file" && isTemplate(route.path) ? "templates" : null;
+  route.kind === "articles" || route.kind === "article" ? "feeds" : route.kind === "tool" && route.tool !== "subscriptions" ? "tools" : route.kind === "file" && isTemplate(route.path) ? "templates" : null;
 /**
  * Where a swipe from the edge and the button at the top left lead back to. From a page below another that is the page
  * above it, also when the person came from somewhere else; from a part of the app nowhere, as nothing is above it;
@@ -56,7 +56,7 @@ export function backFrom(nav: Nav): Route | null {
   const route = here(nav), part = partOf(route);
   if (route.kind === "article") return nav.trail.slice(0, nav.at).reverse().find((step) => step.route.kind === "articles")?.route ?? { kind: "articles", feed: "" };
   if (part) return { kind: part };
-  if (["home", "calendar", "feeds", "tools", "templates"].includes(route.kind)) return null;
+  if (["home", "calendar", "feeds", "tools", "templates"].includes(route.kind) || (route.kind === "tool" && route.tool === "subscriptions")) return null;
   return nav.trail[nav.at - 1]?.route ?? null;
 }
 

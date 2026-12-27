@@ -11,6 +11,8 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
+import { readMedia } from "../../shared/ts/noteMedia";
 import { Editor } from "@tiptap/core";
 import Image from "@tiptap/extension-image";
 import { Markdown } from "@tiptap/markdown";
@@ -18,6 +20,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { cleanNoteMarkdown } from "../../shared/ts/markdown";
 import { cometLinkExtension, noteBlockExtensions } from "../../shared/ts/noteExtensions";
 import { CometTriggerMenus, type MentionItem } from "../../shared/ts/triggerMenus";
+import { CometMindMap } from "../../shared/ts/mindMapView";
 import { richTextExtensions } from "../../shared/ts/richText";
 import { isMedia, pictureInWorkspace, pictureWords } from "./NoteView";
 import { fileKind, mediaType, nameOf } from "./paths";
@@ -58,13 +61,24 @@ export const noteMarkdown = (editor: Editor) => cleanNoteMarkdown(editor.getMark
 function mediaIn(file: string, node: { type: unknown; attrs: Record<string, unknown> }, props: { current: NoteEditorProps }) {
   const kind = fileKind(file), dom = document.createElement("div");
   dom.className = "note-media"; dom.contentEditable = "false";
+  let gone = () => {};
   if (kind === "pdf") {
-    const button = document.createElement("button"), words = document.createElement("span"), mark = document.createElement("i"), small = document.createElement("small");
+    // Its pages are read in the note itself; its name opens it on a page of its own.
+    const button = document.createElement("button"), words = document.createElement("span"), mark = document.createElement("i"), small = document.createElement("small"), pages = document.createElement("div");
     button.type = "button"; button.className = "note-file";
-    mark.textContent = "PDF"; small.textContent = "PDF document"; words.append(nameOf(file), small);
+    mark.textContent = "PDF"; small.textContent = "Tap to open it whole"; words.append(nameOf(file), small);
     button.append(mark, words);
     button.addEventListener("click", (event) => { event.stopPropagation(); props.current.onLink(String(node.attrs.src)); });
-    dom.append(button);
+    pages.className = "note-pdf";
+    dom.append(button, pages);
+    let alive = true, root: Root | null = null;
+    void Promise.all([import("./PdfPage"), props.current.loadPicture(file)]).then(([{ PdfPage }, bytes]) => {
+      if (!alive) return;
+      root = createRoot(pages);
+      root.render(<PdfPage bytes={bytes} only={readMedia(String(node.attrs.src), "").pages} wanted={null} onPlace={() => undefined} onProblem={(words) => { small.textContent = words; pages.remove(); }} />);
+    }, () => { small.textContent = "This file couldn't be read."; pages.remove(); });
+    // Not at once: the editor may be drawing inside React's own drawing.
+    gone = () => { alive = false; setTimeout(() => root?.unmount()); };
   } else {
     const player = document.createElement(kind === "video" ? "video" : "audio"), { words, width } = pictureWords(String(node.attrs.alt || ""));
     player.controls = true; player.preload = "metadata"; player.setAttribute("playsinline", ""); player.setAttribute("aria-label", words || nameOf(file));
@@ -72,7 +86,7 @@ function mediaIn(file: string, node: { type: unknown; attrs: Record<string, unkn
     void props.current.loadAddress(file).then((address) => { player.src = address; }, () => undefined);
     dom.append(player);
   }
-  return { dom, stopEvent: () => true, ignoreMutation: () => true, update: (next: { type: unknown; attrs: Record<string, unknown> }) => next.type === node.type && next.attrs.src === node.attrs.src };
+  return { dom, destroy: () => gone(), stopEvent: () => true, ignoreMutation: () => true, update: (next: { type: unknown; attrs: Record<string, unknown> }) => next.type === node.type && next.attrs.src === node.attrs.src };
 }
 
 function extensions(props: { current: NoteEditorProps }, held: { current: Editor | null }) {
@@ -126,6 +140,7 @@ function extensions(props: { current: NoteEditorProps }, held: { current: Editor
     }) : extension)),
     CometTriggerMenus.configure({ flat: true, getMentions: () => props.current.mentions ?? [], getTemplates: () => props.current.templates ?? [] }),
     ...richTextExtensions,
+    CometMindMap,
     picture,
     Markdown,
   ];
@@ -181,7 +196,7 @@ export function NoteEditor(props: NoteEditorProps) {
   const onClick = (event: React.MouseEvent<HTMLDivElement>) => {
     const target = event.target instanceof Element ? event.target : null, link = target?.closest("a"), editor = editorRef.current;
     if (link) { event.preventDefault(); if (!props.writing) props.onLink(link.getAttribute("href") ?? ""); return; }
-    if (props.writing || !editor || target?.closest("label, input, img, .note-media") || !(window.getSelection()?.isCollapsed ?? true)) return;
+    if (props.writing || !editor || target?.closest("label, input, img, .note-media, .comet-mindmap") || !(window.getSelection()?.isCollapsed ?? true)) return;
     // The keyboard of an iPhone only comes up when the note takes the caret during the tap itself.
     const at = editor.view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? editor.state.doc.content.size;
     editor.setEditable(true);

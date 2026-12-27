@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, type RefObject } from "react";
 import { glideTime, restingPlace } from "./drawers";
-import { feel, leaveBehind } from "./motion";
+import { feel, whenReady } from "./motion";
 import { moves } from "./settings";
 
 interface Tabs { count: number; tab: number; /** Which of them is seen beside the page: -1, 1, or 0 for none. */ peek(side: number): void; go(tab: number): void }
@@ -49,10 +49,12 @@ export function useTabSwipe(frame: RefObject<HTMLElement | null>, tabs: Tabs): v
       const done = () => {
         resting = 0;
         // What was beside the page stays over it for a moment, until the page itself is there.
-        const beside = rest ? app.querySelector<HTMLElement>(".beside") : null, copy = beside?.parentElement ? leaveBehind(beside, beside.parentElement, { opacity: [1, 1, 0], offset: [0, 0.35, 1] }, 320) : null;
-        copy?.style.setProperty("transform", "none"); copy?.style.setProperty("left", "0");
+        const beside = rest && moves() && "animate" in app ? app.querySelector<HTMLElement>(".beside") : null, copy = beside?.cloneNode(true) as HTMLElement | undefined;
+        if (copy) { copy.inert = true; copy.classList.add("is-leaving"); copy.style.cssText = "transform: none; left: 0"; beside!.parentElement!.append(copy); }
         if (rest) go(to);
         settle();
+        // It goes once the page has read its file, not before.
+        if (copy) window.setTimeout(() => whenReady(app, () => { copy.animate({ opacity: 0 }, { duration: 160, fill: "forwards" }).onfinish = () => copy.remove(); }), 30);
       };
       if (!moves()) { done(); return; }
       const time = Math.round(glideTime(rest - (last.x - was.x), (last.x - first.x) / Math.max(1, last.t - first.t)));

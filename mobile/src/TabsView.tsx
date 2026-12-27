@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useApp } from "./App";
 import { restingPlace } from "./drawers";
 import { Icon, More as Art } from "./icons";
-import { EASE, feel, leaveBehind, useGlide } from "./motion";
+import { EASE, feel, leaveBehind, useGlide, whenReady } from "./motion";
 import type { Place } from "./nav";
 import { Preview } from "./Preview";
 import { moves } from "./settings";
@@ -91,12 +91,7 @@ export function TabsView({ close, onClose, onNew }: { close: (index: number) => 
       if (!all) return;
       all.style.pointerEvents = "none";
       // Its card stays until the page under it has read its file, so no half-drawn page is seen.
-      let tries = 30;
-      const show = () => {
-        if (--tries && all.parentElement?.querySelector(".stage > .page:not(.is-leaving) .scroll:empty")) window.setTimeout(show, 16);
-        else all.animate({ opacity: 0 }, { duration: 140, fill: "forwards" }).onfinish = onClose;
-      };
-      show();
+      whenReady(all.parentElement, () => { all.animate({ opacity: 0 }, { duration: 140, fill: "forwards" }).onfinish = onClose; });
     })));
   };
   useOver(() => leave(now));

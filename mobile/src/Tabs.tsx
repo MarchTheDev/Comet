@@ -15,9 +15,11 @@ export function routeTitle(route: Route): string {
   }
 }
 /** The drawing of a kind of file. */
-export function fileIcon(path: string): ReactNode {
+export function fileIcon(path: string, folder = false): ReactNode {
+  if (folder) return <span className="kind kind-folder">{Icon.folder()}</span>;
   const kind = fileKind(path);
-  return kind === "todo" ? Art.todo() : kind === "whiteboard" ? Icon.board() : kind === "image" ? Icon.image() : kind === "spreadsheet" ? Art.table() : kind === "pdf" ? Art.pdf() : kind === "video" ? Art.film() : kind === "audio" ? Art.music() : kind === "other" ? Icon.file() : Icon.note();
+  const drawing = kind === "todo" ? Art.todo() : kind === "whiteboard" ? Icon.board() : kind === "image" ? Icon.image() : kind === "spreadsheet" ? Art.table() : kind === "pdf" ? Art.pdf() : kind === "video" ? Art.film() : kind === "audio" ? Art.music() : kind === "mindmap" ? Art.tree() : kind === "other" ? Icon.file() : Icon.note();
+  return <span className={`kind kind-${kind}`}>{drawing}</span>;
 }
 export function routeIcon(route: Route): ReactNode {
   switch (route.kind) {

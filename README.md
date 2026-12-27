@@ -152,8 +152,9 @@ and they are on the same network.
 
 Comet for a phone or tablet is a separate app in this repository, in
 `mobile/`. It is one page with a drawer at each side. Swipe right, or press the
-button at the top left, for the workspace: its files as a tree, its favorites
-and tags, and the way to every other part. Swipe left in a note for its outline
+button at the top left, for the workspace, laid out like the sidebar of the
+desktop app: search and New, every part of the app, then favorites, tags and
+all the files as a tree, each kind in its colour. Swipe left in a note for its outline
 and the links to it and from it, or press the button at the top right. A sheet
 can be pulled down to put it away. A swipe that begins at the left edge goes back,
 and a page below another, like an article, also has a button for it at its top
@@ -169,7 +170,10 @@ under a row of tabs.
   table the caret is in, and the last one holds everything **/** offers.
 - **PDFs**, **videos and music** open too: a PDF page by page, larger with two
   fingers, and the rest with the player of the phone. In a note a video or music
-  plays where it stands. Any other file can be handed to another app.
+  plays where it stands, a PDF can be read page by page, and a mind map is drawn
+  as on a computer. Any other file can be handed to another app.
+- **Mind maps** kept as files open on a surface of their own: one finger moves
+  it, two zoom, and a second tap on a chosen card writes in it.
 - **Templates** have a place of their own, apart from the files, as on a
   computer. A new note can begin from one, and **/** puts one into a note.
 - **Edgeless**: cards, to-dos, shapes, pictures and a pen. A tap chooses a card,
@@ -180,9 +184,10 @@ under a row of tabs.
 - **Search**, in the bar at the bottom, finds files, words in notes, and things
   to do. The number beside it shows the pages that are open; swiping along the
   bar goes from one to the next.
-- **Calendar**, **Feeds** (articles as plain text and pictures, never as the
-  page the site wrote) and **Tools**: a calculator, dates, percentages and tax,
-  a unit converter, and subscriptions.
+- **Calendar** (swipe across the month for the next one), **Feeds** (articles as
+  plain text and pictures, never as the page the site wrote),
+  **Subscriptions**, and **Tools**: a calculator, dates, percentages and tax,
+  and a unit converter.
 
 A long press on a file offers to rename, move, pin or delete it; the three dots
 of an open note also find words in it, copy or share it. Holding

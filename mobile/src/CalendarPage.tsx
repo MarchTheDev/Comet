@@ -4,11 +4,12 @@
  * ones the desktop app shows; the payments of the workspace's subscriptions
  * are shown among them, worked out from the list and not kept as events.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { calendarDate, calendarId, dateKey, monthDays, parseCalendarDate, validCalendarEvent, type CalendarEvent } from "../../shared/ts/calendar";
 import { isSubscriptionEvent, subscriptionEvents, type Subscription } from "../../shared/ts/subscriptions";
 import { useApp } from "./App";
 import { Icon, More as Art } from "./icons";
+import { feel } from "./motion";
 import { NoWorkspace } from "./marks";
 import { readEvents, removeEvent, saveEvent } from "./stores";
 import { loadSubscriptions } from "./SubscriptionsPage";
@@ -40,7 +41,17 @@ export function CalendarPage() {
     for (const event of all) map.set(event.date, [...(map.get(event.date) ?? []), event]);
     return map;
   }, [events, subscriptions, days]);
-  const step = (by: number) => { const next = calendarDate(month.year, month.month + by, 1); if (next.getFullYear() >= 1 && next.getFullYear() <= 9999) setMonth({ year: next.getFullYear(), month: next.getMonth() }); };
+  /** Which way the month shown came from, so it slides in from there. */
+  const [turned, setTurned] = useState(0);
+  const from = useRef<{ x: number; y: number } | null>(null), swiped = useRef(false);
+  const touched = (event: React.TouchEvent) => { swiped.current = false; from.current = event.touches.length === 1 ? { x: event.touches[0].clientX, y: event.touches[0].clientY } : null; };
+  const let_go = (event: React.TouchEvent) => {
+    const was = from.current, touch = event.changedTouches[0];
+    from.current = null;
+    if (!was || Math.abs(touch.clientX - was.x) < 50 || Math.abs(touch.clientX - was.x) < Math.abs(touch.clientY - was.y) * 1.5) return;
+    swiped.current = true; feel("tick"); step(touch.clientX < was.x ? 1 : -1);
+  };
+  const step = (by: number) => { setTurned(Math.sign(by)); const next = calendarDate(month.year, month.month + by, 1); if (next.getFullYear() >= 1 && next.getFullYear() <= 9999) setMonth({ year: next.getFullYear(), month: next.getMonth() }); };
   const goToday = () => { const now = new Date(); setMonth({ year: now.getFullYear(), month: now.getMonth() }); setChosen(today); };
   const choose = (date: Date) => { setChosen(dateKey(date)); if (date.getMonth() !== month.month || date.getFullYear() !== month.year) setMonth({ year: date.getFullYear(), month: date.getMonth() }); };
   const chosenDate = parseCalendarDate(chosen);
@@ -61,13 +72,13 @@ export function CalendarPage() {
               <IconButton label="The month before" onClick={() => step(-1)}>{Icon.back()}</IconButton>
               <IconButton label="The month after" onClick={() => step(1)}><span className="flip">{Icon.back()}</span></IconButton>
             </div>
-            <div className="month" role="grid" aria-label="Month">
+            <div key={`${month.year}-${month.month}`} className={turned > 0 ? "month from-after" : turned < 0 ? "month from-before" : "month"} role="grid" aria-label="Month" data-own-swipe onTouchStart={touched} onTouchEnd={let_go}>
               {WEEKDAYS.map((name) => <span key={name} className="weekday" role="columnheader">{name}</span>)}
               {days.map((date) => {
                 const key = dateKey(date), count = byDay.get(key)?.length ?? 0;
                 const classes = ["day", date.getMonth() !== month.month ? "is-outside" : "", key === today ? "is-today" : "", key === chosen ? "is-chosen" : ""].filter(Boolean).join(" ");
                 return (
-                  <button key={key} type="button" role="gridcell" className={classes} aria-pressed={key === chosen} aria-label={`${new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long" }).format(date)}${count ? `, ${count} ${count === 1 ? "event" : "events"}` : ""}`} onClick={() => choose(date)}>
+                  <button key={key} type="button" role="gridcell" className={classes} aria-pressed={key === chosen} aria-label={`${new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long" }).format(date)}${count ? `, ${count} ${count === 1 ? "event" : "events"}` : ""}`} onClick={() => { if (!swiped.current) choose(date); }}>
                     <span>{date.getDate()}</span>
                     <i className={count ? "has-events" : ""} />
                   </button>
@@ -81,7 +92,7 @@ export function CalendarPage() {
                   const payment = isSubscriptionEvent(event);
                   return (
                     <li key={event.id} className="row">
-                      <button type="button" className="row-main" onClick={() => (payment ? app.say("A payment of a subscription: change it in Tools, under Subscriptions.") : setSheet({ event, fresh: false }))}>
+                      <button type="button" className="row-main" onClick={() => (payment ? app.say("A payment of a subscription: change it under Subscriptions.") : setSheet({ event, fresh: false }))}>
                         <span className="row-icon">{payment ? <Tile tone="violet">{Art.card()}</Tile> : <Tile tone="rose">{Art.calendar()}</Tile>}</span>
                         <span className="row-text"><span className="row-title">{event.title}</span><span className="row-meta">{[event.time || "All day", event.notes.split("\n")[0]].filter(Boolean).join(" · ")}</span></span>
                       </button>

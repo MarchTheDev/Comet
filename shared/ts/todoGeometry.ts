@@ -61,3 +61,25 @@ export function snapBox(box: CardRect, others: readonly CardRect[], tolerance = 
   if (bestY) guides.push({ axis: "y", at: bestY.at });
   return { x: box.x + (bestX?.delta ?? 0), y: box.y + (bestY?.delta ?? 0), guides };
 }
+
+/**
+ * The same for a box that is being resized: the two edges in the hand are
+ * pulled onto another box's lines, or to where the box is exactly as wide or
+ * as high as another one. Returns how much further each edge has to go.
+ */
+export function snapResize(box: CardRect, corner: "nw" | "ne" | "sw" | "se", others: readonly CardRect[], tolerance = 6): { dx: number; dy: number; guides: SnapGuide[] } {
+  const west = corner.endsWith("w");
+  const north = corner.startsWith("n");
+  const nearest = (edge: number, targets: number[]) => {
+    const at = targets.reduce((best, target) => (Math.abs(target - edge) < Math.abs(best - edge) ? target : best), Infinity);
+    return Math.abs(at - edge) <= tolerance ? at : null;
+  };
+  const edgeX = west ? box.x : box.x + box.width;
+  const edgeY = north ? box.y : box.y + box.height;
+  const x = nearest(edgeX, others.flatMap((other) => [...linesAcross(other), west ? box.x + box.width - other.width : box.x + other.width]));
+  const y = nearest(edgeY, others.flatMap((other) => [...linesDown(other), north ? box.y + box.height - other.height : box.y + other.height]));
+  const guides: SnapGuide[] = [];
+  if (x !== null) guides.push({ axis: "x", at: x });
+  if (y !== null) guides.push({ axis: "y", at: y });
+  return { dx: x === null ? 0 : x - edgeX, dy: y === null ? 0 : y - edgeY, guides };
+}

@@ -9,7 +9,7 @@ import { calculatorInput, evaluateCalculation } from '../src/utils/toolsMath.ts'
 import { fileUrlToPath, findSystemPaths, findWorkspacePathCandidates, pathToFileUrl, systemPath, systemPathHref } from '../src/utils/systemPaths.ts';
 import { formatInlineLink, insertInlineLink, normalizeLinkInput, parseInlineLinks, safeLinkTarget } from '../src/utils/inlineLinks.ts';
 import { parseReplaced, roomLimit, roomTaken } from '../../shared/ts/lanSync.ts';
-import { snapBox } from '../../shared/ts/todoGeometry.ts';
+import { snapBox, snapResize } from '../../shared/ts/todoGeometry.ts';
 
 let failures = 0, checks = 0;
 function check(name, ok) { checks++; if (ok) console.log(`  ok   ${name}`); else { failures++; console.log(`  FAIL ${name}`); } }
@@ -238,6 +238,10 @@ console.log('\nround three: the canvas, the table, the templates');
   check('and the lines it lined up with are drawn', pulled.guides.length === 2 && pulled.guides.some((g) => g.axis === 'x' && g.at === 100));
   const left = snapBox({ x: 400, y: 400, width: 200, height: 100 }, [other]);
   check('a box far from everything is left where it was put', left.x === 400 && left.y === 400 && left.guides.length === 0);
+  const sized = snapResize({ x: 400, y: 400, width: 203, height: 97 }, 'se', [other]);
+  check('a box being resized stops at the size of another', sized.dx === other.width - 203 && sized.dy === other.height - 97 && sized.guides.length === 2);
+  const edge = snapResize({ x: other.x + other.width + 4, y: 700, width: 150, height: 150 }, 'nw', [other]);
+  check('and its edge lines up with the edge of another', edge.dx === -4 && edge.dy === 0);
   check('the canvas draws the guiding line while a box is dragged', board.includes('snapBox') && board.includes('todo-guide'));
   check('a connection on the edgeless is a plain line, with no end to turn around', !board.includes('markerEnd') && !board.includes('todo-link-flip'));
   check('an edgeless about a note says so, and leads back to it', app.includes('<ViewSwitch edgeless onChange={() => void selectNote(surfaceNote)}'));

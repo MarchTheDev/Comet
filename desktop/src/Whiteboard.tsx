@@ -78,7 +78,7 @@ import { readNote } from "./utils/vaultBridge";
 import { richTextExtensions } from "./utils/richText";
 import type { SaveState } from "./utils/saveQueue";
 import { TODO_MAX_COORD, todoId } from "./utils/todo";
-import { connectionGeometry, snapBox, type CardRect, type Point, type SnapGuide } from "./utils/todoGeometry";
+import { connectionGeometry, snapBox, snapResize, type CardRect, type Point, type SnapGuide } from "./utils/todoGeometry";
 import { routeConnection } from "./utils/connectionRoute";
 import { beginListReorder, movedInList } from "./utils/arrange";
 import { WhiteboardFileBody, WhiteboardFilePicker, findWorkspaceFile } from "./WhiteboardFileCard";
@@ -873,7 +873,7 @@ const JOIN_SIDES = ["top", "right", "bottom", "left"] as const;
 /** How large a map is drawn is kept with the map, in the first line of its fence. */
 const mapScale = (text: string) => Number(/^\s*```mindmap\b[^\n]*?\sscale=([\d.]+)/.exec(text)?.[1]) || 1;
 const withMapScale = (text: string, scale: number) =>
-  text.replace(/^(\s*```mindmap\b[^\n]*?)(?:\s+scale=[\d.]+)?([^\n]*)/, (_, head: string, rest: string) => `${(head + rest).trimEnd()}${scale === 1 ? "" : ` scale=${Math.round(scale * 100) / 100}`}`);
+  text.replace(/^(\s*```mindmap\b[^\n]*?)(?:\s+scale=[\d.]+)?([^\n]*)/, (_, head: string, rest: string) => `${(head + rest).trimEnd()}${scale === 1 ? "" : ` scale=${Math.round(scale * 1000) / 1000}`}`);
 const isMapCard = (item: WhiteboardItem) => item.type === "text" && /^\s*```mindmap\b[^\n]*\n(?:(?!```)[^\n]*\n)*```\s*$/.test(item.text);
 /** After a card was dragged by a link, letting go is not a press on the link. */
 const swallowClick = () => {
@@ -1479,12 +1479,18 @@ export function Whiteboard({
     selectTool();
     if (!again) setPlacing({ type, options });
   };
+  /** Where a card in the hand goes when it is only pressed down: with its middle under the pointer. */
+  const centred = (at: Point): Point => {
+    if (!placing) return at;
+    const box = placing.options.size ?? placedSize(placing.type);
+    return { x: Math.round(at.x - box.width / 2), y: Math.round(at.y - box.height / 2) };
+  };
   const putDown = (start: Point, end: Point) => {
     if (!placing) return;
     const { type, options } = placing;
     const box = shapeBounds(start, end);
     // A press puts it down at its usual size; a drag draws the size.
-    if (Math.hypot(end.x - start.x, end.y - start.y) * frameRef.current.zoom < 14) { add(type, { ...options, at: start }); return; }
+    if (Math.hypot(end.x - start.x, end.y - start.y) * frameRef.current.zoom < 14) { add(type, { ...options, at: centred(start) }); return; }
     const at = { x: box.x, y: box.y };
     if (type === "mindmap") {
       const usual = placedSize(type);
@@ -1859,7 +1865,7 @@ export function Whiteboard({
       // being tidied, and a line the eye can see is a tidier canvas than a
       // freehand two pixels out.
       const dragged: CardRect = { ...start, x: clamp(start.x + (e.clientX - sx) / scale), y: clamp(start.y + (e.clientY - sy) / scale) };
-      const snapped = snapBox(dragged, neighbours);
+      const snapped = snapBox(dragged, neighbours, 6 / frameRef.current.zoom);
       by = { x: Math.round(snapped.x - start.x), y: Math.round(snapped.y - start.y) };
       setGuides(snapped.guides);
       setPositions(Object.fromEntries(movingItems.map((other) => [other.id, { x: other.x + by.x, y: other.y + by.y }])));
@@ -1916,7 +1922,11 @@ export function Whiteboard({
     const wide = wanted.width / shown.width;
     const high = wanted.height / shown.height;
     const was = mapScale(item.text);
-    const scale = Math.round(Math.max(0.5, Math.min(3, was * (Math.abs(Math.log(wide)) > Math.abs(Math.log(high)) ? wide : high))) * 100) / 100;
+    return mapAt(item, shown, corner, plain, was * (Math.abs(Math.log(wide)) > Math.abs(Math.log(high)) ? wide : high));
+  };
+  const mapAt = (item: WhiteboardItem, shown: CardRect, corner: ResizeCorner, plain: { width: number; height: number }, wanted: number) => {
+    const was = mapScale(item.text);
+    const scale = Math.round(Math.max(0.5, Math.min(3, wanted)) * 1000) / 1000;
     const width = Math.max(placedSize("mindmap").width, plain.width * scale);
     const height = shown.height + plain.height * (scale - was);
     return {
@@ -1945,16 +1955,37 @@ export function Whiteboard({
     const plain = plainMapSize(item);
     let next: Partial<WhiteboardItem> & CardRect = { x: item.x, y: item.y, width: item.width, height: item.height };
     let resized = false;
+    const neighbours = latest.current.items.filter((other) => other.id !== item.id).map(rect);
+    // The edges in the hand line up with the other boxes, and stop at their size.
+    const snap = (box: CardRect) => snapResize(box, corner, neighbours, 6 / frameRef.current.zoom);
     const moving = (e: PointerEvent) => {
       if (e.pointerId !== id) return;
       resized = true;
-      next = resizeWhiteboardItem(shown, corner, (e.clientX - sx) / scale, (e.clientY - sy) / scale);
+      const dx = (e.clientX - sx) / scale;
+      const dy = (e.clientY - sy) / scale;
+      const free = resizeWhiteboardItem(shown, corner, dx, dy);
       if (map) {
-        next = scaledMap(item, shown, corner, next, plain);
+        next = scaledMap(item, shown, corner, free, plain);
+        // A map has one size to give, so it lines up one way: across, or else down.
+        const pull = snap(next);
+        const across = pull.guides[0]?.axis === "x" && plain.width * mapScale(next.text!) >= next.width - 1;
+        const guide = across ? pull.guides[0] : pull.guides.find((one) => one.axis === "y");
+        if (guide) {
+          const width = next.width + (corner.includes("w") ? -pull.dx : pull.dx);
+          const height = next.height + (corner.includes("n") ? -pull.dy : pull.dy);
+          next = mapAt(item, shown, corner, plain, across ? width / plain.width : mapScale(item.text) + (height - shown.height) / plain.height);
+        }
+        setGuides(guide ? [guide] : []);
         setMapDrag({ id: item.id, scale: mapScale(next.text!) });
         setPositions({ [item.id]: { x: next.x, y: next.y } });
         return;
       }
+      const pull = snap(free);
+      const box = resizeWhiteboardItem(shown, corner, free.x - shown.x + (corner.includes("w") ? 0 : free.width - shown.width) + pull.dx, free.y - shown.y + (corner.includes("n") ? 0 : free.height - shown.height) + pull.dy);
+      next = box;
+      // A box that is as small or as large as it can be has no line to show.
+      const edges = [box.x, box.x + box.width, box.y, box.y + box.height];
+      setGuides(pull.guides.filter((guide) => edges.some((edge) => Math.abs(edge - guide.at) < 1)));
       setPositions({ [item.id]: { x: next.x, y: next.y } });
       setSizes({ [item.id]: { width: next.width, height: next.height } });
     };
@@ -1963,6 +1994,7 @@ export function Whiteboard({
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", cancel);
       cleanupDrag.current = null;
+      setGuides([]);
     };
     const end = (e: PointerEvent) => {
       if (e.pointerId !== id) return;
@@ -2806,7 +2838,7 @@ export function Whiteboard({
             })}
 
             {placing && ghost && (
-              <div className="edgeless-ghost" aria-hidden="true" style={{ left: ghost.x, top: ghost.y, ...(placing.options.size ?? placedSize(placing.type)) }}>
+              <div className="edgeless-ghost" aria-hidden="true" style={{ left: centred(ghost).x, top: centred(ghost).y, ...(placing.options.size ?? placedSize(placing.type)) }}>
                 {PLACED_NAMES[placing.type]}
               </div>
             )}

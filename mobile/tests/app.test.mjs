@@ -75,12 +75,13 @@ async function start({ wide = false } = {}) {
   const part = async (name) => { await drawer(); await tap(name, name === 'Settings' ? 'button' : '.part'); };
   /** Write in the note that is open. */
   const edit = async () => { await tap('More'); await tap('Edit', '.choice'); };
+  const list = async (what) => { await tap('What to list: '); await tap(what, '.choice'); };
   /** What the drawer lists. */
   const files = () => all('.line-name').map((name) => name.textContent);
   const rows = () => all('.row-title').map((row) => row.textContent);
   const text = () => all('.page, .sheet').map((page) => page.textContent).join('\n');
   const close = async () => { await act(async () => root.unmount()); window.close(); delete globalThis.IS_REACT_ACT_ENVIRONMENT; };
-  return { device, window, settle, all, find, tap, type, submit, systemBack, title, rows, text, close, events, note, write, into, drawer, line, part, files, edit, send: (event) => act(async () => { tell(event); }) };
+  return { device, window, settle, all, find, tap, type, submit, systemBack, title, rows, text, close, events, note, write, into, drawer, line, part, files, edit, list, send: (event) => act(async () => { tell(event); }) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -95,11 +96,11 @@ console.log('\na phone: reading, ticking and writing a note');
   await app.into('Notes');
   check('the drawer lists the files of the workspace as a tree, pinned ones first', app.files().join('|') === 'Welcome|Trips|Before the trip|Ideas|Kitchen plan|Shopping.txt');
   check('while it is in, the page behind it can\'t be reached', app.title().length === 0);
-  await app.tap('Favorites', '.segment');
+  await app.list('Favorites');
   check('favorites are listed wherever they are in the workspace', app.files().join() === 'Rome');
-  await app.tap('Tags', '.segment');
+  await app.list('Tags');
   check('and tags with what has them', app.all('.tag-group h2').map((head) => head.textContent).join() === 'Travel1,Home1' && app.files().join() === 'Rome,Shopping.txt');
-  await app.tap('Files', '.segment');
+  await app.list('Files');
   check('Comet\'s own folder is never listed', !app.files().some((name) => name.startsWith('.')));
   await app.line('Welcome');
   const page = () => app.all('.note-rich')[0];
@@ -272,7 +273,7 @@ console.log('\na phone: making, renaming, marking and removing');
   await app.settle(900);
   const doc = parseDoc('organization', await device.read('Notes', '.comet/organization.json'));
   check('a favorite set on the phone is in the workspace\'s file, for the sync to carry', doc.status === 'ready' && doc.records['item:Shopping list.md']?.value?.favorite === true && doc.records['item:Trips/Rome.md']?.value?.favorite === true);
-  const favorites = async () => { await app.tap('Favorites', '.segment'); const found = app.files().slice().sort().join(); await app.tap('Files', '.segment'); return found; };
+  const favorites = async () => { await app.list('Favorites'); const found = app.files().slice().sort().join(); await app.list('Files'); return found; };
   check('and is shown among the favorites', await favorites() === 'Rome,Shopping list');
 
   await app.tap('More for Trips');

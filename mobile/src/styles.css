@@ -137,7 +137,7 @@ small { font-size: 13px; color: var(--text-secondary); }
 .app.is-wide.has-left .page { padding-left: 0; }
 
 /* what floats over the page is glass */
-.dock, .bar-button.is-glass, .bar-actions, .board-bar, .board-zoom, .menu, .tabs-foot, .card-bar, .app:not(.is-wide) .bar.floats h1 { background: var(--glass); backdrop-filter: blur(18px) saturate(1.6); -webkit-backdrop-filter: blur(18px) saturate(1.6); border: 1px solid var(--border); box-shadow: var(--lift); }
+.dock, .side-view, .side-foot .bar-button, .bar-button.is-glass, .bar-actions, .board-bar, .board-zoom, .menu, .tabs-foot, .card-bar, .app:not(.is-wide) .bar.floats h1 { background: var(--glass); backdrop-filter: blur(18px) saturate(1.6); -webkit-backdrop-filter: blur(18px) saturate(1.6); border: 1px solid var(--border); box-shadow: var(--lift); }
 @media (prefers-reduced-transparency: reduce) { .app { --glass: var(--panel) !important; } }
 
 .dock { position: absolute; z-index: 8; left: calc(16px + var(--left)); right: calc(16px + var(--right)); bottom: calc(12px + var(--bottom) * .7); max-width: 440px; margin: 0 auto; display: flex; justify-content: space-between; padding: 4px 6px; border-radius: 999px; touch-action: none; transition: transform var(--glide), opacity .2s; }
@@ -173,7 +173,7 @@ small { font-size: 13px; color: var(--text-secondary); }
 .side-where { flex: 1 1 auto; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 4px; }
 .side-where strong { min-width: 0; font-size: 20px; font-weight: 700; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-where svg { flex: 0 0 auto; transform: rotate(90deg); color: var(--text-secondary); }
-.side-list { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px 24px; }
+.side-list { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px calc(88px + var(--bottom)); }
 .side-list .quiet { padding: 12px 8px; }
 .part, .line { position: relative; display: flex; align-items: center; min-height: 44px; border-radius: 12px; transition: background .25s; }
 .part { width: 100%; gap: 12px; padding: 0 12px 0 8px; font-size: 16px; }
@@ -185,10 +185,6 @@ small { font-size: 13px; color: var(--text-secondary); }
 .line-icon.is-arrow svg { width: 18px; height: 18px; transition: transform .24s cubic-bezier(.32,.72,.24,1); }
 .line-icon.is-arrow.is-open svg { transform: rotate(90deg); }
 :is(.line, .part).is-on .line-icon { color: inherit; }
-/* what is listed, and what can be done with the list: they stay at the top while the files go by */
-.side-view { position: sticky; z-index: 2; top: -4px; display: flex; align-items: center; gap: 4px; margin: 12px -12px 4px; padding: 8px 8px 8px 12px; background: var(--canvas); }
-.side-view .segments { flex: 1 1 auto; }
-.side-view .segment { min-height: 32px; }
 .line-main { flex: 1 1 auto; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 4px 8px 4px 0; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .line-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .line-name, .line-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -203,11 +199,14 @@ small { font-size: 13px; color: var(--text-secondary); }
 .tag-group h2 { display: flex; align-items: center; gap: 8px; padding: 16px 8px 4px; font-size: 14px; font-weight: 600; color: var(--text-secondary); }
 .tag-group h2 i { width: 10px; height: 10px; border-radius: 50%; }
 .tag-group h2 small { font-weight: 500; }
-.side-foot { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; padding: 4px 8px calc(4px + var(--bottom)) 12px; }
-.side-sync { flex: 1 1 auto; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 8px; border-radius: 12px; font-size: 14px; color: var(--text-secondary); }
-.side-sync span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.side-sync svg { flex: 0 0 24px; height: 19px; }
-.side-sync:active { background: var(--accent-soft); }
+/* what is listed and what can be done with it float over the end of the list, under the thumb */
+.side-foot { position: absolute; z-index: 2; left: var(--left); right: 0; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 24px 12px calc(12px + var(--bottom) * .7); background: linear-gradient(transparent, var(--canvas) 60%); pointer-events: none; }
+.side-foot > button { pointer-events: auto; }
+.side-foot .bar-button { width: 48px; height: 48px; color: var(--text); }
+.side-view { height: 48px; display: flex; align-items: center; gap: 4px; padding: 0 12px 0 20px; border-radius: 999px; font-weight: 600; transition: transform .15s; }
+.side-view:active { transform: scale(.96); }
+.side-view svg { color: var(--text-secondary); }
+.side-gap { flex: 1 1 auto; }
 
 /* the drawer at the right */
 .about { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: calc(var(--top) + 6px) 12px calc(20px + var(--bottom)); }
@@ -1001,3 +1000,6 @@ small { font-size: 13px; color: var(--text-secondary); }
 .find .is-down svg { transform: rotate(90deg); }
 ::highlight(comet-found) { background: var(--accent-soft); }
 ::highlight(comet-here) { background: var(--accent); color: var(--on-accent); }
+
+/* the files are a group of their own, below the parts of the app */
+.parts { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }

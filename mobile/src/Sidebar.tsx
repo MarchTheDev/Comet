@@ -10,9 +10,10 @@ import type { Route } from "./nav";
 import { markedIn, marksOf } from "./organization";
 import { nameOf, parentOf, shownTitle } from "./paths";
 import { fileIcon } from "./Tabs";
-import { ChoiceSheet, IconButton, NewSheet, Segments, useHold } from "./ui";
+import { ChoiceSheet, IconButton, NewSheet, useHold } from "./ui";
 
 type View = "files" | "favorites" | "tags";
+const VIEWS: Record<View, string> = { files: "Files", favorites: "Favorites", tags: "Tags" };
 const SORT = "comet-mobile:latest-first";
 /** A file or a folder. Holding it says what can be done with it; the three dots that say the same are only seen on the one that is open, and there for a screen reader and a keyboard on all. */
 function Line({ id, icon, title, note, depth = 0, arrow, on, marks, onOpen, onMore }: { id: string; icon: ReactNode; title: string; note?: string; depth?: number; arrow?: boolean; on?: boolean; marks?: ReactNode; onOpen: () => void; onMore: () => void }) {
@@ -38,7 +39,7 @@ export function Sidebar() {
   const [view, setView] = useState<View>("files");
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [latestFirst, setLatestFirst] = useState(() => { try { return localStorage.getItem(SORT) === "1"; } catch { return false; } });
-  const [sheet, setSheet] = useState<{ kind: "new"; folder: string } | { kind: "more"; path: string; dir: boolean } | { kind: "workspace" } | { kind: "view" } | null>(null);
+  const [sheet, setSheet] = useState<{ kind: "new"; folder: string } | { kind: "more"; path: string; dir: boolean } | { kind: "workspace" } | { kind: "view" } | { kind: "list" } | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const here = route.kind === "file" && route.workspace === workspace ? route.path : "";
   // The folders that lead to the open file are open, so it can be seen where it is.
@@ -78,12 +79,6 @@ export function Sidebar() {
         <nav className="parts" aria-label="Parts of Comet">
           {part({ kind: "home" }, "Home", Art.home())}{part({ kind: "calendar" }, "Calendar", Art.calendar())}{part({ kind: "feeds" }, "Feeds", Art.feeds(), unread)}{part({ kind: "tools" }, "Tools", Art.tools())}
         </nav>
-        {workspace ? (
-          <div className="side-view">
-            <Segments label="What to list" value={view} onChange={setView} options={[{ id: "files", label: "Files" }, { id: "favorites", label: "Favorites" }, { id: "tags", label: "Tags" }]} />
-            <IconButton label="More for the files" onClick={() => setSheet({ kind: "view" })}>{Icon.more()}</IconButton>
-          </div>
-        ) : null}
         {!workspace ? <p className="quiet">A workspace is a folder of notes. Make one, or bring one over from your computer.</p>
           : entries === null ? null
           : view === "favorites" ? (favorites.length ? favorites.map((item) => any(item.path)) : <p className="quiet">Hold a note to add it to your favorites.</p>)
@@ -92,10 +87,20 @@ export function Sidebar() {
           : <p className="quiet">Nothing here yet. Press + to write a first note.</p>}
       </div>
       <footer className="side-foot">
-        <button type="button" className="side-sync" onClick={() => app.open({ kind: "sync" })}>{Icon.sync()}<span>{synced}</span></button>
+        {workspace ? (
+          <>
+            <button type="button" className="side-view" aria-label={`What to list: ${VIEWS[view]}`} onClick={() => setSheet({ kind: "view" })}>{VIEWS[view]}{Art.updown()}</button>
+            <IconButton label="More for the files" onClick={() => setSheet({ kind: "list" })}>{Icon.more()}</IconButton>
+          </>
+        ) : null}
+        <span className="side-gap" />
+        <IconButton label={synced} onClick={() => app.open({ kind: "sync" })}>{Icon.sync()}</IconButton>
         <IconButton label="Settings" onClick={() => app.open({ kind: "settings" })}>{Icon.settings()}</IconButton>
       </footer>
       {sheet?.kind === "view" ? (
+        <ChoiceSheet title="What to list" onClose={() => setSheet(null)} choices={(Object.keys(VIEWS) as View[]).map((id) => ({ label: VIEWS[id], icon: id === view ? Icon.check() : undefined, run: () => setView(id) }))} />
+      ) : null}
+      {sheet?.kind === "list" ? (
         <ChoiceSheet title={workspace} onClose={() => setSheet(null)} choices={[
           { label: "New", icon: Icon.plus(), stay: true, run: () => setSheet({ kind: "new", folder: "" }) },
           { label: latestFirst ? "Sort by name" : "Sort by last change", icon: Art.sort(), apart: true, run: () => { setLatestFirst(!latestFirst); try { localStorage.setItem(SORT, latestFirst ? "0" : "1"); } catch { /* until the app closes */ } } },

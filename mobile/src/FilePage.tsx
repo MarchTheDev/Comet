@@ -70,8 +70,6 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
   const writing = chosen ?? (first !== null && !first.trim());
   const fresh = first === "" && /^Untitled( \d+)?$/.test(titleOf(path));
   const write = useCallback((next: boolean) => { if (!next) void save(); setWriting(next); }, [save]);
-  // The bar at the bottom of a phone makes room for the one a note is written with.
-  useEffect(() => { document.documentElement.classList.toggle("is-writing", writing && writable); return () => document.documentElement.classList.remove("is-writing"); }, [writing, writable]);
   // Pulling the text down while writing means looking around: the keyboard goes, and the bar at the bottom is back.
   useEffect(() => {
     if (!writable) return;

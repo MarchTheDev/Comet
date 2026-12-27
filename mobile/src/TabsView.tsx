@@ -59,13 +59,18 @@ export function TabsView({ close, onClose, onNew }: { close: (index: number) => 
     const all = view.current, card = all?.querySelectorAll<HTMLElement>(".tab-look")[index];
     if (!all || !card?.animate || !moves()) { then?.(); return; }
     const page = all.getBoundingClientRect(), at = card.getBoundingClientRect(), scale = page.width / at.width;
-    const whole = { transform: `translate(${page.left - at.left}px, ${page.top - at.top}px) scale(${scale})`, borderRadius: "0px" }, small = { transform: "none", borderRadius: "18px" };
-    // The card is as wide as the page then, but not as high: the rest of the page fades with what lies around it.
+    // A card shows the top of its page. While it moves it is as high as the whole page, and only cut to the card's size,
+    // so the rest of the page is there all the way and not only once it has arrived. The margin keeps the other cards still.
+    const tall = page.height / scale, more = Math.max(0, tall - at.height);
+    const whole = { transform: `translate(${page.left - at.left}px, ${page.top - at.top}px) scale(${scale})`, clipPath: "inset(0px 0px 0px 0px round 0px)" }, small = { transform: "none", clipPath: `inset(0px 0px ${more}px 0px round 18px)` };
     card.classList.add("is-going");
+    Object.assign(card.style, { height: `${at.height + more}px`, marginBottom: `${-more}px` });
+    const done = () => { card.classList.remove("is-going"); Object.assign(card.style, { height: "", marginBottom: "" }); };
     const timing = { duration: 320, easing: "cubic-bezier(.32,.72,.24,1)" };
     all.querySelectorAll<HTMLElement>(".tab-card:not(:has(.is-going)), .tabs-foot").forEach((other) => other.animate([{ opacity: out ? 1 : 0 }, { opacity: out ? 0 : 1 }], { ...timing, fill: out ? "forwards" : "none" }));
     const moving = card.animate(out ? [small, whole] : [whole, small], { ...timing, fill: out ? "forwards" : "none" });
-    moving.onfinish = () => { card.classList.remove("is-going"); then?.(); };
+    // Going out it stays as it ends; the whole view is taken away after it.
+    moving.onfinish = () => { if (!out) done(); then?.(); };
   };
   useLayoutEffect(() => {
     const all = view.current, card = all?.querySelector<HTMLElement>(".tab-look");
@@ -78,14 +83,21 @@ export function TabsView({ close, onClose, onNew }: { close: (index: number) => 
   const leave = (index: number) => {
     if (going.current) return;
     going.current = true;
-    // The page is there before its card has grown over it, and shows through as the card goes.
-    zoom(index, true, () => {
-      const all = view.current;
-      if (!all?.animate || !moves()) { onClose(); return; }
-      all.style.pointerEvents = "none";
-      all.animate({ opacity: 0 }, { duration: 140, fill: "forwards" }).onfinish = onClose;
-    });
+    // The page is put up first, out of sight under the cards: drawing it while its card grows would make the growing stutter.
     app.goTab(index);
+    if (!view.current?.animate || !moves()) { onClose(); return; }
+    requestAnimationFrame(() => requestAnimationFrame(() => zoom(index, true, () => {
+      const all = view.current;
+      if (!all) return;
+      all.style.pointerEvents = "none";
+      // Its card stays until the page under it has read its file, so no half-drawn page is seen.
+      let tries = 30;
+      const show = () => {
+        if (--tries && all.parentElement?.querySelector(".stage > .page:not(.is-leaving) .scroll:empty")) window.setTimeout(show, 16);
+        else all.animate({ opacity: 0 }, { duration: 140, fill: "forwards" }).onfinish = onClose;
+      };
+      show();
+    })));
   };
   useOver(() => leave(now));
   return (

@@ -49,6 +49,8 @@ export interface TriggerMenuOptions {
   getTemplates?: () => { label: string; load: () => Promise<string> }[];
   /** What the host can put in from a file. One with the id of a built-in item takes its place. */
   getMedia?: (editor: Editor) => MediaMenuItem[];
+  /** No side menus: what they hold is in the list itself. A finger has no hover to open one with. */
+  flat?: boolean;
 }
 
 interface MenuItem extends MentionItem {
@@ -183,6 +185,10 @@ function slashFor(query: string, hasTable: boolean, extra: MenuItem[]): MenuItem
 const SLASH = /(?:^|[\s\ufffc([{}\])"'“”‘’«»,;!?–—-])(\/)([\p{L}\p{N}_-]*)$/u;
 const MENTION = /(?:^|[\s\ufffc([{])(@)([^\n\ufffc@]{0,80})$/u;
 
+/** For a host without side menus, the rows of one stand in the list itself. */
+const flattened = (active: ActiveTrigger | null, flat?: boolean): ActiveTrigger | null =>
+  (active && flat ? { ...active, items: active.items.flatMap((item) => item.submenu ?? [item]) } : active);
+
 function findTrigger(state: EditorState, getMentions?: () => MentionItem[], getTemplates?: () => MenuItem[]): ActiveTrigger | null {
   const { selection } = state;
   if (!selection.empty) return null;
@@ -231,6 +237,39 @@ function openedTrigger(state: EditorState, opened: { from: number }, getTemplate
   const items = slashFor(query, Boolean(state.schema.nodes.table), getTemplates?.() ?? []);
   if (!items.length) return null;
   return { kind: "slash", from, to: $head.pos, query, items, index: 0 };
+}
+
+/** The templates of the host, as rows of the `/` menu. */
+function templateItems(editor: Editor, list: TriggerMenuOptions["getTemplates"]): MenuItem[] {
+  return (list?.() ?? []).map((template) => ({
+    id: `template:${template.label}`,
+    label: template.label,
+    hint: "Insert this template",
+    keywords: "template",
+    glyph: "▤",
+    group: "Templates",
+    run: () => void template.load().then((markdown) => {
+      if (!editor.isDestroyed) editor.commands.insertContent(markdown, { contentType: "markdown" });
+    }),
+  }));
+}
+
+/**
+ * The `/` menu for a host that draws it itself (the phone app, where it takes
+ * the keyboard's place): the same rows, each doing what it does there, on the
+ * line the caret is in.
+ */
+export function slashCommands(editor: Editor): { id: string; label: string; group: string; icon: string; run: () => void }[] {
+  const options = editor.extensionManager.extensions.find((extension) => extension.name === "cometTriggerMenus")?.options as TriggerMenuOptions | undefined;
+  return slashFor("", Boolean(editor.state.schema.nodes.table), [...(options?.getMedia?.(editor) ?? []), ...templateItems(editor, options?.getTemplates)])
+    .flatMap((item) => item.submenu ?? [item])
+    .map((item) => ({
+      id: item.id, label: item.label, group: item.group ?? "Blocks", icon: blockIcon(iconForItemId(item.id)),
+      run: () => {
+        const at = editor.state.selection.from;
+        chooseItem(editor.view, { kind: "slash", from: at, to: at, query: "", items: [item], index: 0 }, item);
+      },
+    }));
 }
 
 // --- choosing an item -----------------------------------------------------------
@@ -835,23 +874,16 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
   // After the typing guards, before anything else reads the same keys.
   priority: 950,
   addOptions() {
-    return { getMentions: undefined, getTemplates: undefined, getMedia: undefined };
+    return { getMentions: undefined, getTemplates: undefined, getMedia: undefined, flat: false };
   },
   addProseMirrorPlugins() {
     const getMentions = this.options.getMentions;
     const editor = this.editor;
     const listTemplates = this.options.getTemplates, listMedia = this.options.getMedia;
-    const getTemplates = (): MenuItem[] => [...(listMedia?.(editor) ?? []), ...(listTemplates?.() ?? []).map((template) => ({
-      id: `template:${template.label}`,
-      label: template.label,
-      hint: "Insert this template",
-      keywords: "template",
-      glyph: "▤",
-      group: "Templates",
-      run: () => void template.load().then((markdown) => {
-        if (!editor.isDestroyed) editor.commands.insertContent(markdown, { contentType: "markdown" });
-      }),
-    }))];
+    const getTemplates = (): MenuItem[] => [...(listMedia?.(editor) ?? []), ...templateItems(editor, listTemplates)];
+    const flat = this.options.flat;
+    const find = (state: EditorState) => flattened(findTrigger(state, getMentions, getTemplates), flat);
+    const openedAt = (state: EditorState, opened: { from: number }) => flattened(openedTrigger(state, opened, getTemplates), flat);
     return [
       new Plugin<TriggerState>({
         key: pluginKey,
@@ -860,17 +892,17 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
           apply(tr: Transaction, prev: TriggerState, _oldState: EditorState, newState: EditorState) {
             const meta = tr.getMeta(pluginKey) as { index?: number; source?: "keys" | "hover"; dismissedFrom?: number | null; openSlash?: number } | undefined;
             if (meta && typeof meta === "object" && "dismissedFrom" in meta) {
-              if (meta.dismissedFrom === null) return { active: findTrigger(newState, getMentions, getTemplates), dismissedFrom: null, opened: null };
+              if (meta.dismissedFrom === null) return { active: find(newState), dismissedFrom: null, opened: null };
               return { active: null, dismissedFrom: meta.dismissedFrom ?? null, opened: null };
             }
             if (meta && typeof meta === "object" && typeof meta.openSlash === "number") {
               const opened = { from: meta.openSlash };
-              return { active: openedTrigger(newState, opened, getTemplates), dismissedFrom: null, opened };
+              return { active: openedAt(newState, opened), dismissedFrom: null, opened };
             }
             // A menu opened by a button stays while the caret stays with it.
-            const kept = prev.opened ? openedTrigger(newState, prev.opened, getTemplates) : null;
+            const kept = prev.opened ? openedAt(newState, prev.opened) : null;
             const opened = kept ? prev.opened : null;
-            const active = kept ?? findTrigger(newState, getMentions, getTemplates);
+            const active = kept ?? find(newState);
             if (prev.dismissedFrom !== null) {
               if (!active) return { active: null, dismissedFrom: null, opened: null };
               if (active.from === prev.dismissedFrom) return { active: null, dismissedFrom: prev.dismissedFrom, opened };

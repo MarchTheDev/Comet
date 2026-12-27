@@ -647,71 +647,94 @@ small { font-size: 13px; color: var(--text-secondary); }
 .note-rich a { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; }
 .note-rich mark { padding: 0 2px; border-radius: 3px; background: #f2df8d; color: #263f43; }
 .note-rich img { display: block; max-width: 100%; height: auto; margin: .6em 0; border-radius: 12px; }
-.writing { flex: 0 0 auto; position: relative; z-index: 8; background: var(--panel); padding-bottom: var(--bottom); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.writing[data-keys] { background: var(--canvas); }
-.formats { display: flex; align-items: center; gap: 2px; padding: 3px 5px; max-width: 760px; width: calc(100% - 16px); margin: 4px auto 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel); box-shadow: var(--lift); }
-.formats-row { flex: 1 1 auto; min-width: 0; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; border-left: 1px solid var(--border); padding-left: 4px; margin-left: 2px; }
+/* The bar over the keyboard, as Obsidian has it on a phone: a floating capsule, and the way to put the keyboard away in a circle of its own. */
+.writing { flex: 0 0 auto; position: relative; z-index: 8; padding-bottom: var(--bottom); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.writing[data-keys] { background: var(--keys-back); }
+.writing { --keys-back: color-mix(in srgb, var(--text) 8%, var(--canvas)); }
+/* without the keyboard, or what takes its place, there is no bar */
+.writing.is-away { padding-bottom: 0; }
+.writing.is-away .formats { display: none; }
+.formats { display: flex; align-items: center; gap: 8px; max-width: 760px; margin: 0 auto; padding: 6px 8px; }
+.formats-row, .format.is-round { border: 1px solid var(--border); border-radius: 999px; background: var(--panel); box-shadow: var(--lift); }
+.formats-row { flex: 1 1 auto; min-width: 0; display: flex; justify-content: space-between; padding: 2px 4px; overflow-x: auto; scrollbar-width: none; }
 .formats-row::-webkit-scrollbar { display: none; }
 .format { flex: 0 0 auto; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 999px; color: var(--text); }
+.format.is-round { width: 46px; height: 46px; }
 .format:disabled { opacity: .32; }
-.format svg { width: 21px; height: 21px; }
+.format svg { width: 22px; height: 22px; }
 .format:active { background: var(--accent-soft); }
-.key-text { font-size: 16px; font-weight: 700; }
+.key-text { font-size: 17px; font-weight: 600; }
 
 /* what stands where the keyboard was: as high as the keyboard was last */
 .keys { display: flex; height: var(--keys, 300px); overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: contain; }
 .keys::-webkit-scrollbar { display: none; }
-.keys-page { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; display: flex; padding: 6px 12px 12px; }
-.key { min-width: 0; min-height: 0; display: grid; place-items: center; border-radius: 12px; background: var(--panel); color: var(--text); box-shadow: 0 1px 0 var(--border-strong); touch-action: pan-x; }
-.key:active { background: var(--accent-soft); transform: scale(.96); }
+.keys-page { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; display: flex; flex-direction: column; justify-content: space-evenly; gap: 8px; min-width: 0; padding: 4px 10px; }
+.keys-dots { display: flex; justify-content: center; gap: 8px; padding: 2px 0 8px; }
+.keys-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--text); opacity: .22; transition: opacity .2s; }
+.keys-dots i.is-on { opacity: 1; }
+/* keys that belong together share a capsule, with hairlines between them */
+.caps { display: flex; min-width: 0; border-radius: 999px; background: var(--panel); box-shadow: 0 1px 2px #0000001a; overflow: hidden; }
+.key { flex: 1 1 0; min-width: 0; height: 46px; display: grid; place-items: center; color: var(--text); touch-action: pan-x; }
+.key + .key { border-left: 1px solid var(--border); }
+.key svg { width: 21px; height: 21px; }
+.key:disabled { opacity: .3; }
+.key:active, .key.is-on { background: var(--accent-soft); }
 .key.is-danger { color: var(--danger); }
 .format.is-on, .key.is-on { background: var(--accent-soft); color: var(--accent-ink); }
-.keys-page.is-format { flex-direction: column; gap: 8px; }
-.key-row { flex: 1 1 0; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 7px; width: 100%; max-width: 620px; margin: 0 auto; }
-/* the gamepad: what the keys do on top, a pad under each thumb, and what both share between them */
-.keys-page.is-pad { flex-direction: column; gap: 10px; }
-.pad-keys { flex: 0 0 auto; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; width: 100%; max-width: 620px; margin: 0 auto; padding: 3px; border-radius: 14px; background: var(--panel); box-shadow: 0 1px 0 var(--border-strong); }
-.pad-keys .key { height: 42px; border-radius: 11px; background: none; box-shadow: none; }
-.pad-keys .key:active, .pad-keys .key.is-on { background: var(--accent-soft); }
-.pads { --cross: color-mix(in srgb, var(--accent) 20%, var(--panel)); flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; max-width: 760px; margin: 0 auto; container-type: size; }
-.pad { position: relative; flex: 0 0 auto; width: min(39cqw, 100cqh, 210px); aspect-ratio: 1; touch-action: none; }
-.pad-between { flex: 1 1 0; max-width: 150px; align-self: stretch; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
-.pad-between .key { flex: 0 1 62px; border-radius: 18px; align-content: center; gap: 2px; }
-.pad-between .key-text { font-size: 12px; font-weight: 650; }
-.pad-between span { display: grid; place-items: center; }
-.pad-key { position: absolute; display: grid; place-items: center; touch-action: none; }
+.key-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; max-width: 620px; margin: 0 auto; }
+/* the sizes of a line stand free, and the one it has is filled */
+.key-row.is-sizes .key { height: 42px; border-radius: 999px; }
+.key-row.is-sizes .key + .key { border: 0; }
+.key-row.is-sizes .key.is-on { background: var(--text-secondary); color: var(--panel); }
+.key-row.is-sizes .key:nth-child(1) .key-text { font-size: 22px; font-weight: 750; }
+.key-row.is-sizes .key:nth-child(2) .key-text { font-size: 20px; font-weight: 700; }
+.key-row.is-sizes .key:nth-child(3) .key-text { font-size: 18px; }
+.key-row.is-sizes .key:nth-child(4) .key-text { font-size: 16px; }
+.key-row.is-sizes .key:nth-child(5) .key-text { font-size: 14px; }
+.key-row.is-sizes .key:nth-child(6) .key-text { font-size: 16px; font-weight: 500; }
+
+/* the gamepad: a pad under each thumb, what the keys do between them, and the rest at the foot */
+.pads { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: stretch; gap: 8px; width: 100%; max-width: 760px; height: 100%; margin: 0 auto; }
+.pads-side { display: flex; flex-direction: column; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; min-height: 0; container-type: size; }
+.pads-side:last-child .caps, .pads-side:last-child > .key { align-self: flex-end; }
+.pads-side > .caps { width: 100%; max-width: 130px; align-self: flex-start; }
+.pads-side > .key { flex: 0 0 auto; width: 46px; border-radius: 50%; background: var(--panel); box-shadow: 0 1px 2px #0000001a; }
+.pads-side > .key.is-wide-key { width: 100%; max-width: 110px; border-radius: 999px; }
+.pads-middle { display: flex; flex-direction: column; justify-content: space-evenly; width: 128px; }
+.pads-middle .key { height: 44px; }
+.pad { position: relative; flex: 0 0 auto; width: min(100cqw, 100cqh - 108px, 190px); aspect-ratio: 1; margin: auto 0; touch-action: none; }
+.pad-key { position: absolute; display: grid; place-items: center; touch-action: none; color: var(--text); }
+.pad-key > * { position: relative; }
+.pad-key svg { width: 22px; height: 22px; }
 .pad-arrow { display: grid; }
 .is-down > .pad-arrow { transform: rotate(180deg); }
 .is-left > .pad-arrow { transform: rotate(-90deg); }
 .is-right > .pad-arrow { transform: rotate(90deg); }
-.pad-middle { position: absolute; display: grid; place-items: center; align-content: center; pointer-events: none; }
-.pad-middle small { font-size: 11.5px; font-weight: 700; color: inherit; }
-/* the cross */
-.pad.is-cross::before, .pad.is-cross::after { content: ""; position: absolute; border-radius: 16px; background: var(--cross); }
-.pad.is-cross::before { inset: 0 32%; box-shadow: 0 2px 0 var(--border-strong); }
-.pad.is-cross::after { inset: 32% 0; box-shadow: 0 2px 0 var(--border-strong); }
-.pad.is-cross .pad-key { z-index: 1; width: 34%; height: 34%; border-radius: 14px; color: var(--accent-ink); transition: background .1s; }
-.pad.is-cross .is-up { top: 0; left: 33%; }
-.pad.is-cross .is-down { bottom: 0; left: 33%; }
-.pad.is-cross .is-left { left: 0; top: 33%; }
-.pad.is-cross .is-right { right: 0; top: 33%; }
-.pad.is-cross .pad-middle { z-index: 1; inset: 32%; color: var(--accent-ink); background: var(--cross); }
-.pad.is-cross[data-pressed="up"] .is-up, .pad.is-cross[data-pressed="down"] .is-down, .pad.is-cross[data-pressed="left"] .is-left, .pad.is-cross[data-pressed="right"] .is-right { background: var(--accent); color: var(--on-accent); }
-/* the stick */
-.pad.is-stick { border-radius: 50%; background: var(--panel); box-shadow: inset 0 0 0 1px var(--border-strong), inset 0 3px 10px #00000014; }
-.pad.is-stick .pad-key { width: 40%; height: 24%; color: var(--text-secondary); }
-.pad.is-stick .pad-key svg { width: 17px; height: 17px; }
-.pad.is-stick .is-up { top: 0; left: 30%; }
-.pad.is-stick .is-down { bottom: 0; left: 30%; }
-.pad.is-stick :is(.is-left, .is-right) { width: 24%; height: 40%; top: 30%; }
-.pad.is-stick .is-left { left: 0; }
-.pad.is-stick .is-right { right: 0; }
-.pad.is-stick .pad-middle { inset: 23%; border-radius: 50%; background: var(--accent); color: var(--on-accent); box-shadow: 0 3px 10px #00000038, inset 0 2px 3px #ffffff40; transition: transform .1s ease-out; }
-.pad.is-stick[data-pressed="up"] .pad-middle { transform: translateY(-20%); }
-.pad.is-stick[data-pressed="down"] .pad-middle { transform: translateY(20%); }
-.pad.is-stick[data-pressed="left"] .pad-middle { transform: translateX(-20%); }
-.pad.is-stick[data-pressed="right"] .pad-middle { transform: translateX(20%); }
-.app.is-wide .keys-page.is-pad { padding: 8px 28px 16px; }
+/* the line's: four drops that point to the middle */
+.pad.is-drops .pad-key { width: 40%; height: 40%; }
+.pad.is-drops .pad-key::before { content: ""; position: absolute; inset: 4%; border-radius: 50% 50% 30% 50%; background: var(--panel); box-shadow: 0 1px 3px #0000001f; transform: rotate(var(--turn)); transition: background .1s; }
+.pad.is-drops .is-up { top: 0; left: 30%; --turn: 45deg; }
+.pad.is-drops .is-right { right: 0; top: 30%; --turn: 135deg; }
+.pad.is-drops .is-down { bottom: 0; left: 30%; --turn: 225deg; }
+.pad.is-drops .is-left { left: 0; top: 30%; --turn: 315deg; }
+.pad.is-drops[data-pressed="up"] .is-up::before, .pad.is-drops[data-pressed="down"] .is-down::before, .pad.is-drops[data-pressed="left"] .is-left::before, .pad.is-drops[data-pressed="right"] .is-right::before { background: var(--accent-soft); }
+/* the caret's: one piece */
+.pad-shape { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--panel); filter: drop-shadow(0 1px 2px #0000001f); }
+.pad.is-cross .pad-key { width: 34%; height: 34%; border-radius: 50%; transition: background .1s; }
+.pad.is-cross .is-up { top: 1%; left: 33%; }
+.pad.is-cross .is-down { bottom: 1%; left: 33%; }
+.pad.is-cross .is-left { left: 1%; top: 33%; }
+.pad.is-cross .is-right { right: 1%; top: 33%; }
+.pad.is-cross[data-pressed="up"] .is-up, .pad.is-cross[data-pressed="down"] .is-down, .pad.is-cross[data-pressed="left"] .is-left, .pad.is-cross[data-pressed="right"] .is-right { background: var(--accent-soft); }
+.app.is-wide .keys-page.is-pad { padding: 8px 28px; }
+
+/* what `/` offers, as tiles in the keyboard's place */
+.inserts { height: var(--keys, 300px); overflow-y: auto; overscroll-behavior: contain; padding: 4px 10px 12px; }
+.inserts h3 { max-width: 620px; margin: 8px auto 6px; padding: 0 6px; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+.inserts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; max-width: 620px; margin: 0 auto; }
+.insert { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 68px; padding: 8px 4px; border-radius: 16px; background: var(--panel); box-shadow: 0 1px 2px #0000001a; font-size: 12.5px; line-height: 1.2; text-align: center; }
+.insert:active { background: var(--accent-soft); }
+.insert svg { width: 22px; height: 22px; }
 
 .format-colour { display: grid; place-items: center; }
 .swatches { display: flex; flex-wrap: wrap; gap: 10px; padding: 6px 4px 10px; }
@@ -855,7 +878,7 @@ small { font-size: 13px; color: var(--text-secondary); }
  * A page settles in, drawers and sheets glide. All of it hangs off the setting (`data-animations`, set in settings.ts),
  * and the system's wish for less movement wins over it. The words of a note themselves never move. */
 .app[data-enter="still"] .page, .app:is(.is-swiping, .is-going-back) .page { animation: none !important; }
-:root[data-animations="on"] .page { animation: comet-fade-in .2s ease-out both; }
+:root[data-animations="on"] .app[data-enter="fade"] .page:not(.is-leaving, .preview) { animation: comet-fade-in .2s ease-out both; }
 /* on a phone the next page comes in over this one from the right, and going back takes it away again */
 :root[data-animations="on"] .app[data-enter="on"] .page:not(.is-leaving, .preview) { animation: comet-page-on .38s cubic-bezier(.32,.72,.24,1) both; }
 :root[data-animations="on"] .app[data-enter="back"] .page:not(.is-leaving, .preview) { animation: comet-page-back .38s cubic-bezier(.32,.72,.24,1) both; }
@@ -868,6 +891,7 @@ small { font-size: 13px; color: var(--text-secondary); }
 .app[data-enter] .page:not(.is-leaving) { background: var(--canvas); }
 .app[data-enter] .page.is-file:not(.is-leaving) { background: var(--panel); }
 .writing.is-leaving { position: absolute; left: 0; right: 0; bottom: 0; }
+.writing.is-leaving.is-away { display: none; }
 .tab-card.is-leaving { position: absolute; z-index: 3; }
 :root[data-animations="on"] .sheet-back:not(.is-menu) { animation: comet-fade-in .18s ease-out both; }
 :root[data-animations="on"] .sheet { animation: comet-sheet-up .3s cubic-bezier(.32,.72,.24,1) both; }
@@ -884,9 +908,9 @@ small { font-size: 13px; color: var(--text-secondary); }
 @keyframes comet-sheet-pop { from { transform: scale(.96) translateY(8px); opacity: 0; } }
 :root[data-animations="on"] .toast { animation: comet-toast-in .22s ease-out both; }
 @keyframes comet-toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
-:root[data-animations="on"] .keys { animation: comet-keys-up .22s cubic-bezier(.32,.72,.24,1) both; }
+:root[data-animations="on"] :is(.keys, .inserts) { animation: comet-keys-up .22s cubic-bezier(.32,.72,.24,1) both; }
 @keyframes comet-keys-up { from { transform: translateY(24px); opacity: .5; } }
-:root[data-animations="off"] :is(.stage, .side, .veil, .dock, .dock .bar-button, .bar.floats, .bar.floats h1, .pad-middle, .line-icon svg, .segments > i, .switch span) { transition: none !important; }
+:root[data-animations="off"] :is(.stage, .side, .veil, .dock, .dock .bar-button, .bar.floats, .bar.floats h1, .line-icon svg, .segments > i, .switch span) { transition: none !important; }
 
 /* The `/` and `@` menus in a note (the shared trigger extension). */
 .comet-trigger-menu { position: fixed; z-index: 60; width: 288px; max-width: calc(100vw - 16px); max-height: 330px; overflow-y: auto; padding: 6px; border: 1px solid var(--border); border-radius: 16px; background: var(--panel); box-shadow: var(--float); }
@@ -940,6 +964,10 @@ small { font-size: 13px; color: var(--text-secondary); }
 .comet-trigger-foot { display: flex; gap: 12px; padding: 8px 10px 3px; margin-top: 5px; border-top: 1px solid var(--border); color: var(--text-secondary); font-size: 10.5px; }
 .comet-trigger-foot kbd { font-family: inherit; background: var(--panel-soft); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; margin-right: 2px; }
 
+/* While writing, what `/` and `@` offer lies right over the bar and the keyboard, as wide as the page: the shared menu would be put
+   beside the caret, which on a phone with its keyboard up lands far from it. */
+body:has(.app:not(.is-wide)) > .comet-trigger-menu { left: 8px !important; right: 8px; top: calc(var(--seen-height, 100dvh) - 62px) !important; width: auto; max-width: none; max-height: min(264px, var(--seen-height, 100dvh) - 150px); transform: translateY(-100%); animation: none; }
+
 /* Ghost text in an empty block (`cometGhostText` in shared/ts/noteExtensions.ts):
    the block's own words, drawn on the block rather than put in the line, so
    they take no room, never break into a column of single letters, keep the
@@ -967,6 +995,7 @@ small { font-size: 13px; color: var(--text-secondary); }
 .tabs-grid { height: 100%; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); align-content: start; gap: 18px 14px; padding: calc(var(--top) + 16px) calc(16px + var(--right)) calc(100px + var(--bottom)) calc(16px + var(--left)); }
 .tab-card { position: relative; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .tab-card:has(.is-going) { z-index: 5; }
+.tab-look.is-going { flex: 0 0 auto; aspect-ratio: auto; }
 .tab-card:has(.is-going) .tab-close { display: none; }
 .tab-card .tab-look.is-going { box-shadow: none; }
 .tab-look { aspect-ratio: .7; overflow: hidden; border-radius: 18px; background: var(--panel); box-shadow: 0 0 0 1px var(--border), var(--lift); transform-origin: 0 0; }

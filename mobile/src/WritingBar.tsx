@@ -11,7 +11,7 @@ import type { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import { alignColumn, caretSpot, columnAlign, deleteLine, deleteTable, duplicateLine, insertLine, moveLine, tableAt } from "../../shared/ts/tableActions";
 import { newNoteFileFolder } from "../../shared/ts/noteMedia";
-import { openSlashMenuAt } from "../../shared/ts/triggerMenus";
+import { slashCommands } from "../../shared/ts/triggerMenus";
 import { Icon, More as Art } from "./icons";
 import { slide, useLeaving } from "./motion";
 import { copy, directionOf, indent, moveUnit, paste, removeUnit, selectUnit, step, type Direction } from "./padActions";
@@ -31,8 +31,8 @@ const HOLD = 340, AGAIN = 75;
 /** The button must not take the caret out of the note, or the keyboard would close. */
 const still = { onPointerDown: (event: React.PointerEvent) => event.preventDefault(), onMouseDown: (event: React.MouseEvent) => event.preventDefault() };
 
-/** The two pads look different, as what they move is: the cross shoves the whole line, the stick leads the caret and leans where it goes. */
-function Pad({ kind, caption, label, names, icons, act }: { kind: "cross" | "stick"; caption: string; label: string; names: Record<Direction, string>; icons?: Record<Direction, ReactNode>; act: (direction: Direction) => void }) {
+/** The two pads look different, as Obsidian's do: four drops for the line, one piece for the caret. */
+function Pad({ kind, label, names, icons, act }: { kind: "drops" | "cross"; label: string; names: Record<Direction, string>; icons?: Record<Direction, ReactNode>; act: (direction: Direction) => void }) {
   const now = useRef(act); now.current = act;
   const timer = useRef(0), pad = useRef<HTMLDivElement>(null);
   const [pressed, setPressed] = useState<Direction | null>(null);
@@ -52,18 +52,18 @@ function Pad({ kind, caption, label, names, icons, act }: { kind: "cross" | "sti
       onPointerDown={(event) => { event.preventDefault(); pad.current?.setPointerCapture?.(event.pointerId); go(toward(event)); }}
       onPointerMove={(event) => { if (held.current) { const next = toward(event); if (next !== held.current) go(next); } }}
       onPointerUp={() => go(null)} onPointerCancel={() => go(null)} onMouseDown={(event) => event.preventDefault()} onContextMenu={(event) => event.preventDefault()}>
+      {kind === "cross" ? <svg className="pad-shape" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 1C61 1 66 8 69 19C71 27 73 29 81 31C92 34 99 39 99 50S92 66 81 69C73 71 71 73 69 81C66 92 61 99 50 99S34 92 31 81C29 73 27 71 19 69C8 66 1 61 1 50S8 34 19 31C27 29 29 27 31 19C34 8 39 1 50 1Z" /></svg> : null}
       {(["up", "left", "right", "down"] as const).map((direction) => (
         // A finger is followed by the pad itself; this is for a screen reader and a keyboard.
-        <button key={direction} type="button" className={`pad-key is-${direction}`} aria-label={names[direction]} onClick={(event) => { if (event.detail === 0) act(direction); }}>{icons ? icons[direction] : <span className="pad-arrow">{Art.arrow()}</span>}</button>
+        <button key={direction} type="button" className={`pad-key is-${direction}`} aria-label={names[direction]} onClick={(event) => { if (event.detail === 0) act(direction); }}>{icons ? <span>{icons[direction]}</span> : <span className="pad-arrow">{Art.chevronUp()}</span>}</button>
       ))}
-      <span className="pad-middle" aria-hidden="true">{kind === "stick" ? Art.caret() : null}<small>{caption}</small></span>
     </div>
   );
 }
 
 export function WritingBar({ editor, path, onDone }: { editor: Editor; /** The note, which can hold pictures and link to files; a card on a board has no room for them. */ path?: string; onDone: () => void }) {
   const app = useApp();
-  const [keys, setKeys] = useState<"format" | "pad" | null>(null);
+  const [keys, setKeys] = useState<"format" | "pad" | "insert" | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [sheet, setSheet] = useState<"size" | "colour" | "link" | null>(null);
   const [address, setAddress] = useState("");
@@ -86,24 +86,29 @@ export function WritingBar({ editor, path, onDone }: { editor: Editor; /** The n
   const opened = useRef(false);
   useLayoutEffect(() => {
     const row = pages.current;
+    if (keys === "insert") editor.commands.scrollIntoView();
     if (!row) { opened.current = false; return; }
     row.scrollTo?.({ left: keys === "pad" ? row.clientWidth : 0, behavior: opened.current ? "smooth" : "instant" });
     if (!opened.current) editor.commands.scrollIntoView();
     opened.current = true;
   }, [keys, editor]);
 
+  // The bar is there with the keyboard, or with what stands in its place; without both there is nothing at the foot but the app's own bar.
+  const here = editor.isFocused || keys !== null || sheet !== null;
+  useEffect(() => { document.documentElement.classList.toggle("is-writing", here); return () => document.documentElement.classList.remove("is-writing"); }, [here]);
+
   const chain = () => editor.chain().focus();
   const on = (name: string, attrs?: Record<string, unknown>) => editor.isActive(name, attrs);
   const key = (label: string, icon: ReactNode, act: () => void, active = false, disabled = false, name = "key") => (
     <button key={label} type="button" className={active ? `${name} is-on` : name} aria-label={label} title={label} aria-pressed={active} disabled={disabled} {...still} onClick={act}>{icon}</button>
   );
-  const bar = (label: string, icon: ReactNode, act: () => void, active = false, disabled = false) => key(label, icon, act, active, disabled, "format");
+  const bar = (label: string, icon: ReactNode, act: () => void, active = false, disabled = false, name = "format") => key(label, icon, act, active, disabled, name);
+  const caps = (name: string, ...inside: ReactNode[]) => <div key={name} className="caps" style={{ flex: inside.length }}>{inside}</div>;
 
   // --- what the keys do ------------------------------------------------------------------------------------------------
   const list = (kind: "bulletList" | "orderedList" | "taskList") => () => { if (kind === "bulletList") chain().toggleBulletList().run(); else if (kind === "orderedList") chain().toggleOrderedList().run(); else chain().toggleTaskList().run(); };
   const callout = () => { if (on("blockquote")) chain().lift("blockquote").run(); else { const at = state.selection.$from.start(); chain().insertContentAt(at, [{ type: "text", marks: [{ type: "bold" }], text: "Note" }, { type: "text", text: " — " }]).toggleBlockquote().run(); } };
   const math = () => { if (on("codeBlock", { language: "math" })) chain().setParagraph().run(); else chain().setCodeBlock({ language: "math" } as { language: string }).run(); };
-  const slash = () => { view.dispatch(openSlashMenuAt(state.tr, state.selection.from)); view.focus(); };
   /** Something that stands by itself goes under the line, not through the middle of it. */
   const under = () => { const { $from } = editor.state.selection; return $from.parent.isTextblock ? chain().setTextSelection($from.end()) : chain(); };
   const attach = useAttach({
@@ -141,75 +146,103 @@ export function WritingBar({ editor, path, onDone }: { editor: Editor; /** The n
     else indent(editor, back ? -1 : 1);
   };
   const all = state.selection.from <= 1 && state.selection.to >= state.doc.content.size - 1;
-  const middle = selecting ? [
-    key("Cut", Art.cut(), () => copy(view, true)), key("Copy", Art.copy(), () => copy(view)), key("Paste", Art.paste(), () => void paste(view)),
-    key("Select the block", Art.callout(), () => { view.dispatch(selectUnit(editor.state)); view.focus(); }), key("Select everything", Art.select(), () => { if (all) chain().setTextSelection(state.selection.head).run(); else chain().selectAll().run(); }, all),
+  const middle = selecting ? [[
+    key("Cut", Art.cut(), () => copy(view, true)), key("Copy", Art.copy(), () => copy(view)), key("Paste", Art.paste(), () => void paste(view))], [
+    key("Select the block", Art.callout(), () => { view.dispatch(selectUnit(editor.state)); view.focus(); }), key("Select everything", Art.select(), () => { if (all) chain().setTextSelection(state.selection.head).run(); else chain().selectAll().run(); }, all)], [
     key("Bold", Art.bold(), () => chain().toggleBold().run(), on("bold")), key("Highlight", Art.marker(), () => chain().toggleHighlight().run(), on("highlight")), key("Link", Art.link(), link, on("link")),
-  ] : spot ? [
+  ]] : spot ? [[
     key("Add a row", Art.rowAfter(), () => insertLine(editor, spot, "row", spot.row + 1)), key("Add a column", Art.colAfter(), () => insertLine(editor, spot, "col", spot.col + 1)),
-    key("Remove the row", Art.rowGone(), () => deleteLine(editor, spot, "row"), false, rows < 2), key("Remove the column", Art.colGone(), () => deleteLine(editor, spot, "col"), false, cols < 2),
-    key("Duplicate the row", Art.copy(), () => duplicateLine(editor, spot, "row")),
-    ...(["left", "center", "right"] as const).map((way) => key(way === "center" ? "Centre the column" : `Column to the ${way}`, way === "left" ? Art.alignLeft() : way === "center" ? Art.alignCenter() : Art.alignRight(), () => alignColumn(editor, spot, align === way ? "left" : way), align === way)),
-  ] : [
-    key("List", Art.bullets(), list("bulletList"), on("bulletList")), key("To-do list", Art.todo(), list("taskList"), on("taskList")),
+    key("Duplicate the row", Art.copy(), () => duplicateLine(editor, spot, "row"))], [
+    key("Remove the row", Art.rowGone(), () => deleteLine(editor, spot, "row"), false, rows < 2), key("Remove the column", Art.colGone(), () => deleteLine(editor, spot, "col"), false, cols < 2)], [
+    ...(["left", "center", "right"] as const).map((way) => key(way === "center" ? "Centre the column" : `Column to the ${way}`, way === "left" ? Art.alignLeft() : way === "center" ? Art.alignCenter() : Art.alignRight(), () => alignColumn(editor, spot, align === way ? "left" : way), align === way))],
+  ] : [[
+    key("List", Art.bullets(), list("bulletList"), on("bulletList")), key("Numbered list", Art.numbers(), list("orderedList"), on("orderedList")),
+    key("To-do list", Art.todo(), list("taskList"), on("taskList"))], [
     key("Quote", Art.quote(), () => chain().toggleBlockquote().run(), on("blockquote")), key("Callout", Art.callout(), callout),
-    key("Code block", Art.code(), () => chain().toggleCodeBlock().run(), on("codeBlock")), key("Equation", Art.math(), math, on("codeBlock", { language: "math" })),
+    key("Code block", Art.code(), () => chain().toggleCodeBlock().run(), on("codeBlock"))], [
+    key("Equation", Art.math(), math, on("codeBlock", { language: "math" })),
     path === undefined ? key("Bold", Art.bold(), () => chain().toggleBold().run(), on("bold")) : key("Put in", Art.clip(), attach.open), key("Table", Art.table(), table),
-  ];
+  ]];
   const trash = selecting ? "Delete the selection" : spot ? "Delete the table" : "Delete the line";
   const names = (up: string, down: string, left: string, right: string) => ({ up, down, left, right });
-  const heading = (level: 0 | 1 | 2 | 3 | 4) => key(level ? `Heading ${level}` : "Ordinary text", <b className="key-text">{level ? `H${level}` : "Text"}</b>, () => { if (level) chain().setHeading({ level }).run(); else chain().setParagraph().run(); }, level ? on("heading", { level }) : on("paragraph") && !on("heading"));
+  const heading = (level: 0 | 1 | 2 | 3 | 4 | 5) => key(level ? `Heading ${level}` : "Ordinary text", <b className="key-text">{level ? `H${level}` : "Body"}</b>, () => { if (level) chain().setHeading({ level }).run(); else chain().setParagraph().run(); }, level ? on("heading", { level }) : on("paragraph") && !on("heading"));
+  /** What the backspace and return keys of a keyboard do, which is away while these are used. */
+  const erase = () => { if (!state.selection.empty) chain().deleteSelection().run(); else chain().command(({ commands }) => commands.first([() => commands.undoInputRule(), () => commands.deleteSelection(), () => commands.joinBackward(), () => commands.selectNodeBackward(), () => commands.command(({ tr }) => { const { from, $from } = tr.selection; if (!$from.parentOffset) return false; tr.delete(from - 1, from); return true; })])).run(); };
+  const enter = () => { view.focus(); editor.commands.keyboardShortcut("Enter"); };
+  const commands = keys === "insert" ? slashCommands(editor).filter((item) => !/^(text|heading\d|headings46|bullets|numbered|task|image)$/.test(item.id)) : [];
+  const insert = (run: () => void) => () => { show(null); run(); };
   const colour = String(editor.getAttributes("textStyle").color ?? ""), size = String(editor.getAttributes("textStyle").fontSize ?? "");
 
   return (
-    <div ref={whole} className="writing" data-keys={keys ?? undefined}>
+    <div ref={whole} className={here ? "writing" : "writing is-away"} data-keys={keys ?? undefined}>
       <div className="formats" role="toolbar" aria-label="Writing">
-        {bar("Shape of the text", <b className="key-text">Aa</b>, () => show(keys === "format" ? null : "format"), keys === "format")}
-        {bar("Gamepad", Art.gamepad(), () => show(keys === "pad" ? null : "pad"), keys === "pad")}
         <div className="formats-row">
           {path === undefined ? null : bar("Put in", Art.clip(), attach.open)}
+          {bar("Gamepad", Art.gamepad(), () => show(keys === "pad" ? null : "pad"), keys === "pad")}
+          {bar("Link a note", <b className="key-text">[[ ]]</b>, () => { const { $from } = state.selection; show(null); chain().insertContent(/(^|\s)$/.test($from.parent.textBetween(0, $from.parentOffset, " ", " ")) ? "@" : " @").run(); })}
           {bar("Undo", Art.undo(), () => chain().undo().run(), false, !editor.can().undo())}
           {bar("Redo", Art.redo(), () => chain().redo().run(), false, !editor.can().redo())}
-          {bar("Insert", <b className="key-text">/</b>, slash)}
-          {bar("To-do list", Art.todo(), list("taskList"), on("taskList"))}
-          {bar("Link a note", <b className="key-text">@</b>, () => { const { $from } = state.selection; chain().insertContent(/(^|\s)$/.test($from.parent.textBetween(0, $from.parentOffset, " ", " ")) ? "@" : " @").run(); })}
-          {bar("Bold", Art.bold(), () => chain().toggleBold().run(), on("bold"))}
-          {bar("Italic", Art.italic(), () => chain().toggleItalic().run(), on("italic"))}
+          {bar("Shape of the text", <b className="key-text">Aa</b>, () => show(keys === "format" ? null : "format"), keys === "format")}
+          {bar("Insert", Art.insert(), () => show(keys === "insert" ? null : "insert"), keys === "insert")}
         </div>
-        {bar("Done", Art.keyboardDown(), onDone)}
+        {bar("Done", Icon.close(), () => { setKeys(null); view.dom.blur(); onDone(); }, false, false, "format is-round")}
       </div>
       {attach.element}
-      {keys ? (
-        <div ref={pages} className="keys" onScroll={(event) => { const row = event.currentTarget; window.clearTimeout(settled.current); settled.current = window.setTimeout(() => setKeys((now) => now && (row.scrollLeft > row.clientWidth / 2 ? "pad" : "format")), 120); }}>
-          <div className="keys-page is-format" role="group" aria-label="Shape of the text" inert={keys !== "format"}>
-            <div className="key-row">{([0, 1, 2, 3, 4] as const).map(heading)}</div>
-            <div className="key-row">
-              {key("Bold", Art.bold(), () => chain().toggleBold().run(), on("bold"))}{key("Italic", Art.italic(), () => chain().toggleItalic().run(), on("italic"))}{key("Strike through", Art.strike(), () => chain().toggleStrike().run(), on("strike"))}
-              {key("Highlight", Art.marker(), () => chain().toggleHighlight().run(), on("highlight"))}{key("Code", Art.code(), () => chain().toggleCode().run(), on("code"))}
-            </div>
-            <div className="key-row">
-              {key("Text size", Art.size(), () => setSheet("size"), !!size)}{key("Text colour", <span className="format-colour" style={colour ? { color: colour } : undefined}>{Art.colour()}</span>, () => setSheet("colour"), !!colour)}
-              {key("Link", Art.link(), link, on("link"))}{key("Indent less", Art.outdent(), () => indent(editor, -1))}{key("Indent more", Art.indent(), () => indent(editor, 1))}
-            </div>
-            <div className="key-row">
-              {key("List", Art.bullets(), list("bulletList"), on("bulletList"))}{key("Numbered list", Art.numbers(), list("orderedList"), on("orderedList"))}{key("To-do list", Art.todo(), list("taskList"), on("taskList"))}
-              {key("Quote", Art.quote(), () => chain().toggleBlockquote().run(), on("blockquote"))}{key("Divider", Art.divider(), () => under().setHorizontalRule().run())}
-            </div>
-          </div>
-          <div className="keys-page is-pad" role="group" aria-label="Gamepad" inert={keys !== "pad"}>
-            <div className="pad-keys">{middle}</div>
-            <div className="pads">
-              <Pad kind="cross" caption={selecting ? "Start" : spot ? "Move" : "Line"} label={selecting ? "Start of the selection" : spot ? "Move the row or column" : "Move the line"} act={leftPad} icons={selecting || spot ? undefined : { up: Art.lineUp(), down: Art.lineDown(), left: Art.outdent(), right: Art.indent() }}
-                names={selecting ? names("Start up", "Start down", "Start left", "Start right") : spot ? names("Row up", "Row down", "Column left", "Column right") : names("Line up", "Line down", "Line out", "Line in")} />
-              <div className="pad-between">
-                {key("Select", <><span>{Art.select()}</span><b className="key-text">Select</b></>, () => { if (selecting) view.dispatch(state.tr.setSelection(TextSelection.near(state.selection.$head))); setSelecting(!selecting); view.focus(); }, selecting)}
-                {key(trash, Art.trash(), () => { if (selecting) chain().deleteSelection().run(); else if (spot) deleteTable(editor, spot); else { view.dispatch(removeUnit(editor.state)); view.focus(); } }, false, selecting && state.selection.empty, "key is-danger")}
+      {keys === "insert" ? (
+        <div className="inserts" role="group" aria-label="Insert">
+          {[...new Set(commands.map((item) => item.group))].map((group) => (
+            <section key={group}>
+              <h3>{group}</h3>
+              <div className="inserts-grid">
+                {commands.filter((item) => item.group === group).map((item) => (
+                  <button key={item.id} type="button" className="insert" {...still} onClick={insert(item.run)}><span aria-hidden="true" dangerouslySetInnerHTML={{ __html: item.icon }} />{item.label}</button>
+                ))}
               </div>
-              <Pad kind="stick" caption={selecting ? "End" : "Cursor"} label={selecting ? "End of the selection" : "Move the caret"} act={(direction) => step(view, direction, selecting ? "head" : "both")}
-                names={selecting ? names("End up", "End down", "End left", "End right") : names("Caret up", "Caret down", "Caret left", "Caret right")} />
+            </section>
+          ))}
+        </div>
+      ) : keys ? (
+        <>
+          <div ref={pages} className="keys" onScroll={(event) => { const row = event.currentTarget; window.clearTimeout(settled.current); settled.current = window.setTimeout(() => setKeys((now) => (now === "format" || now === "pad" ? (row.scrollLeft > row.clientWidth / 2 ? "pad" : "format") : now)), 120); }}>
+            <div className="keys-page is-format" role="group" aria-label="Shape of the text" inert={keys !== "format"}>
+              <div className="key-row is-sizes">{([1, 2, 3, 4, 5, 0] as const).map(heading)}</div>
+              <div className="key-row">
+                {caps("marks", key("Bold", Art.bold(), () => chain().toggleBold().run(), on("bold")), key("Italic", Art.italic(), () => chain().toggleItalic().run(), on("italic")), key("Strike through", Art.strike(), () => chain().toggleStrike().run(), on("strike")), key("Code", Art.code(), () => chain().toggleCode().run(), on("code")))}
+                {caps("colours", key("Highlight", Art.marker(), () => chain().toggleHighlight().run(), on("highlight")), key("Text colour", <span className="format-colour" style={colour ? { color: colour } : undefined}>{Art.colour()}</span>, () => setSheet("colour"), !!colour))}
+              </div>
+              <div className="key-row">
+                {caps("lists", key("List", Art.bullets(), list("bulletList"), on("bulletList")), key("Numbered list", Art.numbers(), list("orderedList"), on("orderedList")), key("To-do list", Art.todo(), list("taskList"), on("taskList")))}
+                {caps("steps", key("Indent less", Art.outdent(), () => indent(editor, -1)), key("Indent more", Art.indent(), () => indent(editor, 1)))}
+                {caps("erase", key("Backspace", Art.erase(), erase))}
+              </div>
+              <div className="key-row">
+                {caps("links", key("Link", Art.link(), link, on("link")), key("Quote", Art.quote(), () => chain().toggleBlockquote().run(), on("blockquote")))}
+                {caps("more", key("Text size", Art.size(), () => setSheet("size"), !!size), key("Divider", Art.divider(), () => under().setHorizontalRule().run()))}
+                {caps("enter", key("New line", Art.enter(), enter))}
+              </div>
+            </div>
+            <div className="keys-page is-pad" role="group" aria-label="Gamepad" inert={keys !== "pad"}>
+              <div className="pads">
+                <div className="pads-side">
+                  <Pad kind="drops" label={selecting ? "Start of the selection" : spot ? "Move the row or column" : "Move the line"} act={leftPad} icons={selecting || spot ? undefined : { up: Art.lineUp(), down: Art.lineDown(), left: Art.outdent(), right: Art.indent() }}
+                    names={selecting ? names("Start up", "Start down", "Start left", "Start right") : spot ? names("Row up", "Row down", "Column left", "Column right") : names("Line up", "Line down", "Line out", "Line in")} />
+                  <div className="caps">
+                    {key(trash, Art.trash(), () => { if (selecting) chain().deleteSelection().run(); else if (spot) deleteTable(editor, spot); else { view.dispatch(removeUnit(editor.state)); view.focus(); } }, false, selecting && state.selection.empty, "key is-danger")}
+                    {key("Select", Art.select(), () => { if (selecting) view.dispatch(state.tr.setSelection(TextSelection.near(state.selection.$head))); setSelecting(!selecting); view.focus(); }, selecting)}
+                  </div>
+                </div>
+                <div className="pads-middle">{middle.map((group, index) => <div key={index} className="caps">{group}</div>)}</div>
+                <div className="pads-side">
+                  <Pad kind="cross" label={selecting ? "End of the selection" : "Move the caret"} act={(direction) => step(view, direction, selecting ? "head" : "both")}
+                    names={selecting ? names("End up", "End down", "End left", "End right") : names("Caret up", "Caret down", "Caret left", "Caret right")} />
+                  {key("Backspace", Art.erase(), erase)}
+                  {key("New line", Art.enter(), enter, false, false, "key is-wide-key")}
+                </div>
+              </div>
             </div>
           </div>
-        </div>
+          <div className="keys-dots" aria-hidden="true"><i className={keys === "format" ? "is-on" : ""} /><i className={keys === "pad" ? "is-on" : ""} /></div>
+        </>
       ) : null}
       {sheet === "size" ? (
         <ChoiceSheet title="Text size" onClose={() => setSheet(null)} choices={TEXT_SIZES.map((item) => ({ label: item.label, icon: size === item.value ? Icon.check() : null, run: () => { if (item.value) chain().setFontSize(item.value).run(); else chain().unsetFontSize().run(); } }))} />

@@ -21,6 +21,8 @@ if (seen) {
     if (width !== seen.width) { width = seen.width; tall = 0; }
     tall = Math.max(tall, seen.height);
     const typing = document.activeElement?.matches("input, textarea, [contenteditable=true]") ?? false, keyboard = Math.max(window.innerHeight, typing ? tall : 0) - seen.height;
+    // A keyboard put away by the system (Android's way back) leaves the caret in the note: it is taken out, and the bar over the keyboard goes too.
+    if (keyboard <= 120 && document.documentElement.classList.contains("keyboard-up") && document.activeElement instanceof HTMLElement && document.activeElement.matches(".note-rich:not([inputmode=none])")) document.activeElement.blur();
     document.documentElement.classList.toggle("keyboard-up", keyboard > 120);
     // What takes the keyboard's place in a note is as high as the keyboard, so nothing jumps.
     if (keyboard > 120) document.documentElement.style.setProperty("--keys", `${Math.round(Math.max(240, Math.min(380, keyboard - 50)))}px`);

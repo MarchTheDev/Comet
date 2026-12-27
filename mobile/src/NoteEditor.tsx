@@ -124,7 +124,7 @@ function extensions(props: { current: NoteEditorProps }, held: { current: Editor
         return true;
       },
     }) : extension)),
-    CometTriggerMenus.configure({ getMentions: () => props.current.mentions ?? [], getTemplates: () => props.current.templates ?? [] }),
+    CometTriggerMenus.configure({ flat: true, getMentions: () => props.current.mentions ?? [], getTemplates: () => props.current.templates ?? [] }),
     ...richTextExtensions,
     picture,
     Markdown,

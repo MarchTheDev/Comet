@@ -161,12 +161,12 @@ left. On a tablet the drawers stand beside the page,
 under a row of tabs.
 
 - **Notes** are written with the same editor as on a computer. A tap on the
-  text starts writing, and scrolling up puts the keyboard away. The row above
-  the keyboard holds what is used most, and two of its buttons take the
-  keyboard's place: **Aa** shapes the text, and the **gamepad** has a stick that
-  moves the caret, a cross that moves or indents the line, and keys for blocks,
-  the selection, or the table the caret is in. The paperclip puts in photos, a
-  scanned page, a drawing, or a file.
+  text starts writing, and scrolling up puts the keyboard away. A bar lies over
+  the keyboard while it is out: the paperclip (photos, a scanned page, a drawing,
+  a file), links, undo and redo, and three buttons that take the keyboard's
+  place. **Aa** shapes the text, the **gamepad** has a pad that moves the caret,
+  one that moves or indents the line, and keys for blocks, the selection, or the
+  table the caret is in, and the last one holds everything **/** offers.
 - **PDFs**, **videos and music** open too: a PDF page by page, larger with two
   fingers, and the rest with the player of the phone. In a note a video or music
   plays where it stands. Any other file can be handed to another app.

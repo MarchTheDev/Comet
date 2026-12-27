@@ -141,8 +141,11 @@ class MindMapView {
   private width = -1;
   private padX = PAD_X;
   private padY = PAD_Y;
+  /** How far a map in a note was zoomed with the fingers, over the size that fits it. */
+  private zoom = 1;
+  private fitted = 1;
 
-  constructor(node: ProseMirrorNode, private editor: Editor, private getPos: () => number | undefined, private usual: MindMapSide) {
+  constructor(node: ProseMirrorNode, private editor: Editor, private getPos: () => number | undefined, private usual: MindMapSide, private touch = false) {
     this.doc = globalThis.document; // not editor.view: it is not there while the first views are made
     this.dom = make(this.doc, "div", "comet-mindmap");
     this.head = make(this.doc, "div", "comet-mindmap-head");
@@ -161,6 +164,7 @@ class MindMapView {
     this.map.append(this.sizer);
     this.buildHead();
     this.dom.append(this.head, this.map);
+    if (touch) this.buildZoom();
 
     this.map.addEventListener("keydown", (event) => this.onKey(event));
     this.map.addEventListener("pointerdown", (event) => this.onPointerDown(event));
@@ -213,6 +217,46 @@ class MindMapView {
       this.dom.dispatchEvent(new this.doc.defaultView!.CustomEvent(SAVE_MIND_MAP, { bubbles: true, detail: { text, name: this.root.text } }));
     });
     this.head.append(add, hint, sides, fold, looks, keep, remove);
+    if (!this.touch) return;
+    // A finger writes nothing by being put on a card: that, and taking a branch away, have buttons of their own.
+    const rename = press(this.doc, "comet-mindmap-press", "Rename the chosen card", icon('<path d="M4 20l4-1 11-11-3-3L5 16z"/>'), () => this.write(this.chosen() || "0", "all"));
+    const drop = press(this.doc, "comet-mindmap-press", "Remove the chosen branch", icon('<path d="M5 12h14"/>'), () => { const id = this.chosen(); if (id && id !== "0") this.remove(id); });
+    add.after(rename, drop);
+  }
+
+  /** On a phone a map in a note is made larger or smaller with two fingers, or with the two buttons on it. */
+  private buildZoom(): void {
+    const bar = make(this.doc, "div", "comet-mindmap-zoom");
+    bar.append(press(this.doc, "comet-mindmap-press", "Zoom out", icon('<path d="M5 12h14"/>'), () => this.zoomTo(this.zoom / 1.3)),
+      press(this.doc, "comet-mindmap-press", "Zoom in", PLUS, () => this.zoomTo(this.zoom * 1.3)));
+    this.dom.append(bar);
+    let from: { apart: number; zoom: number } | null = null;
+    const apart = (event: TouchEvent) => Math.hypot(event.touches[0].clientX - event.touches[1].clientX, event.touches[0].clientY - event.touches[1].clientY);
+    this.map.addEventListener("touchstart", (event) => { from = event.touches.length === 2 ? { apart: apart(event), zoom: this.zoom } : null; }, { passive: true });
+    this.map.addEventListener("touchmove", (event) => {
+      if (!from?.apart || event.touches.length !== 2) return;
+      event.preventDefault();
+      this.zoomTo(from.zoom * apart(event) / from.apart);
+    }, { passive: false });
+    this.map.addEventListener("touchend", () => { from = null; });
+  }
+
+  /** What is in the middle of the box stays there. */
+  private zoomTo(zoom: number): void {
+    if (this.dom.closest(".is-mindmap")) return;
+    const next = Math.max(0.5, Math.min(3, zoom));
+    const middle = this.map.clientWidth / 2;
+    const at = (this.map.scrollLeft + middle) / (this.zoom || 1);
+    this.zoom = next;
+    this.size(this.layout.width + this.padX * 2, this.layout.height + this.padY * 2);
+    this.map.scrollLeft = at * next - middle;
+  }
+
+  private size(width: number, height: number): void {
+    const scale = this.fitted * this.zoom;
+    this.sizer.style.width = `${width * scale}px`;
+    this.sizer.style.height = `${height * scale}px`;
+    this.canvas.style.transform = scale === 1 ? "" : `scale(${scale})`;
   }
 
   private place(): { pos: number; node: ProseMirrorNode } | null {
@@ -350,12 +394,14 @@ class MindMapView {
     const width = this.layout.width + padX * 2;
     const height = this.layout.height + padY * 2;
     const room = free ? width : this.map.clientWidth || width;
-    const scale = Math.min(1, Math.max(SMALLEST, room / width));
-    this.sizer.style.width = free ? `calc(${width}px * var(--map-scale, 1))` : `${width * scale}px`;
-    this.sizer.style.height = free ? `calc(${height}px * var(--map-scale, 1))` : `${height * scale}px`;
+    this.fitted = Math.min(1, Math.max(SMALLEST, room / width));
     this.canvas.style.width = `${width}px`;
     this.canvas.style.height = `${height}px`;
-    this.canvas.style.transform = free ? "scale(var(--map-scale, 1))" : scale === 1 ? "" : `scale(${scale})`;
+    if (free) {
+      this.sizer.style.width = `calc(${width}px * var(--map-scale, 1))`;
+      this.sizer.style.height = `calc(${height}px * var(--map-scale, 1))`;
+      this.canvas.style.transform = "scale(var(--map-scale, 1))";
+    } else this.size(width, height);
     for (const card of this.layout.cards) {
       const dom = this.cards.get(card.id)?.dom;
       if (!dom) continue;
@@ -580,7 +626,7 @@ class MindMapView {
         // Writing one branch after another, Enter goes on to the next; on one
         // that was given no name it ends the list, as it does in a note.
         if (unnamed && event.key !== "Tab") this.remove(id, true);
-        else if (event.key === "Enter" && (fresh || event.shiftKey)) this.add(id, event.shiftKey ? "into" : "after");
+        else if (!this.touch && event.key === "Enter" && (fresh || event.shiftKey)) this.add(id, event.shiftKey ? "into" : "after");
         else if (event.key === "Tab") this.next(id, event.shiftKey ? -1 : 1);
         else this.focusCard(id);
       }
@@ -676,8 +722,8 @@ class MindMapView {
     if (event.button !== 0 || !target || target.closest("button, textarea")) return;
     const id = target.closest<HTMLElement>("[data-mindmap-card]")?.dataset.mindmapCard ?? "";
     const was = this.chosen();
-    if (id) this.focusCard(id);
-    else if (was) this.editor.view.focus();
+    // A finger may only be moving the map: a card is chosen when it lifts without having moved.
+    if (!this.touch) { if (id) this.focusCard(id); else if (was) this.editor.view.focus(); }
     this.stopDrag?.();
 
     const start = { x: event.clientX, y: event.clientY, left: this.map.scrollLeft };
@@ -690,7 +736,7 @@ class MindMapView {
       if (!moving && Math.hypot(next.clientX - start.x, next.clientY - start.y) < 5) return;
       moving = true;
       // The empty plane, and the centre, carry the whole map along.
-      if (!id || id === "0" || !editable) { this.map.scrollLeft = start.left - (next.clientX - start.x); return; }
+      if (this.touch || !id || id === "0" || !editable) { this.map.scrollLeft = start.left - (next.clientX - start.x); return; }
       const card = this.cards.get(id);
       if (!card) return;
       const point = this.pointAt(next);
@@ -721,7 +767,9 @@ class MindMapView {
       if (last.pointerId !== event.pointerId) return;
       stop();
       if (drop) this.move(id, drop.id, drop.place);
-      else if (!moving && id) this.press(id, was === id);
+      else if (!moving && id) { if (this.touch) this.focusCard(id); this.press(id, !this.touch && was === id); }
+      // Elsewhere on the map: what was being written is done, and the keyboard goes.
+      else if (!moving && this.touch) (this.doc.activeElement as HTMLElement | null)?.blur();
     };
     const escape = (key: KeyboardEvent) => {
       if (key.key !== "Escape") return;
@@ -746,7 +794,7 @@ class MindMapView {
     // The first of the two presses has folded or opened it; that is put back.
     if (twice && this.editor.isEditable) { this.glides = true; this.editor.commands.undo(); }
     else this.fold(id);
-    if (twice) this.write(id, "end");
+    if (twice && !this.touch) this.write(id, "end");
   }
 
   /** Where the pointer is on the map, whatever the page, the edgeless surface
@@ -816,7 +864,7 @@ class MindMapView {
  * The block itself: one piece to the editor (`atom`), with the outline as its
  * text so the words never leave the note's plain text.
  */
-export const CometMindMap = Node.create<{ usual: MindMapSide }>({
+export const CometMindMap = Node.create<{ usual: MindMapSide; touch: boolean }>({
   name: "mindMap",
   group: "block",
   content: "text*",
@@ -831,7 +879,7 @@ export const CometMindMap = Node.create<{ usual: MindMapSide }>({
   priority: 890,
   addOptions() {
     // How a map is laid out when its fence does not say: a file of its own has the room to spread.
-    return { usual: "right" as MindMapSide };
+    return { usual: "right" as MindMapSide, touch: false };
   },
   addAttributes() {
     // What stands after the fence's name: `both outline folded=2,5`.
@@ -886,9 +934,9 @@ export const CometMindMap = Node.create<{ usual: MindMapSide }>({
     };
   },
   addNodeView() {
-    const { usual } = this.options;
+    const { usual, touch } = this.options;
     return (props: NodeViewRendererProps) =>
-      new MindMapView(props.node, props.editor, () => (typeof props.getPos === "function" ? props.getPos() : undefined), usual);
+      new MindMapView(props.node, props.editor, () => (typeof props.getPos === "function" ? props.getPos() : undefined), usual, touch);
   },
 });
 

@@ -78,11 +78,19 @@ export function workspaceMap(workspace: string, entries: readonly Entry[], texts
 }
 
 export interface TreeRow { entry: Entry; depth: number; open: boolean; children: number }
-/** The rows of a tree, top to bottom: what is pinned and then the folders first, and what is in a folder only when it is open. */
-export function treeRows(entries: readonly Entry[], open: ReadonlySet<string>, pinned: ReadonlySet<string> = new Set(), latestFirst = false): TreeRow[] {
+/**
+ * The rows of a tree, top to bottom, and what is in a folder only when it is open. What is pinned is first; then,
+ * as on the desktop, what was put in an order by hand (`order`, by folder) in that order, and after it the folders
+ * and then the files by name. With `latestFirst` it goes by the last change instead.
+ */
+export function treeRows(entries: readonly Entry[], open: ReadonlySet<string>, pinned: ReadonlySet<string> = new Set(), latestFirst = false, order: ReadonlyMap<string, readonly string[]> = new Map()): TreeRow[] {
   const children = new Map<string, Entry[]>();
   for (const entry of entries) { const parent = parentOf(entry.path); children.set(parent, [...(children.get(parent) ?? []), entry]); }
-  for (const list of children.values()) list.sort((a, b) => Number(pinned.has(b.path)) - Number(pinned.has(a.path)) || Number(b.dir) - Number(a.dir) || (latestFirst ? b.modified - a.modified : 0) || nameOf(a.path).localeCompare(nameOf(b.path), undefined, { numeric: true, sensitivity: "base" }));
+  for (const [parent, list] of children) {
+    const own = latestFirst ? [] : order.get(parent) ?? [];
+    const place = (entry: Entry) => { const at = own.indexOf(entry.path); return at < 0 ? own.length : at; };
+    list.sort((a, b) => Number(pinned.has(b.path)) - Number(pinned.has(a.path)) || place(a) - place(b) || Number(b.dir) - Number(a.dir) || (latestFirst ? b.modified - a.modified : 0) || nameOf(a.path).localeCompare(nameOf(b.path), undefined, { numeric: true, sensitivity: "base" }));
+  }
   const rows: TreeRow[] = [];
   const walk = (parent: string, depth: number) => { for (const entry of children.get(parent) ?? []) { const isOpen = entry.dir && open.has(entry.path); rows.push({ entry, depth, open: isOpen, children: children.get(entry.path)?.length ?? 0 }); if (isOpen) walk(entry.path, depth + 1); } };
   walk("", 0);

@@ -50,9 +50,9 @@ export function MindMapPage({ text, revision, onChange }: { text: string; revisi
     const editor = new Editor({
       element: el,
       content: mapDocument(written.current),
-      extensions: [MapDocument, StarterKit.configure({ document: false, trailingNode: false }), CometMindMap.configure({ usual: "both" })],
+      extensions: [MapDocument, StarterKit.configure({ document: false, trailingNode: false }), CometMindMap.configure({ usual: "both", touch: true })],
       editorProps: {
-        attributes: { "aria-label": "Mind map" },
+        attributes: { "aria-label": "Mind map", inputmode: "none" },
         // The block is the whole file: nothing typed beside it may replace it.
         handleTextInput: () => true, handlePaste: () => true, handleDrop: () => true,
         handleKeyDown: (_view, event) => !(event.ctrlKey || event.metaKey),

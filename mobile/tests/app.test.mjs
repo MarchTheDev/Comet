@@ -174,12 +174,10 @@ console.log('\na phone: reading, ticking and writing a note');
   check('and writing on goes on from that text, with no copy made', /^# Arrived while the phone was in a pocket\n+And one more line\.\n*$/.test(await device.read('Notes', 'Welcome.md')) && (await device.list('Notes', '')).filter((item) => item.name.includes('conflict')).length === 1);
 
   await app.systemBack();
-  check('the system\'s back leaves the note', app.title().join() === 'Comet');
-  await app.systemForward();
-  check('and the way forward leads to it again', app.title().join() === 'Welcome');
-  await app.drawer();
+    check('the system\'s back puts the file away and shows home, with the sidebar open', app.all('.side.is-left').length === 1);
   await app.systemBack();
-  check('with the drawer in, going back only puts that away', app.all('.side').length === 0 && app.title().join() === 'Welcome');
+  check('with the drawer in, going back only puts that away', app.all('.side').length === 0 && app.title().join() === 'Comet');
+  await app.line('Welcome');
   await app.tap('Search');
   await app.systemBack();
   check('and so it does with the search', app.all('.quick').length === 0 && app.title().join() === 'Welcome');
@@ -241,8 +239,8 @@ console.log('\na phone: making, renaming, marking and removing');
   await app.into('Notes');
   await app.systemBack();
   await app.tap('New');
-  check('a note, an edgeless, a to-do board or a folder can be made', app.all('.menu .choice').map((choice) => choice.textContent).join() === "New note,New from a template,New edgeless,New to-do board,New folder,Today's note,Bring in files");
-  await app.tap('New note', '.choice');
+  check('a note, an edgeless, a to-do board or a folder can be made', app.all('.new-kind').map((kind) => kind.getAttribute('aria-label')).join() === "New note,New edgeless,New to-do board,New mind map,New folder,New from a template,Today's note,Bring in files");
+  await app.tap('New note', '.new-kind');
   check('a new note is a Markdown file, opened for writing at once, with its name ready to be written over', await device.read('Notes', 'Untitled.md') === '' && app.title().join() === 'Untitled' && app.all('.note-rich')[0]?.getAttribute('contenteditable') === 'true' && document.activeElement === named());
   await app.type(named(), 'Groceries');
   await leave();
@@ -259,10 +257,11 @@ console.log('\na phone: making, renaming, marking and removing');
   check('renamed while something is still to be saved, the text goes along and nothing is left behind', (await device.read('Notes', 'Shopping list.md')).trim() === '- [ ] eggs' && await device.read('Notes', 'Groceries.md') === null);
   await app.write((note) => note.commands.setContent('- [ ] eggs and milk', { contentType: 'markdown' }));
   await app.systemBack();
+  await app.systemBack(); // the drawer, which leaving a file opens
   await app.settle(40);
   check('leaving a note saves it', (await device.read('Notes', 'Shopping list.md')).trim() === '- [ ] eggs and milk' && app.rows()[0] === 'Shopping list' && await device.read('Notes', 'Groceries.md') === null);
 
-  await app.tap('New'); await app.tap('New note', '.choice');
+  await app.tap('New'); await app.tap('New note', '.new-kind');
   await app.type(named(), 'shopping list'); await leave();
   check('a second note with the same title is refused, with the reason', app.all('.toast')[0]?.textContent.includes('already') && app.title().join() === 'Untitled' && named().value === 'Untitled');
   await app.type(named(), 'a:b'); await leave();
@@ -303,6 +302,7 @@ console.log('\na phone: making, renaming, marking and removing');
   await app.settle(900);
   const after = parseDoc('organization', await device.read('Notes', '.comet/organization.json'));
   check('a deleted note is gone, its page is left, and its favorite is forgotten', await device.read('Notes', 'Journeys/Rome.md') === null && app.title().join() === 'Untitled' && !after.records['item:Journeys/Rome.md']?.value);
+  await app.systemBack();
   await app.systemBack();
   check('the system\'s back still goes one step at a time afterwards', app.title().join() === 'Comet');
 
@@ -410,7 +410,7 @@ console.log('\na tablet: the drawers beside the page');
   await app.tap('Close Welcome');
   check('a closed tab gives way to its neighbour', tabs() === 'Ideas' && app.title().join() === 'Ideas');
   await app.systemBack();
-  check('and the way back still leads through what was closed', app.title().join() === 'Welcome');
+  check('and the way back off a file leads home, not to the file before', app.title().join() === 'Comet');
   await app.close();
 }
 
@@ -486,7 +486,7 @@ console.log('\na phone: a to-do board');
   check('a board this version can\'t read says so and is left untouched', app.text().includes("can't be read") && await device.read('Notes', 'Before the trip.comet-todo') === '{"format":"comet-todo","version":99}');
   await app.systemBack();
   await app.tap('New');
-  await app.tap('New to-do board', '.choice');
+  await app.tap('New to-do board', '.new-kind');
   check('a new to-do board is a file the desktop app opens', parseTodo(await device.read('Notes', 'To-do.comet-todo'))?.tasks.length === 0 && app.title().join() === 'To-do' && app.text().includes('Nothing to do yet'));
   await app.close();
 }
@@ -571,7 +571,7 @@ console.log('\na phone: a whiteboard');
   check('and it can be undone', (await board()).strokes.length === strokes);
   await app.systemBack();
   await app.tap('New');
-  await app.tap('New edgeless', '.choice');
+  await app.tap('New edgeless', '.new-kind');
   check('a new edgeless is a file the desktop app opens', parseWhiteboard(await device.read('Notes', 'Edgeless.edgeless'))?.items.length === 0 && app.title().join() === 'Edgeless' && app.text().includes('Nothing on this surface yet'));
   await app.close();
 }
@@ -696,7 +696,7 @@ console.log('\na phone: the parts of the app, and what is open at once');
   check('they have a place of their own', app.title().join() === 'Templates' && app.rows().join() === 'Meeting');
   await app.tap('Meeting', '.row-main');
   check('where one is opened like any note, with the way back to them', app.title().join() === 'Meeting' && !!app.find('Back to Templates'));
-  await app.tap('New'); await app.tap('New from a template', '.choice'); await app.tap('Meeting', '.choice');
+  await app.tap('New'); await app.tap('New from a template', '.new-kind'); await app.tap('Meeting', '.choice');
   check('a new note begins as its template does, among the files', await app.device.read('Notes', 'Meeting.md') === '# Agenda\n\n- [ ] Who comes\n' && !!app.find('Sidebar'));
   const swipe = async (from, to) => {
     const at = app.all('.stage .page')[0];
@@ -707,7 +707,8 @@ console.log('\na phone: the parts of the app, and what is open at once');
     return under;
   };
   const seen = await swipe(6, 300);
-  check('a swipe from the edge goes back, to the page that is seen under this one', seen && app.title().join() === 'Meeting' && !!app.find('Back to Templates') && !document.querySelector('.beside'));
+  check('a swipe from the edge puts a file away: home is under it, and the sidebar comes', seen && app.all('.side.is-left').length === 1 && !document.querySelector('.beside'));
+  await app.part('Templates'); await app.tap('Meeting', '.row-main');
   await swipe(6, 300);
   check('from a page below another it leads to the page above', app.title().join() === 'Templates');
   await swipe(6, 300);
@@ -921,6 +922,9 @@ console.log('\na phone: mind maps');
   check('a mind map file is drawn as its map', app.title().join() === 'Plan' && cards() === 'Flights,Holiday');
   await app.line('Zed'); await app.settle(60);
   check('and so is the map written inside a note', cards() === 'Holiday,Hotel' && !app.text().includes('mindmap'));
+  await app.tap('New'); await app.tap('New mind map', '.new-kind'); await app.settle(80);
+  check('a new mind map is made as the desktop app makes one', app.title().join() === 'Mind map' && (await app.device.read('Notes', 'Mind map.mindmap'))?.startsWith('```mindmap'));
+  check('and has buttons for what a keyboard would do', !!app.find('Rename the chosen card') && !!app.find('Remove the chosen branch'));
   await app.close();
 }
 

@@ -56,6 +56,8 @@ export function backFrom(nav: Nav): Route | null {
   const route = here(nav), part = partOf(route);
   if (route.kind === "article") return nav.trail.slice(0, nav.at).reverse().find((step) => step.route.kind === "articles")?.route ?? { kind: "articles", feed: "" };
   if (part) return { kind: part };
+  // A file is put away, not traded for the one before it: it leads home, where the drawer has the others.
+  if (route.kind === "file") return { kind: "home" };
   if (["home", "calendar", "feeds", "tools", "templates"].includes(route.kind) || (route.kind === "tool" && route.tool === "subscriptions")) return null;
   return nav.trail[nav.at - 1]?.route ?? null;
 }

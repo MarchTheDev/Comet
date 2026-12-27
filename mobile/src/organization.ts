@@ -8,7 +8,7 @@
  * of files on the desktop, say) it keeps as it found it, so nothing a
  * computer wrote is lost by passing through a phone.
  */
-import { ITEM_PREFIX, ORDER_PREFIX, itemMarks, itemRecord, tagOfRecord, type ItemMarks } from "../../shared/ts/organization";
+import { IDENTITY_KEY, ITEM_PREFIX, ORDER_PREFIX, itemMarks, itemRecord, tagOfRecord, type ItemMarks } from "../../shared/ts/organization";
 import type { Json, Records } from "../../shared/ts/portable";
 import { DATA_FILE_NAMES, type DataKindSpec } from "../../shared/ts/workspaceData";
 import { isWithin } from "./paths";
@@ -58,6 +58,16 @@ export function withMarks(records: Records, path: string, marks: ItemMarks): Rec
   if (record === null) delete next[ITEM_PREFIX + path]; else next[ITEM_PREFIX + path] = record;
   return next;
 }
+
+/** The order things were dragged into, by folder ("" is the top), as the desktop app keeps it. */
+export const ordersIn = (records: Records): Map<string, string[]> => new Map(Object.keys(records).filter((key) => key.startsWith(ORDER_PREFIX)).map((key) => [key.slice(ORDER_PREFIX.length), strings(records[key])]));
+export const withOrder = (records: Records, folder: string, paths: string[]): Records => ({ ...records, [ORDER_PREFIX + folder]: paths });
+/** The icon chosen for the workspace, on a computer or here; "" when there is none. */
+export function iconOf(records: Records): string {
+  const value = records[IDENTITY_KEY];
+  return value && typeof value === "object" && !Array.isArray(value) && typeof value.icon === "string" && [...value.icon].length <= 8 ? value.icon : "";
+}
+export const withIcon = (records: Records, icon: string): Records => ({ ...records, [IDENTITY_KEY]: { icon } });
 
 const strings = (value: Json | undefined): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []);
 const movedPath = (path: string, from: string, to: string) => (path === from ? to : `${to}${path.slice(from.length)}`);

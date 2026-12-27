@@ -13,6 +13,8 @@ import { Schema } from '@tiptap/pm/model';
 import { extensionOf, fileKind, freeName, isWithin, joinPath, kindLabel, nameOf, nameProblem, parentOf, shownTitle, sizeText, titleOf, whenText } from '../src/paths.ts';
 import { afterRemoval, afterRename, markedIn, marksOf, organizationKind, readOrganization, saveOrganization, tagsIn, withMarks } from '../src/organization.ts';
 import { inDeviceWords, placeOf } from '../src/device.ts';
+import { treeRows } from '../src/graph.ts';
+import { iconOf, ordersIn, withIcon, withOrder } from '../src/organization.ts';
 import { standInDevice } from '../src/standIn.ts';
 import { createData } from '../src/data.ts';
 import { forReading, pictureInWorkspace } from '../src/NoteView.tsx';
@@ -59,7 +61,7 @@ console.log('\nwhere the person is');
   check('opening what is seen already changes nothing', open(nav, file('Trips/Packing.md')) === nav);
   const feed = open(open(open(first, { kind: 'feeds' }), { kind: 'articles', feed: 'x' }), { kind: 'article', id: '1' });
   check('back from an article is its feed, from there the feeds, and from there nowhere', backFrom(feed).feed === 'x' && backFrom(stepTo(feed, 2)).kind === 'feeds' && backFrom(stepTo(feed, 1)) === null);
-  check('a page below another leads to it wherever the person came from, and a file to the step before', backFrom(open(nav, { kind: 'tool', tool: 'dates' })).kind === 'tools' && backFrom(nav).path === 'Trips/Rome.md' && backFrom(first) === null);
+  check('a page below another leads to it wherever the person came from, and a file to home, not to the file before', backFrom(open(nav, { kind: 'tool', tool: 'dates' })).kind === 'tools' && backFrom(nav).kind === 'home' && backFrom(first) === null);
   const back = stepTo(nav, 1);
   check('back and forward walk the same trail', here(back).path === 'Trips/Rome.md' && here(stepTo(back, 2)).path === 'Trips/Packing.md' && back.trail.length === 3);
   check('a step to somewhere else ends the way forward', names(open(back, { kind: 'tools' }).trail) === 'home,Trips/Rome.md,tools');
@@ -233,6 +235,15 @@ console.log('\nfavorites and pins travel in the workspace\'s own file');
   await data.flush();
   await sleep(10);
   check('a file written by a newer Comet is left exactly as it is', (await device.read('Notes', '.comet/organization.json')).includes('"version":99'));
+}
+
+{
+  const entry = (path, dir = false) => ({ path, dir, modified: 0 });
+  const entries = [entry('b.md'), entry('a.md'), entry('Zoo', true), entry('c.md')];
+  const records = withIcon(withOrder({}, '', ['c.md', 'b.md']), '📚');
+  const listed = treeRows(entries, new Set(), new Set(), false, ordersIn(records)).map((row) => row.entry.path).join();
+  check('files are listed as on the desktop: in the order dragged, then folders and names', listed === 'c.md,b.md,Zoo,a.md');
+  check('the icon of a workspace is read from the file that travels with it', iconOf(records) === '📚' && iconOf({}) === '');
 }
 
 globalThis.__cometFailures = (globalThis.__cometFailures ?? 0) + failures;

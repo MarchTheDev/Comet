@@ -140,7 +140,7 @@ function extensions(props: { current: NoteEditorProps }, held: { current: Editor
     }) : extension)),
     CometTriggerMenus.configure({ flat: true, getMentions: () => props.current.mentions ?? [], getTemplates: () => props.current.templates ?? [] }),
     ...richTextExtensions,
-    CometMindMap,
+    CometMindMap.configure({ touch: true }),
     picture,
     Markdown,
   ];

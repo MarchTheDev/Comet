@@ -5,6 +5,7 @@ import { useApp } from "./App";
 import { inDeviceWords, type Entry } from "./device";
 import { Icon } from "./icons";
 import { freeName, nameProblem } from "./paths";
+import { iconOf, readOrganization } from "./organization";
 import { ChoiceSheet, ConfirmSheet, Empty, Header, IconButton, NameSheet, Tile, hueOf } from "./ui";
 
 function Row({ icon, title, meta, onOpen, onMore, selected }: { icon: ReactNode; title: string; meta?: string; onOpen: () => void; onMore?: () => void; selected?: boolean }) {
@@ -45,7 +46,7 @@ export function WorkspacesPage() {
           <>
             <ul className="rows">
               {workspaces.map((workspace) => (
-                <Row key={workspace.name} icon={<Tile hue={hueOf(workspace.name)}>{Icon.workspace()}</Tile>} title={workspace.name} meta={line(workspace.name)} selected={app.workspace === workspace.name}
+                <Row key={workspace.name} icon={<Tile hue={hueOf(workspace.name)}>{iconOf(readOrganization(workspace.name) ?? {}) || Icon.workspace()}</Tile>} title={workspace.name} meta={line(workspace.name)} selected={app.workspace === workspace.name}
                   onOpen={() => app.visit(workspace.name)} onMore={() => setSheet({ kind: "more", name: workspace.name })} />
               ))}
             </ul>

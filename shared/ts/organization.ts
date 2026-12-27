@@ -5,13 +5,16 @@
  *   tag:<name, lower-cased>    { name, color }
  *   item:<path in workspace>   { tags: [<tag key>, ...], pinned, favorite }
  *   order:<folder>             [<path in workspace>, ...]
+ *   identity                   { icon }   the icon chosen for the workspace
  *
  * A file or folder with no tag that is neither pinned nor a favorite has no
  * record. A change here changes both apps.
  */
 import type { Json } from "./portable";
 
-export const TAG_PREFIX = "tag:", ITEM_PREFIX = "item:", ORDER_PREFIX = "order:";
+export const TAG_PREFIX = "tag:", ITEM_PREFIX = "item:", ORDER_PREFIX = "order:", IDENTITY_KEY = "identity";
+/** The icons a workspace is offered; any other can be typed on the desktop. */
+export const WORKSPACE_ICONS = ["🏔️", "✦", "📚", "🌿", "💎", "🚀", "🎨", "☁️"];
 
 // A tag is known by its name on every device (two tags can't share a name); the id an app uses for it stays on the device.
 export const tagKey = (name: string) => name.trim().toLowerCase();

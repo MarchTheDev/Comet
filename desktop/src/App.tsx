@@ -84,6 +84,7 @@ import { TrashView } from "./TrashView";
 import { noteRelativeHref } from "./utils/triggerItems";
 import { isStandaloneTextInput, UndoHistory, undoRedoKey } from "./utils/undoHistory";
 import { isFavorite, itemMeta, orderItems as sortWorkspaceItems, readWorkspaceMeta, saveWorkspaceMeta, updateItem, renameMeta, removeMeta, reorderChildren, reorderChildrenGroup, type WorkspaceMeta } from "./utils/workspaceMeta";
+import { WORKSPACE_ICONS } from "../../shared/ts/organization";
 import { identityFor, readWorkspaceIdentities, saveWorkspaceIdentities } from "./utils/workspaceIdentity";
 import { readVaultList, reorderVaults, saveVaultList, vaultLabel } from "./utils/vaultList";
 import { folderOfFile, samePath, workspaceOfFile } from "./utils/openedFiles";
@@ -571,6 +572,7 @@ function App() {
     // view listen for themselves.)
     if (kind === "shortcuts") setSettings((previous) => ({ ...previous, shortcuts: readSettings().shortcuts }));
     if (kind !== "organization") return;
+    setIdentities(readWorkspaceIdentities());
     const next = readWorkspaceMeta(vault);
     metaCache.current[vault] = next;
     if (vaultRef.current !== vault) return;
@@ -3535,14 +3537,14 @@ function App() {
           const name = workspaceNameDraft.trim(); const icon = workspaceIconDraft.trim();
           if (!name || name.length > 60 || [...icon].length > 8) { setDialogError("Enter a name and an icon of up to eight characters."); return; }
           const next = { ...identities, [normalizePath(vaultPath)]: { name, icon } };
-          setIdentities(next); if (!saveWorkspaceIdentities(next)) setNotice("Workspace customization will last for this session only.");
+          setIdentities(next); if (saveWorkspaceIdentities(next)) dataBus.touched("organization", vaultPath); else setNotice("Workspace customization will last for this session only.");
           setDialogError(""); setWorkspaceCustomize(false);
         }}>
           <div className="modal-icon"><Pencil size={20} /></div><button className="modal-close icon-button" type="button" aria-label="Close workspace customization" onClick={() => setWorkspaceCustomize(false)}><X size={18} /></button>
           <h2 id="workspace-custom-title">Make this workspace yours</h2><p>Choose a name and a small icon. These are saved on this device and don't rename your folder.</p>
           <label className="modal-label" htmlFor="workspace-name">Workspace name</label><input id="workspace-name" autoFocus maxLength={60} value={workspaceNameDraft} onChange={(event) => { setWorkspaceNameDraft(event.target.value); setDialogError(""); }} />
           <label className="modal-label" htmlFor="workspace-icon">Icon or emoji</label><input id="workspace-icon" maxLength={16} value={workspaceIconDraft} onChange={(event) => setWorkspaceIconDraft(event.target.value)} placeholder="e.g. 🏔️" />
-          <div className="workspace-icon-options">{["🏔️", "✦", "📚", "🌿", "💎", "🚀", "🎨", "☁️"].map((icon) => <button key={icon} type="button" aria-label={`Use ${icon} icon`} aria-pressed={workspaceIconDraft === icon} onClick={() => setWorkspaceIconDraft(icon)}>{icon}</button>)}</div>
+          <div className="workspace-icon-options">{WORKSPACE_ICONS.map((icon) => <button key={icon} type="button" aria-label={`Use ${icon} icon`} aria-pressed={workspaceIconDraft === icon} onClick={() => setWorkspaceIconDraft(icon)}>{icon}</button>)}</div>
           {dialogError && <div className="dialog-error" role="alert">{dialogError}</div>}
           <div className="modal-actions"><button className="secondary-button" type="button" onClick={() => setWorkspaceCustomize(false)}>Cancel</button><button className="primary-button" type="submit">Save workspace</button></div>
         </form>

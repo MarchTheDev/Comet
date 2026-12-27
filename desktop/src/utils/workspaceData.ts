@@ -8,9 +8,11 @@
 import { MAX_CALENDAR_EVENTS, readCalendar, saveCalendar, validCalendarEvent, type CalendarEvent } from "./calendar";
 import { MAX_GRAPH_POSITIONS, graphLayoutReadable, readGraphLayout, saveGraphLayout, validGraphPoint, type GraphPoint } from "./graphLayout";
 import type { Json, Records } from "../../../shared/ts/portable";
-import { tagKey, validTag } from "../../../shared/ts/organization";
+import { IDENTITY_KEY, tagKey, validTag } from "../../../shared/ts/organization";
 import { DATA_FILE_NAMES, createWorkspaceData as createSharedWorkspaceData, inside, kindsOfPaths as kindsAmong, outside, safeRelative, type DataIo, type DataKind, type DataKindSpec, type WorkspaceDataOptions } from "../../../shared/ts/workspaceData";
 import { MAX_RSS_FEEDS, normalizeFeedUrl, readRssState, rssId, saveRssState, type RssFeed } from "./rss";
+import { normalizePath } from "./vault";
+import { readWorkspaceIdentities, saveWorkspaceIdentities } from "./workspaceIdentity";
 import { readSettings, saveSettings, settingsReadable } from "./settings";
 import { DEFAULT_SHORTCUTS, readShortcuts, type ShortcutAction } from "./shortcuts";
 import { readWorkspaceMeta, saveWorkspaceMeta, workspaceMetaReadable, type ItemMeta, type WorkspaceMeta, type WorkspaceTag } from "./workspaceMeta";
@@ -42,6 +44,9 @@ const organization: DataKindSpec = {
       const list = children.map((child) => inside(vault, child)).filter((child): child is string => !!child);
       if (list.length) records[`order:${relative}`] = list;
     }
+    // The workspace's icon travels with it, so the phone shows the same one. Its name stays this device's own.
+    const icon = readWorkspaceIdentities()[normalizePath(vault)]?.icon;
+    if (icon) records[IDENTITY_KEY] = { icon };
     return records;
   },
   write(vault, records) {
@@ -72,6 +77,8 @@ const organization: DataKindSpec = {
         if (list.length) order[parent] = list;
       }
     }
+    const icon = object(records[IDENTITY_KEY])?.icon, identities = readWorkspaceIdentities(), place = normalizePath(vault);
+    if (typeof icon === "string" && icon && [...icon].length <= 8 && identities[place]?.icon !== icon) saveWorkspaceIdentities({ ...identities, [place]: { name: identities[place]?.name ?? "", icon } });
     return saveWorkspaceMeta(vault, { tags, items, order } satisfies WorkspaceMeta);
   },
 };

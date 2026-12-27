@@ -8,21 +8,73 @@ import { readKept } from "./feedReader";
 import { treeRows } from "./graph";
 import { Icon, More as Art } from "./icons";
 import { EntrySheet, useEntries, useMarks } from "./marks";
-import { useGlide } from "./motion";
+import { feel, useGlide } from "./motion";
 import { partOf, type Route } from "./nav";
-import { markedIn, marksOf } from "./organization";
+import { WORKSPACE_ICONS } from "../../shared/ts/organization";
+import { iconOf, markedIn, marksOf, ordersIn, readOrganization, saveOrganization, withIcon, withOrder } from "./organization";
 import { isTemplate, nameOf, parentOf, shownTitle } from "./paths";
 import { fileIcon } from "./Tabs";
 import { ChoiceSheet, IconButton, NewSheet, useHold } from "./ui";
 
 const SORT = "comet-mobile:latest-first";
+/**
+ * A line that is held comes loose: pulled, it goes where it is let go among the lines of its group; let go where it
+ * was, it says what can be done with it, as holding any other line does.
+ */
+function useLift(more: () => void, tap: () => void, drop?: (target: string, after: boolean) => void) {
+  const held = useRef(false), stop = useRef(() => {});
+  useEffect(() => () => stop.current(), []);
+  return {
+    onPointerDown: (event: React.PointerEvent) => {
+      stop.current(); held.current = false;
+      if (!drop || event.button !== 0) return;
+      const line = (event.currentTarget as HTMLElement).closest<HTMLElement>(".line")!;
+      const from = { x: event.clientX, y: event.clientY };
+      let lifted = false, pulled = false, target: HTMLElement | null = null, after = false;
+      const timer = window.setTimeout(() => { lifted = held.current = true; feel("bump"); line.classList.add("is-lifted"); }, 450);
+      const mark = (next: HTMLElement | null) => { target?.classList.remove("drop-before", "drop-after"); target = next; target?.classList.add(after ? "drop-after" : "drop-before"); };
+      const move = (next: PointerEvent) => {
+        const far = Math.hypot(next.clientX - from.x, next.clientY - from.y) > 8;
+        if (!lifted) { if (far) done(); return; }
+        if (!(pulled ||= far)) return;
+        line.style.transform = `translateY(${next.clientY - from.y}px)`;
+        let best: HTMLElement | null = null, near = 60;
+        for (const other of line.parentElement!.querySelectorAll<HTMLElement>(".line")) {
+          if (other === line || other.dataset.group !== line.dataset.group) continue;
+          const box = other.getBoundingClientRect(), away = Math.abs(next.clientY - (box.top + box.height / 2));
+          if (away < near) { near = away; best = other; after = next.clientY > box.top + box.height / 2; }
+        }
+        mark(best);
+      };
+      // While it is in the hand the list doesn't scroll, and the drawer doesn't go.
+      const still = (next: TouchEvent) => { if (!lifted) return; next.preventDefault(); next.stopPropagation(); };
+      const up = () => {
+        const to = target?.dataset.key, was = lifted, moved = pulled;
+        done();
+        if (!was) return;
+        if (!moved) more(); else if (to) { feel("tick"); drop(to, after); }
+      };
+      const done = () => {
+        window.clearTimeout(timer); mark(null); line.classList.remove("is-lifted"); line.style.transform = "";
+        window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", done);
+        window.removeEventListener("touchmove", still, true);
+      };
+      stop.current = done;
+      window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", done);
+      window.addEventListener("touchmove", still, { capture: true, passive: false });
+    },
+    onContextMenu: (event: React.MouseEvent) => { event.preventDefault(); if (!held.current) { stop.current(); held.current = true; more(); } },
+    onClick: () => { if (held.current) held.current = false; else tap(); },
+  };
+}
+
 /** A file or a folder. Holding it says what can be done with it; the three dots that say the same are only seen on the one that is open, and there for a screen reader and a keyboard on all. */
-function Line({ id, icon, title, note, depth = 0, arrow, on, marks, onOpen, onMore }: { id: string; icon: ReactNode; title: string; note?: string; depth?: number; arrow?: boolean; on?: boolean; marks?: ReactNode; onOpen: () => void; onMore: () => void }) {
-  const hold = useHold(onMore, onOpen);
+function Line({ id, icon, title, note, depth = 0, arrow, on, marks, group, onOpen, onMore, onDrop }: { id: string; icon: ReactNode; title: string; note?: string; depth?: number; arrow?: boolean; on?: boolean; marks?: ReactNode; /** The lines it can change places with. */ group?: string; onOpen: () => void; onMore: () => void; /** Given: held and then pulled, it goes before or after another of its group. */ onDrop?: (target: string, after: boolean) => void }) {
+  const hold = useHold(onMore, onOpen), lift = useLift(onMore, onOpen, onDrop);
   return (
-    <div className={on ? "line is-on" : "line"} data-key={id} style={{ paddingLeft: 8 + depth * 20 }}>
+    <div className={on ? "line is-on" : "line"} data-key={id} data-group={group} style={{ paddingLeft: 8 + depth * 20 }}>
       {depth ? <i className="line-guides" style={{ width: depth * 20 }} /> : null}
-      <button type="button" className="line-main" aria-expanded={arrow} aria-current={on ? "page" : undefined} {...hold}>
+      <button type="button" className="line-main" aria-expanded={arrow} aria-current={on ? "page" : undefined} {...(onDrop ? lift : hold)}>
         <span className={arrow === undefined ? "line-icon" : arrow ? "line-icon is-arrow is-open" : "line-icon is-arrow"}>{arrow === undefined ? icon : Icon.chevron()}</span>
         <span className="line-text"><span className="line-name">{title}</span>{note ? <small>{note}</small> : null}</span>
         {marks}
@@ -40,13 +92,14 @@ export function Sidebar() {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [openTags, setOpenTags] = useState<ReadonlySet<string>>(new Set());
   const [latestFirst, setLatestFirst] = useState(() => { try { return localStorage.getItem(SORT) === "1"; } catch { return false; } });
-  const [sheet, setSheet] = useState<{ kind: "new"; folder: string } | { kind: "more"; path: string; dir: boolean } | { kind: "workspace" } | null>(null);
+  const [sheet, setSheet] = useState<{ kind: "new"; folder: string } | { kind: "more"; path: string; dir: boolean } | { kind: "workspace" } | { kind: "icon" } | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const here = route.kind === "file" && route.workspace === workspace ? route.path : "";
   // The folders that lead to the open file are open, so it can be seen where it is.
   useEffect(() => { if (here && !isTemplate(here)) setOpen((before) => { const next = new Set(before); for (let folder = parentOf(here); folder; folder = parentOf(folder)) next.add(folder); return next.size === before.size ? before : next; }); }, [here]);
   const pinned = useMemo(() => new Set(markedIn(marks.records).filter((item) => item.marks.pinned).map((item) => item.path)), [marks.records]);
-  const rows = useMemo(() => treeRows(entries ?? [], open, pinned, latestFirst), [entries, open, pinned, latestFirst]);
+  const order = useMemo(() => ordersIn(marks.records), [marks.records]);
+  const rows = useMemo(() => treeRows(entries ?? [], open, pinned, latestFirst, order), [entries, open, pinned, latestFirst, order]);
   useGlide(list, rows);
   const known = useMemo(() => new Map((entries ?? []).map((entry) => [entry.path, entry])), [entries]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -54,13 +107,26 @@ export function Sidebar() {
 
   const toggle = (path: string) => setOpen((before) => { const next = new Set(before); if (!next.delete(path)) next.add(path); return next; });
   const flag = (path: string) => { const mine = marksOf(marks.records, path); return mine.pinned ? <span className="line-marks" aria-label="Pinned">{Icon.pin()}</span> : null; };
+  /** A line of the tree changes places with what is beside it in its folder; pinned ones among themselves. */
+  const sorting = (path: string) => ({
+    group: `${pinned.has(path)}:${parentOf(path)}`,
+    onDrop: (target: string, after: boolean) => {
+      const folder = parentOf(path), held = readOrganization(workspace);
+      const beside = treeRows(entries ?? [], new Set([...open]), pinned, false, order).map((row) => row.entry.path).filter((other) => parentOf(other) === folder);
+      const next = beside.filter((other) => other !== path), at = next.indexOf(target);
+      if (at < 0 || !held) return;
+      next.splice(at + (after ? 1 : 0), 0, path);
+      // What the list doesn't show keeps its place in the order, at the end.
+      if (saveOrganization(workspace, withOrder(held, folder, [...next, ...(order.get(folder) ?? []).filter((other) => !next.includes(other))]))) app.marksChanged(workspace);
+    },
+  });
   /** `in` tells apart the lines that one file has: among the favorites, under a tag and in the tree. */
   const file = (path: string, depth = 0, where = false, within = "") => (
-    <Line key={path} id={within + path} icon={fileIcon(path)} title={shownTitle(path)} depth={depth} on={here === path} marks={where ? null : flag(path)} note={where ? parentOf(path) : undefined}
+    <Line key={path} {...(within || latestFirst ? {} : sorting(path))} id={within + path} icon={fileIcon(path)} title={shownTitle(path)} depth={depth} on={here === path} marks={where ? null : flag(path)} note={where ? parentOf(path) : undefined}
       onOpen={() => app.open({ kind: "file", workspace, path })} onMore={() => setSheet({ kind: "more", path, dir: false })} />
   );
   const folder = (path: string, depth: number, isOpen: boolean, within = "") => (
-    <Line key={path} id={within + path} icon={fileIcon(path, true)} title={nameOf(path)} depth={depth} arrow={isOpen} marks={flag(path)} onOpen={() => toggle(path)} onMore={() => setSheet({ kind: "more", path, dir: true })} />
+    <Line key={path} {...(within || latestFirst ? {} : sorting(path))} id={within + path} icon={fileIcon(path, true)} title={nameOf(path)} depth={depth} arrow={isOpen} marks={flag(path)} onOpen={() => toggle(path)} onMore={() => setSheet({ kind: "more", path, dir: true })} />
   );
   const marked = markedIn(marks.records).filter((item) => known.has(item.path));
   const favorites = marked.filter((item) => item.marks.favorite);
@@ -77,13 +143,13 @@ export function Sidebar() {
   return (
     <>
       <header className="side-head">
-        <button type="button" className="side-where" aria-label={workspace ? `Workspace: ${workspace}. Choose another` : "Workspaces"} onClick={() => (workspace ? setSheet({ kind: "workspace" }) : app.open({ kind: "workspaces" }))}><i aria-hidden="true">{(workspace || "Comet").slice(0, 1).toUpperCase()}</i><strong>{workspace || "Workspaces"}</strong>{Icon.chevron()}</button>
+        <button type="button" className="side-where" aria-label={workspace ? `Workspace: ${workspace}. Choose another` : "Workspaces"} onClick={() => (workspace ? setSheet({ kind: "workspace" }) : app.open({ kind: "workspaces" }))}><i aria-hidden="true" className={iconOf(marks.records) ? "has-icon" : undefined}>{iconOf(marks.records) || (workspace || "Comet").slice(0, 1).toUpperCase()}</i><strong>{workspace || "Workspaces"}</strong>{Icon.chevron()}</button>
         <IconButton label={synced} onClick={() => app.open({ kind: "sync" })}>{Icon.sync()}</IconButton>
         <IconButton label="Settings" onClick={() => app.open({ kind: "settings" })}>{Icon.settings()}</IconButton>
       </header>
       <div className="side-actions">
         <button type="button" className="side-search" aria-label="Search" onClick={app.search}>{Icon.search()}<span>Search</span></button>
-        {workspace ? <button type="button" className="side-new" aria-label="New in this workspace" onClick={() => setSheet({ kind: "new", folder: "" })}>{Icon.plus()}<span>New</span></button> : null}
+        {workspace ? <button type="button" className="side-new" aria-label="New in this workspace" onClick={() => setSheet({ kind: "new", folder: "" })}>{Icon.plus()}</button> : null}
       </div>
       <div ref={list} className="side-list">
         <nav className="parts" aria-label="Parts of Comet">
@@ -115,16 +181,23 @@ export function Sidebar() {
                   <IconButton label="See it as a map" onClick={() => app.open({ kind: "brain", workspace })}>{Art.brain()}</IconButton>
                 </h2>
                 {rows.length ? rows.map(({ entry, depth, open: isOpen }) => (entry.dir ? folder(entry.path, depth, isOpen) : file(entry.path, depth)))
-                  : <p className="quiet">Nothing here yet. Press New to write a first note.</p>}
+                  : <p className="quiet">Nothing here yet. Press + to write a first note.</p>}
               </section>
             </>
           )}
       </div>
+      {sheet?.kind === "icon" ? (
+        <ChoiceSheet title="Icon of this workspace" onClose={() => setSheet(null)} choices={WORKSPACE_ICONS.map((icon) => ({
+          label: icon, on: iconOf(marks.records) === icon,
+          run: () => { const held = readOrganization(workspace); if (held && saveOrganization(workspace, withIcon(held, icon))) app.marksChanged(workspace); else app.say("Couldn't change that just now."); },
+        }))} />
+      ) : null}
       {sheet?.kind === "new" ? <NewSheet folder={sheet.folder} onClose={() => setSheet(null)} /> : null}
       {sheet?.kind === "more" ? <EntrySheet workspace={workspace} entry={sheet} onClose={() => setSheet(null)} extra={sheet.dir ? [{ label: "New in this folder", icon: Icon.plus(), stay: true, run: () => setSheet({ kind: "new", folder: sheet.path }) }] : []} /> : null}
       {sheet?.kind === "workspace" ? (
         <ChoiceSheet title="Workspace" onClose={() => setSheet(null)} choices={[
           ...(app.workspaces ?? []).map((name) => ({ label: name, icon: name === workspace ? Icon.check() : undefined, run: () => app.chooseWorkspace(name) })),
+          { label: "Change icon", icon: Icon.edit(), apart: true, stay: true, run: () => setSheet({ kind: "icon" }) },
           { label: "Manage workspaces", icon: Icon.workspace(), run: () => app.open({ kind: "workspaces" }) },
         ]} />
       ) : null}

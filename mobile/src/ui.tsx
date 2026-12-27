@@ -266,6 +266,7 @@ export function NewSheet({ folder, onClose }: { folder?: string; onClose: () => 
   const picker = useRef<HTMLInputElement>(null);
   const into = folder ?? folderHere(app);
   const make = (kind: Parameters<typeof create>[1]) => { onClose(); void create(app, kind, into); };
+  const made = (kind: string, label: string, name: string, icon: ReactNode, run: () => void) => <button type="button" className="new-kind" aria-label={name} onClick={run}><span className={`kind kind-${kind}`}>{icon}</span>{label}</button>;
   if (templates) return <TemplateSheet into={into} onClose={onClose} />;
   if (naming) {
     return (
@@ -279,15 +280,19 @@ export function NewSheet({ folder, onClose }: { folder?: string; onClose: () => 
   }
   return (
     <>
-      <ChoiceSheet title={into ? `New in ${into.split("/").pop()}` : "New"} onClose={onClose} choices={[
-        { label: "New note", icon: Icon.edit(), run: () => make("note") },
-        { label: "New from a template", icon: More.template(), stay: true, run: () => (app.workspace ? setTemplates(true) : make("note")) },
-        { label: "New edgeless", icon: More.pen(), run: () => make("whiteboard") },
-        { label: "New to-do board", icon: More.todo(), run: () => make("todo") },
-        { label: "New folder", icon: Icon.folder(), stay: true, run: () => (app.workspace ? setNaming(true) : make("note")) },
-        { label: "Today's note", icon: More.today(), apart: true, run: () => { onClose(); void openToday(app); } },
-        { label: "Bring in files", icon: More.clip(), stay: true, run: () => (app.workspace ? picker.current?.click() : make("note")) },
-      ]} />
+      <Sheet title={into ? `New in ${into.split("/").pop()}` : "New"} onClose={onClose}>
+        {/* Everything that can be made, each with the drawing and the colour its file has in the list. */}
+        <div className="new-grid">
+          {made("note", "Note", "New note", Icon.note(), () => make("note"))}
+          {made("whiteboard", "Edgeless", "New edgeless", More.pen(), () => make("whiteboard"))}
+          {made("todo", "To-do board", "New to-do board", More.todo(), () => make("todo"))}
+          {made("mindmap", "Mind map", "New mind map", More.tree(), () => make("mindmap"))}
+          {made("folder", "Folder", "New folder", Icon.folder(), () => (app.workspace ? setNaming(true) : make("note")))}
+          {made("note", "Template", "New from a template", More.template(), () => (app.workspace ? setTemplates(true) : make("note")))}
+          {made("image", "Today's note", "Today's note", More.today(), () => { onClose(); void openToday(app); })}
+          {made("other", "Bring in files", "Bring in files", More.clip(), () => (app.workspace ? picker.current?.click() : make("note")))}
+        </div>
+      </Sheet>
       <input ref={picker} type="file" multiple hidden aria-label="Files to bring in" onChange={(event) => { const files = [...(event.target.files ?? [])]; onClose(); void bringIn(app, files, into).then((paths) => { if (paths.length === 1) app.open({ kind: "file", workspace: app.workspace, path: paths[0] }); else if (paths.length) app.say(`${paths.length} files brought in.`); }); }} />
     </>
   );

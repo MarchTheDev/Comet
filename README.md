@@ -153,8 +153,10 @@ and they are on the same network.
 Comet for a phone or tablet is a separate app in this repository, in
 `mobile/`. It is one page with a drawer at each side. Swipe right, or press the
 button at the top left, for the workspace, laid out like the sidebar of the
-desktop app: search and New, every part of the app, then favorites, tags and
-all the files as a tree, each kind in its colour. Swipe left in a note for its outline
+desktop app: search and +, every part of the app, then favorites, tags and
+all the files as a tree, each kind in its colour and in the order it has on the
+computer. Hold a file and pull it to put it elsewhere in its folder. Going back
+from a file puts it away and shows home with the drawer open. Swipe left in a note for its outline
 and the links to it and from it, or press the button at the top right. A sheet
 can be pulled down to put it away. A swipe that begins at the left edge goes back,
 and a page below another, like an article, also has a button for it at its top
@@ -173,7 +175,8 @@ under a row of tabs.
   plays where it stands, a PDF can be read page by page, and a mind map is drawn
   as on a computer. Any other file can be handed to another app.
 - **Mind maps** kept as files open on a surface of their own: one finger moves
-  it, two zoom, and a second tap on a chosen card writes in it.
+  it, two zoom, and a button writes in the chosen card. In a note a map is zoomed with two
+  fingers or its two buttons.
 - **Templates** have a place of their own, apart from the files, as on a
   computer. A new note can begin from one, and **/** puts one into a note.
 - **Edgeless**: cards, to-dos, shapes, pictures and a pen. A tap chooses a card,

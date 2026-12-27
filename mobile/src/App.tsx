@@ -18,7 +18,7 @@ import { ArticlePage, ArticlesPage, FeedsPage } from "./FeedsPages";
 import { FilePage } from "./FilePage";
 import { HomePage } from "./HomePage";
 import { Icon, More as Art } from "./icons";
-import { afterRename, backFrom, begin, closeTab, goneWith, here, open as opened, same, stepTo, without, type Nav, type Route } from "./nav";
+import { afterRename, backFrom, begin, closeTab, goneWith, here, partOf, open as opened, same, stepTo, without, type Nav, type Route } from "./nav";
 import { leaveBehind, useLeaving } from "./motion";
 import { NotePanel } from "./NotePanel";
 import { afterRemoval, afterRename as marksAfterRename, readOrganization, saveOrganization } from "./organization";
@@ -120,6 +120,9 @@ function starting(settings: Settings): Nav {
   } catch { return begin(); }
 }
 
+/** A file that is open by itself, not a page of a part of the app. */
+const isPlainFile = (route: Route) => route.kind === "file" && !partOf(route);
+
 /** What is seen at a place. */
 export function pageOf(route: Route): ReactNode {
   return route.kind === "home" ? <HomePage /> : route.kind === "workspaces" ? <WorkspacesPage /> : route.kind === "calendar" ? <CalendarPage /> : route.kind === "tools" ? <ToolsPage />
@@ -162,7 +165,7 @@ export function App({ device }: { device: Device }) {
     if (next === navRef.current) return;
     const before = navRef.current, app = frame.current;
     navRef.current = next; setNav(next);
-    app?.removeAttribute("data-quiet"); app?.removeAttribute("data-past");
+    app?.removeAttribute("data-quiet");
     if (app && next.tabs[next.tab].id !== before.tabs[before.tab].id) {
       // On a phone the next page comes in from the right over this one, and going back takes it away again. Under a
       // drawer, or something else that lies over the page, the page is simply another one.
@@ -215,13 +218,15 @@ export function App({ device }: { device: Device }) {
   /** What was closed, the last one last: it can be opened again. */
   const closed = useRef<Route[]>([]);
   const shut = useCallback((index: number) => { const gone = navRef.current.tabs[index]; if (gone) closed.current = [...closed.current.slice(-19), gone.route]; stepForward(closeTab(navRef.current, index)); }, [stepForward]);
+  const showDrawer = useCallback(() => { if (wideRef.current) stand("left", true); else setPanel("left"); }, [stand, setPanel]);
   const goUp = useCallback(() => {
     const { trail, at } = navRef.current, to = backFrom(navRef.current);
     if (!to) return;
+    if (isPlainFile(here(navRef.current))) { still.current = true; open(to); showDrawer(); return; }
     if (at > 0 && same(trail[at - 1].route, to)) { window.history.back(); return; }
     backwards.current = true;
     open(to);
-  }, [open]);
+  }, [open, showDrawer]);
   useEffect(() => {
     window.history.replaceState({ at: 0 }, "");
     const onPop = (event: PopStateEvent) => {
@@ -229,12 +234,20 @@ export function App({ device }: { device: Device }) {
       // With something lying over the page, going back puts that away and the page stays.
       const over = openSheets[openSheets.length - 1];
       if (over && (at < navRef.current.at || (panelRef.current && !state?.panel))) { over(); window.history.forward(); return; }
+      // The system's way back off a file does the same as the app's own.
+      if (at < navRef.current.at && !panelRef.current && !state?.panel && isPlainFile(here(navRef.current))) {
+        const next = opened(stepTo(navRef.current, at), { kind: "home" });
+        still.current = true; goTo(next);
+        if (next.at > at) window.history.pushState({ at: next.at }, "");
+        showDrawer();
+        return;
+      }
       putPanel(wideRef.current ? null : state?.panel ?? null);
       goTo(stepTo(navRef.current, at));
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, [goTo, putPanel]);
+  }, [goTo, putPanel, showDrawer]);
   /** Leave every place that no longer exists, and take as many steps back in the history as places were left. */
   const leave = useCallback((gone: (route: Route) => boolean) => {
     const before = navRef.current, next = without(before, gone);
@@ -361,7 +374,6 @@ export function App({ device }: { device: Device }) {
     last.current = top;
     depths.current.set(place.id, top);
     // Once the name of a note is out of sight, the top of the page says it.
-    frame.current?.toggleAttribute("data-past", top > 90);
     // The bar at the bottom steps aside while reading on, and is back at the first move up.
     if (by > 0 && top > 60) frame.current?.setAttribute("data-quiet", ""); else frame.current?.removeAttribute("data-quiet");
   };
@@ -373,7 +385,7 @@ export function App({ device }: { device: Device }) {
     let tries = 40, timer = 0;
     const back = () => {
       const element = frame.current?.querySelector<HTMLElement>(".stage .scroll");
-      if (element && element.scrollHeight - element.clientHeight >= wanted) { last.current = wanted; element.scrollTop = wanted; frame.current?.toggleAttribute("data-past", wanted > 90); }
+      if (element && element.scrollHeight - element.clientHeight >= wanted) { last.current = wanted; element.scrollTop = wanted; }
       else if (--tries) timer = window.setTimeout(back, 16);
     };
     back();

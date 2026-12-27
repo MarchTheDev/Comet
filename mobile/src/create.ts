@@ -1,15 +1,17 @@
 /** Making a new note, board or folder in the workspace, under a name nothing there has yet. */
 import { dateKey } from "../../shared/ts/calendar";
+import { MIND_MAP_START, mindMapFence } from "../../shared/ts/mindMap";
 import { newTodoDocument, serializeTodo } from "../../shared/ts/todo";
 import { newWhiteboard, serializeWhiteboard } from "../../shared/ts/whiteboard";
 import type { AppState } from "./App";
 import { freeName, isTemplate, joinPath, parentOf, titleOf } from "./paths";
 
-export type Kind = "note" | "todo" | "whiteboard";
+export type Kind = "note" | "todo" | "whiteboard" | "mindmap";
 const KINDS: Record<Kind, { stem: string; ending: string; text: () => string }> = {
   note: { stem: "Untitled", ending: ".md", text: () => "" },
   todo: { stem: "To-do", ending: ".comet-todo", text: () => serializeTodo(newTodoDocument()) },
   whiteboard: { stem: "Edgeless", ending: ".edgeless", text: () => serializeWhiteboard(newWhiteboard()) },
+  mindmap: { stem: "Mind map", ending: ".mindmap", text: () => mindMapFence("", MIND_MAP_START) },
 };
 /** Where a new file goes: beside the file that is open, else at the top of the workspace. */
 export const folderHere = (app: AppState) => (app.route.kind === "file" && app.route.workspace === app.workspace && !isTemplate(app.route.path) ? parentOf(app.route.path) : "");

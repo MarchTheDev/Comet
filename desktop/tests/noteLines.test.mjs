@@ -72,6 +72,17 @@ console.log('\nMarkdown typed on a line made with Enter');
   check('several lines become a list with one dot each', saved(list) === '- one\n- two');
 }
 
+console.log('\nthe words on a blank page');
+{
+  const page = write('');
+  const words = () => page.view.dom.querySelectorAll('.comet-ghost-block').length;
+  check('they are there until something is written', words() === 1);
+  page.commands.insertContent({ type: 'hardBreak' });
+  check('Enter takes them away, so they never stand beside the new line', words() === 0);
+  page.commands.undo();
+  check('and they are back when the line is gone', words() === 1);
+}
+
 console.log('\nwhere the / menu opens');
 {
   for (const text of ['/', 'one\n/', 'one /', 'one / two /', '# One /', '- one /', '(/', 'one, "/he']) check(`after ${JSON.stringify(text.slice(0, -1))}`, Boolean(write(text)) && menu());

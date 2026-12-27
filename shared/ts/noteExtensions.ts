@@ -1388,8 +1388,7 @@ function ghostTextFor(node: ProseMirrorNode, parent: ProseMirrorNode | null, isF
   return "Start writing…";
 }
 
-/** A block holding only hard line breaks (Enter pressed on an empty line)
- * still reads as empty, so its ghost text stays. */
+/** A block holding only hard line breaks: Enter pressed on an empty line. */
 function onlyLineBreaks(node: ProseMirrorNode): boolean {
   let only = true;
   node.forEach((child) => {
@@ -1409,7 +1408,9 @@ function ghostDecorations(doc: ProseMirrorNode): DecorationSet {
     if (!node.isTextblock) return undefined;
     const isFirstTextblock = !firstTextblockSeen;
     firstTextblockSeen = true;
-    if (!onlyLineBreaks(node) || node.type.spec.code) return undefined;
+    // Enter starts a line inside the same block, and that is writing too: the
+    // words go with the first press, and are back when the line is taken away.
+    if (node.content.size || node.type.spec.code) return undefined;
     const text = ghostTextFor(node, parent ?? null, isFirstTextblock);
     if (!text) return undefined;
     // The words are drawn by the block itself (`::before` in the app's

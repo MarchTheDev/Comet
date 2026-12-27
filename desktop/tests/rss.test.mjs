@@ -6,11 +6,13 @@ import {
   discoverFeedUrlFromHtml,
   exportOpmlFeeds,
   extractReadableArticleFromHtml,
+  htmlToReaderBlocks,
   normalizeFeedUrl,
   parseFeedDocument,
   parseOpmlFeeds,
   readRssState,
   rssErrorMessage,
+  saveRssState,
   STARTER_RSS_FEEDS,
 } from '../src/utils/rss.ts';
 import { RssView } from '../src/RssView.tsx';
@@ -395,6 +397,37 @@ check(
     !niemanJson.includes('Nov. 10, 2026, 11:47 a.m.') &&
     !extractedNieman.blocks.some((b) => b.kind === 'paragraph' && b.text.trim() === 'By Felix M. Simon'),
 );
+
+// 4g. Links, bold, code, numbering and line breaks survive in an article
+{
+  const { blocks } = htmlToReaderBlocks(
+    `<p>See <a href="/notes">the <b>notes</b></a>, or run <code>go</code>. <a href="javascript:alert(1)">No</a><a href="#fn1">1</a></p>
+     Loose <a href="https://a.example/x">link</a>, and <em>more</em>.
+     <ol start="3"><li>Three<ul><li>Inner <a href="https://b.example/">b</a></li></ul></li><li>Four</li></ol>
+     <blockquote><p>One.</p><p>Two <i>words</i>.</p></blockquote>
+     <p>First<br>Second</p>`,
+    'https://site.example/post',
+  );
+  const [para, loose, list, quote, lines] = blocks;
+  const said = (block, marks = block.marks, text = block.text) => (marks ?? []).map((m) => [text.slice(m.at, m.to), m.href ?? (m.bold ? 'bold' : m.italic ? 'italic' : 'code')].join('|')).join(' ');
+  check('links, bold and code are kept where they stand, and unsafe or same-page links are not', said(para) === 'notes|bold the notes|https://site.example/notes go|code');
+  check('text beside a link keeps its punctuation', loose.text === 'Loose link, and more.' && said(loose) === 'link|https://a.example/x more|italic');
+  check('a numbered list keeps its numbers, and a list inside it keeps bullets', list.items.join('/') === 'Three/– Inner b/Four' && list.numbers.join() === '3,0,4' && said(list, list.marks[1], list.items[1]) === 'b|https://b.example/');
+  check('paragraphs of a quotation and line breaks stay apart', quote.text === 'One.\n\nTwo words.' && said(quote) === 'words|italic' && lines.text === 'First\nSecond');
+
+  const kept = new Map();
+  let room = Infinity;
+  const store = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => { if (value.length > room) throw new Error('full'); kept.set(key, value); } };
+  const feed = { id: 'f', name: 'F', url: 'https://site.example/rss', siteUrl: '', feedIconUrl: '', icon: { kind: 'auto' }, color: '#d97757', lastFetchedAt: '', lastError: '' };
+  const article = (id) => ({ id, feedId: 'f', guid: id, title: id, url: `https://site.example/${id}`, author: '', publishedAt: '', summary: '', blocks, fullBlocks: blocks, extractorVersion: 7, imageUrl: '', categories: [] });
+  const state = { feeds: [feed], articles: [article('a'), article('b')], readIds: [], savedIds: ['a'] };
+  saveRssState('/v', state, store);
+  check('they read back from storage as they were', JSON.stringify(readRssState('/v', store).state.articles[0].blocks) === JSON.stringify(blocks));
+  room = [...kept.values()][0].length - 10;
+  const fits = saveRssState('/v', state, store);
+  const after = readRssState('/v', store).state.articles;
+  check('when storage is full, only full posts that were not saved go', fits && after.length === 2 && after.find((a) => a.id === 'a').fullBlocks?.length > 0 && !after.find((a) => a.id === 'b').fullBlocks?.length);
+}
 
 // 5. Atom xhtml content, JSON Feed, feed discovery, OPML, and Tauri plain-string error formatting
 const sampleAtomXml = `<?xml version="1.0" encoding="utf-8"?>

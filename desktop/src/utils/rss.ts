@@ -52,16 +52,27 @@ export interface RssFeed {
   lastError: string;
 }
 
+/** A stretch of a text that is a link, bold, italic or code: from the character `at` up to, not including, `to`. */
+export interface RssMark {
+  at: number;
+  to: number;
+  href?: string;
+  bold?: true;
+  italic?: true;
+  code?: true;
+}
+
 export type RssReaderBlock =
-  | { kind: "paragraph"; text: string }
+  | { kind: "paragraph"; text: string; marks?: RssMark[] }
   | { kind: "heading"; level: 2 | 3; text: string }
-  | { kind: "quote"; text: string }
+  | { kind: "quote"; text: string; marks?: RssMark[] }
   | { kind: "code"; text: string }
-  | { kind: "list"; ordered: boolean; items: string[] }
+  /** `marks` and `numbers` go item by item. A number of 0 is a bullet; an item inside another starts with "– ". */
+  | { kind: "list"; ordered: boolean; items: string[]; marks?: RssMark[][]; numbers?: number[] }
   | { kind: "table"; headers: string[]; rows: string[][] }
   | { kind: "image"; url: string; altUrl?: string; alt: string; caption?: string };
 
-export const CURRENT_EXTRACTOR_VERSION = 6;
+export const CURRENT_EXTRACTOR_VERSION = 7;
 
 export interface RssArticle {
   id: string;
@@ -154,6 +165,8 @@ export const STARTER_RSS_FEEDS: StarterFeedSuggestion[] = [
 
 export const MAX_RSS_FEEDS = 100;
 export const MAX_ITEMS_PER_FEED = 50;
+const MAX_LIST_ITEMS = 60;
+const MAX_MARKS = 200;
 const MAX_CUSTOM_ICON_DATA_URL = 64 * 1024;
 const PREFIX = "comet:rss:v1:";
 
@@ -251,6 +264,32 @@ export function faviconForSite(siteOrFeedUrl: string): string {
   }
 }
 
+/** Marks as they were stored, without any that could not belong to this text. */
+function sanitizeMarks(value: unknown, text: string): RssMark[] {
+  if (!Array.isArray(value)) return [];
+  const out: RssMark[] = [];
+  for (const raw of value.slice(0, MAX_MARKS)) {
+    if (!raw || typeof raw !== "object") continue;
+    const m = raw as Record<string, unknown>;
+    if (!Number.isInteger(m.at) || !Number.isInteger(m.to)) continue;
+    const at = m.at as number;
+    const to = Math.min(m.to as number, text.length);
+    if (at < 0 || to <= at) continue;
+    const href = typeof m.href === "string" ? safeExternalHttpUrl(m.href) : "";
+    if (!href && m.bold !== true && m.italic !== true && m.code !== true) continue;
+    out.push({
+      at,
+      to,
+      ...(href ? { href } : {}),
+      ...(m.bold === true ? { bold: true } : {}),
+      ...(m.italic === true ? { italic: true } : {}),
+      ...(m.code === true ? { code: true } : {}),
+    });
+  }
+  return out;
+}
+const withMarks = (marks: RssMark[]): { marks?: RssMark[] } => (marks.length ? { marks } : {});
+
 function sanitizeReaderBlocks(value: unknown, maxBlocks = 260): RssReaderBlock[] {
   if (!Array.isArray(value)) return [];
   const out: RssReaderBlock[] = [];
@@ -258,7 +297,8 @@ function sanitizeReaderBlocks(value: unknown, maxBlocks = 260): RssReaderBlock[]
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
     const b = raw as Record<string, unknown>;
     if (b.kind === "paragraph" && typeof b.text === "string" && b.text.trim()) {
-      out.push({ kind: "paragraph", text: b.text.slice(0, 6000) });
+      const text = b.text.slice(0, 6000);
+      out.push({ kind: "paragraph", text, ...withMarks(sanitizeMarks(b.marks, text)) });
     } else if (
       b.kind === "heading" &&
       (b.level === 2 || b.level === 3) &&
@@ -267,15 +307,21 @@ function sanitizeReaderBlocks(value: unknown, maxBlocks = 260): RssReaderBlock[]
     ) {
       out.push({ kind: "heading", level: b.level, text: b.text.slice(0, 500) });
     } else if (b.kind === "quote" && typeof b.text === "string" && b.text.trim()) {
-      out.push({ kind: "quote", text: b.text.slice(0, 3000) });
+      const text = b.text.slice(0, 3000);
+      out.push({ kind: "quote", text, ...withMarks(sanitizeMarks(b.marks, text)) });
     } else if (b.kind === "code" && typeof b.text === "string" && b.text.trim()) {
       out.push({ kind: "code", text: b.text.slice(0, 12000) });
     } else if (b.kind === "list" && Array.isArray(b.items)) {
-      const items = b.items
-        .filter((x): x is string => typeof x === "string" && Boolean(x.trim()))
-        .slice(0, 60)
-        .map((x) => x.slice(0, 1500));
-      if (items.length) out.push({ kind: "list", ordered: Boolean(b.ordered), items });
+      const markLists = Array.isArray(b.marks) ? b.marks : [];
+      const numberList = Array.isArray(b.numbers) ? b.numbers : null;
+      const lines: ListLine[] = [];
+      b.items.forEach((x, i) => {
+        if (typeof x !== "string" || !x.trim() || lines.length >= MAX_LIST_ITEMS) return;
+        const text = x.slice(0, 1500);
+        const number = numberList?.[i];
+        lines.push({ text, marks: sanitizeMarks(markLists[i], text), number: Number.isInteger(number) ? (number as number) : 0 });
+      });
+      if (lines.length) out.push(listBlock(Boolean(b.ordered), lines, Boolean(numberList)));
     } else if (b.kind === "table" && Array.isArray(b.rows)) {
       const headers = Array.isArray(b.headers)
         ? b.headers
@@ -515,7 +561,13 @@ export function saveRssState(
       readIds: state.readIds.filter((id) => activeIds.has(id) || savedSet.has(id)).slice(0, 8000),
       savedIds: state.savedIds.filter((id) => activeIds.has(id)).slice(0, 2000),
     };
-    store.setItem(keyFor(vault), JSON.stringify(doc));
+    try {
+      store.setItem(keyFor(vault), JSON.stringify(doc));
+    } catch {
+      // No room for all of it. The full posts of articles that were not saved go: opening one fetches it again.
+      doc.articles = doc.articles.map((a) => (savedSet.has(a.id) ? a : { ...a, fullBlocks: undefined, extractorVersion: undefined }));
+      store.setItem(keyFor(vault), JSON.stringify(doc));
+    }
     return true;
   } catch {
     return false;
@@ -933,6 +985,87 @@ function cleanHeadingText(raw: string): string {
     .trim();
 }
 
+/** Elements that begin and end on a line of their own inside a quotation or a paragraph. */
+const LINE_BOXES = new Set(["p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6", "footer", "dt", "dd"]);
+
+/** The text of an element, keeping the line breaks its author made. */
+function textWithLines(root: Element): string {
+  let out = "";
+  const visit = (node: Node) => {
+    if (node.nodeType === 3) {
+      out += (node.textContent ?? "").replace(/\s+/g, " ");
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const tag = (node as Element).tagName.toLowerCase();
+    if (tag === "script" || tag === "style" || tag === "template") return;
+    if (tag === "br") {
+      out += "\n";
+      return;
+    }
+    const box = LINE_BOXES.has(tag);
+    const edge = tag === "li" ? "\n" : "\n\n";
+    if (box) out += edge;
+    for (const child of [...node.childNodes]) visit(child);
+    if (box) out += edge;
+  };
+  for (const child of [...root.childNodes]) visit(child);
+  return tidyLines(out);
+}
+/** One space at most between words, and one empty line at most between lines. */
+const tidyLines = (text: string): string =>
+  text.replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+
+/**
+ * Where in `text` the links, bold, italic and code of `nodes` are.
+ *
+ * `text` is what was read from the same nodes, with its spaces tidied, so the
+ * two are followed side by side by their other characters. When they turn out
+ * not to match, there are no marks and the text is still shown whole.
+ */
+function marksFor(text: string, nodes: Node[], baseUrl?: string, start = 0): RssMark[] {
+  const marks: RssMark[] = [];
+  let pos = start;
+  let matches = true;
+  const skipSpace = () => {
+    while (pos < text.length && /\s/.test(text[pos])) pos += 1;
+  };
+  const visit = (node: Node) => {
+    if (!matches || pos >= text.length) return;
+    if (node.nodeType === 3) {
+      for (const char of (node.textContent ?? "").replace(/\s+/g, "").split("")) {
+        skipSpace();
+        if (pos >= text.length) return;
+        if (text[pos] !== char) {
+          matches = false;
+          return;
+        }
+        pos += 1;
+      }
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const el = node as Element;
+    const tag = el.tagName.toLowerCase();
+    if (tag === "script" || tag === "style" || tag === "template" || tag === "noscript") return;
+    const style: Omit<RssMark, "at" | "to"> = {};
+    if (tag === "a") {
+      const raw = el.getAttribute("href")?.trim() ?? "";
+      // A link to a place on the same page (a footnote) leads nowhere in the reader.
+      const href = raw && !raw.startsWith("#") ? safeExternalHttpUrl(raw, baseUrl) : "";
+      if (href && href.length <= 2000) style.href = href;
+    } else if (tag === "b" || tag === "strong") style.bold = true;
+    else if (tag === "i" || tag === "em" || tag === "cite") style.italic = true;
+    else if (tag === "code" || tag === "kbd" || tag === "samp") style.code = true;
+    skipSpace();
+    const at = pos;
+    for (const child of [...el.childNodes]) visit(child);
+    if (pos > at && marks.length < MAX_MARKS && Object.keys(style).length) marks.push({ at, to: pos, ...style });
+  };
+  for (const node of nodes) visit(node);
+  return matches ? marks : [];
+}
+
 function extractBlocksFromRoot(
   root: Element,
   baseUrl?: string,
@@ -972,13 +1105,15 @@ function extractBlocksFromRoot(
     });
   };
 
-  const inlineBuffer: string[] = [];
+  const inlineBuffer: Node[] = [];
   const flushInline = () => {
     if (!inlineBuffer.length) return;
-    const joined = inlineBuffer.join(" ").replace(/\s+/g, " ").trim();
+    const line = root.ownerDocument.createElement("div");
+    line.append(...inlineBuffer.map((node) => node.cloneNode(true)));
     inlineBuffer.length = 0;
-    if (joined && !STANDALONE_AD_TEXT_RE.test(joined) && blocks.length < maxBlocks) {
-      blocks.push({ kind: "paragraph", text: joined.slice(0, 6000) });
+    const text = textWithGaps(line).replace(/\s+/g, " ").trim().slice(0, 6000);
+    if (text && !STANDALONE_AD_TEXT_RE.test(text) && blocks.length < maxBlocks) {
+      blocks.push({ kind: "paragraph", text, ...withMarks(marksFor(text, [line], baseUrl)) });
       lastImageUrl = "";
     }
   };
@@ -988,8 +1123,8 @@ function extractBlocksFromRoot(
     for (const node of [...parent.childNodes]) {
       if (blocks.length >= maxBlocks) break;
       if (node.nodeType === 3) {
-        const txt = (node.textContent ?? "").replace(/\s+/g, " ").trim();
-        if (txt) inlineBuffer.push(txt);
+        // The space between two links is part of the line too.
+        inlineBuffer.push(node);
         continue;
       }
       if (node.nodeType !== 1) continue;
@@ -1023,7 +1158,7 @@ function extractBlocksFromRoot(
         }
         const txt = (el.textContent ?? "").replace(/\s+/g, " ").trim();
         // A link that is really a button ("Download GIF") is not part of the sentence.
-        if (txt && !(tag === "a" && ACTION_LABEL_RE.test(txt))) inlineBuffer.push(txt);
+        if (txt && !(tag === "a" && ACTION_LABEL_RE.test(txt))) inlineBuffer.push(el);
         continue;
       }
 
@@ -1078,7 +1213,7 @@ function extractBlocksFromRoot(
         continue;
       }
 
-      if (tag === "h1" || tag === "h2" || tag === "h3" || tag === "h4") {
+      if (tag === "h1" || tag === "h2" || tag === "h3" || tag === "h4" || tag === "h5" || tag === "h6") {
         const txt = cleanHeadingText(el.textContent ?? "");
         if (txt && !STANDALONE_AD_TEXT_RE.test(txt)) {
           blocks.push({
@@ -1101,20 +1236,20 @@ function extractBlocksFromRoot(
       }
 
       if (tag === "blockquote") {
-        const quote = (el.textContent ?? "").replace(/\s+/g, " ").trim();
+        const quote = textWithLines(el).slice(0, 3000);
         if (quote && !STANDALONE_AD_TEXT_RE.test(quote)) {
-          blocks.push({ kind: "quote", text: quote.slice(0, 3000) });
+          blocks.push({ kind: "quote", text: quote, ...withMarks(marksFor(quote, [el], baseUrl)) });
           lastImageUrl = "";
         }
         continue;
       }
 
       if (tag === "ul" || tag === "ol") {
-        const items = listItemTexts(el)
-          .filter((li) => Boolean(li) && !STANDALONE_AD_TEXT_RE.test(li))
-          .slice(0, 60);
-        if (items.length) {
-          blocks.push({ kind: "list", ordered: tag === "ol", items });
+        const lines = listLines(el, baseUrl)
+          .filter((line) => !STANDALONE_AD_TEXT_RE.test(line.text))
+          .slice(0, MAX_LIST_ITEMS);
+        if (lines.length) {
+          blocks.push(listBlock(tag === "ol", lines));
           lastImageUrl = "";
         }
         continue;
@@ -1122,12 +1257,12 @@ function extractBlocksFromRoot(
 
       if (tag === "p") {
         const pImgs = [...el.querySelectorAll("img")];
-        const txt = (el.textContent ?? "").replace(/\s+/g, " ").trim();
+        const txt = textWithLines(el).slice(0, 6000);
         for (const img of pImgs) {
           pushImageFromElement(img, undefined, img.closest("picture"));
         }
         if (txt && !STANDALONE_AD_TEXT_RE.test(txt)) {
-          blocks.push({ kind: "paragraph", text: txt.slice(0, 6000) });
+          blocks.push({ kind: "paragraph", text: txt, ...withMarks(marksFor(txt, [el], baseUrl)) });
           lastImageUrl = "";
         }
         continue;
@@ -1564,22 +1699,42 @@ function standsOnOwnLine(el: Element): boolean {
  * item's sentence ("Input You REST GraphQL"); its entries now follow the item
  * as lines of their own, marked with a dash.
  */
-function listItemTexts(list: Element, depth = 0): string[] {
-  const out: string[] = [];
+function listLines(list: Element, baseUrl?: string, depth = 0): ListLine[] {
+  const out: ListLine[] = [];
+  const ordered = list.tagName.toLowerCase() === "ol";
+  let number = Number.parseInt(list.getAttribute("start") ?? "", 10) || 1;
   for (const li of [...list.children]) {
     if (li.tagName.toLowerCase() !== "li") continue;
+    number = Number.parseInt(li.getAttribute("value") ?? "", 10) || number;
     const inner = [...li.querySelectorAll("ul, ol")].filter((nested) => nested.parentElement?.closest("li") === li);
-    let own = textWithGaps(li);
-    if (inner.length) {
-      const copy = li.cloneNode(true) as Element;
-      copy.querySelectorAll("ul, ol").forEach((nested) => nested.remove());
-      own = textWithGaps(copy);
+    const own = li.cloneNode(true) as Element;
+    own.querySelectorAll("ul, ol").forEach((nested) => nested.remove());
+    const words = textWithGaps(own).replace(/\s+/g, " ").trim();
+    if (words) {
+      const dash = "– ".repeat(depth);
+      const text = dash + words;
+      out.push({ text, marks: marksFor(text, [own], baseUrl, dash.length), number: ordered ? number : 0 });
+      number += 1;
     }
-    own = own.replace(/\s+/g, " ").trim();
-    if (own) out.push(depth ? `${"– ".repeat(Math.min(depth, 3))}${own}` : own);
-    if (depth < 3) for (const nested of inner) out.push(...listItemTexts(nested, depth + 1));
+    if (depth < 3) for (const nested of inner) out.push(...listLines(nested, baseUrl, depth + 1));
   }
   return out;
+}
+
+interface ListLine {
+  text: string;
+  marks: RssMark[];
+  number: number;
+}
+function listBlock(ordered: boolean, lines: ListLine[], numbered = true): RssReaderBlock {
+  return {
+    kind: "list",
+    ordered,
+    items: lines.map((line) => line.text),
+    ...(lines.some((line) => line.marks.length) ? { marks: lines.map((line) => line.marks) } : {}),
+    // An ordinary bullet list needs no numbers kept with it.
+    ...(numbered && lines.some((line) => line.number) ? { numbers: lines.map((line) => line.number) } : {}),
+  };
 }
 
 /** How many words a text has. */
@@ -2074,17 +2229,19 @@ export function feedTextOnlyRepeatsTitle(text: string, title: string): boolean {
 
 /** Drops text that only repeats the headline, and loose markup left by the feed. */
 function tidyFeedItem(item: ParsedFeedItem): ParsedFeedItem {
-  const scrub = (text: string) => text.replace(/\s*\]\]>\s*/g, " ").replace(/\s+/g, " ").trim();
+  const scrub = (text: string) => tidyLines(text.replace(/\s*\]\]>\s*/g, " "));
   const blocks: RssReaderBlock[] = [];
   for (const block of item.blocks) {
     if (block.kind === "paragraph" || block.kind === "heading" || block.kind === "quote") {
       const text = scrub(block.text);
       if (!text) continue;
       if (block.kind !== "quote" && feedTextOnlyRepeatsTitle(text, item.title)) continue;
-      blocks.push({ ...block, text });
+      if (text === block.text) blocks.push(block);
+      // The marks count characters, so they do not outlive a change to the text.
+      else blocks.push(block.kind === "heading" ? { ...block, text } : { kind: block.kind, text });
     } else blocks.push(block);
   }
-  const summary = scrub(item.summary);
+  const summary = scrub(item.summary).replace(/\s+/g, " ");
   return {
     ...item,
     title: scrub(item.title) || item.title,

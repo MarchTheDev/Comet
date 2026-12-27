@@ -1,5 +1,6 @@
 import { dataBus } from "./utils/dataBus";
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -8,6 +9,7 @@ import {
   type CSSProperties,
   type FormEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 import {
   BookOpen,
@@ -74,6 +76,8 @@ import {
   type RssFeed,
   type RssFeedIcon,
   type RssIconPreset,
+  type RssMark,
+  type RssReaderBlock,
   type RssState,
   type StarterFeedSuggestion,
 } from "./utils/rss";
@@ -251,6 +255,48 @@ function RssReaderImage({
       referrerPolicy="no-referrer"
       onError={handleError}
     />
+  );
+}
+
+/** A text of an article with its links, bold, italic and code. Links open in the browser. */
+function MarkedText({ text, marks = [] }: { text: string; marks?: RssMark[] }) {
+  if (!marks.length) return text;
+  const edges = [...new Set([0, text.length, ...marks.flatMap((m) => [m.at, m.to])])].sort((a, b) => a - b);
+  return edges.slice(0, -1).map((at, i) => {
+    const over = marks.filter((m) => m.at <= at && m.to > at);
+    let piece: ReactNode = text.slice(at, edges[i + 1]);
+    if (over.some((m) => m.code)) piece = <code>{piece}</code>;
+    if (over.some((m) => m.italic)) piece = <em>{piece}</em>;
+    if (over.some((m) => m.bold)) piece = <strong>{piece}</strong>;
+    const href = over.find((m) => m.href)?.href;
+    if (!href) return <Fragment key={at}>{piece}</Fragment>;
+    return (
+      <a key={at} href={href} title={href} onClick={(event) => { event.preventDefault(); openExternalWebUrl(href); }}>
+        {piece}
+      </a>
+    );
+  });
+}
+
+/** A list of an article. The items of a list inside another are set in, each with its own bullet or number. */
+function ReaderList({ block }: { block: Extract<RssReaderBlock, { kind: "list" }> }) {
+  let count = 0;
+  const List = block.ordered ? "ol" : "ul";
+  return (
+    <List>
+      {block.items.map((item, i) => {
+        const dashes = /^(?:– )*/.exec(item)![0].length;
+        const depth = dashes / 2;
+        // Articles fetched before numbers were kept: the outer items count, the inner ones do not.
+        const number = block.numbers ? block.numbers[i] : block.ordered && !depth ? (count += 1) : 0;
+        const marks = block.marks?.[i]?.map((m) => ({ ...m, at: m.at - dashes, to: m.to - dashes })).filter((m) => m.at >= 0);
+        return (
+          <li key={i} value={number || undefined} style={{ marginLeft: `${depth * 1.6}em`, listStyleType: number ? "decimal" : depth ? "circle" : "disc" }}>
+            <MarkedText text={item.slice(dashes)} marks={marks} />
+          </li>
+        );
+      })}
+    </List>
   );
 }
 
@@ -1531,7 +1577,7 @@ export function RssView({
                           );
                         }
                         if (block.kind === "quote") {
-                          return <blockquote key={idx}>{block.text}</blockquote>;
+                          return <blockquote key={idx}><MarkedText text={block.text} marks={block.marks} /></blockquote>;
                         }
                         if (block.kind === "code") {
                           return (
@@ -1541,19 +1587,7 @@ export function RssView({
                           );
                         }
                         if (block.kind === "list") {
-                          return block.ordered ? (
-                            <ol key={idx}>
-                              {block.items.map((it, i) => (
-                                <li key={i}>{it}</li>
-                              ))}
-                            </ol>
-                          ) : (
-                            <ul key={idx}>
-                              {block.items.map((it, i) => (
-                                <li key={i}>{it}</li>
-                              ))}
-                            </ul>
-                          );
+                          return <ReaderList key={idx} block={block} />;
                         }
                         if (block.kind === "table") {
                           return (
@@ -1594,7 +1628,7 @@ export function RssView({
                             />
                           );
                         }
-                        return <p key={idx}>{block.text}</p>;
+                        return <p key={idx}><MarkedText text={block.text} marks={block.marks} /></p>;
                       })
                     ) : isLoadingFullForActive ? (
                       <p className="rss-reader-muted">

@@ -11,6 +11,7 @@ import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/s
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { canJoin } from "@tiptap/pm/transform";
 import { CometBlockHandle } from "./blockHandle";
+import { CometNoteLines, isolateLines, lineMarker } from "./noteLines";
 
 const CODE_FENCE_LINE = /^(?:```|~~~)([a-z0-9_+-]*)?[\s\n]$/i;
 const CODE_FENCE_ENTER = /^(?:```|~~~)([a-z0-9_+-]*)?$/i;
@@ -845,6 +846,11 @@ const CometParagraph = Paragraph.extend({
           const ancestor = $from.node(depth).type.name;
           if (ancestor === "listItem" || ancestor === "taskItem") return false;
         }
+        // Enter on an empty last line of a quote leaves the quote, as it leaves a list.
+        if (selection.empty && $from.parentOffset === $from.parent.content.size && $from.node(-1).type.name === "blockquote"
+          && $from.indexAfter(-1) === $from.node(-1).childCount && (!$from.parent.childCount || $from.nodeBefore?.type.name === "hardBreak")) {
+          return editor.chain().command(({ tr }) => { isolateLines(tr, $from.pos, $from.pos); return true; }).lift("blockquote").run();
+        }
         editor.chain().deleteSelection().insertContent({ type: "hardBreak" }).run();
         return true;
       },
@@ -878,6 +884,18 @@ const CometParagraph = Paragraph.extend({
 });
 
 const CometHeading = Heading.extend({
+  // `# ` makes a heading of the line it is typed on, wherever that line stands in its block.
+  addInputRules() {
+    return [new InputRule({
+      find: lineMarker(/^(#{1,6})\s$/),
+      handler: ({ state: { tr }, range, match }) => {
+        const $at = tr.doc.resolve(range.from);
+        if ($at.depth < 1 || !$at.node(-1).canReplaceWith($at.index(-1), $at.indexAfter(-1), this.type)) return null;
+        const { from } = isolateLines(tr.delete(range.from, range.to), range.from, range.from);
+        tr.setBlockType(from, from, this.type, { level: match.data?.marker.length });
+      },
+    })];
+  },
   // Below the typing guards and the trigger menus, like the paragraph:
   // an Enter the menus are answering is theirs, not this heading's.
   priority: 900,
@@ -1187,6 +1205,12 @@ export const ENTER_ECHO_MS = 500;
 const CometTypingGuards = Extension.create({
   name: "cometTypingGuards",
   priority: 1000,
+  // A line break counts as one character of the text around it. Counted as
+  // nothing, every typed mark (`**bold**`, `*so*`, `` `this` ``) that followed
+  // one was refused: the words and their places no longer agreed.
+  extendNodeSchema(extension) {
+    return extension.name === "hardBreak" ? { leafText: () => "\n" } : {};
+  },
   addProseMirrorPlugins() {
     // The last Enter that was let through: when it was pressed (the system's
     // own clock for a real key, so a busy app cannot blur two presses into
@@ -1425,4 +1449,5 @@ export const noteBlockExtensions = [
   CometLinkEditGuard,
   CometGhostText,
   CometBlockHandle,
+  CometNoteLines,
 ];

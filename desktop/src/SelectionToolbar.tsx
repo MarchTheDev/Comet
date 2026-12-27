@@ -98,6 +98,10 @@ type TurnRow =
   | { label: string; gap?: string; run: (editor: Editor) => void; submenu?: never }
   | { label: string; gap?: string; submenu: { label: string; run: (editor: Editor) => void }[]; run?: never };
 
+/** The selected words go into the table or the map; what cannot (a picture, another table) stays, and an empty one is put beside it. */
+const intoTable = (editor: Editor) => { if (!editor.chain().focus().turnIntoTable().run()) editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); };
+const intoMindMap = (editor: Editor) => { if (!editor.chain().focus().turnIntoMindMap().run()) editor.chain().focus().insertMindMap().run(); };
+
 const headingRun = (level: 1 | 2 | 3 | 4 | 5 | 6) => (editor: Editor) => void editor.chain().focus().setHeading({ level }).run();
 
 const TURN_INTO: TurnRow[] = [
@@ -120,8 +124,8 @@ const TURN_INTO: TurnRow[] = [
   { label: "Quote", gap: "Blocks", run: (editor) => void editor.chain().focus().toggleBlockquote().run() },
   { label: "Code block", run: (editor) => void editor.chain().focus().toggleCodeBlock().run() },
   // The table was only in the `/` menu; a selection can become one too.
-  { label: "Table", run: (editor) => void editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
-  { label: "Mind map", run: (editor) => void editor.chain().focus().insertMindMap().run() },
+  { label: "Table", run: (editor) => intoTable(editor) },
+  { label: "Mind map", run: (editor) => intoMindMap(editor) },
 ];
 
 /** A press in the bar: drawn as an icon, named for the pointer and for a
@@ -324,10 +328,10 @@ export function SelectionToolbar({ editor, formatting, disabled, onAddLink, onCo
       <span className="format-divider" />
       {/* Two blocks that are made, not switched to: a table and a mind map,
           there in the bar so nobody has to open a list to find them. */}
-      <BarButton label="Insert a table" disabled={blocked} onClick={() => void editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>
+      <BarButton label="Insert a table" disabled={blocked} onClick={() => { if (editor) intoTable(editor); }}>
         <Table2 size={15} />
       </BarButton>
-      <BarButton label="Insert a mind map" disabled={blocked} onClick={() => void editor?.chain().focus().insertMindMap().run()}>
+      <BarButton label="Insert a mind map" disabled={blocked} onClick={() => { if (editor) intoMindMap(editor); }}>
         <Network size={15} />
       </BarButton>
       <span className="format-divider" />

@@ -27,6 +27,7 @@ import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState, type
 import type { EditorView } from "@tiptap/pm/view";
 import { blockIcon, iconForItemId } from "./blockIcons";
 import { MIND_MAP_START } from "./mindMap";
+import { isolateLines } from "./noteLines";
 
 export interface MentionItem {
   id: string;
@@ -171,7 +172,11 @@ function slashFor(query: string, hasTable: boolean, extra: MenuItem[]): MenuItem
     .filter((item) => !needle || `${item.label} ${item.hint ?? ""} ${item.keywords ?? ""}`.toLowerCase().includes(needle));
 }
 
-const TRIGGER = /(^|[\s([{])([/@])([^\n]*)$/u;
+/** A marker opens its menu at the start of a line, or after a space or a sign
+ * — not inside a word, a date or an address (`and/or`, `12/25`, `https://`).
+ * `\ufffc` stands for whatever is not text, a line break among them. */
+const SLASH = /(?:^|[\s\ufffc([{}\])"'“”‘’«»,;!?–—-])(\/)([\p{L}\p{N}_-]*)$/u;
+const MENTION = /(?:^|[\s\ufffc([{])(@)([^\n\ufffc@]{0,80})$/u;
 
 function findTrigger(state: EditorState, getMentions?: () => MentionItem[], getTemplates?: () => MenuItem[]): ActiveTrigger | null {
   const { selection } = state;
@@ -181,13 +186,10 @@ function findTrigger(state: EditorState, getMentions?: () => MentionItem[], getT
   if ($head.marks().some((mark) => mark.type.name === "code")) return null;
   const blockStart = $head.start();
   const before = $head.parent.textBetween(0, $head.parentOffset, "", "\ufffc");
-  const match = TRIGGER.exec(before);
+  const match = SLASH.exec(before) ?? MENTION.exec(before);
   if (!match) return null;
-  const marker = match[2];
-  const query = match[3];
-  if (marker === "/" && !/^[\p{L}\p{N}_-]*$/u.test(query)) return null;
-  if (marker === "@" && query.length > 80) return null;
-  const triggerAt = match.index + match[0].indexOf(marker);
+  const [, marker, query] = match;
+  const triggerAt = before.length - query.length - 1;
   const from = blockStart + triggerAt;
   const to = $head.pos;
   if (marker === "/") {
@@ -228,13 +230,16 @@ function openedTrigger(state: EditorState, opened: { from: number }, getTemplate
 
 // --- choosing an item -----------------------------------------------------------
 
-function insideList(state: EditorState, pos: number, listName: string): boolean {
-  const $pos = state.doc.resolve(pos);
+function insideList({ doc }: { doc: EditorState["doc"] }, pos: number, listName: string): boolean {
+  const $pos = doc.resolve(pos);
   for (let depth = $pos.depth; depth > 0; depth -= 1) {
     if ($pos.node(depth).type.name === listName) return true;
   }
   return false;
 }
+
+/** Items that write into the line instead of changing what it is. */
+const IN_THE_LINE = new Set(["text", "headings46", "link", "image", "embed", "audio", "file", "notelink", "date"]);
 
 function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): boolean {
   const { state } = view;
@@ -242,13 +247,10 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
   // A menu opened by a button has nothing typed in front of it: `from` and
   // `to` are the same place, and choosing simply acts on the empty block.
   if (active.from < 0 || active.to > state.doc.content.size || active.from > active.to) return false;
-  const $from = state.doc.resolve(active.from);
-  if (!$from.parent.isTextblock) return false;
-  const blockStart = $from.start();
-  const length = active.to - active.from;
+  if (!state.doc.resolve(active.from).parent.isTextblock) return false;
   const tr = state.tr;
   const done = (selectionPos: number) => {
-    tr.setSelection(TextSelection.create(tr.doc, selectionPos));
+    tr.setSelection(TextSelection.near(tr.doc.resolve(selectionPos)));
     tr.setMeta(pluginKey, { dismissedFrom: null });
     view.dispatch(tr);
     view.focus();
@@ -271,14 +273,19 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
     item.run();
     return true;
   }
-  const blockEnd = $from.end() - length;
+  // Only the line the menu was opened on changes, not the lines above and below it.
+  const at = IN_THE_LINE.has(item.id) ? active.from : isolateLines(tr, active.from, active.from).from;
+  active = { ...active, from: at, to: at };
+  const $at = tr.doc.resolve(at);
+  const blockStart = $at.start();
+  const blockEnd = $at.end();
   const paragraphType = schema.nodes.paragraph;
   const afterBlock = blockEnd + 1;
 
   const wrapIn = (listName: string, itemName: string) => {
     const listType = schema.nodes[listName];
     const itemType = schema.nodes[itemName];
-    if (!listType || !itemType || insideList(state, active.from, listName)) return active.from;
+    if (!listType || !itemType || insideList(tr, active.from, listName)) return active.from;
     try {
       tr.wrap(tr.doc.resolve(blockStart).blockRange(tr.doc.resolve(blockEnd))!, [{ type: listType }, { type: itemType }]);
     } catch {
@@ -312,7 +319,7 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
       return done(wrapIn("taskList", "taskItem"));
     case "quote": {
       const quote = schema.nodes.blockquote;
-      if (!quote || insideList(state, active.from, "blockquote")) return done(active.from);
+      if (!quote || insideList(tr, active.from, "blockquote")) return done(active.from);
       try {
         tr.wrap(tr.doc.resolve(blockStart).blockRange(tr.doc.resolve(blockEnd))!, [{ type: quote }]);
         return done(active.from + 1);
@@ -323,7 +330,7 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
     case "callout": {
       const quote = schema.nodes.blockquote;
       if (!quote) return done(active.from);
-      if (!insideList(state, active.from, "blockquote")) {
+      if (!insideList(tr, active.from, "blockquote")) {
         try {
           tr.wrap(tr.doc.resolve(blockStart).blockRange(tr.doc.resolve(blockEnd))!, [{ type: quote }]);
         } catch {
@@ -333,7 +340,7 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
       const strong = schema.marks.strong ? [schema.marks.strong.create()] : [];
       const label = "Note — ";
       tr.insert(blockStart + 1, schema.text(label, strong));
-      return done(blockStart + 1 + label.length + (insideList(state, active.from, "blockquote") ? 0 : 0));
+      return done(blockStart + 1 + label.length + (insideList(tr, active.from, "blockquote") ? 0 : 0));
     }
     case "code":
     case "equation": {

@@ -112,10 +112,10 @@ export function WritingBar({ editor, path, onDone }: { editor: Editor; /** The n
       const { $from, to } = editor.state.selection, line = $from.parent.isTextblock && $from.depth > 0;
       chain().insertContentAt(line ? { from: $from.parent.content.size ? $from.after() : $from.before(), to: $from.after() } : to, [{ type: "image", attrs: { src, alt } }, { type: "paragraph" }]).run();
     },
-    // A film, music or a PDF stands in the note as a picture does, and is kept where the desktop app keeps it; any other file is kept beside the note, which links to it.
+    // A film, music or a PDF stands in the note as a picture does; any other file is linked to. Both are kept beside the note, as the desktop app does.
     file: (file) => {
       const shown = isMedia(file.name);
-      void bringIn(app, [file], shown ? "Attachments" : parentOf(path ?? "")).then(([place]) => {
+      void bringIn(app, [file], parentOf(path ?? "")).then(([place]) => {
         if (!place || editor.isDestroyed) return;
         const name = nameOf(place), address = noteRelativeHref(path ?? "", place);
         if (shown) under().insertContent([{ type: "image", attrs: { src: address, alt: titleOf(place).replace(/[[\]|]/g, " ") } }, { type: "paragraph" }]).run();

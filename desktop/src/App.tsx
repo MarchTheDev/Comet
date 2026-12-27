@@ -698,7 +698,7 @@ function App() {
   const noteHost = useMemo<NoteHost>(() => ({
     note: () => selectedRef.current, vault: () => vaultRef.current, entries: () => entriesRef.current, metadata: () => metaRef.current, paths: () => pathWorkspaceRef.current,
     files: {
-      save: (files, folder) => noteFilesRef.current!.save(files, folder), pick: (kind) => noteFilesRef.current!.pick(kind),
+      save: (files, folder) => noteFilesRef.current!.save(files, folder), pick: (kind, folder) => noteFilesRef.current!.pick(kind, folder),
       hover: () => noteFilesRef.current!.hover(), open: (path) => noteFilesRef.current!.open(path),
     },
   }), []);
@@ -2390,13 +2390,11 @@ function App() {
     return vaultRef.current === vault ? saved : [];
   };
 
-  /** Where files that are put in a note from elsewhere are kept. */
-  const attachments = () => joinPath(vaultRef.current, "Attachments");
   noteFilesRef.current = {
     hover: () => showDropIndicator(null),
     open: (path) => void selectNote(path),
-    save: (files, folder) => importBrowserFiles(files, folder ?? attachments(), true),
-    pick: async (kind) => {
+    save: (files, folder) => importBrowserFiles(files, folder, true),
+    pick: async (kind, folder) => {
       const vault = vaultRef.current, extensions = MEDIA_EXTENSIONS[kind];
       if (isSamplePath(vault)) {
         const files = await new Promise<File[]>((resolve) => {
@@ -2405,7 +2403,7 @@ function App() {
           input.addEventListener("change", done); input.addEventListener("cancel", done);
           input.hidden = true; document.body.append(input); input.click();
         });
-        return importBrowserFiles(files, attachments(), true);
+        return importBrowserFiles(files, folder, true);
       }
       const added: string[] = [];
       try {
@@ -2413,8 +2411,8 @@ function App() {
         for (const path of chosen ? [chosen].flat() : []) {
           // A file of the workspace is shown from where it is.
           if (isPathInside(path, vault)) { added.push(path); continue; }
-          const copy = freeFilePath(attachments(), fileName(path), await listVault(vault));
-          await importFile(vault, path, attachments(), fileName(copy));
+          const copy = freeFilePath(folder, fileName(path), await listVault(vault));
+          await importFile(vault, path, folder, fileName(copy));
           added.push(copy);
         }
       } catch (error) { setNotice(`Couldn't add the file: ${errorMessage(error)}`); }

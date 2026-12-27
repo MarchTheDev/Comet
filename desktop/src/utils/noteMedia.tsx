@@ -11,15 +11,15 @@ import { NoteMediaBlock } from "../NoteMediaBlock";
 import { pathToFileUrl, systemPath } from "./systemPaths";
 import { noteRelativeHref } from "./triggerItems";
 import { sampleVault } from "./sampleVault";
-import { displayEntryName, fileName, isMarkdown, joinPath, normalizePath, noteTitle, resolveVaultAsset, type Entry } from "./vault";
+import { displayEntryName, fileName, isMarkdown, joinPath, normalizePath, noteTitle, parentPath, resolveVaultAsset, type Entry } from "./vault";
 import { desktopAvailable, isSamplePath } from "./vaultBridge";
 
 /** What the app does for the files of a note. An editor without it shows them, and adds none. */
 export interface NoteFiles {
-  /** Copy files into the workspace; the paths they got. */
-  save: (files: File[], folder?: string) => Promise<string[]>;
-  /** Let someone choose files of one kind; those from elsewhere are copied into the workspace. */
-  pick: (kind: NoteMediaKind) => Promise<string[]>;
+  /** Copy files into a folder of the workspace, the one the note is in; the paths they got. */
+  save: (files: File[], folder: string) => Promise<string[]>;
+  /** Let someone choose files of one kind; those from elsewhere are copied into the folder. */
+  pick: (kind: NoteMediaKind, folder: string) => Promise<string[]>;
   /** Files are held over the note, or were let go in it: no folder is the target. */
   hover: () => void;
   open: (path: string) => void;
@@ -77,6 +77,9 @@ const urlOf = (vault: string, path: string): string => {
   try { return sampleVault.read(path); } catch { return ""; }
 };
 
+/** The parts of a block that take presses for themselves. */
+const CONTROLS = "button, input, select, [role=button], .note-media-resize, .note-media-content";
+
 class NoteMediaView {
   dom = document.createElement("div");
   private body = document.createElement("div");
@@ -96,6 +99,7 @@ class NoteMediaView {
     this.dom.contentEditable = "false";
     this.body.className = "note-media-body";
     this.dom.append(this.body);
+    this.dom.addEventListener("pointerdown", this.hold, true);
     if (this.kind === "image") {
       this.image = document.createElement("img");
       this.image.draggable = false;
@@ -156,8 +160,7 @@ class NoteMediaView {
         const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Put it back" });
         button.addEventListener("click", () => {
           button.disabled = true;
-          const folder = path.slice(0, path.length - fileName(path).length - 1);
-          void files.save([new File([picture], fileName(path), { type: picture.type })], folder).then((saved) => {
+          void files.save([new File([picture], fileName(path), { type: picture.type })], parentPath(path)).then((saved) => {
             if (!saved.length) { button.disabled = false; return; }
             this.clearMessage();
             if (normalizePath(saved[0]) !== normalizePath(path)) { this.change({ file: hrefTo(this.where().note, saved[0]) }); return; }
@@ -224,11 +227,14 @@ class NoteMediaView {
     this.show();
     return true;
   }
+  /** A slider in something that can be dragged takes the whole block along. The block is dragged by its bar and its grip, never by what is inside it. */
+  private hold = (event: PointerEvent) => { this.dom.draggable = !(event.target as Element).closest(CONTROLS); };
+
   /** The players and buttons keep their own presses; the picture itself and the bar of a block select and drag as any block does. */
   stopEvent(event: Event): boolean {
     const target = event.target as Element | null;
     if (/^drag|^drop/.test(event.type)) return false;
-    return Boolean(target?.closest?.("button, input, select, [role=button], .note-media-resize, .note-media-content"));
+    return Boolean(target?.closest?.(CONTROLS));
   }
   ignoreMutation() { return true; }
   destroy() {
@@ -277,7 +283,7 @@ export const mediaMenuItems = (editor: Editor, note: () => string, files: NoteFi
   id, label, hint, keywords, group: "Media",
   run: () => {
     const into = note();
-    void files.pick(kind).then((paths) => { if (note() === into) insertFiles(editor, into, paths); });
+    void files.pick(kind, parentPath(into)).then((paths) => { if (note() === into) insertFiles(editor, into, paths); });
   },
 }));
 
@@ -298,7 +304,7 @@ const mediaIntake = (where: () => Where, files?: () => NoteFiles | undefined) =>
         let place = at;
         const follow = ({ transaction }: { transaction: { mapping: { map: (pos: number) => number } } }) => { if (place !== undefined) place = transaction.mapping.map(place); };
         editor.on("transaction", follow);
-        void host.save(list).then((paths) => { if (where().note === note) insertFiles(editor, note, paths, place); }).finally(() => editor.off("transaction", follow));
+        void host.save(list, parentPath(note)).then((paths) => { if (where().note === note) insertFiles(editor, note, paths, place); }).finally(() => editor.off("transaction", follow));
         return true;
       };
       return [new Plugin({

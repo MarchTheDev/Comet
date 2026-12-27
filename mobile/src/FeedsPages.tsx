@@ -9,10 +9,10 @@ import { useApp, type AppState } from "./App";
 import { SiteIcon } from "./SiteIcon";
 import { NOTHING_KEPT, articleBlocks, fetchFeed, marked, readKept, saveKept, withFetched, withoutOthers, type Block, type Kept, type Run } from "./feedReader";
 import { Icon, More as Art } from "./icons";
-import { NoWorkspace, WorkspaceChoice } from "./ListPages";
+import { NoWorkspace } from "./marks";
 import { whenText } from "./paths";
 import { readFeeds, removeFeed, saveFeed, type Feed } from "./stores";
-import { ChoiceSheet, ConfirmSheet, Empty, Fab, Header, IconButton, NameSheet, Sheet, TextField, Tile, hueOf } from "./ui";
+import { ChoiceSheet, ConfirmSheet, Empty, Header, IconButton, NameSheet, Sheet, TextField, Tile, hueOf } from "./ui";
 
 // --- what this device has fetched: one copy in memory for the three pages that show it -------------------------------------
 interface Shelf { kept: Map<string, Kept>; busy: Set<string>; problems: Map<string, string> }
@@ -101,15 +101,14 @@ export function FeedsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspace, wanted, feeds === null]);
   const busy = addresses.some((feed) => mine.busy.has(mark(workspace, feed)));
-  const openList = (feed: string) => app.go({ kind: "articles", feed });
-  const shownList = app.nav.lists.find((route) => route.kind === "articles")?.feed;
+  const openList = (feed: string) => app.open({ kind: "articles", feed });
   return (
     <>
-      <Header title="Feeds" large>
-        <WorkspaceChoice />
+      <Header title="Feeds" subtitle={workspace} large>
+        {workspace && feeds?.length ? <IconButton label="Follow a site" onClick={() => setSheet({ kind: "add" })}>{Icon.plus()}</IconButton> : null}
         {addresses.length ? <IconButton label={busy ? "Fetching the feeds" : "Fetch the feeds again"} onClick={() => void refresh(app, workspace, addresses)}><span className={busy ? "spin" : undefined}>{Art.refresh()}</span></IconButton> : null}
       </Header>
-      <div className="scroll has-fab">
+      <div className="scroll">
         {!workspace ? <NoWorkspace what="Feeds" /> : feeds === null ? <p className="problem" role="alert">The feeds of this workspace couldn't be read just now.</p> : feeds.length === 0 ? (
           <Empty title="No feeds yet" text="Follow a site by its address: Comet finds its feed and brings its articles here. The feeds you follow are the same on every device this workspace syncs with.">
             <button type="button" className="button is-main" onClick={() => setSheet({ kind: "add" })}>Follow a site</button>
@@ -117,20 +116,19 @@ export function FeedsPage() {
         ) : (
           <>
             <ul className="rows">
-              <FeedRow icon={<Tile tone="accent">{Art.inbox()}</Tile>} title="All articles" meta={`${kept.articles.length} fetched`} count={unread()} selected={app.wide && shownList === ALL} onOpen={() => openList(ALL)} />
-              <FeedRow icon={<Tile tone="amber">{Art.bookmark(true)}</Tile>} title="Saved" meta="Kept until you let them go" count={0} tally={kept.saved.length} selected={app.wide && shownList === SAVED} onOpen={() => openList(SAVED)} />
+              <FeedRow icon={<Tile tone="accent">{Art.inbox()}</Tile>} title="All articles" meta={`${kept.articles.length} fetched`} count={unread()} onOpen={() => openList(ALL)} />
+              <FeedRow icon={<Tile tone="amber">{Art.bookmark(true)}</Tile>} title="Saved" meta="Kept until you let them go" count={0} tally={kept.saved.length} onOpen={() => openList(SAVED)} />
             </ul>
             <h2 className="section">Following</h2>
             <ul className="rows">
               {feeds.map((feed) => {
                 const problem = mine.problems.get(mark(workspace, feed.url));
-                return <FeedRow key={feed.url} icon={<SiteIcon name={feed.name || hostOf(feed.url)} website={feed.siteUrl || feed.url} online={app.settings.iconsOnline} hue={hueOf(feed.name || feed.url)} />} title={feed.name || hostOf(feed.url)} meta={problem ?? hostOf(feed.url)} failed={!!problem} count={unread(feed.url)} selected={app.wide && shownList === feed.url} onOpen={() => openList(feed.url)} onMore={() => setSheet({ kind: "more", feed })} />;
+                return <FeedRow key={feed.url} icon={<SiteIcon name={feed.name || hostOf(feed.url)} website={feed.siteUrl || feed.url} online={app.settings.iconsOnline} hue={hueOf(feed.name || feed.url)} />} title={feed.name || hostOf(feed.url)} meta={problem ?? hostOf(feed.url)} failed={!!problem} count={unread(feed.url)} onOpen={() => openList(feed.url)} onMore={() => setSheet({ kind: "more", feed })} />;
               })}
             </ul>
           </>
         )}
       </div>
-      {workspace && feeds?.length ? <Fab label="Follow a site" onClick={() => setSheet({ kind: "add" })}>{Icon.plus()}</Fab> : null}
       {sheet?.kind === "add" ? <AddFeedSheet workspace={workspace} taken={addresses} onClose={() => setSheet(null)} /> : null}
       {sheet?.kind === "more" ? (
         <ChoiceSheet title={sheet.feed.name || hostOf(sheet.feed.url)} onClose={() => setSheet(null)} choices={[
@@ -180,7 +178,7 @@ function AddFeedSheet({ workspace, taken, onClose }: { workspace: string; taken:
       keep(workspace, (kept) => withFetched(kept, url, found.feed.articles.map((article) => ({ ...article, feed: url })), Date.now()));
       app.dataChanged(workspace, "feeds");
       onClose();
-      app.go({ kind: "articles", feed: url });
+      app.open({ kind: "articles", feed: url });
     } catch (failure) { setProblem(failure instanceof Error ? failure.message : "That didn't work."); setBusy(false); }
   };
   return (
@@ -214,11 +212,10 @@ export function ArticlesPage({ feed }: { feed: string }) {
   const busy = which.some((address) => mine.busy.has(mark(workspace, address)));
   const problem = feed !== ALL && feed !== SAVED ? mine.problems.get(mark(workspace, feed)) : undefined;
   const unread = shown.filter((article) => !read.has(article.id));
-  const open = app.nav.detail?.kind === "article" ? app.nav.detail.id : "";
   const now = Date.now();
   return (
     <>
-      <Header title={title} subtitle={unread.length ? `${unread.length} not read` : undefined} onBack={app.goBack}>
+      <Header title={title} subtitle={unread.length ? `${unread.length} not read` : undefined}>
         {unread.length ? <IconButton label="Mark all as read" onClick={() => keep(workspace, (held) => ({ ...held, read: [...new Set([...held.read, ...shown.map((article) => article.id)])] }))}>{Icon.check()}</IconButton> : null}
         {feed !== SAVED ? <IconButton label={busy ? "Fetching" : "Fetch again"} onClick={() => void refresh(app, workspace, which)}><span className={busy ? "spin" : undefined}>{Art.refresh()}</span></IconButton> : null}
       </Header>
@@ -228,7 +225,7 @@ export function ArticlesPage({ feed }: { feed: string }) {
           <ul className="articles">
             {shown.map((article) => (
               <li key={article.id}>
-                <button type="button" className={`article${read.has(article.id) ? " is-read" : ""}${app.wide && open === article.id ? " is-selected" : ""}`} onClick={() => app.open({ kind: "article", id: article.id })}>
+                <button type="button" className={`article${read.has(article.id) ? " is-read" : ""}`} onClick={() => app.open({ kind: "article", id: article.id })}>
                   <span className="article-source">{feed === ALL || feed === SAVED ? `${names.get(article.feed) ?? hostOf(article.feed)} · ` : ""}{article.date ? whenText(article.date, now) : ""}{saved.has(article.id) ? <span className="article-saved" aria-label="Saved">{Art.bookmark(true)}</span> : null}</span>
                   <span className="article-title row-title">{article.title}</span>
                   {article.summary ? <span className="article-summary">{article.summary}</span> : null}
@@ -255,13 +252,13 @@ export function ArticlePage({ id }: { id: string }) {
   useEffect(() => { if (article && !keptOf(workspace).read.includes(id)) keep(workspace, (held) => ({ ...held, read: marked(held.read, id, true) })); }, [workspace, id, !!article]); // eslint-disable-line react-hooks/exhaustive-deps
   const blocks = useMemo(() => (article ? articleBlocks(article.html, article.link || article.feed) : []), [article]);
   const copy = useCallback((address: string) => { void navigator.clipboard?.writeText(address).then(() => app.say("The address was copied."), () => app.say("It couldn't be copied.")); }, [app]);
-  if (!article) return <><Header title="Article" onBack={app.closeDetail} /><Empty title="This article is no longer here" text="Its feed was removed, or it grew too old to be kept." /></>;
+  if (!article) return <><Header title="Article" /><Empty title="This article is no longer here" text="Its feed was removed, or it grew too old to be kept." /></>;
   const source = feeds?.find((feed) => feed.url === article.feed)?.name || hostOf(article.feed);
   // The picture a feed gives beside an article is shown first, unless the article starts with a picture itself.
   const lead = article.image && blocks[0]?.kind !== "image" ? article.image : "";
   return (
     <>
-      <Header title={source} onBack={app.closeDetail}>
+      <Header title={source}>
         <IconButton label={isSaved ? "Saved. Let it go" : "Save"} active={isSaved} onClick={() => keep(workspace, (held) => ({ ...held, saved: marked(held.saved, id, !isSaved) }))}>{Art.bookmark(isSaved)}</IconButton>
         <IconButton label="More" onClick={() => setSheet({ kind: "more" })}>{Icon.more()}</IconButton>
       </Header>
@@ -282,7 +279,7 @@ export function ArticlePage({ id }: { id: string }) {
       {sheet?.kind === "more" ? (
         <ChoiceSheet title={article.title} onClose={() => setSheet(null)} choices={[
           ...(article.link ? [{ label: "Copy the address", icon: Art.link(), run: () => copy(article.link) }] : []),
-          { label: "Mark as not read", icon: Art.inbox(), run: () => { keep(workspace, (held) => ({ ...held, read: marked(held.read, id, false) })); app.closeDetail(); } },
+          { label: "Mark as not read", icon: Art.inbox(), run: () => { keep(workspace, (held) => ({ ...held, read: marked(held.read, id, false) })); app.goBack(); } },
         ]} />
       ) : null}
       {sheet?.kind === "link" ? (

@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { parseTodo, serializeTodo, todoId, type TodoDocument, type TodoTask } from "../../shared/ts/todo";
 import { todoGroups, todoTally, withNewTask, withSubtask, withTask, withoutTask } from "./boards";
 import { Icon } from "./icons";
-import { TEXT_COLOURS } from "./NoteEditor";
+import { TEXT_COLOURS } from "./WritingBar";
 import { ConfirmSheet, Empty, Sheet, TextField } from "./ui";
 
 export interface BoardProps { text: string; revision: number; onChange(text: string, soon?: boolean): void; state: string; failed: boolean }
@@ -78,12 +78,13 @@ export function TodoPage({ text, revision, onChange, state, failed }: BoardProps
             ) : <p className="hint todo-none">Nothing here yet.</p>}
           </section>
         ) : null))}
+        <p className="todo-tally hint">{todoTally(board)}</p>
         <div className="todo-ends">
           <button type="button" className="text-button" onClick={() => setSheet({ kind: "category", id: null })}>New category</button>
           {doneCount ? <button type="button" className="text-button" onClick={() => setSheet({ kind: "clear" })}>Remove the done ones</button> : null}
         </div>
       </div>
-      <footer className="note-foot"><span>{todoTally(board)}</span><span className={failed ? "is-failed" : undefined} role="status">{state}</span></footer>
+      <p className={failed ? "save-state is-failed" : "save-state"} role="status">{state}</p>
       {task ? <TaskSheet board={board} task={task} put={put} onClose={() => setOpen(null)} /> : null}
       {sheet?.kind === "category" ? <CategorySheet board={board} id={sheet.id} put={put} onClose={() => setSheet(null)} /> : null}
       {sheet?.kind === "clear" ? (

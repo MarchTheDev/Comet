@@ -7,7 +7,7 @@
  */
 import { TODO_MAX_COORD, todoId, type TodoCategory, type TodoDocument, type TodoTask } from "../../shared/ts/todo";
 import type { Box } from "./zoomView";
-import { newWhiteboardItem, newWhiteboardTodo, type WhiteboardDocument, type WhiteboardItem } from "../../shared/ts/whiteboard";
+import { newWhiteboardItem, newWhiteboardTodo, type WhiteboardDocument, type WhiteboardItem, type WhiteboardShape, type WhiteboardStroke } from "../../shared/ts/whiteboard";
 
 // --- a to-do board --------------------------------------------------------------------------------------------------
 export interface TodoGroup { category: TodoCategory | null; tasks: TodoTask[] }
@@ -61,10 +61,28 @@ export function withItemAt(board: WhiteboardDocument, id: string, x: number, y: 
   const keep = (value: number) => Math.max(0, Math.min(TODO_MAX_COORD, Math.round(value)));
   return withItem(board, id, { x: keep(x), y: keep(y) });
 }
-/** A new card of text or of to-dos, with its middle at a point of the board. */
-export function withNewCard(board: WhiteboardDocument, type: "text" | "todo", centre: { x: number; y: number }): { board: WhiteboardDocument; id: string } | null {
+/** The size a card can have: a file with another could not be read again. */
+export function sizeOf(item: WhiteboardItem, width: number, height: number): { width: number; height: number } {
+  const [thin, low] = item.type === "shape" ? [30, 30] : [160, 110];
+  return { width: Math.round(Math.max(thin, Math.min(1600, width))), height: Math.round(Math.max(low, Math.min(1200, height))) };
+}
+/** With one more stroke of the pen; the same board when it is full. */
+export function withStroke(board: WhiteboardDocument, stroke: WhiteboardStroke): WhiteboardDocument {
+  const points = board.strokes.reduce((sum, other) => sum + other.points.length, stroke.points.length);
+  return board.strokes.length >= 5000 || points > 100_000 ? board : { ...board, strokes: [...board.strokes, stroke] };
+}
+/** The strokes an eraser of this radius touches. */
+export function strokesAt(board: WhiteboardDocument, at: { x: number; y: number }, radius: number): string[] {
+  return board.strokes.filter((stroke) => stroke.points.some((point, index) => {
+    const last = stroke.points[index - 1] ?? point, dx = point.x - last.x, dy = point.y - last.y, long = dx * dx + dy * dy;
+    const along = long ? Math.max(0, Math.min(1, ((at.x - last.x) * dx + (at.y - last.y) * dy) / long)) : 0;
+    return Math.hypot(at.x - last.x - along * dx, at.y - last.y - along * dy) <= radius + stroke.width / 2;
+  })).map((stroke) => stroke.id);
+}
+/** A new card or shape, with its middle at a point of the board. */
+export function withNewCard(board: WhiteboardDocument, type: "text" | "todo" | "shape", centre: { x: number; y: number }, shape: WhiteboardShape = "rectangle"): { board: WhiteboardDocument; id: string } | null {
   if (board.items.length >= 1000) return null;
-  const made = newWhiteboardItem(type, 0, 0);
+  const made = newWhiteboardItem(type, 0, 0, "", shape);
   const placed = withItemAt({ ...board, items: [...board.items, type === "todo" ? { ...made, todos: [] } : made] }, made.id, centre.x - made.width / 2, centre.y - made.height / 2);
   return { board: placed, id: made.id };
 }

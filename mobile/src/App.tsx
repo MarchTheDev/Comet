@@ -1,64 +1,75 @@
 /**
- * Comet Mobile: the shell. It knows where the person is (nav.ts), keeps the
- * window's history in step with that, listens to the device (a sync changed
- * files, a sync is about to read them) and lays the pages out: one at a time
- * on a phone, lists beside the open note on a tablet.
+ * Comet Mobile: the shell. One page is looked at, with the workspace in a
+ * drawer at its left and what is known about the open note in one at its
+ * right. On a phone the drawers are pulled in with a finger and a small bar
+ * floats at the bottom; on a tablet they stand beside the page, under a row
+ * of tabs. The shell also keeps the window's history in step with where the
+ * person is (nav.ts) and listens to the device.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { SyncStatus } from "../../shared/ts/lanSync";
+import { CalendarPage } from "./CalendarPage";
+import { create } from "./create";
 import { createData, type Data } from "./data";
 import type { Device } from "./device";
-import { FilePage } from "./FilePage";
-import { CalendarPage } from "./CalendarPage";
+import { useDrawers, type Side } from "./drawers";
+import { BrainPage } from "./BrainPage";
 import { ArticlePage, ArticlesPage, FeedsPage } from "./FeedsPages";
-import { More as Art } from "./icons";
-import { BrainPage, TreePage } from "./ExplorePages";
+import { FilePage } from "./FilePage";
 import { HomePage } from "./HomePage";
-import { FolderPage, SearchPage, WorkspacesPage } from "./ListPages";
-import { TAB_ROOTS, historySteps, afterRename, atTab, back, depth, goneWith, openDetail, pushList, tabOf, without, type DetailRoute, type ListRoute, type Nav, type Tab } from "./nav";
-import { applySettings, readSettings, saveSettings, type Settings } from "./settings";
+import { Icon, More as Art } from "./icons";
+import { afterRename, begin, closeTab, goneWith, here, open as opened, stepTo, without, type Nav, type Route } from "./nav";
+import { NotePanel } from "./NotePanel";
 import { afterRemoval, afterRename as marksAfterRename, readOrganization, saveOrganization } from "./organization";
+import { fileKind } from "./paths";
+import { QuickSheet } from "./QuickSheet";
+import { applySettings, readSettings, saveSettings, type Settings } from "./settings";
 import { SettingsPage } from "./SettingsPage";
-import { SwipeBack } from "./SwipeBack";
+import { Sidebar } from "./Sidebar";
 import { SyncPage } from "./SyncPage";
+import { routeIcon, routeTitle, TabsSheet } from "./Tabs";
 import { ToolPage, ToolsPage } from "./ToolsPages";
-import { Empty, useWide } from "./ui";
+import { NewSheet, openSheets, useWide } from "./ui";
+import { WorkspacesPage } from "./WorkspacesPage";
 
 export interface AppState {
   device: Device;
   data: Data;
   wide: boolean;
   nav: Nav;
+  /** What is looked at. */
+  route: Route;
   status: SyncStatus | null;
   /** Goes up whenever files may have changed, here or by a sync: lists read again. */
   filesVersion: number;
   /** Goes up whenever favorites, pins, tags, the calendar or the feeds may have changed. */
   marksVersion: number;
-  /** The part of the app the person is in. */
-  tab: Tab;
-  /** Go to a part, as it was left; from the part itself, to its first page. */
-  switchTab(tab: Tab): void;
   /** How the app looks and behaves, as chosen in the settings. */
   settings: Settings;
   changeSettings(change: Partial<Settings>): void;
-  /** The workspace whose feeds, calendar and subscriptions are shown: the one last opened, or chosen on those pages. "" when there is none. */
+  /** The workspace that is worked in: its files, feeds, calendar and subscriptions are shown. "" when there is none. */
   workspace: string;
   /** The names of the workspaces on this device; null until they are known. */
   workspaces: string[] | null;
   chooseWorkspace(name: string): void;
+  /** Work in that workspace: its files are shown. */
+  visit(name: string): void;
   /** The calendar or the feeds of a workspace were changed here. */
   dataChanged(workspace: string, kind: "calendar" | "feeds"): void;
   /** The files a sync last changed, so an open note can tell whether it is one of them. */
   lastSync: { workspace: string; paths: string[]; count: number };
   /** Goes up each time the app is looked at again after being put aside: what is open looks at its file once more. */
   woken: number;
-  go(route: ListRoute): void;
-  open(route: DetailRoute): void;
+  /** Look at something; with `fresh`, in a tab of its own. */
+  open(route: Route, fresh?: boolean): void;
   goBack(): void;
-  /** Close what is being looked at, whatever lists are open. */
-  closeDetail(): void;
-  /** Go to a list from the thing being looked at. On a phone that thing is closed, since it lies over the lists. */
-  show(route: ListRoute): void;
+  /** The drawers: on a phone one at most is in, on a tablet each stands beside the page or not. */
+  shown: Record<Side, boolean>;
+  toggleSide(side: Side): void;
+  /** Look for something: a file, words in a note, or something to do. */
+  search(): void;
+  /** The text of the note that is open, as it is right now, for the drawer beside it. */
+  live: { current: { path: string; text: string } | null };
   filesChanged(): void;
   marksChanged(workspace: string): void;
   renamed(workspace: string, from: string, to: string): void;
@@ -66,6 +77,8 @@ export interface AppState {
   say(message: string): void;
   /** Something that must be saved before a sync reads the files; returns how to take it back. */
   beforeSync(save: () => Promise<void>): () => void;
+  /** Write what is waiting to be written, now. */
+  saveAll(): Promise<unknown>;
   refreshStatus(): void;
 }
 const Context = createContext<AppState | null>(null);
@@ -84,96 +97,100 @@ export function firstDeviceName(agent: string, touchPoints: number, shortSide: n
 }
 const NAMED = "comet-mobile:device-named";
 const CHOSEN = "comet-mobile:workspace";
-const TABS: Array<{ id: Tab; label: string; icon: () => ReactNode }> = [
-  { id: "home", label: "Home", icon: Art.home },
-  { id: "notes", label: "Workspaces", icon: Art.workspaces },
-  { id: "feeds", label: "Feeds", icon: Art.feeds },
-  { id: "calendar", label: "Calendar", icon: Art.calendar },
-  { id: "tools", label: "Tools", icon: Art.tools },
-];
+const OPEN = "comet-mobile:open";
+const keep = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* it is remembered until the app closes */ } };
+const kept = (key: string) => { try { return localStorage.getItem(key) ?? ""; } catch { return ""; } };
+/** The app as it was left, or the page the settings name. */
+function starting(settings: Settings): Nav {
+  if (settings.start !== "last") return begin([{ kind: settings.start }]);
+  try {
+    const { tabs, tab } = JSON.parse(kept(OPEN)) as { tabs: Route[]; tab: number };
+    return begin(tabs.filter((route) => typeof route?.kind === "string"), tab);
+  } catch { return begin(); }
+}
 
 export function App({ device }: { device: Device }) {
   const wide = useWide();
   const [settings, setSettings] = useState<Settings>(readSettings);
   const changeSettings = useCallback((change: Partial<Settings>) => setSettings((current) => { const next = { ...current, ...change }; saveSettings(next); applySettings(next); return next; }), []);
-  // The app opens in the part chosen in the settings; from there, back leads home.
-  const [nav, setNav] = useState<Nav>(() => atTab(settings.start));
-  useEffect(() => { if (historySteps(navRef.current) > 0 && !window.history.state) window.history.pushState({ comet: "start" }, ""); }, []);
-  const navRef = useRef(nav); navRef.current = nav;
-  // Which way the last move went, so a page can arrive from the side it was
-  // opened from and leave the way it came: forward, back, or a change of part.
-  const [navDir, setNavDir] = useState<"forward" | "back" | "tab" | "none">("none");
-  const navForDir = useRef(nav);
-  useEffect(() => {
-    const previous = navForDir.current;
-    navForDir.current = nav;
-    if (previous === nav) return;
-    const before = depth(previous), after = depth(nav);
-    setNavDir(after > before ? "forward" : after < before ? "back" : tabOf(previous) !== tabOf(nav) ? "tab" : "forward");
-  }, [nav]);
-  /** Each part as it was left, to be found again. */
-  const left = useRef<Partial<Record<Tab, Nav>>>({});
+  const [nav, setNav] = useState<Nav>(() => starting(settings));
+  const navRef = useRef(nav);
   const wideRef = useRef(wide); wideRef.current = wide;
+  const [dir, setDir] = useState<"forward" | "back">("forward");
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [filesVersion, setFilesVersion] = useState(0);
   const [marksVersion, setMarksVersion] = useState(0);
   const [lastSync, setLastSync] = useState({ workspace: "", paths: [] as string[], count: 0 });
   const [woken, setWoken] = useState(0);
   const [message, setMessage] = useState("");
+  const [sheet, setSheet] = useState<"quick" | "tabs" | "new" | null>(null);
   const savers = useRef(new Set<() => Promise<void>>());
-  /** Moves back in the window's history that the app itself asked for and has already acted on. */
-  const expected = useRef(0);
+  const live = useRef<{ path: string; text: string } | null>(null);
+  const frame = useRef<HTMLDivElement>(null);
 
   const data = useMemo(() => createData(device, () => setMarksVersion((version) => version + 1)), [device]);
+  const saveAll = useCallback(() => Promise.allSettled([...savers.current].map((save) => save())).then(() => data.flush()).catch(() => undefined), [data]);
 
-  // --- where the person is, and the window's history ---------------------------------------------------------------
-  const go = useCallback((route: ListRoute) => { window.history.pushState(null, ""); setNav((current) => pushList(current, route)); }, []);
-  const open = useCallback((route: DetailRoute) => {
-    const result = openDetail(navRef.current, route);
-    if (result.step) window.history.pushState(null, "");
-    setNav(result.nav);
+  // --- where the person is, the drawers, and the window's history -----------------------------------------------------
+  const goTo = useCallback((next: Nav) => {
+    if (next === navRef.current) return;
+    setDir(next.at < navRef.current.at ? "back" : "forward");
+    navRef.current = next; setNav(next);
+    frame.current?.removeAttribute("data-quiet");
+    keep(OPEN, JSON.stringify({ tabs: next.tabs.map((place) => place.route), tab: next.tab }));
   }, []);
-  const goBack = useCallback(() => { if (depth(navRef.current) > 0) window.history.back(); }, []);
+  /** The drawer that is in, on a phone. It has a step of its own in the window's history, so going back puts it away. */
+  const [panel, setPanelState] = useState<Side | null>(null);
+  const panelRef = useRef(panel);
+  const putPanel = useCallback((side: Side | null) => { panelRef.current = side; setPanelState(side); }, []);
+  const setPanel = useCallback((side: Side | null) => {
+    const before = panelRef.current;
+    if (side === before) return;
+    if (side && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    putPanel(side);
+    const at = navRef.current.at;
+    if (!side) window.history.back();
+    else window.history[before ? "replaceState" : "pushState"]({ at, panel: side }, "");
+  }, [putPanel]);
+  const [beside, setBeside] = useState<Record<Side, boolean>>({ left: true, right: false });
+  const besideRef = useRef(beside); besideRef.current = beside;
+  // A tablet held upright has room for one of them beside the page, not for both.
+  const stand = useCallback((side: Side, on: boolean) => setBeside((now) => (on && window.innerWidth < 1000 ? { left: side === "left", right: side === "right" } : { ...now, [side]: on })), []);
+  const toggleSide = useCallback((side: Side) => {
+    if (wideRef.current) stand(side, !besideRef.current[side]);
+    else setPanel(panelRef.current === side ? null : side);
+  }, [setPanel, stand]);
+
+  const stepForward = useCallback((next: Nav) => {
+    const before = navRef.current;
+    goTo(next);
+    if (next.at === before.at) { if (panelRef.current) setPanel(null); return; }
+    window.history[panelRef.current ? "replaceState" : "pushState"]({ at: next.at }, "");
+    putPanel(null);
+  }, [goTo, putPanel, setPanel]);
+  const open = useCallback((route: Route, fresh = false) => stepForward(opened(navRef.current, route, fresh)), [stepForward]);
+  const shut = useCallback((index: number) => stepForward(closeTab(navRef.current, index)), [stepForward]);
+  const goBack = useCallback(() => { if (navRef.current.at > 0) window.history.back(); else open({ kind: "home" }); }, [open]);
   useEffect(() => {
-    const onPop = () => {
-      if (expected.current > 0) { expected.current -= 1; return; }
-      setNav((current) => back(current, wideRef.current));
+    window.history.replaceState({ at: 0 }, "");
+    const onPop = (event: PopStateEvent) => {
+      const state = event.state as { at?: number; panel?: Side } | null, at = state?.at ?? 0;
+      // With something lying over the page, going back puts that away and the page stays.
+      const over = openSheets[openSheets.length - 1];
+      if (over && (at < navRef.current.at || (panelRef.current && !state?.panel))) { over(); window.history.forward(); return; }
+      putPanel(wideRef.current ? null : state?.panel ?? null);
+      goTo(stepTo(navRef.current, at));
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, []);
+  }, [goTo, putPanel]);
   /** Leave every place that no longer exists, and take as many steps back in the history as places were left. */
-  const leave = useCallback((gone: (route: ListRoute | DetailRoute) => boolean) => {
-    const current = navRef.current;
-    const next = without(current, gone);
-    for (const [tab, kept] of Object.entries(left.current)) left.current[tab as Tab] = without(kept, gone);
-    const steps = depth(current) - depth(next);
-    if (!steps) return;
-    // however many steps are taken at once, the window tells of them once
-    expected.current += 1;
-    setNav(next);
-    window.history.go(-steps);
-  }, []);
-
-  /**
-   * Go to a part of the app, as it was left. Tapping the part one is in leads to its first page.
-   * The window's history is given as many steps as lead to the place shown.
-   */
-  /** Be at a place, wherever one was: the window's history is given as many steps as lead there. */
-  const jump = useCallback((next: Nav) => {
-    const current = navRef.current, from = tabOf(current);
-    const have = historySteps(current), want = historySteps(next);
-    // A part that is left is remembered as it was.
-    if (from !== tabOf(next)) left.current[from] = current;
-    navRef.current = next;
-    setNav(next);
-    if (have > want) { expected.current += 1; window.history.go(want - have); }
-    else for (let step = have; step < want; step += 1) window.history.pushState(null, "");
-  }, []);
-  const switchTab = useCallback((tab: Tab) => {
-    const from = tabOf(navRef.current);
-    jump(from === tab ? atTab(tab) : left.current[tab] ?? atTab(tab));
-  }, [jump]);
+  const leave = useCallback((gone: (route: Route) => boolean) => {
+    const before = navRef.current, next = without(before, gone);
+    if (next === before) return;
+    goTo(next);
+    if (before.at > next.at) window.history.go(next.at - before.at);
+  }, [goTo]);
 
   // --- the device ----------------------------------------------------------------------------------------------------
   const refreshStatus = useCallback(() => { void device.syncStatus().then((next) => { if (next) setStatus(next); }, () => undefined); }, [device]);
@@ -181,128 +198,174 @@ export function App({ device }: { device: Device }) {
     refreshStatus();
     return device.listen((event) => {
       if (event.kind === "status") setStatus(event.status);
-      if (event.kind === "flush") {
-        // What is being typed is saved first, then what is waiting to be written about favorites and pins; only then may the sync read the folder.
-        void Promise.allSettled([...savers.current].map((save) => save())).then(() => data.flush()).catch(() => undefined).then(() => device.flushed(event.id));
-      }
+      // What is being typed is saved first, then what is waiting to be written about favorites and pins; only then may the sync read the folder.
+      if (event.kind === "flush") void saveAll().then(() => device.flushed(event.id));
       if (event.kind === "changed") {
         void data.filesChanged(event.workspace, event.paths);
         setFilesVersion((version) => version + 1);
         setLastSync((last) => ({ workspace: event.workspace, paths: event.paths, count: last.count + 1 }));
       }
     });
-  }, [device, data, refreshStatus]);
+  }, [device, data, refreshStatus, saveAll]);
 
   // The first time, the device gets a name a person would recognise on their computer.
   useEffect(() => {
-    if (!status || device.sample) return;
-    try {
-      if (localStorage.getItem(NAMED)) return;
-      localStorage.setItem(NAMED, "1");
-    } catch { return; }
+    if (!status || device.sample || kept(NAMED)) return;
+    keep(NAMED, "1");
     if (/^(my computer|localhost|)$/i.test(status.name.trim())) void device.syncName(firstDeviceName(navigator.userAgent, navigator.maxTouchPoints, Math.min(screen.width, screen.height))).catch(() => undefined);
   }, [status, device]);
 
   // Leaving the app is the last moment to write what is waiting.
   useEffect(() => {
     const onHide = () => {
-      if (document.visibilityState === "hidden") void Promise.allSettled([...savers.current].map((save) => save())).then(() => data.flush()).catch(() => undefined);
+      if (document.visibilityState === "hidden") void saveAll();
       // Back in front: a phone may have closed the sync's connections meanwhile, and files may have changed.
       else { device.wake(); setFilesVersion((version) => version + 1); setWoken((count) => count + 1); }
     };
     document.addEventListener("visibilitychange", onHide);
     return () => document.removeEventListener("visibilitychange", onHide);
-  }, [data, device]);
+  }, [saveAll, device]);
 
-  // The marks of a workspace are read from its file when it is opened.
-  const workspace = [...nav.lists].reverse().find((route): route is Extract<ListRoute, { workspace: string }> => "workspace" in route)?.workspace ?? "";
-  useEffect(() => { if (workspace) void data.open(workspace).then(() => setMarksVersion((version) => version + 1), () => undefined); }, [workspace, data]);
-
-  // The workspace whose feeds, calendar and subscriptions are shown: the one last opened, as long as it is still here.
+  // The workspace worked in: the one last chosen or last opened a file of, as long as it is still here.
+  const route = here(nav);
   const [names, setNames] = useState<string[] | null>(null);
-  const [chosen, setChosen] = useState(() => { try { return localStorage.getItem(CHOSEN) ?? ""; } catch { return ""; } });
+  const [chosen, setChosen] = useState(() => kept(CHOSEN));
   useEffect(() => { let alive = true; device.workspaces().then((found) => { if (alive) setNames(found.map((item) => item.name)); }, () => { if (alive) setNames([]); }); return () => { alive = false; }; }, [device, filesVersion]);
-  const chooseWorkspace = useCallback((name: string) => { setChosen(name); try { localStorage.setItem(CHOSEN, name); } catch { /* it is remembered until the app closes */ } }, []);
-  useEffect(() => { if (workspace) chooseWorkspace(workspace); }, [workspace, chooseWorkspace]);
-  const current = names === null ? chosen : names.includes(chosen) ? chosen : names[0] ?? "";
-  useEffect(() => { if (current && current !== workspace) void data.open(current).then(() => setMarksVersion((version) => version + 1), () => undefined); }, [current, workspace, data]);
-  const tab = tabOf(nav);
+  const chooseWorkspace = useCallback((name: string) => { setChosen(name); keep(CHOSEN, name); }, []);
+  const seen = "workspace" in route ? route.workspace : "";
+  useEffect(() => { if (seen) chooseWorkspace(seen); }, [seen, chooseWorkspace]);
+  const current = names === null || names.includes(chosen) ? chosen : names[0] ?? "";
+  // Its marks, feeds and calendar are read from its files when it is chosen.
+  useEffect(() => { if (current) void data.open(current).then(() => setMarksVersion((version) => version + 1), () => undefined); }, [current, data]);
 
   useEffect(() => { if (!message) return; const timer = setTimeout(() => setMessage(""), 3200); return () => clearTimeout(timer); }, [message]);
 
+  /** Something known about a workspace's files is changed along with them. */
+  const changeMarks = useCallback((name: string, how: (records: NonNullable<ReturnType<typeof readOrganization>>) => NonNullable<ReturnType<typeof readOrganization>>) => {
+    const records = readOrganization(name);
+    if (!records) return;
+    const next = how(records);
+    if (JSON.stringify(next) !== JSON.stringify(records) && saveOrganization(name, next)) data.touched(name);
+  }, [data]);
+
+  const noted = route.kind === "file" && fileKind(route.path) === "note";
+  const shown = useMemo(() => (wide ? { left: beside.left, right: beside.right && noted } : { left: panel === "left", right: panel === "right" }), [wide, beside, noted, panel]);
   const app = useMemo<AppState>(() => ({
-    device, data, wide, nav, status, filesVersion, marksVersion, lastSync, woken, go, open, goBack, refreshStatus,
-    tab, switchTab, settings, changeSettings, workspace: current, workspaces: names, chooseWorkspace,
+    device, data, wide, nav, route, status, filesVersion, marksVersion, lastSync, woken, open, goBack, refreshStatus, shown, toggleSide, live, saveAll,
+    settings, changeSettings, workspace: current, workspaces: names, chooseWorkspace,
+    visit: (name) => { chooseWorkspace(name); open({ kind: "home" }); if (wide) setBeside((now) => ({ ...now, left: true })); else setPanel("left"); },
+    search: () => setSheet("quick"),
     dataChanged: (name, kind) => { data.touched(name, kind); setMarksVersion((version) => version + 1); },
-    closeDetail: () => leave((route) => route === navRef.current.detail),
-    // A list is shown in the part it belongs to, on top of that part's first page. On a phone what was open is closed, since it lies over the lists.
-    show: (route) => {
-      const first = TAB_ROOTS[tabOf({ lists: [route], detail: null })];
-      jump({ lists: first.kind === route.kind ? [first] : [first, route], detail: wideRef.current ? navRef.current.detail : null });
-    },
     filesChanged: () => setFilesVersion((version) => version + 1),
     marksChanged: (name) => { data.touched(name); setMarksVersion((version) => version + 1); },
     renamed: (name, from, to) => {
-      const records = readOrganization(name);
-      if (records) { const next = marksAfterRename(records, from, to); if (JSON.stringify(next) !== JSON.stringify(records) && saveOrganization(name, next)) data.touched(name); }
-      setNav((current) => afterRename(current, name, from, to));
-      for (const [tab, kept] of Object.entries(left.current)) left.current[tab as Tab] = afterRename(kept, name, from, to);
+      changeMarks(name, (records) => marksAfterRename(records, from, to));
+      goTo(afterRename(navRef.current, name, from, to));
       setFilesVersion((version) => version + 1); setMarksVersion((version) => version + 1);
       device.poke(name);
     },
     removed: (name, path) => {
-      if (path) {
-        const records = readOrganization(name);
-        if (records) { const next = afterRemoval(records, path); if (JSON.stringify(next) !== JSON.stringify(records) && saveOrganization(name, next)) data.touched(name); }
-        device.poke(name);
-      }
-      leave((route) => goneWith(route, name, path));
+      if (path) { changeMarks(name, (records) => afterRemoval(records, path)); device.poke(name); }
+      leave((place) => goneWith(place, name, path));
       setFilesVersion((version) => version + 1); setMarksVersion((version) => version + 1);
     },
     say: setMessage,
     beforeSync: (save) => { savers.current.add(save); return () => { savers.current.delete(save); }; },
-  }), [device, data, wide, nav, status, filesVersion, marksVersion, lastSync, woken, go, open, goBack, refreshStatus, leave, tab, switchTab, settings, changeSettings, current, names, chooseWorkspace]);
+  }), [device, data, wide, nav, route, status, filesVersion, marksVersion, lastSync, woken, open, goBack, refreshStatus, shown, toggleSide, setPanel, saveAll, leave, goTo, changeMarks, settings, changeSettings, current, names, chooseWorkspace]);
 
-  const list = (route: ListRoute, index: number): ReactNode => {
-    const shown = index === nav.lists.length - 1;
-    const key = route.kind === "folder" ? `folder:${route.workspace}:${route.folder}` : route.kind === "search" || route.kind === "tree" || route.kind === "brain" ? `${route.kind}:${route.workspace}` : route.kind === "articles" ? `articles:${current}:${route.feed}` : route.kind === "workspaces" || route.kind === "home" ? route.kind : `${route.kind}:${current}`;
-    return (
-      <div key={`${index}:${key}`} className="page" hidden={!shown}>
-        {route.kind === "home" ? <HomePage /> : route.kind === "workspaces" ? <WorkspacesPage /> : route.kind === "folder" ? <FolderPage workspace={route.workspace} folder={route.folder} /> : route.kind === "search" ? <SearchPage workspace={route.workspace} />
-          : route.kind === "tree" ? <TreePage workspace={route.workspace} /> : route.kind === "brain" ? <BrainPage workspace={route.workspace} shown={shown} />
-          : route.kind === "feeds" ? <FeedsPage /> : route.kind === "articles" ? <ArticlesPage feed={route.feed} /> : route.kind === "calendar" ? <CalendarPage /> : <ToolsPage />}
-      </div>
-    );
+  useDrawers(frame, { wide, shown, right: noted, put: setPanel, stand });
+
+  // A tablet with a keyboard is worked like a computer.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+      const act = { k: () => setSheet("quick"), o: () => setSheet("quick"), n: () => void create(appRef.current, "note"), "\\": () => toggleSide("left") }[event.key.toLowerCase()];
+      if (act) { event.preventDefault(); act(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggleSide]);
+  const appRef = useRef(app); appRef.current = app;
+
+  /** How far down each page was, for when it is looked at again. */
+  const depths = useRef(new Map<number, number>());
+  const place = nav.tabs[nav.tab];
+  const last = useRef(0);
+  const onScroll = (event: React.UIEvent<HTMLElement>) => {
+    const element = event.target;
+    if (!(element instanceof HTMLElement) || !element.classList.contains("scroll")) return;
+    const top = element.scrollTop, by = top - last.current;
+    if (Math.abs(by) < 6) return;
+    last.current = top;
+    depths.current.set(place.id, top);
+    // The bar at the bottom steps aside while reading on, and is back at the first move up.
+    if (by > 0 && top > 60) frame.current?.setAttribute("data-quiet", ""); else frame.current?.removeAttribute("data-quiet");
   };
-  const detail = nav.detail;
-  // The calendar is one page with nothing to open beside it, and so is Home until something is opened from it: on a tablet they take the whole width.
-  const solo = wide && (tab === "calendar" || (tab === "home" && !detail));
-  // A map of a workspace wants room: on a tablet the lists' side is made wider for it.
-  const roomy = wide && nav.lists[nav.lists.length - 1]?.kind === "brain";
+  useEffect(() => {
+    last.current = 0;
+    const wanted = depths.current.get(place.id);
+    if (!wanted) return;
+    // The page is as long as it was only once its file has been read.
+    let tries = 20, timer = 0;
+    const back = () => {
+      const element = frame.current?.querySelector<HTMLElement>(".stage .scroll");
+      if (element && element.scrollHeight - element.clientHeight >= wanted) element.scrollTop = wanted;
+      else if (--tries) timer = window.setTimeout(back, 30);
+    };
+    back();
+    return () => window.clearTimeout(timer);
+  }, [place.id]);
+
+  const page: ReactNode = route.kind === "home" ? <HomePage /> : route.kind === "workspaces" ? <WorkspacesPage /> : route.kind === "calendar" ? <CalendarPage /> : route.kind === "tools" ? <ToolsPage />
+    : route.kind === "sync" ? <SyncPage /> : route.kind === "settings" ? <SettingsPage /> : route.kind === "file" ? <FilePage workspace={route.workspace} path={route.path} /> : route.kind === "brain" ? <BrainPage workspace={route.workspace} />
+    : route.kind === "feeds" ? <FeedsPage /> : route.kind === "articles" ? <ArticlesPage feed={route.feed} /> : route.kind === "article" ? <ArticlePage id={route.id} /> : <ToolPage tool={route.tool} />;
+  // A page that shows a workspace's own things starts anew for another workspace.
+  const key = `${place.id}:${"workspace" in route ? "" : current}`;
+  const back = nav.at > 0, forward = nav.at < nav.trail.length - 1;
+  const steps = (
+    <>
+      <button type="button" className="bar-button" aria-label="Back" disabled={!back} onClick={() => window.history.back()}>{Icon.back()}</button>
+      <button type="button" className="bar-button flip" aria-label="Forward" disabled={!forward} onClick={() => window.history.forward()}>{Icon.back()}</button>
+    </>
+  );
   return (
     <Context.Provider value={app}>
-      <div className={`app${wide ? " is-wide" : ""}${detail ? " has-detail" : ""}${solo ? " is-solo" : ""}${roomy ? " is-roomy" : ""}`} data-navdir={navDir}>
-        {/* The parts of the app: along the bottom of a phone, down the side of a tablet. A phone hides them while something is open, so a note has the whole window. */}
-        <nav className="tabs" aria-label="Parts of Comet" hidden={!wide && !!detail}>
-          {TABS.map((item) => (
-            <button key={item.id} type="button" className={item.id === tab ? "tab is-on" : "tab"} aria-current={item.id === tab ? "page" : undefined} onClick={() => switchTab(item.id)}>
-              <span className="tab-icon">{item.icon()}</span><span className="tab-label">{item.label}</span>
-            </button>
-          ))}
-        </nav>
-        <div className="panes">
-          {/* A phone shows one of the two at a time; the other is not there for a screen reader either. */}
-          <div className="pane pane-lists" hidden={!wide && !!detail}>{nav.lists.map(list)}</div>
-          <div className="pane pane-detail" hidden={(solo && !detail) || (!wide && !detail)}>
-            {detail?.kind === "file" ? <FilePage key={`${detail.workspace}:${detail.path}`} workspace={detail.workspace} path={detail.path} />
-              : detail?.kind === "sync" ? <SyncPage />
-              : detail?.kind === "settings" ? <SettingsPage />
-              : detail?.kind === "article" ? <ArticlePage key={`${current}:${detail.id}`} id={detail.id} />
-              : detail?.kind === "tool" ? <ToolPage key={`${current}:${detail.tool}`} tool={detail.tool} />
-              : <Empty title="Nothing open" text={tab === "feeds" ? "Choose an article on the left to read it here." : tab === "tools" ? "Choose a tool on the left." : tab === "home" ? "Choose something on the left." : "Choose a note on the left to read or write it here."} />}
-          </div>
-        </div>
-        {settings.swipeBack && depth(nav) > 0 ? <SwipeBack onBack={goBack} /> : null}
+      <div ref={frame} className={`app${wide ? " is-wide" : ""}${shown.left ? " has-left" : ""}${shown.right ? " has-right" : ""}`} data-navdir={dir}>
+        {/* A drawer that is put away is not there for a screen reader or a keyboard either. */}
+        <aside className="side is-left" aria-label="Workspace" inert={!shown.left}><Sidebar /></aside>
+        <main className="stage" inert={!wide && panel !== null} onScrollCapture={onScroll}>
+          {wide ? (
+            <div className="strip">
+              <button type="button" className={shown.left ? "bar-button is-active" : "bar-button"} aria-label="Sidebar" aria-pressed={shown.left} onClick={() => toggleSide("left")}>{Art.sidebar()}</button>
+              {steps}
+              <div className="strip-tabs" role="tablist" aria-label="Open pages">
+                {nav.tabs.map((tab, index) => (
+                  <div key={tab.id} className={index === nav.tab ? "strip-tab is-on" : "strip-tab"}>
+                    <button type="button" role="tab" aria-selected={index === nav.tab} onClick={() => open(tab.route)}>{routeIcon(tab.route)}<span>{routeTitle(tab.route)}</span></button>
+                    {nav.tabs.length > 1 || tab.route.kind !== "home" ? <button type="button" className="strip-close" aria-label={`Close ${routeTitle(tab.route)}`} onClick={() => shut(index)}>{Icon.close()}</button> : null}
+                  </div>
+                ))}
+              </div>
+              <button type="button" className="bar-button" aria-label="New" onClick={() => setSheet("new")}>{Icon.plus()}</button>
+              <button type="button" className="bar-button" aria-label="Search" onClick={() => setSheet("quick")}>{Icon.search()}</button>
+              {noted ? <button type="button" className={shown.right ? "bar-button is-active flip" : "bar-button flip"} aria-label="Outline and links" aria-pressed={shown.right} onClick={() => toggleSide("right")}>{Art.sidebar()}</button> : null}
+            </div>
+          ) : null}
+          <div key={key} className={`page is-${route.kind}`}>{page}</div>
+          {wide ? null : (
+            <nav className="dock" aria-label="Comet">
+              {steps}
+              <button type="button" className="bar-button is-main" aria-label="New" onClick={() => setSheet("new")}>{Icon.plus()}</button>
+              <button type="button" className="bar-button" aria-label="Search" onClick={() => setSheet("quick")}>{Icon.search()}</button>
+              <button type="button" className="bar-button" aria-label={`Open pages: ${nav.tabs.length}`} onClick={() => setSheet("tabs")}><span className="dock-count">{nav.tabs.length}</span></button>
+            </nav>
+          )}
+        </main>
+        {wide ? null : <div className="veil" onClick={() => setPanel(null)} />}
+        <aside className="side is-right" aria-label="About this note" inert={!shown.right}>{noted ? <NotePanel key={place.id} workspace={route.workspace} path={route.path} shown={shown.right} /> : null}</aside>
+        {sheet === "quick" ? <QuickSheet onClose={() => setSheet(null)} /> : null}
+        {sheet === "tabs" ? <TabsSheet close={shut} onClose={() => setSheet(null)} onNew={() => setSheet("quick")} /> : null}
+        {sheet === "new" ? <NewSheet onClose={() => setSheet(null)} /> : null}
         {message ? <div className="toast" role="status">{message}</div> : null}
       </div>
     </Context.Provider>

@@ -42,6 +42,14 @@ pub fn run() {
                 let _ = events.emit(event, payload);
             })));
             app.manage(files::Home(home));
+
+            // The window is made here and not from the configuration, so that an iPhone can be told to leave out the
+            // strip with "Done" it puts over its keyboard: the note's own row of buttons is there.
+            let config = app.config().app.windows.first().ok_or("the window is not described")?.clone();
+            let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
+            #[cfg(target_os = "ios")]
+            let window = window.with_input_accessory_view_builder(|_webview| None);
+            window.build()?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -54,6 +62,7 @@ pub fn run() {
             files::mobile_create_note,
             files::mobile_create_folder,
             files::mobile_rename,
+            files::mobile_move,
             files::mobile_delete,
             files::mobile_search,
             sync::lan_sync_status,

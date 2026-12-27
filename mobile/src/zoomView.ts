@@ -1,6 +1,6 @@
 /**
  * A wide surface seen through a small window: one finger moves across it (the
- * window simply scrolls), two fingers make it larger and smaller around the
+ * window simply scrolls), two fingers move it and make it larger and smaller around the
  * point between them. Used by the whiteboard and by the map of a workspace.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
@@ -70,14 +70,18 @@ export function useZoomView(bounds: Box | null, ready: boolean, least = 0.2): Zo
   useEffect(() => {
     const element = view.current;
     if (!element || !ready) return;
-    let from: { span: number; zoom: number } | null = null;
+    let from: { span: number; zoom: number } | null = null, middle = { x: 0, y: 0 };
+    const middleOf = (event: TouchEvent) => { const box = element.getBoundingClientRect(); return { x: (event.touches[0].clientX + event.touches[1].clientX) / 2 - box.left, y: (event.touches[0].clientY + event.touches[1].clientY) / 2 - box.top }; };
     const span = (event: TouchEvent) => Math.hypot(event.touches[0].clientX - event.touches[1].clientX, event.touches[0].clientY - event.touches[1].clientY);
-    const start = (event: TouchEvent) => { from = event.touches.length === 2 ? { span: span(event) || 1, zoom: now.current } : null; };
+    const start = (event: TouchEvent) => { from = event.touches.length === 2 ? { span: span(event) || 1, zoom: now.current } : null; if (from) middle = middleOf(event); };
     const move = (event: TouchEvent) => {
       if (!from || event.touches.length !== 2) return;
       event.preventDefault();
-      const box = element.getBoundingClientRect();
-      zoomTo(from.zoom * (span(event) / from.span), { x: (event.touches[0].clientX + event.touches[1].clientX) / 2 - box.left, y: (event.touches[0].clientY + event.touches[1].clientY) / 2 - box.top });
+      // The surface goes along with the two fingers as well as growing between them.
+      const next = middleOf(event);
+      element.scrollLeft += middle.x - next.x; element.scrollTop += middle.y - next.y;
+      middle = next;
+      zoomTo(from.zoom * (span(event) / from.span), next);
     };
     const end = () => { from = null; };
     element.addEventListener("touchstart", start, { passive: true });

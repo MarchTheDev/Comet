@@ -3,7 +3,11 @@
  * and places of files, where the person is in the app, favorites and pins,
  * what a note is read as, and the stand-in device the browser preview uses.
  */
-import { afterRename as navAfterRename, atTab, back, depth, goneWith, historySteps, openDetail, pushList, START, topList } from '../src/nav.ts';
+import { afterRename as navAfterRename, begin, closeTab, goneWith, here, open, stepTo, without } from '../src/nav.ts';
+import { restingPlace } from '../src/drawers.ts';
+import { directionOf, moveUnit, removeUnit } from '../src/padActions.ts';
+import { EditorState, TextSelection } from '@tiptap/pm/state';
+import { Schema } from '@tiptap/pm/model';
 import { extensionOf, fileKind, freeName, isWithin, joinPath, kindLabel, nameOf, nameProblem, parentOf, shownTitle, sizeText, titleOf, whenText } from '../src/paths.ts';
 import { afterRemoval, afterRename, markedIn, marksOf, organizationKind, readOrganization, saveOrganization, tagsIn, withMarks } from '../src/organization.ts';
 import { inDeviceWords, placeOf } from '../src/device.ts';
@@ -43,27 +47,46 @@ check('what the sync says about "this computer" is said about this device', inDe
 
 console.log('\nwhere the person is');
 {
-  check('the app starts at home, with nowhere to go back to', depth(START) === 0 && topList(START).kind === 'home' && back(START, false) === START);
-  // The workspaces are a part of their own; what follows goes on inside it.
-  let nav = atTab('notes');
-  check('the workspaces are one step from home', topList(nav).kind === 'workspaces' && historySteps(nav) === 1 && JSON.stringify(back(nav, false)) === JSON.stringify(START));
-  nav = pushList(nav, { kind: 'folder', workspace: 'Notes', folder: '' });
-  nav = pushList(nav, { kind: 'folder', workspace: 'Notes', folder: 'Trips' });
-  const first = openDetail(nav, { kind: 'file', workspace: 'Notes', path: 'Trips/Rome.md' });
-  check('opening a file is one step forward', first.step && depth(first.nav) === 3);
-  const second = openDetail(first.nav, { kind: 'file', workspace: 'Notes', path: 'Trips/Packing.md' });
-  check('opening another file while one is open takes its place: no further step', !second.step && depth(second.nav) === 3 && second.nav.detail.path === 'Trips/Packing.md');
-  const phone = back(second.nav, false);
-  check('on a phone, back closes the file first', phone.detail === null && phone.lists.length === 3);
-  const tablet = back(second.nav, true);
-  check('on a tablet, back goes up a folder and leaves the open file where it is', tablet.detail?.path === 'Trips/Packing.md' && tablet.lists.length === 2);
-  const last = back(back(tablet, true), true);
-  check('on a tablet, the open file is closed last', last.detail === null && last.lists.length === 1 && depth(last) === 0);
-  const renamed = navAfterRename(second.nav, 'Notes', 'Trips', 'Journeys');
-  check('renaming a folder keeps the person in it and keeps its file open', renamed.lists[2].folder === 'Journeys' && renamed.detail.path === 'Journeys/Packing.md' && renamed.lists[1].folder === '');
-  check('renaming in another workspace changes nothing here', same(navAfterRename(second.nav, 'Journal', 'Trips', 'X'), second.nav));
-  check('a removed folder takes the places inside it with it', goneWith(second.nav.lists[2], 'Notes', 'Trips') && goneWith(second.nav.detail, 'Notes', 'Trips') && !goneWith(second.nav.lists[1], 'Notes', 'Trips') && !goneWith(second.nav.lists[0], 'Notes', 'Trips'));
-  check('a removed workspace takes all its places with it, and no other', goneWith(second.nav.lists[1], 'Notes', '') && !goneWith(second.nav.lists[1], 'Journal', '') && !goneWith({ kind: 'sync' }, 'Notes', ''));
+  const file = (path) => ({ kind: 'file', workspace: 'Notes', path });
+  const names = (places) => places.map((place) => place.route.path ?? place.route.kind).join();
+  const first = begin();
+  check('the app starts at home, with nowhere to go back to', here(first).kind === 'home' && first.at === 0 && stepTo(first, -1) === first);
+  let nav = open(first, file('Trips/Rome.md'));
+  nav = open(nav, file('Trips/Packing.md'));
+  check('what is opened takes the place of what was seen, a step further', names(nav.tabs) === 'Trips/Packing.md' && names(nav.trail) === 'home,Trips/Rome.md,Trips/Packing.md' && nav.at === 2);
+  check('opening what is seen already changes nothing', open(nav, file('Trips/Packing.md')) === nav);
+  const back = stepTo(nav, 1);
+  check('back and forward walk the same trail', here(back).path === 'Trips/Rome.md' && here(stepTo(back, 2)).path === 'Trips/Packing.md' && back.trail.length === 3);
+  check('a step to somewhere else ends the way forward', names(open(back, { kind: 'tools' }).trail) === 'home,Trips/Rome.md,tools');
+  const two = open(nav, file('Ideas.md'), true);
+  check('in a tab of its own, the other stays', names(two.tabs) === 'Trips/Packing.md,Ideas.md' && two.tab === 1);
+  check('opening something a tab already has goes to that tab', open(two, file('Trips/Packing.md')).tab === 0 && open(two, file('Trips/Packing.md')).tabs.length === 2);
+  check('a closed tab gives way to its neighbour, and the last one to home', here(closeTab(two, 1)).path === 'Trips/Packing.md' && here(closeTab(closeTab(two, 1), 0)).kind === 'home');
+  check('closing a tab that is not seen leaves the seen one', here(closeTab(two, 0)).path === 'Ideas.md' && closeTab(two, 0).at === two.at);
+  const renamed = navAfterRename(two, 'Notes', 'Trips', 'Journeys');
+  check('renaming a folder keeps its files open, here and on the way back', names(renamed.tabs) === 'Journeys/Packing.md,Ideas.md' && names(renamed.trail) === 'home,Journeys/Rome.md,Journeys/Packing.md,Ideas.md');
+  check('renaming in another workspace changes nothing here', same(navAfterRename(two, 'Journal', 'Trips', 'X'), two));
+  check('a removed folder takes the places inside it with it, a workspace all of its own', goneWith(file('Trips/Rome.md'), 'Notes', 'Trips') && !goneWith(file('Ideas.md'), 'Notes', 'Trips') && goneWith({ kind: 'brain', workspace: 'Notes' }, 'Notes', '') && !goneWith(file('Ideas.md'), 'Journal', '') && !goneWith({ kind: 'sync' }, 'Notes', ''));
+  const less = without(nav, (route) => goneWith(route, 'Notes', 'Trips'));
+  check('without them, what was before is seen', here(less).kind === 'home' && less.at === 0 && less.trail.length === 1 && less.tabs.length === 1);
+  check('a drawer comes to rest where it was going, not where it was let go', restingPlace(60, 0, [0, 300]) === 0 && restingPlace(60, 1, [0, 300]) === 300 && restingPlace(250, -1, [0, 300]) === 0);
+}
+
+console.log('\nthe gamepad');
+{
+  check('a finger on a pad goes to the nearest of four ways', directionOf(10, 3) === 'right' && directionOf(-10, 3) === 'left' && directionOf(2, -9) === 'up' && directionOf(2, 9) === 'down');
+  const schema = new Schema({ nodes: { doc: { content: 'block+' }, text: {}, paragraph: { content: 'text*', group: 'block' }, blockquote: { content: 'block+', group: 'block' }, bulletList: { content: 'listItem+', group: 'block' }, listItem: { content: 'paragraph block*' } } });
+  const p = (text) => schema.node('paragraph', null, text ? [schema.text(text)] : []), li = (...inside) => schema.node('listItem', null, inside.map((one) => (typeof one === 'string' ? p(one) : one))), ul = (...items) => schema.node('bulletList', null, items), quote = (...inside) => schema.node('blockquote', null, inside);
+  const told = (node) => (node.isTextblock ? node.textContent : `${{ doc: '', bulletList: 'ul', listItem: '-', blockquote: '>' }[node.type.name]}(${node.content.content.map(told).join(' ')})`);
+  const at = (blocks, text) => { const doc = schema.node('doc', null, blocks); let pos = 0; doc.descendants((node, where) => { if (node.isTextblock && node.textContent === text) pos = where + 1; }); return EditorState.create({ doc, selection: TextSelection.create(doc, pos + 1) }); };
+  const goes = (blocks, text, way) => { const tr = moveUnit(at(blocks, text), way); if (!tr) return null; tr.doc.check(); return tr.selection.$head.parent.textContent === text && tr.selection.$head.parentOffset === 1 ? told(tr.doc) : 'the caret was lost'; };
+  check('a paragraph goes past its neighbour', goes([p('aa'), p('bb')], 'bb', -1) === '(bb aa)' && goes([p('aa'), p('bb')], 'aa', 1) === '(bb aa)');
+  check('and nowhere at the end', goes([p('aa'), p('bb')], 'aa', -1) === null);
+  check('an item goes past its neighbour in the list', goes([ul(li('aa'), li('bb'))], 'bb', -1) === '(ul(-(bb) -(aa)))');
+  check('a nested item leaves its list beside the one it was in', goes([ul(li('aa', ul(li('bb'), li('cc'))))], 'bb', -1) === '(ul(-(bb) -(aa ul(-(cc)))))' && goes([ul(li('aa', ul(li('bb'))))], 'bb', 1) === '(ul(-(aa) -(bb)))');
+  check('an item leaves its list past what stands next to it', goes([p('aa'), ul(li('bb'), li('cc'))], 'bb', -1) === '(ul(-(bb)) aa ul(-(cc)))');
+  check('a line leaves a quote at its edge', goes([quote(p('aa'), p('bb'))], 'bb', 1) === '(>(aa) bb)');
+  check('the bin takes the caret\'s line and no other', told(removeUnit(at([ul(li('aa'), li('bb'))], 'aa')).doc) === '(ul(-(bb)))' && told(removeUnit(at([p('aa'), p('bb')], 'bb')).doc) === '(aa)');
 }
 
 console.log('\nfavorites, pins and tags');

@@ -45,6 +45,8 @@ export interface Device {
   createFolder(workspace: string, path: string): Promise<void>;
   /** Says the new place inside the workspace. */
   rename(workspace: string, path: string, name: string): Promise<string>;
+  /** Put a file or folder into another folder of its workspace ("" for the top). Says the new place. */
+  move(workspace: string, path: string, folder: string): Promise<string>;
   remove(workspace: string, path: string): Promise<void>;
   search(workspace: string, query: string): Promise<Hit[]>;
 
@@ -131,6 +133,7 @@ async function tauriDevice(): Promise<Device> {
     createNote: (workspace, path, text) => ask("mobile_create_note", { path: full(workspace, path), text }),
     createFolder: (workspace, path) => ask("mobile_create_folder", { path: full(workspace, path) }),
     rename: async (workspace, path, name) => placeOf(home, await ask<string>("mobile_rename", { path: full(workspace, path), name }))?.path ?? path,
+    move: async (workspace, path, folder) => placeOf(home, await ask<string>("mobile_move", { path: full(workspace, path), folder: full(workspace, folder) }))?.path ?? path,
     remove: (workspace, path) => ask("mobile_delete", { path: full(workspace, path) }),
     search: async (workspace, query) => (await ask<Hit[]>("mobile_search", { folder: full(workspace), query })).map((hit) => ({ path: placeOf(home, hit.path)?.path ?? "", line: hit.line })).filter((hit) => hit.path),
     syncStatus: async () => parseSyncStatus(await ask<unknown>("lan_sync_status", { zone: timeZoneMinutes() })),

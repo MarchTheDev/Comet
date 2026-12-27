@@ -3,7 +3,7 @@
  * the settings and the icons, without drawing anything.
  */
 import { readFileSync } from 'node:fs';
-import { boardBounds, cardTodos, todoGroups, todoTally, withCardTodos, withItemAt, withNewCard, withNewTask, withSubtask, withTask, withoutItem, withoutTask } from '../src/boards.ts';
+import { boardBounds, cardTodos, sizeOf, strokesAt, withStroke, todoGroups, todoTally, withCardTodos, withItemAt, withNewCard, withNewTask, withSubtask, withTask, withoutItem, withoutTask } from '../src/boards.ts';
 import { linkTarget } from '../src/FilePage.tsx';
 import { linksOf, MAP_MOST, treeRows, workspaceMap } from '../src/graph.ts';
 import { dayText, latest } from '../src/HomePage.tsx';
@@ -13,7 +13,7 @@ import { markOf } from '../src/SiteIcon.tsx';
 import { standInDevice } from '../src/standIn.ts';
 import { zoomToFit } from '../src/zoomView.ts';
 import { newTodoDocument, parseTodo, serializeTodo, TODO_MAX_COORD } from '../../shared/ts/todo.ts';
-import { newWhiteboard, parseWhiteboard, serializeWhiteboard } from '../../shared/ts/whiteboard.ts';
+import { newWhiteboard, parseWhiteboard, serializeWhiteboard, strokeOutline } from '../../shared/ts/whiteboard.ts';
 
 let failures = 0;
 const check = (name, ok) => { if (ok) console.log(`  ok   ${name}`); else { failures++; console.log(`  FAIL ${name}`); } };
@@ -83,6 +83,22 @@ console.log('\nchanging a whiteboard');
   check('a full board takes no more', withNewCard(full, 'text', { x: 0, y: 0 }) === null);
 }
 
+console.log('\ndrawing with a pencil');
+{
+  const plain = { id: 'a', color: '#e78383', width: 4, points: [{ x: 0, y: 0 }, { x: 100, y: 0 }] };
+  const pressed = { ...plain, id: 'b', points: [{ x: 0, y: 50, p: 0.1 }, { x: 100, y: 50, p: 0.9 }] };
+  const board = withStroke(withStroke(newWhiteboard(), plain), pressed);
+  const written = serializeWhiteboard(board), read = parseWhiteboard(written);
+  check('how hard the pencil was pressed is kept in the file, as version 7', JSON.parse(written).version === 7 && read?.strokes[1].points[1].p === 0.9 && read.strokes[0].points[0].p === undefined);
+  check('a board without it stays one that older versions open', JSON.parse(serializeWhiteboard(withStroke(newWhiteboard(), plain))).version < 7);
+  check('a pressure that is none is refused', parseWhiteboard(written.replace('0.9', '"hard"')) === null && parseWhiteboard(written.replace('0.9', '7')) === null);
+  check('a stroke with pressure is drawn as an outline, one without as a line', strokeOutline(plain) === null && /^M.*z$/.test(strokeOutline(pressed)) && !/NaN|undefined/.test(strokeOutline(pressed)));
+  check('the eraser takes the strokes it touches, also between their points', strokesAt(board, { x: 50, y: 4 }, 6).join() === 'a' && strokesAt(board, { x: 50, y: 25 }, 6).length === 0 && strokesAt(board, { x: 50, y: 25 }, 30).join() === 'a,b');
+  const made = withNewCard(newWhiteboard(), 'text', { x: 300, y: 300 }).board;
+  const tiny = { ...made, items: [{ ...made.items[0], ...sizeOf(made.items[0], 1, 99999) }] };
+  check('a card can\'t be made a size that could not be read again', parseWhiteboard(serializeWhiteboard(tiny))?.items[0].width === tiny.items[0].width);
+}
+
 console.log('\na workspace as a tree and as a map');
 {
   const entries = [entry('Trips', true), entry('Trips/Rome.md'), entry('Trips/Packing.md'), entry('Ideas.md'), entry('Welcome.md'), entry('Plan.comet-whiteboard'), entry('Deep', true), entry('Deep/Down', true), entry('Deep/Down/Note.md')];
@@ -121,9 +137,9 @@ console.log('\nhome');
 console.log('\nsettings');
 {
   const store = memory();
-  check('with nothing kept, the app starts with what it comes with', JSON.stringify(readSettings(store)) === JSON.stringify(DEFAULTS) && DEFAULTS.start === 'home' && DEFAULTS.mountain && DEFAULTS.swipeBack);
+  check('with nothing kept, the app starts with what it comes with', JSON.stringify(readSettings(store)) === JSON.stringify(DEFAULTS) && DEFAULTS.start === 'last' && DEFAULTS.mountain);
   check('what is chosen is kept and read back', saveSettings({ ...DEFAULTS, theme: 'frog', noteSize: 22, mountain: false, start: 'calendar' }, store) && readSettings(store).theme === 'frog' && readSettings(store).noteSize === 22 && readSettings(store).mountain === false && readSettings(store).start === 'calendar');
-  store.setItem('comet-mobile:settings', JSON.stringify({ theme: 'neon', noteSize: 400, mountain: 'yes', start: 'more', swipeBack: 0 }));
+  store.setItem('comet-mobile:settings', JSON.stringify({ theme: 'neon', noteSize: 400, mountain: 'yes', start: 'more' }));
   check('what can\'t be understood falls back, one setting at a time', JSON.stringify(readSettings(store)) === JSON.stringify(DEFAULTS));
   store.setItem('comet-mobile:settings', '{broken');
   check('a broken record does too', JSON.stringify(readSettings(store)) === JSON.stringify(DEFAULTS));

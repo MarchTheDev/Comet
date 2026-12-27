@@ -255,6 +255,24 @@ pub async fn mobile_rename(home: tauri::State<'_, Home>, path: String, name: Str
     Ok(shown(&to))
 }
 
+/// Where a file or folder lands in another folder: under its own name, over nothing, and never inside itself.
+fn landing(from: &Path, folder: &Path) -> Result<PathBuf, String> {
+    if folder.starts_with(from) { return Err("A folder can't be moved into itself.".into()); }
+    if !folder.is_dir() { return Err("That folder is no longer there.".into()); }
+    let to = folder.join(from.file_name().ok_or("That file has no name.")?);
+    if to != from && to.exists() { return Err("There is already something with that name there.".into()); }
+    Ok(to)
+}
+
+/// Put a file or folder into another folder.
+#[tauri::command]
+pub async fn mobile_move(home: tauri::State<'_, Home>, path: String, folder: String) -> Result<String, String> {
+    let from = below(&home.0, &path)?;
+    let to = landing(&from, &below(&home.0, &folder)?)?;
+    if to != from { fs::rename(&from, &to).map_err(failed)?; }
+    Ok(shown(&to))
+}
+
 /// Remove a file, or a folder with everything in it.
 #[tauri::command]
 pub async fn mobile_delete(home: tauri::State<'_, Home>, path: String) -> Result<(), String> {
@@ -318,6 +336,19 @@ mod tests {
         assert!(within(&home, &shown(&outside.join("a.md"))).is_err());
         let _ = fs::remove_dir_all(home);
         let _ = fs::remove_dir_all(outside);
+    }
+
+    #[test]
+    fn a_file_is_moved_into_a_folder_but_never_over_another_or_into_itself() {
+        let home = folder("move");
+        write_whole(&home.join("Notes/a.md"), b"a").unwrap();
+        write_whole(&home.join("Notes/Trips/Rome/b.md"), b"b").unwrap();
+        write_whole(&home.join("Notes/Trips/a.md"), b"other").unwrap();
+        assert_eq!(landing(&home.join("Notes/a.md"), &home.join("Notes/Trips/Rome")).unwrap(), home.join("Notes/Trips/Rome/a.md"));
+        assert!(landing(&home.join("Notes/a.md"), &home.join("Notes/Trips")).is_err(), "something with that name is there");
+        assert!(landing(&home.join("Notes/Trips"), &home.join("Notes/Trips/Rome")).is_err(), "a folder can't go into itself");
+        assert!(landing(&home.join("Notes/a.md"), &home.join("Notes/Gone")).is_err());
+        let _ = fs::remove_dir_all(home);
     }
 
     #[test]

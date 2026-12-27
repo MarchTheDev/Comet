@@ -25,6 +25,8 @@ export interface OpenFile {
   saving: "saved" | "waiting" | "failed";
   change(next: string, soon?: boolean): void;
   save(): Promise<void>;
+  /** Give the file another name or folder: what was typed is written first, and what is typed meanwhile goes to its new place. Says that place. */
+  move(change: () => Promise<string>): Promise<string>;
   /** The file is about to be removed: nothing more is written to it. */
   discard(): void;
 }
@@ -41,6 +43,8 @@ export function useFile(workspace: string, path: string, enabled: boolean): Open
   const queue = useRef<Promise<void>>(Promise.resolve());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closed = useRef(false);
+  /** Where the file is. It can get another name while it is open, and is then written there. */
+  const place = useRef(path);
 
   const save = useCallback((): Promise<void> => {
     if (timer.current) { clearTimeout(timer.current); timer.current = null; }
@@ -48,14 +52,14 @@ export function useFile(workspace: string, path: string, enabled: boolean): Open
       const now = typed.current;
       if (now === held.current) return;
       try {
-        await device.write(workspace, path, now);
+        await device.write(workspace, place.current, now);
         held.current = now;
         device.poke(workspace);
         if (!closed.current) setSaving(typed.current === now ? "saved" : "waiting");
       } catch { if (!closed.current) setSaving("failed"); }
     });
     return queue.current;
-  }, [device, workspace, path]);
+  }, [device, workspace]);
 
   const change = useCallback((next: string, soon = false) => {
     if (next === typed.current) return;
@@ -66,13 +70,18 @@ export function useFile(workspace: string, path: string, enabled: boolean): Open
     timer.current = setTimeout(() => { void save(); }, soon ? 0 : SAVE_AFTER);
   }, [save]);
 
+  const move = useCallback((change: () => Promise<string>): Promise<string> => {
+    const moved = save().then(change).then((to) => { place.current = to; return to; });
+    queue.current = moved.then(() => undefined, () => undefined);
+    return moved;
+  }, [save]);
   const discard = useCallback(() => { typed.current = held.current; if (timer.current) { clearTimeout(timer.current); timer.current = null; } }, []);
 
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
     closed.current = false;
-    device.read(workspace, path).then((found) => {
+    device.read(workspace, place.current).then((found) => {
       if (!alive) return;
       if (found === null) { setProblem("missing"); return; }
       held.current = found; typed.current = found;
@@ -82,7 +91,7 @@ export function useFile(workspace: string, path: string, enabled: boolean): Open
     const forget = app.beforeSync(save);
     return () => { alive = false; closed.current = true; forget(); void save().then(() => app.filesChanged()); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [device, workspace, path, enabled]);
+  }, [device, workspace, enabled]);
 
   // A sync changed this very file. Or the app was put aside and is looked at again: a sync may have run meanwhile
   // without this page hearing of it, and working on would then write the old text over what arrived.
@@ -91,19 +100,19 @@ export function useFile(workspace: string, path: string, enabled: boolean): Open
   useEffect(() => {
     const before = seen.current;
     seen.current = { syncCount, woken };
-    const bySync = syncCount !== before.syncCount && app.lastSync.workspace === workspace && touchedBy(app.lastSync.paths, path);
+    const bySync = syncCount !== before.syncCount && app.lastSync.workspace === workspace && touchedBy(app.lastSync.paths, place.current);
     if (!enabled || (!bySync && woken === before.woken)) return;
     let alive = true;
     // It waits its turn behind a save that is under way: a file half way to being written here is not a change from elsewhere.
     queue.current = queue.current.then(async () => {
       if (!alive || closed.current) return;
-      const onDisk = await device.read(workspace, path);
+      const onDisk = await device.read(workspace, place.current);
       if (!alive || closed.current) return;
       if (onDisk === null) { setProblem("missing"); return; }
       if (onDisk === held.current) return;
       if (typed.current === held.current || typed.current === onDisk) { held.current = onDisk; typed.current = onDisk; setText(onDisk); setRevision((count) => count + 1); setSaving("saved"); return; }
       // Something was changed here since the last save: the version that arrived is kept beside the file, and this one stays.
-      await device.createNote(workspace, conflictCopyPath(path, new Date()), onDisk).catch(() => undefined);
+      await device.createNote(workspace, conflictCopyPath(place.current, new Date()), onDisk).catch(() => undefined);
       held.current = onDisk;
       app.say("This file changed on another device while you were working on it. That version was kept as a copy beside it.");
       app.filesChanged();
@@ -113,5 +122,5 @@ export function useFile(workspace: string, path: string, enabled: boolean): Open
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [syncCount, woken]);
 
-  return { text, revision, problem, saving, change, save, discard };
+  return { text, revision, problem, saving, change, save, move, discard };
 }

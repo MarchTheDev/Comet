@@ -86,7 +86,7 @@ import { WhiteboardQuickView } from "./WhiteboardQuickView";
 import { fileKind } from "./utils/fileTypes";
 import { isMarkdown, parentPath, relativePath, resolveVaultAsset, type Entry } from "./utils/vault";
 import { systemPath } from "./utils/systemPaths";
-import { boardRoom, copyOfItems, isWorkspaceFilePath, parseWhiteboard, roomAtTheEdges, serializeWhiteboard } from "./utils/whiteboard";
+import { boardRoom, copyOfItems, isWorkspaceFilePath, parseWhiteboard, roomAtTheEdges, serializeWhiteboard, strokeOutline } from "./utils/whiteboard";
 
 const NO_ENTRIES: readonly Entry[] = [];
 import { isStandaloneTextInput, UndoHistory, undoRedoKey } from "./utils/undoHistory";
@@ -118,6 +118,8 @@ const MAX_ZOOM = 4;
 const clampZoom = (value: number) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, value));
 const clampRange = (value: number, min: number, max: number) =>
   Math.max(min, Math.min(max, Math.round(value)));
+/** How hard a pencil is pressed; a mouse and a finger say nothing about it. */
+const pressure = (event: { pointerType: string; pressure: number }) => (event.pointerType === "pen" ? { p: Math.round(event.pressure * 100) / 100 } : {});
 const strokePath = (points: Point[]) =>
   points.map((p, i) => `${i ? "L" : "M"}${p.x} ${p.y}`).join(" ") +
   (points.length === 1 ? " l0.01 0" : "");
@@ -1908,7 +1910,7 @@ export function Whiteboard({
     commit({
       ...latest.current,
       items: latest.current.items.map((item) => (ids.has(item.id) ? { ...item, x: item.x + by.x, y: item.y + by.y } : item)),
-      strokes: latest.current.strokes.map((stroke) => (ids.has(stroke.id) ? { ...stroke, points: stroke.points.map((p) => ({ x: p.x + by.x, y: p.y + by.y })) } : stroke)),
+      strokes: latest.current.strokes.map((stroke) => (ids.has(stroke.id) ? { ...stroke, points: stroke.points.map((p) => ({ ...p, x: p.x + by.x, y: p.y + by.y })) } : stroke)),
     }, coalesceKey);
   };
 
@@ -2657,7 +2659,7 @@ export function Whiteboard({
               id: todoId(),
               color: penColor,
               width: penWidth,
-              points: [canvasPoint(event.clientX, event.clientY)],
+              points: [{ ...canvasPoint(event.clientX, event.clientY), ...pressure(event) }],
             };
             strokeRef.current = stroke;
             setDraftStroke(stroke);
@@ -2687,7 +2689,7 @@ export function Whiteboard({
           }
           const stroke = strokeRef.current;
           if (stroke) {
-            const next = canvasPoint(event.clientX, event.clientY);
+            const next = { ...canvasPoint(event.clientX, event.clientY), ...pressure(event) };
             const last = stroke.points[stroke.points.length - 1];
             if (stroke.points.length < 5000 && Math.hypot(next.x - last.x, next.y - last.y) >= 2) {
               const updated = { ...stroke, points: [...stroke.points, next] };
@@ -2748,12 +2750,12 @@ export function Whiteboard({
               aria-label="Edgeless connections and drawing"
             >
               {[...board.strokes, ...(draftStroke ? [draftStroke] : [])].map((stroke) => {
-                const d = strokePath(stroke.points);
+                const d = strokePath(stroke.points), outline = strokeOutline(stroke);
                 const chosen = picked.includes(stroke.id);
                 return (
                   <g key={stroke.id} transform={chosen ? `translate(${strokeShift.x} ${strokeShift.y})` : undefined}>
                     <path d={d} className="todo-link-hit" style={{ strokeWidth: stroke.width + 12 }} onPointerDown={(event) => { if (!pen && !drawsBox) move(event, stroke); }} />
-                    <path d={d} fill="none" stroke={stroke.color} strokeWidth={stroke.width} strokeLinecap="round" strokeLinejoin="round" />
+                    {outline ? <path d={outline} fill={stroke.color} /> : <path d={d} fill="none" stroke={stroke.color} strokeWidth={stroke.width} strokeLinecap="round" strokeLinejoin="round" />}
                   </g>
                 );
               })}

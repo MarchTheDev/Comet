@@ -9,10 +9,10 @@ import { calendarDate, calendarId, dateKey, monthDays, parseCalendarDate, validC
 import { isSubscriptionEvent, subscriptionEvents, type Subscription } from "../../shared/ts/subscriptions";
 import { useApp } from "./App";
 import { Icon, More as Art } from "./icons";
-import { NoWorkspace, WorkspaceChoice } from "./ListPages";
+import { NoWorkspace } from "./marks";
 import { readEvents, removeEvent, saveEvent } from "./stores";
 import { loadSubscriptions } from "./SubscriptionsPage";
-import { Fab, Header, IconButton, Sheet, TextField, Tile } from "./ui";
+import { Header, IconButton, Sheet, TextField, Tile } from "./ui";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -49,8 +49,10 @@ export function CalendarPage() {
   const remove = (id: string) => { if (!removeEvent(workspace, id)) throw new Error("That couldn't be removed just now."); app.dataChanged(workspace, "calendar"); };
   return (
     <>
-      <Header title="Calendar" large><WorkspaceChoice /></Header>
-      <div className="scroll has-fab">
+      <Header title="Calendar" subtitle={workspace} large>
+        {workspace && events !== null ? <IconButton label="New event" onClick={() => setSheet({ event: { id: calendarId(), title: "", date: chosen, time: "", notes: "" }, fresh: true })}>{Icon.plus()}</IconButton> : null}
+      </Header>
+      <div className="scroll">
         {!workspace ? <NoWorkspace what="Events" /> : events === null ? <p className="problem" role="alert">The calendar of this workspace couldn't be read just now.</p> : (
           <div className="calendar">
             <div className="month-bar">
@@ -91,7 +93,6 @@ export function CalendarPage() {
           </div>
         )}
       </div>
-      {workspace && events !== null ? <Fab label="New event" onClick={() => setSheet({ event: { id: calendarId(), title: "", date: chosen, time: "", notes: "" }, fresh: true })}>{Icon.plus()}</Fab> : null}
       {sheet ? <EventSheet event={sheet.event} fresh={sheet.fresh} save={save} remove={remove} onClose={() => setSheet(null)} /> : null}
     </>
   );

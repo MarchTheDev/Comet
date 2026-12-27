@@ -54,7 +54,7 @@ export function SyncPage() {
     finally { if (alive.current) { setBusy(""); app.refreshStatus(); } }
   };
 
-  if (!status) return <><Header title="Sync" onBack={app.closeDetail} /><div className="scroll"><p className="notice">One moment…</p></div></>;
+  if (!status) return <><Header title="Sync" /><div className="scroll"><p className="notice">One moment…</p></div></>;
 
   const own = shownAddress(status);
   const apple = /iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent);
@@ -91,7 +91,7 @@ export function SyncPage() {
 
   return (
     <>
-      <Header title="Sync" onBack={app.closeDetail} />
+      <Header title="Sync" />
       <div className="scroll">
         <div className="card">
           <p>Keep a workspace the same on this device and on your computers. They talk to each other directly over your Wi-Fi: nothing is sent over the internet, and no account or server is involved.</p>
@@ -256,7 +256,7 @@ export function SyncPage() {
                       <div><strong>{item.name}</strong><small>{item.here ? `Already on this device${here && here !== item.name ? `, as "${here}"` : ""}.` : same ? `Not on this device yet. A workspace called "${same.name}" is already here.` : "Not on this device yet."}</small></div>
                       <div className="actions">
                         {item.here
-                          ? (here ? <button type="button" className="button" onClick={() => { setBrowsing(null); app.show({ kind: "folder", workspace: here, folder: "" }); }}>Open</button> : null)
+                          ? (here ? <button type="button" className="button" onClick={() => { setBrowsing(null); app.visit(here); }}>Open</button> : null)
                           : same
                             ? <>
                               {shareOf(same.name) ? null : <button type="button" className="button is-main" disabled={!!busy} onClick={() => void join(item, same.name)}>Join it with "{same.name}"</button>}

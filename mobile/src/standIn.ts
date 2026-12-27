@@ -87,11 +87,17 @@ export function standInDevice(store: Pick<Storage, "getItem" | "setItem"> | unde
   const keep = () => { try { store?.setItem(KEY, JSON.stringify(tree)); } catch { /* the preview forgets; nothing real is lost */ } };
   const full = (workspace: string, path: string) => (path ? joinPath(workspace, path) : workspace);
   const hidden = (name: string) => name.startsWith(".");
+  const put = (workspace: string, from: string, to: string) => {
+    if (Object.keys(tree).some((key) => key !== from && key.toLowerCase() === to.toLowerCase())) return fail("There is already something with that name here.");
+    for (const key of Object.keys(tree)) if (isWithin(key, from)) { const item = tree[key]; delete tree[key]; tree[to + key.slice(from.length)] = item; }
+    keep();
+    return Promise.resolve(to.slice(workspace.length + 1));
+  };
   const entry = (workspace: string, key: string): Entry => ({ name: nameOf(key), path: workspace ? key.slice(workspace.length + 1) : key, dir: tree[key].dir, size: tree[key].dir ? 0 : new TextEncoder().encode(tree[key].text).length, modified: tree[key].modified });
   const sorted = (items: Entry[]) => items.sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
   const childrenOf = (workspace: string, folder: string) => sorted(Object.keys(tree).filter((key) => parentOf(key) === full(workspace, folder) && !hidden(nameOf(key))).map((key) => entry(workspace, key)));
   const walk = (workspace: string, folder: string): Entry[] => childrenOf(workspace, folder).flatMap((item) => (item.dir ? [item, ...walk(workspace, item.path)] : [item]));
-  const fail = (message: string) => Promise.reject(new Error(message));
+  const fail = (message: string): Promise<never> => Promise.reject(new Error(message));
 
   // The preview pretends a sync once replaced three files here.
   const aside = { bytes: 188_416, files: 3, days: 30, megabytes: 500, folder: "" };
@@ -119,14 +125,8 @@ export function standInDevice(store: Pick<Storage, "getItem" | "setItem"> | unde
     bytes: async (workspace, path) => new TextEncoder().encode(tree[full(workspace, path)]?.text ?? ""),
     createNote: async (workspace, path, text) => { const key = full(workspace, path); if (nameProblem(nameOf(key))) return fail(nameProblem(nameOf(key))); if (tree[key]) return fail("There is already something with that name here."); tree[key] = { dir: false, text, modified: clock() }; keep(); },
     createFolder: async (workspace, path) => { const key = full(workspace, path); if (nameProblem(nameOf(key))) return fail(nameProblem(nameOf(key))); if (tree[key]) return fail("There is already something with that name here."); tree[key] = { dir: true, text: "", modified: clock() }; keep(); },
-    rename: async (workspace, path, name) => {
-      const from = full(workspace, path), to = joinPath(parentOf(from), name);
-      if (nameProblem(name)) return fail(nameProblem(name));
-      if (to !== from && tree[to]) return fail("There is already something with that name here.");
-      for (const key of Object.keys(tree)) if (isWithin(key, from)) { const item = tree[key]; delete tree[key]; tree[to + key.slice(from.length)] = item; }
-      keep();
-      return to.slice(workspace.length + 1);
-    },
+    rename: async (workspace, path, name) => (nameProblem(name) ? fail(nameProblem(name)) : put(workspace, full(workspace, path), joinPath(parentOf(full(workspace, path)), name))),
+    move: async (workspace, path, folder) => (folder && isWithin(folder, path) ? fail("A folder can't be moved into itself.") : put(workspace, full(workspace, path), joinPath(full(workspace, folder), nameOf(path)))),
     remove: async (workspace, path) => { for (const key of Object.keys(tree)) if (isWithin(key, full(workspace, path))) delete tree[key]; keep(); },
     search: async (workspace, query) => {
       const words = query.toLowerCase().split(/\s+/).filter(Boolean), hits: Hit[] = [];

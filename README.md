@@ -143,34 +143,41 @@ and they are on the same network.
 ## Comet Mobile
 
 Comet for a phone or tablet is a separate app in this repository, in
-`mobile/`. It has five parts, always one tap away (along the bottom of a
-phone, down the side of a tablet):
+`mobile/`. It is one page with a drawer at each side. Swipe right, or press the
+button at the top left, for the workspace: its files as a tree, its favorites
+and tags, and the way to every other part. Swipe left in a note for its outline
+and the links to it and from it. On a tablet the drawers stand beside the page,
+under a row of tabs.
 
-- **Home**: where the app opens. The four other parts, the notes last worked
-  on, sync and settings.
-- **Workspaces**: folders, favorites and pins, search; notes written with the
-  same editor as on a computer (bold, sizes, colours, highlight, headings,
-  lists, tasks); to-do boards with their categories, notes and steps;
-  whiteboards to look over, move about and add to; and a whole workspace as a
-  tree or as a map of its notes and the links between them.
-- **Feeds**: follow a site by its address and read its articles; mark them
-  read, save them. An article is shown as plain text and pictures, never as
-  the page the site wrote.
-- **Calendar**: a month, the events of a day, and the payments of the
-  subscriptions.
-- **Tools**: a calculator, dates, percentages and tax, a unit converter, and
-  subscriptions.
+- **Notes** are written with the same editor as on a computer. A tap on the
+  text starts writing. The row above the keyboard holds what is used most, and
+  two of its buttons take the keyboard's place: **Aa** shapes the text, and the
+  **gamepad** has a pad that moves the caret, a pad that moves or indents the
+  line, and keys for blocks, the selection, or the table the caret is in.
+- **Edgeless**: cards, to-dos, shapes and a pen. A pencil draws at once, and
+  thicker the harder it is pressed; fingers then move the surface.
+- **To-do boards** with their categories, notes and steps, and the **Brain**, a
+  map of the notes of a workspace and the links between them.
+- **Search**, in the bar at the bottom, finds files, words in notes, and things
+  to do. The number beside it shows the pages that are open.
+- **Calendar**, **Feeds** (articles as plain text and pictures, never as the
+  page the site wrote) and **Tools**: a calculator, dates, percentages and tax,
+  a unit converter, and subscriptions.
 
-Each part is found again as it was left. Back is the system's own, or a swipe
-from the left edge. The settings hold the fifteen themes of the desktop app,
+A long press on a file, or its three dots, offers to rename, move, pin or
+delete it. With a keyboard, Ctrl or Cmd with K searches, N makes a note and
+\ shows the drawer. The settings hold the fifteen themes of the desktop app,
 the size of a note's text, and what Comet opens on.
+
+A surface drawn on with a pencil's pressure opens in versions of Comet for the
+computer after 1.1; an older one doesn't open it, and leaves it as it is.
 
 It syncs with Comet on your computers over your own network, with the same
 pairing codes. The events of the calendar, the feeds followed and the
 subscriptions are files of the workspace, so they are the same on every device
 it syncs with; which articles were read or saved is kept on each device.
 
-Not on the phone yet: drawing with the pen, adding pictures, links or files to
+Not on the phone yet: adding pictures, links or files to
 a whiteboard, and making or changing the lines between cards and between
 tasks. What a board made on a computer has of these is shown, and kept when
 the board is changed on the phone.

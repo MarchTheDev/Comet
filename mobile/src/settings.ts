@@ -21,7 +21,7 @@ export const THEMES = [
   { id: "onyx", label: "Onyx", hint: "Deep charcoal", dark: true },
 ] as const;
 export type ThemeId = (typeof THEMES)[number]["id"];
-export type StartPart = "home" | "notes" | "feeds" | "calendar" | "tools";
+export type StartPart = "last" | "home" | "feeds" | "calendar" | "tools";
 export const NOTE_SIZES = [15, 17, 19, 22] as const;
 
 export interface Settings {
@@ -30,25 +30,14 @@ export interface Settings {
   mountain: boolean;
   /** The size of a note's text, in pixels. */
   noteSize: (typeof NOTE_SIZES)[number];
-  /** A note opens ready to be written in, rather than to be read. */
-  writeFirst: boolean;
-  /** The part the app opens in. */
+  /** What the app opens on: the pages that were open last, or one part of it. */
   start: StartPart;
   /** The icons of websites are asked for from the web (the site's name is told to an icon service). */
   iconsOnline: boolean;
-  /** Swiping from the left edge goes back. */
-  swipeBack: boolean;
-  /**
-   * A back button is drawn on a phone. Off by default there: the system's own
-   * back (button or gesture on Android, edge swipe on iPhone/iPad) goes back,
-   * the way it does in every other app. A tablet keeps the button either way,
-   * for a mouse or a keyboard.
-   */
-  showBackButton: boolean;
   /** Pages, sheets and lists move when they appear. Off leaves the reduced-motion behaviour for everyone. */
   animations: boolean;
 }
-export const DEFAULTS: Settings = { theme: "system", mountain: true, noteSize: 17, writeFirst: false, start: "home", iconsOnline: true, swipeBack: true, showBackButton: false, animations: true };
+export const DEFAULTS: Settings = { theme: "system", mountain: true, noteSize: 17, start: "last", iconsOnline: true, animations: true };
 
 const KEY = "comet-mobile:settings";
 /** Where version 0.2 kept the one thing it let be chosen. */
@@ -70,11 +59,8 @@ export function readSettings(store: Store | undefined = storage()): Settings {
     theme: oneOf(THEMES.map((theme) => theme.id), kept.theme, DEFAULTS.theme),
     mountain: flag(kept.mountain, DEFAULTS.mountain),
     noteSize: oneOf(NOTE_SIZES, kept.noteSize, DEFAULTS.noteSize),
-    writeFirst: flag(kept.writeFirst, DEFAULTS.writeFirst),
-    start: oneOf(["home", "notes", "feeds", "calendar", "tools"] as const, kept.start, DEFAULTS.start),
+    start: oneOf(["last", "home", "feeds", "calendar", "tools"] as const, kept.start, DEFAULTS.start),
     iconsOnline: flag(kept.iconsOnline, DEFAULTS.iconsOnline),
-    swipeBack: flag(kept.swipeBack, DEFAULTS.swipeBack),
-    showBackButton: flag(kept.showBackButton, DEFAULTS.showBackButton),
     animations: flag(kept.animations, DEFAULTS.animations),
   };
 }

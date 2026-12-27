@@ -26,14 +26,13 @@ const nameOfTool = (tool: ToolId) => TOOLS.find((item) => item.id === tool)?.nam
 
 export function ToolsPage() {
   const app = useApp();
-  const open = app.nav.detail?.kind === "tool" ? app.nav.detail.tool : "";
   return (
     <>
       <Header title="Tools" large />
       <div className="scroll">
         <div className="tool-grid">
           {TOOLS.map((tool) => (
-            <button key={tool.id} type="button" className={app.wide && open === tool.id ? "tool-card is-selected" : "tool-card"} onClick={() => app.open({ kind: "tool", tool: tool.id })}>
+            <button key={tool.id} type="button" className="tool-card" onClick={() => app.open({ kind: "tool", tool: tool.id })}>
               <Tile tone={tool.tone}>{tool.icon()}</Tile>
               <strong>{tool.name}</strong>
               <span>{tool.line}</span>
@@ -46,11 +45,10 @@ export function ToolsPage() {
 }
 
 export function ToolPage({ tool }: { tool: ToolId }) {
-  const app = useApp();
   if (tool === "subscriptions") return <SubscriptionsTool />;
   return (
     <>
-      <Header title={nameOfTool(tool)} onBack={app.closeDetail} />
+      <Header title={nameOfTool(tool)} />
       <div className="scroll">
         <div className="tool-page">
           {tool === "calculator" ? <Calculator /> : tool === "dates" ? <Dates /> : tool === "percent" ? <Percent /> : <Converter />}

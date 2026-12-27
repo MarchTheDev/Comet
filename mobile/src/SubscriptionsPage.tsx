@@ -14,8 +14,8 @@ import { useApp } from "./App";
 import { SiteIcon } from "./SiteIcon";
 import type { Device } from "./device";
 import { Icon } from "./icons";
-import { NoWorkspace, WorkspaceChoice } from "./ListPages";
-import { ConfirmSheet, Empty, Fab, Header, SelectField, Sheet, TextField } from "./ui";
+import { NoWorkspace } from "./marks";
+import { ConfirmSheet, Empty, Header, IconButton, SelectField, Sheet, TextField } from "./ui";
 
 const FILE = `${SUBSCRIPTIONS_FOLDER}/${SUBSCRIPTIONS_FILE}`;
 /** The list of a workspace. A file that is not there is an empty list; one Comet did not write is reported, never written over. */
@@ -64,8 +64,10 @@ export function SubscriptionsTool() {
   const totals = list ? subscriptionTotals(list) : [];
   return (
     <>
-      <Header title="Subscriptions" onBack={app.closeDetail}><WorkspaceChoice /></Header>
-      <div className="scroll has-fab">
+      <Header title="Subscriptions" subtitle={workspace}>
+        {workspace && list !== null && !problem ? <IconButton label="Add a subscription" onClick={() => setSheet({ kind: "edit", item: blankSubscription(today, lastCurrency), fresh: true })}>{Icon.plus()}</IconButton> : null}
+      </Header>
+      <div className="scroll">
         {!workspace ? <NoWorkspace what="Subscriptions" /> : list === null ? null : (
           <div className="tool-page">
             {problem ? <p className="problem" role="alert">{problem}</p> : null}
@@ -102,7 +104,6 @@ export function SubscriptionsTool() {
           </div>
         )}
       </div>
-      {workspace && list !== null && !problem ? <Fab label="Add a subscription" onClick={() => setSheet({ kind: "edit", item: blankSubscription(today, lastCurrency), fresh: true })}>{Icon.plus()}</Fab> : null}
       {sheet?.kind === "edit" ? (
         <SubscriptionSheet item={sheet.item} fresh={sheet.fresh} onClose={() => setSheet(null)} onDelete={() => setSheet({ kind: "delete", item: sheet.item })}
           save={(item) => change((held) => (held.some((known) => known.id === item.id) ? held.map((known) => (known.id === item.id ? item : known)) : [...held, item]))} />

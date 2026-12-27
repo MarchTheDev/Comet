@@ -795,7 +795,8 @@ class TriggerPopup {
     // so the shared code never reaches for a page of its own.
     const view = this.ownerDocument().defaultView;
     const innerWidth = view?.innerWidth ?? 1024;
-    const innerHeight = view?.innerHeight ?? 768;
+    // Over an iPhone's keyboard the window reaches further than can be seen.
+    const innerHeight = view?.visualViewport?.height ?? view?.innerHeight ?? 768;
     const left = Math.max(8, Math.min(coords.left, innerWidth - width * scale - 8)) / scale;
     let top = (coords.bottom + 6) / scale;
     if ((coords.bottom + 6 + height * scale) > innerHeight - 8) top = Math.max(8 / scale, (coords.top - height * scale - 6) / scale);

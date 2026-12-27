@@ -1,85 +1,99 @@
 /**
  * Where the person is in the app.
  *
- * There are two kinds of place: lists (the workspaces, a folder, a search),
- * which stack up as one goes deeper, and one thing looked at (a file, the
- * sync page, the settings). A phone shows one of them at a time, the thing
- * looked at lying over the lists; a tablet shows the lists on the left and
- * the thing on the right, so going into another folder leaves the open note
- * where it is.
- *
- * Every step forward is also a step in the window's history, so the system's
- * own way of going back (the back button or gesture on Android) takes one
- * step back here, and leaves the app when there is nothing left to go back to.
- * From the first page of another part of the app it leads home first.
- *
- * Home is the first part: a page that says what there is and leads to the
- * rest. The workspaces, the feeds, the calendar and the tools are parts of
- * their own, each of which is found again as it was left.
+ * One thing is looked at a time: a note, a board, the calendar, the settings.
+ * What is open at once is kept as tabs, and the way that led here as a trail
+ * that can be walked back and forward, as in a browser. The place on the trail
+ * is also written in the window's own history (App.tsx), so the system's way
+ * of going back takes the same step.
  */
 import { isWithin } from "./paths";
 
-export type Tab = "home" | "notes" | "feeds" | "calendar" | "tools";
 export type ToolId = "calculator" | "dates" | "percent" | "units" | "subscriptions";
-export type ListRoute =
-  | { kind: "home" }
-  | { kind: "workspaces" } | { kind: "folder"; workspace: string; folder: string } | { kind: "search"; workspace: string }
-  /** A whole workspace at once: as a tree of its folders, or as a map of its notes and the links between them. */
-  | { kind: "tree"; workspace: string } | { kind: "brain"; workspace: string }
+export type Route =
+  | { kind: "home" } | { kind: "workspaces" } | { kind: "calendar" } | { kind: "tools" } | { kind: "sync" } | { kind: "settings" }
+  | { kind: "file"; workspace: string; path: string }
+  /** A workspace as a map of its notes and the links between them. */
+  | { kind: "brain"; workspace: string }
   /** The feeds of the chosen workspace, and the articles of one of them ("" for all of them, "saved" for the saved ones). */
-  | { kind: "feeds" } | { kind: "articles"; feed: string }
-  | { kind: "calendar" } | { kind: "tools" };
-export type DetailRoute = { kind: "file"; workspace: string; path: string } | { kind: "sync" } | { kind: "settings" } | { kind: "article"; id: string } | { kind: "tool"; tool: ToolId };
-export interface Nav { lists: ListRoute[]; detail: DetailRoute | null }
-
-/** The app has five parts, each with a first page of its own. Which part one is in is told by the first list. */
-export const TAB_ROOTS: Record<Tab, ListRoute> = { home: { kind: "home" }, notes: { kind: "workspaces" }, feeds: { kind: "feeds" }, calendar: { kind: "calendar" }, tools: { kind: "tools" } };
-export function tabOf(nav: Nav): Tab {
-  const first = nav.lists[0]?.kind;
-  return first === "home" || first === "feeds" || first === "calendar" || first === "tools" ? first : "notes";
+  | { kind: "feeds" } | { kind: "articles"; feed: string } | { kind: "article"; id: string }
+  | { kind: "tool"; tool: ToolId };
+/** A page, with a number that stays the same when its file gets another name. */
+export interface Place { id: number; route: Route }
+export interface Nav {
+  tabs: Place[];
+  /** The tab that is seen. */
+  tab: number;
+  trail: Place[];
+  /** Where on the trail the person is. */
+  at: number;
 }
-/** The first page of a part, with nothing open. */
-export const atTab = (tab: Tab): Nav => ({ lists: [TAB_ROOTS[tab]], detail: null });
 
-export const START: Nav = { lists: [{ kind: "home" }], detail: null };
-/** How many steps back there are. */
-export const depth = (nav: Nav) => nav.lists.length - 1 + (nav.detail ? 1 : 0);
-export const topList = (nav: Nav) => nav.lists[nav.lists.length - 1];
-
-export const pushList = (nav: Nav, route: ListRoute): Nav => ({ lists: [...nav.lists, route], detail: nav.detail });
-/** Open something to look at. Says whether that was a step forward (nothing was open) or took the place of what was open. */
-export const openDetail = (nav: Nav, route: DetailRoute): { nav: Nav; step: boolean } => ({ nav: { lists: nav.lists, detail: route }, step: nav.detail === null });
-
-/** One step back. On a phone the thing looked at is closed first, because it is what is seen; on a tablet the lists go back first and the open thing stays until last. */
-export function back(nav: Nav, wide: boolean): Nav {
-  if (nav.detail && (!wide || nav.lists.length === 1)) return { lists: nav.lists, detail: null };
-  if (nav.lists.length > 1) return { lists: nav.lists.slice(0, -1), detail: nav.detail };
-  // from the first page of another part, back leads home; from home, out of the app
-  return tabOf(nav) === "home" ? nav : START;
+let count = 0;
+const placed = (route: Route): Place => ({ id: ++count, route });
+export const same = (a: Route, b: Route) => {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof Route>;
+  return [...keys].every((key) => a[key] === b[key]);
+};
+/** The app as it opens: with these tabs, the one at `tab` seen. */
+export function begin(routes: readonly Route[] = [], tab = 0): Nav {
+  const tabs = (routes.length ? routes : [{ kind: "home" } as Route]).map(placed);
+  const seen = tabs[tab] ? tab : 0;
+  return { tabs, tab: seen, trail: [tabs[seen]], at: 0 };
 }
-/** How many steps of the window's history lead here: the steps back, and one more in a part other than the first. */
-export const historySteps = (nav: Nav) => depth(nav) + (tabOf(nav) === "home" ? 0 : 1);
+export const here = (nav: Nav): Route => nav.tabs[nav.tab].route;
+
+/** Show a place: in the tab that has it, else in the place of what is seen, or in a tab of its own. */
+function seen(nav: Nav, place: Place, fresh: boolean): Pick<Nav, "tabs" | "tab"> {
+  const found = nav.tabs.findIndex((tab) => tab.id === place.id);
+  if (found >= 0) return { tabs: nav.tabs, tab: found };
+  return fresh ? { tabs: [...nav.tabs, place], tab: nav.tabs.length } : { tabs: nav.tabs.map((tab, index) => (index === nav.tab ? place : tab)), tab: nav.tab };
+}
+/** Open something: a step forward, unless it is what is seen already (then the same `nav` is given back). */
+export function open(nav: Nav, route: Route, fresh = false): Nav {
+  if (same(here(nav), route)) return nav;
+  const place = [...nav.tabs, ...nav.trail].find((known) => same(known.route, route)) ?? placed(route);
+  return { ...seen(nav, place, fresh), trail: [...nav.trail.slice(0, nav.at + 1), place], at: nav.at + 1 };
+}
+/** Go to a step of the trail. */
+export function stepTo(nav: Nav, at: number): Nav {
+  const to = Math.max(0, Math.min(nav.trail.length - 1, at));
+  return to === nav.at ? nav : { ...nav, ...seen(nav, nav.trail[to], false), at: to };
+}
+/** Close a tab. When it is the one seen, its neighbour is; when it was the last, home is. The trail stays. */
+export function closeTab(nav: Nav, index: number): Nav {
+  const tabs = nav.tabs.filter((_, at) => at !== index);
+  if (index !== nav.tab) return { ...nav, tabs, tab: nav.tab - (index < nav.tab ? 1 : 0) };
+  if (!tabs.length) tabs.push(placed({ kind: "home" }));
+  const tab = Math.min(index, tabs.length - 1);
+  return { tabs, tab, trail: [...nav.trail.slice(0, nav.at + 1), tabs[tab]], at: nav.at + 1 };
+}
 
 const moved = (path: string, from: string, to: string) => (path === from ? to : `${to}${path.slice(from.length)}`);
-/** The same places after a file or folder of a workspace got another name. */
+/** The same places after a file or folder of a workspace got another name or another folder. */
 export function afterRename(nav: Nav, workspace: string, from: string, to: string): Nav {
-  return {
-    lists: nav.lists.map((route) => (route.kind === "folder" && route.workspace === workspace && route.folder !== "" && isWithin(route.folder, from) ? { ...route, folder: moved(route.folder, from, to) } : route)),
-    detail: nav.detail?.kind === "file" && nav.detail.workspace === workspace && isWithin(nav.detail.path, from) ? { ...nav.detail, path: moved(nav.detail.path, from, to) } : nav.detail,
-  };
+  const over = (place: Place): Place => (place.route.kind === "file" && place.route.workspace === workspace && isWithin(place.route.path, from) ? { ...place, route: { ...place.route, path: moved(place.route.path, from, to) } } : place);
+  return { ...nav, tabs: nav.tabs.map(over), trail: nav.trail.map(over) };
 }
 /** Is this place gone once that file or folder (or, with no path, the whole workspace) is removed? */
-export function goneWith(route: ListRoute | DetailRoute, workspace: string, path: string): boolean {
+export function goneWith(route: Route, workspace: string, path: string): boolean {
   if (!("workspace" in route) || route.workspace !== workspace) return false;
-  if (path === "") return true;
-  if (route.kind === "folder") return route.folder !== "" && isWithin(route.folder, path);
-  if (route.kind === "file") return isWithin(route.path, path);
-  return false;
+  return path === "" || (route.kind === "file" && isWithin(route.path, path));
 }
-
-/** The same places without those that are gone: the lists up to the first one gone, and what is open unless it is gone. */
-export function without(nav: Nav, gone: (route: ListRoute | DetailRoute) => boolean): Nav {
-  const first = nav.lists.findIndex(gone);
-  // the first page of a part is never gone
-  return { lists: first <= 0 ? (first === 0 ? nav.lists.slice(0, 1) : nav.lists) : nav.lists.slice(0, first), detail: nav.detail && gone(nav.detail) ? null : nav.detail };
+/** The same without what is gone. Two steps of the trail that now lead to the same place are one. */
+export function without(nav: Nav, gone: (route: Route) => boolean): Nav {
+  if (![...nav.tabs, ...nav.trail].some((place) => gone(place.route))) return nav;
+  const trail: Place[] = [];
+  let at = 0;
+  nav.trail.forEach((place, index) => {
+    if (!gone(place.route) && trail[trail.length - 1]?.id !== place.id) trail.push(place);
+    if (index === nav.at) at = Math.max(0, trail.length - 1);
+  });
+  if (!trail.length) trail.push(placed({ kind: "home" }));
+  const left = nav.tabs.filter((tab) => !gone(tab.route));
+  const kept = left.findIndex((tab) => tab.id === nav.tabs[nav.tab].id);
+  if (kept >= 0) return { tabs: left, tab: kept, trail, at };
+  // What was seen is gone: the step before it is seen, in its tab or in the one that was closed.
+  const place = trail[at], known = left.findIndex((tab) => tab.id === place.id);
+  return known >= 0 ? { tabs: left, tab: known, trail, at } : { tabs: [...left, place], tab: left.length, trail, at };
 }

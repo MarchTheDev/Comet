@@ -11,12 +11,19 @@ followSystem();
 // the part that can be seen, so the line being typed and the bar under a note stay above the keyboard.
 const seen = window.visualViewport;
 if (seen) {
+  // How high the page is without a keyboard, at this width: an Android phone makes the window itself smaller for one.
+  let tall = 0, width = 0;
   const fit = () => {
     // zoomed in with two fingers, the part seen is smaller for another reason: the app keeps its size
     if (Math.abs(seen.scale - 1) > 0.01) return;
     document.documentElement.style.setProperty("--seen-height", `${Math.round(seen.height)}px`);
     // with the keyboard up, the home indicator's room is under the keyboard and need not be kept
-    document.documentElement.classList.toggle("keyboard-up", window.innerHeight - seen.height > 120);
+    if (width !== seen.width) { width = seen.width; tall = 0; }
+    tall = Math.max(tall, seen.height);
+    const typing = document.activeElement?.matches("input, textarea, [contenteditable=true]") ?? false, keyboard = Math.max(window.innerHeight, typing ? tall : 0) - seen.height;
+    document.documentElement.classList.toggle("keyboard-up", keyboard > 120);
+    // What takes the keyboard's place in a note is as high as the keyboard, so nothing jumps.
+    if (keyboard > 120) document.documentElement.style.setProperty("--keys", `${Math.round(Math.max(240, Math.min(380, keyboard - 50)))}px`);
     if (seen.offsetTop) window.scrollTo(0, 0);
   };
   seen.addEventListener("resize", fit);

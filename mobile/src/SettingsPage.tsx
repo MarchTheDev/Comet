@@ -23,7 +23,7 @@ export const THEME_LOOKS: Record<string, [string, string, string, string]> = {
   onyx: ["#050505", "#0e0e0e", "#e9e6df", "#d8cfbc"],
 };
 
-const STARTS: ReadonlyArray<{ id: StartPart; label: string }> = [{ id: "home", label: "Home" }, { id: "notes", label: "Workspaces" }, { id: "feeds", label: "Feeds" }, { id: "calendar", label: "Calendar" }, { id: "tools", label: "Tools" }];
+const STARTS: ReadonlyArray<{ id: StartPart; label: string }> = [{ id: "last", label: "What was open last" }, { id: "home", label: "Home" }, { id: "feeds", label: "Feeds" }, { id: "calendar", label: "Calendar" }, { id: "tools", label: "Tools" }];
 
 export function SettingsPage() {
   const app = useApp();
@@ -32,7 +32,7 @@ export function SettingsPage() {
   const apple = /iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent);
   return (
     <>
-      <Header title="Settings" onBack={app.closeDetail} />
+      <Header title="Settings" />
       <div className="scroll">
         <h2 className="section">Theme</h2>
         <div className="themes" role="radiogroup" aria-label="Theme">
@@ -64,15 +64,12 @@ export function SettingsPage() {
             </div>
             <p className="size-sample" style={{ fontSize: settings.noteSize }}>A note reads like this.</p>
           </div>
-          <div className="setting"><div><strong>Open notes ready to write</strong><small>Otherwise a note opens to be read, and "Edit" lets you write. An empty note always opens ready to write.</small></div><Switch label="Open notes ready to write" on={settings.writeFirst} onChange={(writeFirst) => set({ writeFirst })} /></div>
         </div>
 
-        <h2 className="section">Icons and moving about</h2>
+        <h2 className="section">Icons and movement</h2>
         <div className="card">
           <div className="setting"><div><strong>Icons of websites</strong><small>Feeds and subscriptions show the icon of their site. To get it, the name of the site (nothing else) is sent to an icon service. Off, they show a letter; the logos of well-known brands are part of the app and need no connection.</small></div><Switch label="Icons of websites" on={settings.iconsOnline} onChange={(iconsOnline) => set({ iconsOnline })} /></div>
-          <div className="setting"><div><strong>Swipe from the left edge to go back</strong><small>{apple ? "As in other apps on an iPhone or iPad. The page follows your finger, like theirs." : "Android's own back gesture and button work either way; this adds the iPhone's edge swipe too."}</small></div><Switch label="Swipe from the left edge to go back" on={settings.swipeBack} onChange={(swipeBack) => set({ swipeBack })} /></div>
-          <div className="setting"><div><strong>Show a back button</strong><small>Off on a phone, so going back is the system's own gesture or button, as in other apps. On a tablet the button is always there. Turn this on to bring the arrow back on a phone too.</small></div><Switch label="Show a back button" on={settings.showBackButton} onChange={(showBackButton) => set({ showBackButton })} /></div>
-          <div className="setting"><div><strong>Animations</strong><small>Pages slide and fade as you move about, and sheets rise from the bottom. Off leaves every movement out, whatever the system setting says.</small></div><Switch label="Animations" on={settings.animations} onChange={(animations) => set({ animations })} /></div>
+          <div className="setting"><div><strong>Animations</strong><small>Pages fade in, and drawers and sheets glide. Off leaves every movement out, whatever the system setting says.</small></div><Switch label="Animations" on={settings.animations} onChange={(animations) => set({ animations })} /></div>
         </div>
 
         <h2 className="section">Where your files are</h2>
@@ -88,7 +85,7 @@ export function SettingsPage() {
         <h2 className="section">About</h2>
         <div className="card">
           <p><strong>Comet Mobile {APP_VERSION}</strong></p>
-          <p className="hint">Notes, to-do boards and whiteboards; folders, favorites and pins, search, a tree and a map of each workspace; the feeds you follow; the calendar; the calculator, dates, percentages, units and subscriptions; and sync with Comet on your computers over your own network.</p>
+          <p className="hint">Notes with a gamepad for moving about in them, to-do boards, and edgeless boards to draw on with a pencil; folders, favorites, tags and pins, search, and a map of each workspace; the feeds you follow; the calendar; the calculator, dates, percentages, units and subscriptions; and sync with Comet on your computers over your own network.</p>
         </div>
       </div>
     </>

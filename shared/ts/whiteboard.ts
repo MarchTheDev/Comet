@@ -78,12 +78,14 @@ export interface WhiteboardStroke {
   id: string;
   color: string;
   width: number;
-  points: { x: number; y: number }[];
+  points: WhiteboardStrokePoint[];
 }
+/** `p`: how hard the pencil was pressed there, 0 to 1. A stroke of a mouse or a finger has none. */
+export interface WhiteboardStrokePoint { x: number; y: number; p?: number }
 
 export interface WhiteboardDocument {
   format: "comet-whiteboard";
-  version: 2 | 3 | 4 | 5 | 6;
+  version: 2 | 3 | 4 | 5 | 6 | 7;
   items: WhiteboardItem[];
   connections: WhiteboardConnection[];
   strokes: WhiteboardStroke[];
@@ -113,9 +115,11 @@ export const newWhiteboardLink = (url: string, showEmbed = true): WhiteboardLink
 // Version 5 adds custom card titles, multi-item whiteboard to-dos, and link cards.
 // Version 6 adds file cards: a file of the workspace shown on the board. The
 // card's text is the file's place in the workspace ("Notes/Plan.md").
+// Version 7 adds how hard a pencil was pressed along a stroke.
 // Older builds refuse versions they cannot faithfully preserve instead of losing data.
 export const serializeWhiteboard = (board: WhiteboardDocument): string => {
-  const needsV6 = board.version === 6 || board.items.some((item) => item.type === "file");
+  const needsV7 = board.version === 7 || board.strokes.some((stroke) => stroke.points.some((point) => point.p !== undefined));
+  const needsV6 = needsV7 || board.version === 6 || board.items.some((item) => item.type === "file");
   const needsV5 =
     needsV6 ||
     board.version === 5 ||
@@ -134,7 +138,7 @@ export const serializeWhiteboard = (board: WhiteboardDocument): string => {
     needsV4 ||
     board.version === 3 ||
     board.items.some((item) => item.type === "shape" && (item.width < 160 || item.height < 110));
-  const version: WhiteboardDocument["version"] = needsV6 ? 6 : needsV5 ? 5 : needsV4 ? 4 : needsV3 ? 3 : 2;
+  const version: WhiteboardDocument["version"] = needsV7 ? 7 : needsV6 ? 6 : needsV5 ? 5 : needsV4 ? 4 : needsV3 ? 3 : 2;
   const items = board.items.map(({ filled, title, todos, links, view, ...item }) => {
     const out: Record<string, unknown> = { ...item };
     if (item.type === "file") out.view = view === "preview" ? "preview" : "icon";
@@ -225,7 +229,8 @@ export function parseWhiteboard(text: string): WhiteboardDocument | null {
         root.version !== 3 &&
         root.version !== 4 &&
         root.version !== 5 &&
-        root.version !== 6)
+        root.version !== 6 &&
+        root.version !== 7)
     ) {
       return null;
     }
@@ -433,7 +438,9 @@ export function parseWhiteboard(text: string): WhiteboardDocument | null {
           return null;
         }
         for (const p of stroke.points) {
-          if (!object(p) || !exact(p, ["x", "y"]) || !position(p.x) || !position(p.y)) return null;
+          if (!object(p) || !position(p.x) || !position(p.y)) return null;
+          const pressed = ver >= 7 && "p" in p;
+          if (!exact(p, pressed ? ["x", "y", "p"] : ["x", "y"]) || (pressed && !(typeof p.p === "number" && p.p >= 0 && p.p <= 1))) return null;
         }
         strokeIds.add(stroke.id);
         strokes.push(stroke as unknown as WhiteboardStroke);
@@ -442,7 +449,7 @@ export function parseWhiteboard(text: string): WhiteboardDocument | null {
 
     return {
       format: "comet-whiteboard",
-      version: ver === 6 ? 6 : ver === 5 ? 5 : ver === 4 ? 4 : ver === 3 ? 3 : 2,
+      version: ver === 7 ? 7 : ver === 6 ? 6 : ver === 5 ? 5 : ver === 4 ? 4 : ver === 3 ? 3 : 2,
       items,
       connections: root.connections as unknown as WhiteboardConnection[],
       strokes,
@@ -480,7 +487,7 @@ export function copyOfItems(from: Pick<WhiteboardDocument, "items" | "connection
   return {
     items: from.items.map((item) => ({ ...item, id: ids.get(item.id)!, x: item.x + shift.x, y: item.y + shift.y })),
     connections: from.connections.map((edge) => ({ ...edge, from: ids.get(edge.from)!, to: ids.get(edge.to)! })),
-    strokes: from.strokes.map((stroke) => ({ ...stroke, id: todoId(), points: stroke.points.map((p) => ({ x: p.x + shift.x, y: p.y + shift.y })) })),
+    strokes: from.strokes.map((stroke) => ({ ...stroke, id: todoId(), points: stroke.points.map((p) => ({ ...p, x: p.x + shift.x, y: p.y + shift.y })) })),
   };
 }
 
@@ -493,4 +500,26 @@ export function boardRoom(view: { left: number; top: number; width: number; heig
   const scale = zoom > 0 ? zoom : 1;
   const reach = (start: number, length: number) => Math.min(TODO_MAX_COORD, Math.ceil((start + Math.max(length, 400) * 2) / scale));
   return { width: reach(view.left, view.width), height: reach(view.top, view.height) };
+}
+
+/**
+ * The outline of a stroke a pencil was pressed on, to be filled with its
+ * colour: thin where it was pressed lightly, thick where it was pressed hard.
+ * It is a dot for each point and a band between two, one after the other, so
+ * the outline of a stroke that grows only grows at its end. Null for a stroke
+ * without pressure, which is one line of its width.
+ */
+export function strokeOutline(stroke: Pick<WhiteboardStroke, "width" | "points">): string | null {
+  if (!stroke.points.some((point) => point.p !== undefined)) return null;
+  const n = (value: number) => Math.round(value * 100) / 100;
+  const radius = (point: WhiteboardStrokePoint) => (stroke.width * (0.3 + 1.2 * (point.p ?? 0.5))) / 2;
+  return stroke.points.map((point, index) => {
+    const r = radius(point), dot = `M${n(point.x - r)} ${n(point.y)}a${n(r)} ${n(r)} 0 1 0 ${n(2 * r)} 0a${n(r)} ${n(r)} 0 1 0 ${n(-2 * r)} 0z`;
+    const last = stroke.points[index - 1], length = last ? Math.hypot(point.x - last.x, point.y - last.y) : 0;
+    if (!length) return dot;
+    // Every piece is drawn the same way round, so where two lie over each other nothing is cut out.
+    const across = { x: (point.y - last.y) / length, y: (last.x - point.x) / length }, before = radius(last);
+    const corner = (at: WhiteboardStrokePoint, by: number) => `${n(at.x + across.x * by)} ${n(at.y + across.y * by)}`;
+    return `${dot}M${corner(last, before)}L${corner(last, -before)}L${corner(point, -r)}L${corner(point, r)}z`;
+  }).join("");
 }

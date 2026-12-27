@@ -1,21 +1,19 @@
 /** One file, opened: a note to read and write, a to-do board, a whiteboard, a picture to look at, or a word about a file the app can't open. */
-import { useCallback, useEffect, useState } from "react";
-import { countWords } from "../../shared/ts/markdown";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApp } from "./App";
-import { Icon } from "./icons";
-import { DeleteSheet, RenameSheet, useMarks } from "./ListPages";
+import { Icon, More as Art } from "./icons";
+import { EntrySheet } from "./marks";
 import { NoteEditor } from "./NoteEditor";
 import { pictureInWorkspace } from "./NoteView";
-import { marksOf } from "./organization";
-import { fileKind, imageType, kindLabel, nameOf, noteRelativeHref, parentOf, shownTitle, sizeText, titleOf } from "./paths";
+import { fileKind, imageType, kindLabel, nameOf, nameProblem, noteRelativeHref, parentOf, shownTitle, sizeText, titleOf } from "./paths";
 import { SpreadsheetPage } from "./SpreadsheetPage";
 import type { MentionItem } from "../../shared/ts/triggerMenus";
 import { TodoPage } from "./TodoPage";
-import { ChoiceSheet, Empty, Header, IconButton, Sheet } from "./ui";
+import { Empty, Header, IconButton, Sheet } from "./ui";
 import { useFile } from "./useFile";
 import { WhiteboardPage } from "./WhiteboardPage";
 
-type Sheets = { kind: "more" | "rename" | "delete" } | { kind: "link"; address: string } | null;
+type Sheets = { kind: "more" } | { kind: "link"; address: string } | null;
 
 /** Where a link in a file leads: to a file of the workspace, or to an address that can only be copied. */
 export function linkTarget(notePath: string, address: string, known: ReadonlySet<string>): { file: string } | { address: string } {
@@ -24,21 +22,49 @@ export function linkTarget(notePath: string, address: string, known: ReadonlySet
   return { address };
 }
 
+/** The name of a note, written above it as its title. Leaving it, or pressing Enter, gives the file that name. */
+function Title({ workspace, path, rename, fresh, onEnter }: { workspace: string; path: string; rename: (name: string) => Promise<void>; fresh: boolean; onEnter: () => void }) {
+  const app = useApp();
+  const title = shownTitle(path), ending = nameOf(path).slice(title.length);
+  const [name, setName] = useState(title);
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => setName(title), [title]);
+  useLayoutEffect(() => { const box = field.current; if (box) { box.style.height = "auto"; box.style.height = `${box.scrollHeight}px`; } }, [name, app.settings.noteSize, app.wide]);
+  // A note that was just made is named first.
+  useEffect(() => { if (fresh) { field.current?.focus(); field.current?.select(); } }, [fresh]);
+  const settle = async () => {
+    const wanted = name.trim();
+    if (!wanted || wanted === title) { setName(title); return; }
+    const wrong = nameProblem(wanted + ending);
+    try { if (wrong) throw new Error(wrong); await rename(wanted + ending); } catch (error) { setName(title); app.say(error instanceof Error ? error.message : "It couldn't be given that name."); }
+  };
+  return (
+    <textarea ref={field} className="note-title" rows={1} value={name} aria-label={`Name of the note, in ${workspace}`} autoCapitalize="sentences" autoComplete="off" spellCheck={false} enterKeyHint="next"
+      onChange={(event) => setName(event.target.value.replace(/\n/g, " "))} onBlur={() => void settle()}
+      onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); onEnter(); } if (event.key === "Escape") { setName(title); event.currentTarget.blur(); } }} />
+  );
+}
+
 export function FilePage({ workspace, path }: { workspace: string; path: string }) {
   const app = useApp();
   const { device } = app;
   const kind = fileKind(path);
   const board = kind === "todo" || kind === "whiteboard";
   const writable = kind === "note" || kind === "text";
-  const marks = useMarks(workspace);
-  const mine = marksOf(marks.records, path);
   const [sheet, setSheet] = useState<Sheets>(null);
   const file = useFile(workspace, path, writable || board);
-  const { text, problem: fileProblem } = file;
-  // A note with nothing in it yet is there to be written; otherwise a note opens the way the settings say.
-  const [writing, setWriting] = useState(app.settings.writeFirst);
-  const [opened, setOpened] = useState(false);
-  useEffect(() => { if (text !== null && !opened) { setOpened(true); if (!text.trim()) setWriting(true); } }, [text, opened]);
+  const { text, problem: fileProblem, save } = file;
+  // A note with nothing in it yet is there to be written; any other opens to be read, and a tap on its text begins writing.
+  const [first, setFirst] = useState<string | null>(null);
+  if (text !== null && first === null) setFirst(text);
+  const [chosen, setWriting] = useState<boolean | null>(null);
+  const writing = chosen ?? (first !== null && !first.trim());
+  const fresh = first === "" && /^Untitled( \d+)?$/.test(titleOf(path));
+  const write = useCallback((next: boolean) => { if (!next) void save(); setWriting(next); }, [save]);
+  // The bar at the bottom of a phone makes room for the one a note is written with.
+  useEffect(() => { document.documentElement.classList.toggle("is-writing", writing && writable); return () => document.documentElement.classList.remove("is-writing"); }, [writing, writable]);
+  useEffect(() => { if (writable && text !== null) app.live.current = { path, text }; }, [app.live, writable, path, text]);
+  useEffect(() => { const { live } = app; return () => { live.current = null; }; }, [app.live]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- a picture, or a file that is only named ------------------------------------------------------------------------
   const [picture, setPicture] = useState("");
@@ -95,13 +121,15 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
   }, [app, device, workspace, path]);
 
   const title = shownTitle(path);
-  const words = text === null ? 0 : countWords(text);
   const state = file.saving === "failed" ? "Couldn't save. Comet tries again at the next change." : file.saving === "waiting" ? "Saving…" : "Saved";
+  const named = writable && text !== null && !problem;
+  const head = named ? <Title workspace={workspace} path={path} fresh={fresh} onEnter={() => { setWriting(true); (document.activeElement as HTMLElement | null)?.blur(); if (writing) document.querySelector<HTMLElement>(".stage .note-rich, .stage .note-editor")?.focus(); }}
+    rename={async (name) => app.renamed(workspace, path, await file.move(() => device.rename(workspace, path, name)))} /> : null;
   return (
     <>
-      <Header title={title} subtitle={[workspace, ...parentOf(path).split("/").filter(Boolean)].join(" › ")} onBack={app.closeDetail}>
-        {problem ? null : <IconButton label={mine.favorite ? "Remove from favorites" : "Add to favorites"} active={mine.favorite} onClick={() => marks.change(path, { favorite: !mine.favorite })}>{Icon.star(mine.favorite)}</IconButton>}
-        {writable && text !== null && !problem ? <IconButton label={writing ? "Done" : "Edit"} active={writing} onClick={() => { if (writing) void file.save(); setWriting(!writing); }}>{writing ? Icon.check() : Icon.edit()}</IconButton> : null}
+      <Header title={title} subtitle={[workspace, ...parentOf(path).split("/").filter(Boolean)].join(" › ")} quiet={named}>
+        {named ? <IconButton label={writing ? "Done" : "Edit"} active={writing} onClick={() => write(!writing)}>{writing ? Icon.check() : Icon.edit()}</IconButton> : null}
+        {named && kind === "note" && !app.wide ? <IconButton label="Outline and links" onClick={() => app.toggleSide("right")}>{Art.list()}</IconButton> : null}
         {problem ? null : <IconButton label="More" onClick={() => setSheet({ kind: "more" })}>{Icon.more()}</IconButton>}
       </Header>
       {problem === "missing" ? <div className="scroll"><Empty title="This file is no longer here" text="It was removed or renamed, here or on another device." /></div>
@@ -109,15 +137,18 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
         : writable ? (
           text === null ? <div className="scroll" /> : (
             <>
-              <div className="scroll note-scroll">
-                {kind === "note"
-                  ? <NoteEditor text={text} revision={file.revision} path={path} writing={writing} label={`Text of ${title}`} onChange={file.change} onLink={follow} loadPicture={loadPicture} mentions={mentions} />
-                  : writing
-                    // Nothing is written into an empty file for the person: no words stand where theirs will.
-                    ? <textarea className="note-editor" value={text} onChange={(event) => file.change(event.target.value)} onBlur={() => void file.save()} autoCapitalize="sentences" spellCheck aria-label={`Text of ${title}`} />
-                    : <pre className="note-plain">{text}</pre>}
-              </div>
-              <footer className="note-foot"><span>{words === 1 ? "1 word" : `${words} words`}</span><span className={file.saving === "failed" ? "is-failed" : undefined} role="status">{state}</span></footer>
+              {kind === "note"
+                ? <NoteEditor text={text} revision={file.revision} path={path} writing={writing} onWriting={write} head={head} label={`Text of ${title}`} onChange={file.change} onLink={follow} loadPicture={loadPicture} mentions={mentions} />
+                : (
+                  <div className="scroll note-scroll">
+                    {head}
+                    {writing
+                      // Nothing is written into an empty file for the person: no words stand where theirs will.
+                      ? <textarea className="note-editor" value={text} onChange={(event) => file.change(event.target.value)} onBlur={() => void file.save()} autoCapitalize="sentences" spellCheck aria-label={`Text of ${title}`} />
+                      : <pre className="note-plain">{text}</pre>}
+                  </div>
+                )}
+              <p className={file.saving === "failed" ? "save-state is-failed" : "save-state"} role="status">{state}</p>
             </>
           )
         ) : kind === "todo" ? (text === null ? <div className="scroll" /> : <TodoPage text={text} revision={file.revision} onChange={file.change} state={state} failed={file.saving === "failed"} />)
@@ -133,15 +164,7 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
             </Empty>
           </div>
         )}
-      {sheet?.kind === "more" ? (
-        <ChoiceSheet title={nameOf(path)} onClose={() => setSheet(null)} choices={[
-          { label: mine.pinned ? "Unpin" : "Pin to the top", icon: Icon.pin(), run: () => marks.change(path, { pinned: !mine.pinned }) },
-          { label: "Rename", icon: Icon.edit(), run: () => setSheet({ kind: "rename" }) },
-          { label: "Delete", icon: Icon.close(), danger: true, run: () => setSheet({ kind: "delete" }) },
-        ]} />
-      ) : null}
-      {sheet?.kind === "rename" ? <RenameSheet workspace={workspace} entry={{ path, dir: false }} onClose={() => setSheet(null)} before={file.save} /> : null}
-      {sheet?.kind === "delete" ? <DeleteSheet workspace={workspace} entry={{ path, dir: false }} onClose={() => setSheet(null)} before={file.discard} /> : null}
+      {sheet?.kind === "more" ? <EntrySheet workspace={workspace} entry={{ path, dir: false }} onClose={() => setSheet(null)} through={file.move} discard={file.discard} /> : null}
       {sheet?.kind === "link" ? (
         <Sheet title="Link" onClose={() => setSheet(null)}>
           <div className="form">

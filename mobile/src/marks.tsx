@@ -7,7 +7,7 @@ import type { Entry } from "./device";
 import { Icon, More as Art } from "./icons";
 import { marksOf, readOrganization, saveOrganization, tagsIn, withMarks, type Tag } from "./organization";
 import { isTemplate, isWithin, nameOf, nameProblem, parentOf } from "./paths";
-import { ChoiceSheet, ConfirmSheet, Empty, NameSheet, type Choice } from "./ui";
+import { ChoiceSheet, ConfirmSheet, Empty, NameSheet, Sheet, type Choice } from "./ui";
 
 /** The favorites, pins and tags of a workspace, and how to change the marks of one file or folder. */
 export function useMarks(workspace: string): { records: Records; tags: Map<string, Tag>; change(path: string, change: Partial<ItemMarks>): void } {
@@ -85,17 +85,66 @@ export function RenameSheet({ workspace, entry, onClose, through = (change) => c
   );
 }
 
+/**
+ * A window to choose a folder of the workspace in, as the desktop app has: the folders as a tree, the top first.
+ * `taken` are folders that can't be chosen (with all that is in them).
+ */
+export function FolderPicker({ workspace, title, action, initial, taken, onPick, onClose }: { workspace: string; title: string; action: string; initial: string; taken?: (folder: string) => boolean; onPick: (folder: string) => void; onClose: () => void }) {
+  const app = useApp();
+  const folders = (useEntries(workspace) ?? []).filter((item) => item.dir).map((item) => item.path);
+  const [chosen, setChosen] = useState(initial);
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => { const set = new Set<string>(); for (let folder = initial; folder; folder = parentOf(folder)) set.add(folder); return set; });
+  const [naming, setNaming] = useState(false);
+  const inside = (parent: string) => folders.filter((folder) => parentOf(folder) === parent).sort((a, b) => nameOf(a).localeCompare(nameOf(b), undefined, { numeric: true, sensitivity: "base" }));
+  const branch = (folder: string, depth: number): ReactNode => {
+    const below = inside(folder), shut = taken?.(folder) ?? false, isOpen = !folder || open.has(folder);
+    return (
+      <div key={folder} role="none">
+        <div className={folder === chosen ? "folder-row is-on" : "folder-row"} style={{ paddingLeft: depth * 18 }}>
+          {folder && below.length ? <button type="button" className={isOpen ? "folder-fold is-open" : "folder-fold"} aria-label={`${isOpen ? "Close" : "Open"} ${nameOf(folder)}`} onClick={() => setOpen((before) => { const next = new Set(before); if (!next.delete(folder)) next.add(folder); return next; })}>{Icon.chevron()}</button> : <span className="folder-fold" />}
+          <button type="button" role="treeitem" aria-selected={folder === chosen} className="folder-name" disabled={shut} onClick={() => setChosen(folder)}>
+            <span className="kind kind-folder">{folder ? Icon.folder() : Icon.workspace()}</span><span>{folder ? nameOf(folder) : workspace}</span>
+          </button>
+        </div>
+        {isOpen ? below.map((child) => branch(child, depth + 1)) : null}
+      </div>
+    );
+  };
+  if (naming) {
+    return (
+      <NameSheet title="New folder" label={`In ${chosen ? nameOf(chosen) : workspace}`} action="Create" initial="New folder" check={nameProblem} onClose={() => setNaming(false)}
+        submit={async (name) => {
+          const there = (await app.device.list(workspace, chosen)).map((entry) => entry.name);
+          if (there.some((other) => other.toLowerCase() === name.toLowerCase())) throw new Error("There is already something with that name here.");
+          const made = chosen ? `${chosen}/${name}` : name;
+          await app.device.createFolder(workspace, made); app.device.poke(workspace); app.filesChanged();
+          setOpen((before) => new Set(before).add(chosen)); setChosen(made);
+        }} />
+    );
+  }
+  return (
+    <Sheet title={title} onClose={onClose}>
+      <div className="folder-window">
+        <div className="folder-tree" role="tree" aria-label="Folders">{branch("", 0)}</div>
+        <p className="hint">{chosen ? chosen.split("/").join(" › ") : `${workspace}, at the top`}</p>
+        <div className="form-actions">
+          <button type="button" className="button" onClick={() => setNaming(true)}>New folder</button>
+          <button type="button" className="button is-main" disabled={taken?.(chosen)} onClick={() => onPick(chosen)}>{action}</button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
 export function MoveSheet({ workspace, entry, onClose, through = (change) => change() }: { workspace: string; entry: { path: string; dir: boolean }; onClose: () => void; through?: Through }) {
   const app = useApp();
-  // A folder can't go into itself, and where something already is is no place to move it to.
-  const folders = (useEntries(workspace) ?? []).filter((item) => item.dir && !(entry.dir && isWithin(item.path, entry.path))).map((item) => item.path);
   const to = async (folder: string) => {
+    onClose();
     try { app.renamed(workspace, entry.path, await through(() => app.device.move(workspace, entry.path, folder))); } catch (error) { app.say(error instanceof Error ? error.message : "That couldn't be moved just now."); }
   };
-  return (
-    <ChoiceSheet title={`Move "${nameOf(entry.path)}"`} onClose={onClose} choices={["", ...folders].filter((folder) => folder !== parentOf(entry.path)).map((folder) => ({ label: folder ? folder.split("/").join(" › ") : `${workspace} (top)`, icon: folder ? Icon.folder() : Icon.workspace(), run: () => void to(folder) }))}
-      none="There is no other folder in this workspace yet." />
-  );
+  // A folder can't go into itself, and where it is already is no place to move it to.
+  return <FolderPicker workspace={workspace} title={`Move "${nameOf(entry.path)}"`} action="Move here" initial={parentOf(entry.path)}
+    taken={(folder) => folder === parentOf(entry.path) || (entry.dir && isWithin(folder, entry.path))} onPick={(folder) => void to(folder)} onClose={onClose} />;
 }
 
 export function DeleteSheet({ workspace, entry, onClose, before }: { workspace: string; entry: { path: string; dir: boolean }; onClose: () => void; before?: () => void }) {

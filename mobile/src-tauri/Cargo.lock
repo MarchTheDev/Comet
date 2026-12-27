@@ -390,7 +390,7 @@ dependencies = [
 
 [[package]]
 name = "comet-mobile"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "comet-sync",
  "reqwest 0.12.28",

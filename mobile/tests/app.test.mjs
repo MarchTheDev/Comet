@@ -174,7 +174,8 @@ console.log('\na phone: reading, ticking and writing a note');
   check('and writing on goes on from that text, with no copy made', /^# Arrived while the phone was in a pocket\n+And one more line\.\n*$/.test(await device.read('Notes', 'Welcome.md')) && (await device.list('Notes', '')).filter((item) => item.name.includes('conflict')).length === 1);
 
   await app.systemBack();
-    check('the system\'s back puts the file away and shows home, with the sidebar open', app.all('.side.is-left').length === 1);
+  await app.settle(450); // home goes under only once the drawer is in
+  check('the system\'s back puts the file away and shows home, with the sidebar open', app.all('.side.is-left').length === 1);
   await app.systemBack();
   check('with the drawer in, going back only puts that away', app.all('.side').length === 0 && app.title().join() === 'Comet');
   await app.line('Welcome');
@@ -257,6 +258,7 @@ console.log('\na phone: making, renaming, marking and removing');
   check('renamed while something is still to be saved, the text goes along and nothing is left behind', (await device.read('Notes', 'Shopping list.md')).trim() === '- [ ] eggs' && await device.read('Notes', 'Groceries.md') === null);
   await app.write((note) => note.commands.setContent('- [ ] eggs and milk', { contentType: 'markdown' }));
   await app.systemBack();
+  await app.settle(450);
   await app.systemBack(); // the drawer, which leaving a file opens
   await app.settle(40);
   check('leaving a note saves it', (await device.read('Notes', 'Shopping list.md')).trim() === '- [ ] eggs and milk' && app.rows()[0] === 'Shopping list' && await device.read('Notes', 'Groceries.md') === null);
@@ -287,8 +289,9 @@ console.log('\na phone: making, renaming, marking and removing');
 
   await app.tap('More for Shopping list');
   await app.tap('Move to another folder', '.choice');
-  check('a note can be moved to any other folder', app.all('.menu .choice').map((choice) => choice.textContent).join() === 'Journeys');
-  await app.tap('Journeys', '.choice');
+  check('a note can be moved to another folder, chosen in a window of them', app.all('.folder-name').map((folder) => folder.textContent).join() === 'Notes,Journeys' && app.find('Move here').disabled);
+  await app.tap('Journeys', '.folder-name');
+  await app.tap('Move here');
   await app.settle(900);
   check('and it is there, still a favorite', (await device.read('Notes', 'Journeys/Shopping list.md')).trim() === '- [ ] eggs and milk' && await device.read('Notes', 'Shopping list.md') === null && await favorites() === 'Rome,Shopping list');
 
@@ -303,6 +306,7 @@ console.log('\na phone: making, renaming, marking and removing');
   const after = parseDoc('organization', await device.read('Notes', '.comet/organization.json'));
   check('a deleted note is gone, its page is left, and its favorite is forgotten', await device.read('Notes', 'Journeys/Rome.md') === null && app.title().join() === 'Untitled' && !after.records['item:Journeys/Rome.md']?.value);
   await app.systemBack();
+  await app.settle(450);
   await app.systemBack();
   check('the system\'s back still goes one step at a time afterwards', app.title().join() === 'Comet');
 
@@ -707,7 +711,10 @@ console.log('\na phone: the parts of the app, and what is open at once');
     return under;
   };
   const seen = await swipe(6, 300);
-  check('a swipe from the edge puts a file away: home is under it, and the sidebar comes', seen && app.all('.side.is-left').length === 1 && !document.querySelector('.beside'));
+  await app.settle(450);
+  check('a swipe from the edge of a file brings the sidebar, and no other page is seen on the way', !seen && app.all('.side.is-left').length === 1);
+  await app.systemBack();
+  check('and closing it, one is at home', app.all('.side').length === 0 && app.title().join() === 'Comet');
   await app.part('Templates'); await app.tap('Meeting', '.row-main');
   await swipe(6, 300);
   check('from a page below another it leads to the page above', app.title().join() === 'Templates');
@@ -925,6 +932,17 @@ console.log('\na phone: mind maps');
   await app.tap('New'); await app.tap('New mind map', '.new-kind'); await app.settle(80);
   check('a new mind map is made as the desktop app makes one', app.title().join() === 'Mind map' && (await app.device.read('Notes', 'Mind map.mindmap'))?.startsWith('```mindmap'));
   check('and has buttons for what a keyboard would do', !!app.find('Rename the chosen card') && !!app.find('Remove the chosen branch'));
+  await app.close();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+console.log('\na phone: making a file in a folder');
+{
+  const app = await start();
+  await app.into('Notes');
+  await app.tap('New in this workspace'); await app.tap('Folder', '.new-where'); await app.tap('Trips', '.folder-name'); await app.tap('Choose');
+  await app.tap('New note', '.new-kind'); await app.settle(80);
+  check('a new file is made in the folder chosen for it', await app.device.read('Notes', 'Trips/Untitled.md') !== null);
   await app.close();
 }
 

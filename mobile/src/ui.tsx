@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useApp } from "./App";
+import { FolderPicker } from "./marks";
 import { restingPlace } from "./drawers";
 import { feel, slide, useLeaving } from "./motion";
 import { moves } from "./settings";
@@ -264,10 +265,12 @@ export function NewSheet({ folder, onClose }: { folder?: string; onClose: () => 
   const app = useApp();
   const [naming, setNaming] = useState(false), [templates, setTemplates] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
-  const into = folder ?? folderHere(app);
+  const [into, setInto] = useState(() => folder ?? folderHere(app));
+  const [picking, setPicking] = useState(false);
   const make = (kind: Parameters<typeof create>[1]) => { onClose(); void create(app, kind, into); };
   const made = (kind: string, label: string, name: string, icon: ReactNode, run: () => void) => <button type="button" className="new-kind" aria-label={name} onClick={run}><span className={`kind kind-${kind}`}>{icon}</span>{label}</button>;
   if (templates) return <TemplateSheet into={into} onClose={onClose} />;
+  if (picking) return <FolderPicker workspace={app.workspace} title="Where to create it" action="Choose" initial={into} onPick={(chosen) => { setInto(chosen); setPicking(false); }} onClose={() => setPicking(false)} />;
   if (naming) {
     return (
       <NameSheet title="New folder" label="Name" action="Create" initial="New folder" onClose={onClose} check={nameProblem}
@@ -280,8 +283,9 @@ export function NewSheet({ folder, onClose }: { folder?: string; onClose: () => 
   }
   return (
     <>
-      <Sheet title={into ? `New in ${into.split("/").pop()}` : "New"} onClose={onClose}>
+      <Sheet title="New" onClose={onClose}>
         {/* Everything that can be made, each with the drawing and the colour its file has in the list. */}
+        {app.workspace ? <button type="button" className="new-where" aria-label="Folder" onClick={() => setPicking(true)}><span className="kind kind-folder">{Icon.folder()}</span><span>In <strong>{into ? into.split("/").join(" › ") : app.workspace}</strong></span>{Icon.chevron()}</button> : null}
         <div className="new-grid">
           {made("note", "Note", "New note", Icon.note(), () => make("note"))}
           {made("whiteboard", "Edgeless", "New edgeless", More.pen(), () => make("whiteboard"))}

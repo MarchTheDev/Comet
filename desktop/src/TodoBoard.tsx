@@ -193,6 +193,8 @@ export function TodoBoard({ board, name, onRename, saveState, arrowheads = false
   const liveRects = board.tasks.map((task) => ({ id: task.id, box: rectFor(task) }));
   const routeAround = (from: TodoTask, to: TodoTask) => routeConnection(rectFor(from), rectFor(to), liveRects.filter((entry) => entry.id !== from.id && entry.id !== to.id).map((entry) => entry.box));
   const openMenu = (event: ReactMouseEvent, task: TodoTask) => {
+    // Words being written get the text menu, with its corrections.
+    if ((event.target as Element).closest("input:not([type=checkbox]), textarea")) return;
     event.preventDefault(); event.stopPropagation();
     const bounds = event.currentTarget.getBoundingClientRect(); const scale = Number(document.documentElement.style.zoom) || 1;
     setMenu({ id: task.id, x: Math.max(8, Math.min(event.clientX || bounds.right, window.innerWidth - 205 * scale)) / scale, y: Math.max(8, Math.min(event.clientY || bounds.bottom, window.innerHeight - 200 * scale)) / scale });
@@ -238,11 +240,11 @@ export function TodoBoard({ board, name, onRename, saveState, arrowheads = false
         </article>; })}
       </div></div>
     </div>
-    {menu && menuTask && createPortal(<div className="todo-context-menu" role="menu" aria-label={`Options for ${menuTask.text || "to-do"}`} style={{ left: menu.x, top: menu.y }} onPointerDown={(event) => event.stopPropagation()}>
-      <button role="menuitem" type="button" onClick={() => { updateTask(menuTask.id, { done: !menuTask.done }); setMenu(null); }}>{menuTask.done ? "Mark incomplete" : "Mark complete"}</button>
-      <button role="menuitem" type="button" onClick={() => { setAddingItem(menuTask.id); setMenu(null); }}>Add item</button>
-      <button role="menuitem" type="button" onClick={() => { reveal(menuTask.id); setMenu(null); }}>Edit notes & category</button>
-      <button role="menuitem" type="button" className="danger" onClick={() => { reveal(menuTask.id); setDeleteTask(menuTask.id); setMenu(null); }}>Delete to-do…</button>
+    {menu && menuTask && createPortal(<div className="context-menu todo-context-menu" role="menu" aria-label={`Options for ${menuTask.text || "to-do"}`} style={{ left: menu.x, top: menu.y }} onPointerDown={(event) => event.stopPropagation()}>
+      <button role="menuitem" type="button" onClick={() => { updateTask(menuTask.id, { done: !menuTask.done }); setMenu(null); }}><CheckCircle2 size={16} /> {menuTask.done ? "Mark incomplete" : "Mark complete"}</button>
+      <button role="menuitem" type="button" onClick={() => { setAddingItem(menuTask.id); setMenu(null); }}><Plus size={16} /> Add item</button>
+      <button role="menuitem" type="button" onClick={() => { reveal(menuTask.id); setMenu(null); }}><Pencil size={16} /> Edit notes & category</button>
+      <button role="menuitem" type="button" className="danger" onClick={() => { reveal(menuTask.id); setDeleteTask(menuTask.id); setMenu(null); }}><Trash2 size={16} /> Delete to-do…</button>
     </div>, document.body)}
   </section>;
 }

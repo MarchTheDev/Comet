@@ -35,6 +35,8 @@ comet-sync = { path = "../../shared/sync" }
 getrandom = "0.3"
 base64 = "0.23"
 url = "2"
+# Reads the Hunspell dictionaries the front end is built with (spell check).
+spellbook = "0.4"
 # No longer used by Comet itself. It stays listed so the committed Cargo.lock,
 # which CI checks, is still exact; it can go the next time the lock is remade.
 keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }

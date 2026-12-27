@@ -1,3 +1,5 @@
+import { TextMenu } from "./TextMenu";
+import { setSpelling } from "./utils/spelling";
 import { TableBar } from "./TableBar";
 import { SelectionBubble } from "./SelectionBubble";
 import { FindBar } from "./FindBar";
@@ -629,6 +631,28 @@ function App() {
     document.documentElement.style.zoom = String(settings.interfaceScale / 100);
     return () => { document.documentElement.style.removeProperty("--interface-text-scale"); document.documentElement.style.removeProperty("zoom"); };
   }, [settings.textScale, settings.interfaceScale]);
+
+  useEffect(() => setSpelling({ enabled: settings.spellcheck, languages: settings.spellLanguages, words: settings.spellWords }), [settings.spellcheck, settings.spellLanguages, settings.spellWords]);
+
+  // Ctrl with the wheel zooms the app. A surface with a zoom of its own (edgeless, PDF, boards, Brain) has taken the event already.
+  const zoomRef = useRef(settings.interfaceScale);
+  zoomRef.current = settings.interfaceScale;
+  useEffect(() => {
+    let turned = 0;
+    const wheel = (event: WheelEvent) => {
+      if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || !event.deltaY) return;
+      event.preventDefault();
+      // A touchpad sends many small turns where a wheel sends one large one.
+      turned = Math.sign(turned) === Math.sign(event.deltaY) ? turned + event.deltaY : event.deltaY;
+      if (event.deltaMode === 0 && Math.abs(turned) < 40) return;
+      const next = Math.max(75, Math.min(150, Math.round(zoomRef.current / 5) * 5 + (turned < 0 ? 5 : -5)));
+      turned = 0;
+      if (next !== zoomRef.current) { zoomRef.current = next; updateSettings({ interfaceScale: next }); }
+      setNotice(`Zoom ${next}%`);
+    };
+    window.addEventListener("wheel", wheel, { passive: false });
+    return () => window.removeEventListener("wheel", wheel);
+  }, []);
 
   // Modifier-only presses should not turn a mouse-opened sidebar item into a
   // rectangular keyboard focus overlay. Tab and other keys still show focus.
@@ -3013,7 +3037,7 @@ function App() {
   });
 
   return (
-    <div className={`comet-root mountain-visible${focusMode ? " focus-mode" : ""}${selection.size ? " has-selection" : ""}${customTitleBar ? " has-title-bar" : ""}`} style={{ "--editor-font-size": `${settings.editorFontSize}px` } as CSSProperties} onPointerDownCapture={(event) => { if (!(event.target as Element).closest(".tree-item, .workspace-entry-open, .tree-map-node[data-tree-path], .brain-node[data-graph-path]")) deleteShortcutArmed.current = false; }} onMouseDown={(event) => { if (middlePath(event)) event.preventDefault(); }} onAuxClick={(event) => { const entry = middlePath(event); if (entry) { event.preventDefault(); void openEntryInTab(entry); } }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); showDropIndicator(null); dragSourceRef.current = ""; }} onDragEnd={() => { showDropIndicator(null); dragSourceRef.current = ""; }} onClick={(event) => { if (contextMenu) setContextMenu(null); if (linkContextMenu) setLinkContextMenu(null); if (vaultMenuOpen && !(event.target as Element).closest(".workspace-switcher")) setVaultMenuOpen(false); }}>
+    <div className={`comet-root mountain-visible${focusMode ? " focus-mode" : ""}${selection.size ? " has-selection" : ""}${customTitleBar ? " has-title-bar" : ""}`} style={{ "--editor-font-size": `${settings.editorFontSize}px` } as CSSProperties} onContextMenuCapture={() => { setContextMenu(null); setLinkContextMenu(null); }} onPointerDownCapture={(event) => { if (!(event.target as Element).closest(".tree-item, .workspace-entry-open, .tree-map-node[data-tree-path], .brain-node[data-graph-path]")) deleteShortcutArmed.current = false; }} onMouseDown={(event) => { if (middlePath(event)) event.preventDefault(); }} onAuxClick={(event) => { const entry = middlePath(event); if (entry) { event.preventDefault(); void openEntryInTab(entry); } }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); showDropIndicator(null); dragSourceRef.current = ""; }} onDragEnd={() => { showDropIndicator(null); dragSourceRef.current = ""; }} onClick={(event) => { if (contextMenu) setContextMenu(null); if (linkContextMenu) setLinkContextMenu(null); if (vaultMenuOpen && !(event.target as Element).closest(".workspace-switcher")) setVaultMenuOpen(false); }}>
       {customTitleBar && <div className="full-screen-window-controls"><WindowControls show /></div>}
       <div className="app-shell">
         <button className={`sidebar-scrim${explorerOpen ? " is-open" : ""}`} type="button" aria-label="Close sidebar" aria-hidden={!explorerOpen} tabIndex={explorerOpen ? 0 : -1} onClick={() => setExplorerOpen(false)} />
@@ -3208,6 +3232,7 @@ function App() {
       <UploadProgress uploads={uploads} onDismiss={(id) => setUploads((previous) => previous.filter((item) => item.id !== id))} />
       {notice && <div className="toast" role="status"><AlertCircle size={17} /> <span>{notice}</span><button type="button" onClick={() => setNotice("")} aria-label="Dismiss message"><X size={16} /></button></div>}
 
+      <TextMenu onLearn={(word) => setSettings((previous) => ({ ...previous, spellWords: [...new Set([...previous.spellWords, word])] }))} />
       {contextMenu && <div ref={contextMenuRef} className="context-menu" role="menu" style={{ left: contextMenu.x, top: contextMenu.y }} onClick={(event) => event.stopPropagation()}>
         <div className="context-heading" title={contextMenu.node?.name ?? contextMenu.folder}>{(contextMenu.node?.kind === "folder" ? contextMenu.node.name : displayEntryName(contextMenu.node?.name ?? "")) || `Add to ${contextMenu.folder === vaultPath ? "workspace" : fileName(contextMenu.folder)}`}</div>
         {contextMenu.node && <button role="menuitem" type="button" onClick={() => { const node = contextMenu.node!; setContextMenu(null); openEntry(node); }}><FolderOpen size={16} /> Open</button>}

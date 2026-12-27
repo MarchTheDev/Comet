@@ -1,5 +1,6 @@
 import { dataBus } from "./dataBus";
 import { storedObjectReadable } from "../../../shared/ts/portable";
+import { readSpellLanguages, readSpellWords, systemLanguages, type SpellLanguage } from "./spelling";
 import { DEFAULT_SHORTCUTS, readShortcuts, type Shortcuts } from "./shortcuts";
 
 export type ThemePreference = "dark" | "light" | "system" | "emerald" | "rubellite" | "navy" | "0807-light" | "0807-dark" | "sakura" | "matcha" | "ember" | "gothic" | "frog" | "nightjar" | "onyx";
@@ -31,6 +32,10 @@ export interface Settings {
   todoArrowheads: boolean;
   autoCoverArt: boolean;
   spellcheck: boolean;
+  /** A word is right when any of these languages knows it. */
+  spellLanguages: SpellLanguage[];
+  /** Words added to the dictionary from the right-click menu. */
+  spellWords: string[];
   /** Letters settle in over a tenth of a second while typing, so fast writing reads as one motion. */
   reopenWorkspace: boolean;
   startInTray: boolean;
@@ -52,6 +57,8 @@ export const DEFAULT_SETTINGS: Settings = {
   todoArrowheads: false,
   autoCoverArt: true,
   spellcheck: true,
+  spellLanguages: systemLanguages(),
+  spellWords: [],
   reopenWorkspace: true,
   startInTray: false,
   closeToTray: false,
@@ -93,6 +100,8 @@ export function readSettings(store: SettingsStorage | undefined = storage()): Se
       todoArrowheads: typeof value.todoArrowheads === "boolean" ? value.todoArrowheads : DEFAULT_SETTINGS.todoArrowheads,
       autoCoverArt: typeof value.autoCoverArt === "boolean" ? value.autoCoverArt : DEFAULT_SETTINGS.autoCoverArt,
       spellcheck: typeof value.spellcheck === "boolean" ? value.spellcheck : DEFAULT_SETTINGS.spellcheck,
+      spellLanguages: readSpellLanguages(value.spellLanguages),
+      spellWords: readSpellWords(value.spellWords),
       reopenWorkspace: typeof value.reopenWorkspace === "boolean" ? value.reopenWorkspace : DEFAULT_SETTINGS.reopenWorkspace,
       startInTray: typeof value.startInTray === "boolean" ? value.startInTray : DEFAULT_SETTINGS.startInTray,
       closeToTray: typeof value.closeToTray === "boolean" ? value.closeToTray : DEFAULT_SETTINGS.closeToTray,

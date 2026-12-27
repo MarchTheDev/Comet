@@ -13,6 +13,7 @@ mod lan_sync;
 mod artwork;
 mod link_preview;
 mod rss;
+mod spelling;
 mod upload;
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
@@ -600,6 +601,7 @@ pub fn run() {
         // Re-launching a tray-resident Comet restores the existing window.
         // A file opened from the file manager while Comet runs is passed on to it.
         .manage(OpenedFiles::default())
+        .manage(spelling::Dictionaries::default())
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             note_opened_files(app, files_among(&args, Some(Path::new(&cwd))));
             show_main_window(app);
@@ -608,6 +610,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .setup(|app| {
+            // Made here and not from the config alone, because only the builder
+            // can let the page read the clipboard: "Paste" in Comet's own
+            // right-click menu has no other way to it on Windows and Linux.
+            let window = app.config().app.windows[0].clone();
+            tauri::WebviewWindowBuilder::from_config(app.handle(), &window)?.enable_clipboard_access().build()?;
             // Sync between this person's computers on the same network. It
             // opens no connection until it is turned on in Settings.
             let sync_events = app.handle().clone();
@@ -669,6 +676,8 @@ pub fn run() {
             upload::finish_dropped_upload,
             upload::abort_dropped_upload,
             search_vault,
+            spelling::spell_check,
+            spelling::spell_suggest,
             lan_sync::lan_sync_status,
             lan_sync::lan_sync_set_enabled,
             lan_sync::lan_sync_set_name,

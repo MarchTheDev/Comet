@@ -1,7 +1,8 @@
 import { AppSelect } from "./AppSelect";
 import { useEffect, useRef, useState } from "react";
 import { disable as disableAutostart, enable as enableAutostart, isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
-import { ArrowDown, ArrowLeft, ArrowUp, Check, FolderOpen, Gem, Keyboard, Monitor, Moon, RotateCcw, Sun } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Check, FolderOpen, Gem, Keyboard, Monitor, Moon, RotateCcw, Sun, X } from "lucide-react";
+import { SPELL_LANGUAGES, type SpellLanguage } from "./utils/spelling";
 import { keyboardShortcut, shortcutLabel, SHORTCUT_ACTIONS, type ShortcutAction } from "./utils/shortcuts";
 import { UpdatesSettings } from "./UpdatesSettings";
 import { SyncSettings, type SyncBridge } from "./SyncSettings";
@@ -106,9 +107,10 @@ export function SettingsPage({ settings, persisted, isSample, modifier, desktop,
             </AppSelect>
           </label>
           <label className="setting-row">
-            <span className="setting-copy"><strong>Spell check</strong><small>Highlight spelling mistakes while you write.</small></span>
+            <span className="setting-copy"><strong>Spell check</strong><small>Underline spelling mistakes while you write. Right-click a word to correct it.</small></span>
             <input className="setting-toggle" type="checkbox" aria-label="Spell check" checked={settings.spellcheck} onChange={(event) => onChange({ spellcheck: event.target.checked })} />
           </label>
+          {settings.spellcheck && <SpellSettings settings={settings} onChange={onChange} />}
         </section>
 
         <section className="settings-card" aria-labelledby="subscription-settings-title">
@@ -158,7 +160,7 @@ export function SettingsPage({ settings, persisted, isSample, modifier, desktop,
           }}>{recording === action ? "Press keys…" : shortcutLabel(settings.shortcuts[action], mac)}</button></dd></div>)}</dl>
           {shortcutError && <div className="dialog-error" role="alert">{shortcutError}</div>}
         </div>
-        <button className="reset-settings" type="button" onClick={() => onChange({ ...DEFAULT_SETTINGS })}><RotateCcw size={15} /> Reset preferences</button>
+        <button className="reset-settings" type="button" onClick={() => onChange({ ...DEFAULT_SETTINGS, spellWords: settings.spellWords })}><RotateCcw size={15} /> Reset preferences</button>
       </aside>
     </div>}
   </section>;
@@ -178,6 +180,23 @@ function ScaleSetting({ label, description, min, max, value, onCommit }: { label
       onChange={(event) => { const next = Number(event.target.value); latest.current = next; setDraft(next); if (!dragging.current) onCommit(next); }} />
     <output>{draft}%</output>
   </label>;
+}
+
+function SpellSettings({ settings, onChange }: Pick<SettingsPageProps, "settings" | "onChange">) {
+  const { spellLanguages: languages, spellWords: words } = settings;
+  return <>
+    <div className="setting-row spell-setting" role="group" aria-label="Spell check languages">
+      <span className="setting-copy"><strong>Languages</strong><small>A word is right when any of these knows it.</small></span>
+      <span className="spell-choices">{(Object.entries(SPELL_LANGUAGES) as [SpellLanguage, string][]).map(([language, label]) => {
+        const on = languages.includes(language);
+        return <button key={language} type="button" aria-pressed={on} onClick={() => onChange({ spellLanguages: on ? languages.filter((other) => other !== language) : [...languages, language] })}>{on && <Check size={13} />}{label}</button>;
+      })}</span>
+    </div>
+    {words.length > 0 && <div className="setting-row spell-setting" role="group" aria-label="Your dictionary">
+      <span className="setting-copy"><strong>Your dictionary</strong><small>Words you added. Press one to take it out.</small></span>
+      <span className="spell-choices">{words.map((word) => <button key={word} type="button" aria-label={`Remove ${word}`} onClick={() => onChange({ spellWords: words.filter((other) => other !== word) })}>{word}<X size={13} /></button>)}</span>
+    </div>}
+  </>;
 }
 
 function SidebarSettings({ settings, onChange }: Pick<SettingsPageProps, "settings" | "onChange">) {

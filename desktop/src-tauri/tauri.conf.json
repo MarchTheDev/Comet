@@ -12,6 +12,7 @@
   "app": {
     "windows": [
       {
+        "create": false,
         "title": "Comet",
         "width": 1480,
         "height": 860,

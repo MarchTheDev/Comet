@@ -95,7 +95,6 @@ export function LinkDialog({
       onPointerUp={contain}
       onClick={contain}
       onDoubleClick={contain}
-      onContextMenu={contain}
       onFocus={contain}
       onPaste={contain}
     >

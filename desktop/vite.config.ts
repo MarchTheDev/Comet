@@ -64,6 +64,18 @@ const pdfResources = {
     }
   },
 };
+// The spelling dictionaries, read by src-tauri/src/spelling.rs. Each keeps the licence it came with beside it.
+const spellLanguages = ["en", "en-gb", "it", "es", "fr", "de"];
+const spellResources = {
+  name: "comet-spell-resources",
+  generateBundle(this: import("rollup").PluginContext) {
+    for (const language of spellLanguages) {
+      const from = path.join(__dirname, `node_modules/dictionary-${language}`);
+      for (const kind of ["aff", "dic"]) this.emitFile({ type: "asset", fileName: `spell/${language}.${kind}`, source: readFileSync(path.join(from, `index.${kind}`)) });
+      this.emitFile({ type: "asset", fileName: `licenses/dictionary-${language}.txt`, source: readFileSync(path.join(from, "license")) });
+    }
+  },
+};
 /**
  * The code both apps use lives beside this folder, in ../shared/ts, where there
  * is no node_modules above it. A package it asks for is looked for from here.
@@ -81,7 +93,7 @@ const sharedPackages = {
   },
 };
 export default defineConfig({
-  plugins: [sharedPackages, react(), tailwindcss(), viteSingleFile(), versionModule, pdfResources],
+  plugins: [sharedPackages, react(), tailwindcss(), viteSingleFile(), versionModule, pdfResources, spellResources],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src"),

@@ -58,6 +58,7 @@ const checks = [
   'tests/trash.test.mjs',
   'tests/findAndCreate.test.mjs',
   'tests/openNotes.test.mjs',
+  'tests/spelling.test.mjs',
 ];
 // `ONLY=tests/x.test.mjs npm test` runs one file.
 const only = process.env.ONLY;

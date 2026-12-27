@@ -235,17 +235,25 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .toast { position: fixed; z-index: 30; right: 22px; bottom: 22px; display: flex; align-items: center; max-width: min(430px, calc(100vw - 40px)); gap: 10px; padding: 12px 13px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); box-shadow: 0 10px 30px #394d5c1e; font-size: calc(11.5px * var(--interface-text-scale, 1)); line-height: 1.5; }
 .toast > svg { flex-shrink: 0; color: var(--text-muted); }
 .toast button { display: grid; flex-shrink: 0; place-items: center; margin-left: auto; padding: 3px; color: var(--text-muted); border: 0; background: transparent; }
-/* The menu takes every colour from the theme, so it looks right in each of them, not only in the two Comet started with. */
-.context-menu { position: fixed; z-index: 35; width: 210px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-raised); box-shadow: 0 12px 32px #3c53632b; }
-.context-heading { overflow: hidden; padding: 8px 9px 9px; color: var(--text-muted); font-size: calc(10px * var(--interface-text-scale, 1)); font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
-.context-menu > button { display: flex; align-items: center; width: 100%; height: 33px; gap: 9px; padding: 0 9px; color: var(--text-secondary); border: 0; border-radius: var(--radius-s); background: transparent; font-size: calc(11px * var(--interface-text-scale, 1)); font-weight: 650; text-align: left; }
-.context-menu > button svg { color: var(--text-muted); }
-.context-menu > button:hover, .context-menu > button:focus-visible { color: var(--text); background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.context-menu > button:hover svg, .context-menu > button:focus-visible svg { color: var(--accent-ink); }
+/* Every menu of the app: right-click, file options, tables, to-dos. Each colour comes from the theme, so it looks right in all of them. */
+.context-menu { position: fixed; z-index: 35; width: max-content; min-width: 216px; max-width: 300px; padding: 5px; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--panel-raised); box-shadow: 0 1px 2px #0000000f, 0 12px 32px #00000024; }
+.context-heading { overflow: hidden; margin-bottom: 4px; padding: 7px 9px 8px; color: var(--text-muted); border-bottom: 1px solid var(--border); font-size: calc(10.5px * var(--interface-text-scale, 1)); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.context-menu > button { display: flex; align-items: center; width: 100%; min-height: 32px; gap: 10px; padding: 4px 9px; color: var(--text); border: 0; border-radius: var(--radius-s); background: transparent; font-size: calc(11.5px * var(--interface-text-scale, 1)); font-weight: 550; text-align: left; }
+.context-menu > button svg { flex: 0 0 16px; color: var(--text-muted); }
+.context-menu > button > small { margin-left: auto; padding-left: 20px; color: var(--text-muted); font-size: calc(10px * var(--interface-text-scale, 1)); font-weight: 500; white-space: nowrap; }
+.context-menu > button:is(:hover, :focus-visible, .is-active) { color: var(--text); outline: 0; background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.context-menu > button:is(:hover, :focus-visible, .is-active) svg { color: var(--accent-ink); }
 .context-menu > button.danger, .context-menu > button.danger svg { color: var(--danger); }
-.context-menu > button.danger:hover, .context-menu > button.danger:focus-visible { color: var(--danger); background: color-mix(in srgb, currentColor 15%, transparent); }
-.context-menu > button.danger:hover svg, .context-menu > button.danger:focus-visible svg { color: inherit; }
-.context-divider { height: 1px; margin: 5px 3px; background: var(--accent-soft); }
+.context-menu > button.danger:is(:hover, :focus-visible, .is-active) { color: var(--danger); background: color-mix(in srgb, currentColor 13%, transparent); }
+.context-menu > button.danger:is(:hover, :focus-visible, .is-active) svg { color: inherit; }
+.context-divider { height: 1px; margin: 5px 9px; background: var(--border); }
+/* The menu over words: above dialogs and full-screen boards, with the corrections on top. */
+.text-menu { z-index: 3300; }
+.text-menu > button:disabled { color: var(--text-muted); cursor: default; }
+.text-menu > button.is-correction { font-size: calc(12.5px * var(--interface-text-scale, 1)); font-weight: 700; }
+/* The line under a wrong word (utils/spelling.ts). */
+::highlight(comet-spelling) { text-decoration: underline wavy var(--danger) 1px; text-decoration-skip-ink: none; }
+.comet-mindmap-card.is-root .comet-mindmap-text::highlight(comet-spelling) { text-decoration-color: color-mix(in srgb, var(--danger) 40%, #fff); }
 .modal-backdrop { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; padding: 20px; background: #243b4b66; backdrop-filter: blur(3px); }
 .modal { position: relative; width: min(100%, 450px); max-height: calc(100vh - 40px); overflow: auto; padding: 28px; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--panel); box-shadow: 0 25px 70px #243a4d33; }
 .modal-icon { display: grid; place-items: center; width: 39px; height: 39px; color: var(--text-muted); border-radius: var(--radius-l); background: var(--accent-soft); }
@@ -582,9 +590,6 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 :root[data-theme="dark"] .workspace-endnote { color: var(--text-muted); }
 :root[data-theme="dark"] .toast, :root[data-theme="dark"] .context-menu, :root[data-theme="dark"] .modal { color: var(--text); border-color: var(--border); background: var(--panel-raised); box-shadow: 0 18px 50px #0006; }
 :root[data-theme="dark"] .toast > svg { color: var(--accent-ink); }
-:root[data-theme="dark"] .context-menu > button.danger, :root[data-theme="dark"] .context-menu > button.danger svg { color: var(--danger); }
-:root[data-theme="dark"] .context-menu > button.danger:hover, :root[data-theme="dark"] .context-menu > button.danger:focus-visible { color: var(--danger); }
-:root[data-theme="dark"] .context-divider { background: var(--accent-soft); }
 :root[data-theme="dark"] .modal-backdrop { background: #080e13b8; }
 :root[data-theme="dark"] .modal-icon { color: var(--accent-ink); background: var(--accent-soft); }
 :root[data-theme="dark"] .modal-icon.danger-icon { color: var(--danger); background: #4a3437; }
@@ -814,7 +819,8 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 .youtube-card iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; }
 
 .context-menu { max-height: calc(100vh - 16px); overflow-y: auto; }
-.modal, .context-menu { animation: modal-in .18s ease-out; }
+.modal { animation: modal-in .18s ease-out; }
+.context-menu { animation: menu-in .12s ease-out; }
 .nav-item, .icon-button, .format-button, .primary-button, .secondary-button { transition: color .16s, background .16s, border-color .16s, transform .16s; }
 .primary-button:hover:not(:disabled), .secondary-button:hover:not(:disabled) { transform: translateY(-1px); }
 @keyframes modal-in { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
@@ -1143,10 +1149,7 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 .todo-card .todo-add-item { display:flex; align-items:center; gap:4px; width:auto; height:auto; margin:8px 0 0 24px; padding:3px 1px; color:var(--text-muted); font-size:calc(10px * var(--interface-text-scale, 1)); }
 .todo-card .todo-add-item:hover { color:var(--accent-ink); }
 .todo-subtask-add { display:flex; align-items:center; gap:3px; margin:7px 0 0 24px; border-bottom:1px solid var(--border-strong); }
-.todo-context-menu { position:fixed; z-index:1000; display:grid; min-width:190px; padding:5px; border:1px solid var(--border-strong); border-radius:var(--radius); background:var(--panel-raised); box-shadow:0 12px 35px #0005; animation:comet-pop .14s ease-out; }
-.todo-context-menu button { padding:9px 10px; color:var(--text); text-align:left; border:0; border-radius:var(--radius-s); background:transparent; font-size:calc(11px * var(--interface-text-scale, 1)); }
-.todo-context-menu button:hover, .todo-context-menu button:focus-visible { background:var(--accent-soft); }
-.todo-context-menu button.danger { color:var(--danger); }
+.todo-context-menu { z-index:1000; }
 @keyframes comet-pop { from { opacity:0; transform:translateY(-4px) scale(.98); } to { opacity:1; transform:none; } }
 
 /* Horizontal, animated workspace tree and graph. */
@@ -1169,7 +1172,7 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 .move-file-row span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .move-file-row small { margin-left:auto; font-size:calc(9px * var(--interface-text-scale, 1)); }
 .todo-card button.todo-add-item { display:flex; align-items:center; gap:4px; width:auto; min-width:0; height:auto; margin:8px 0 0 24px; padding:3px 1px; }
-@media (prefers-reduced-motion: reduce) { .tree-map-children, .brain-node circle, .brain-edges line, .todo-context-menu { animation:none; } }
+@media (prefers-reduced-motion: reduce) { .tree-map-children, .brain-node circle, .brain-edges line, .context-menu { animation:none; } }
 
 /* The music player expands without recreating the audio element. */
 .audio-player { position:relative; }
@@ -3572,10 +3575,10 @@ input[type="checkbox"]:not(.setting-toggle):disabled {
   background: transparent;
 }
 .whiteboard-todo-field.is-editing > .whiteboard-todo-input { opacity: 1; }
-/* While editing, the shown text only holds the space open. */
-.whiteboard-todo-field.is-editing > .whiteboard-todo-shown { visibility: hidden; pointer-events: none; }
+/* While editing, the shown text holds the space open and carries the lines under wrong words. */
+.whiteboard-todo-field.is-editing > .whiteboard-todo-shown { pointer-events: none; }
+.whiteboard-todo-field.is-editing:not(.is-live) > .whiteboard-todo-shown { color: transparent; }
 /* Struck words show as they are typed: the drawing stays visible, the field's letters do not. */
-.whiteboard-todo-field.is-live > .whiteboard-todo-shown { visibility: visible; }
 .whiteboard-todo-field.is-live > .whiteboard-todo-input { color: transparent; caret-color: var(--text); text-decoration: none; }
 .whiteboard-todo-mark { color: var(--text-muted); opacity: .55; }
 .whiteboard-todo-shown s { text-decoration-thickness: 1.5px; color: var(--text-muted); }
@@ -4628,7 +4631,7 @@ button.whiteboard-file-head { touch-action: none; }
 .comet-mindmap-text { display: block; overflow-wrap: anywhere; white-space: pre-wrap; }
 /* The field lies exactly over the words, which stay to give the card its size. */
 .comet-mindmap-card.is-writing { cursor: text; }
-.comet-mindmap-card.is-writing .comet-mindmap-text { visibility: hidden; }
+.comet-mindmap-card.is-writing .comet-mindmap-text { color: transparent; }
 .comet-mindmap-field { position: absolute; inset: 0; box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: inherit; overflow: hidden; color: inherit; border: 0; border-radius: inherit; outline: 0; background: none; font: inherit; letter-spacing: inherit; text-align: inherit; overflow-wrap: anywhere; white-space: pre-wrap; resize: none; user-select: text; -webkit-user-select: text; }
 
 /* What stands where a card grows: the fold on its curve, then the plus. The
@@ -4669,3 +4672,10 @@ pre.comet-mindmap-outline-only { margin: 14px 0; padding: 10px 12px; border: 1px
 /* Sidebar settings */
 .sidebar-setting { justify-content: flex-start; gap: 4px; min-height: 0; padding-top: 6px; padding-bottom: 6px; }
 .sidebar-setting .setting-copy { flex: 1; margin-left: 8px; }
+
+/* Spell check's languages and own words, in Settings. */
+.spell-setting { align-items: flex-start; }
+.spell-choices { display: flex; flex-wrap: wrap; justify-content: flex-end; max-width: 60%; gap: 6px; }
+.spell-choices button { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: var(--radius-s); background: transparent; font-size: calc(11px * var(--interface-text-scale, 1)); font-weight: 600; }
+.spell-choices button:hover { border-color: var(--border-strong); color: var(--text); }
+.spell-choices button[aria-pressed="true"] { color: var(--accent-ink); border-color: transparent; background: var(--accent-soft); }

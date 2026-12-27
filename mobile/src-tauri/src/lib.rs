@@ -1,6 +1,6 @@
 //! Comet Mobile: what the phone or tablet itself does for the app's window.
 //!
-//! Two things: the files of the workspaces kept on this device (files.rs),
+//! Besides the small taps that are felt (a plugin), two things: the files of the workspaces kept on this device (files.rs),
 //! and the sync with this person's other devices (sync.rs), which is the same
 //! engine the desktop app uses, from `shared/sync`.
 
@@ -31,6 +31,7 @@ fn workspaces_folder(app: &tauri::App) -> std::path::PathBuf {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_haptics::init())
         .setup(|app| {
             let home = workspaces_folder(app);
             let _ = std::fs::create_dir_all(&home);

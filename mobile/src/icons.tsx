@@ -68,6 +68,7 @@ export const More = {
   sort: () => svg(<path d="M4 7h11M4 12h8M4 17h5M18 6v12M15 15l3 3 3-3" />),
   tag: () => svg(<><path d="M4 5.500A1.500 1.500 0 0 1 5.500 4h6L20 12.500 12.500 20 4 11.500z" /><circle cx="8.500" cy="8.500" r="1.200" fill="currentColor" /></>),
   collapse: () => svg(<path d="M7 5l5 4.500L17 5M7 19l5-4.500 5 4.500" />),
+  share: () => svg(<><path d="M12 15V3.500M8 7l4-3.500L16 7" /><path d="M8.500 10.500H6.500a1.500 1.500 0 0 0-1.500 1.500v7a1.500 1.500 0 0 0 1.500 1.500h11a1.500 1.500 0 0 0 1.500-1.500v-7a1.500 1.500 0 0 0-1.500-1.500h-2" /></>),
   today: () => svg(<><rect x="3.500" y="5" width="17" height="15.500" rx="2.500" /><path d="M3.500 10h17M8 3v4M16 3v4M9 15l2 2 4-4" /></>),
   workspaces: () => svg(<><path d="M3.5 8a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v7.3a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" /><path d="M3.5 11.5h17" /></>),
   tree: () => svg(<><rect x="4" y="3.5" width="7" height="5" rx="1.4" /><rect x="13" y="10" width="7" height="5" rx="1.4" /><rect x="13" y="16.5" width="7" height="4" rx="1.4" /><path d="M7.5 8.5v10h5.5M7.5 12.5h5.5" /></>),

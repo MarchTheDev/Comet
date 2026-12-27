@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import { strokeOutline, type WhiteboardStrokePoint } from "../../shared/ts/whiteboard";
 import { useApp } from "./App";
 import { Icon, More as Art } from "./icons";
+import { slide, useLeaving } from "./motion";
 import { flatten, whiten, type Point } from "./scan";
 import { ChoiceSheet, useOver, type Choice } from "./ui";
 
@@ -34,8 +35,10 @@ const nameOf = (file: File) => file.name.replace(/\.[^.]+$/, "").replace(/[[\]()
 /** Something that takes the whole screen until it is done, with what to do at its top. */
 function Over({ title, action, onDone, onClose, ready = true, children }: { title: string; action: string; onDone: () => void; onClose: () => void; ready?: boolean; children: ReactNode }) {
   useOver(onClose);
+  const all = useRef<HTMLDivElement>(null);
+  useLeaving(all, (copy) => slide(copy, { transform: "translateY(100%)" }));
   return createPortal(
-    <div className="over" role="dialog" aria-modal="true" aria-label={title}>
+    <div ref={all} className="over" role="dialog" aria-modal="true" aria-label={title}>
       <header className="over-head"><button type="button" className="text-button" onClick={onClose}>Cancel</button><h2>{title}</h2><button type="button" className="text-button is-strong" disabled={!ready} onClick={onDone}>{action}</button></header>
       {children}
     </div>,

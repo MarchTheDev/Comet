@@ -146,7 +146,8 @@ Comet for a phone or tablet is a separate app in this repository, in
 `mobile/`. It is one page with a drawer at each side. Swipe right, or press the
 button at the top left, for the workspace: its files as a tree, its favorites
 and tags, and the way to every other part. Swipe left in a note for its outline
-and the links to it and from it. On a tablet the drawers stand beside the page,
+and the links to it and from it, or press the button at the top right. A sheet
+can be pulled down to put it away. On a tablet the drawers stand beside the page,
 under a row of tabs.
 
 - **Notes** are written with the same editor as on a computer. A tap on the
@@ -168,8 +169,10 @@ under a row of tabs.
   page the site wrote) and **Tools**: a calculator, dates, percentages and tax,
   a unit converter, and subscriptions.
 
-A long press on a file, or its three dots, offers to rename, move, pin or
-delete it. With a keyboard, Ctrl or Cmd with K searches, N makes a note and
+A long press on a file offers to rename, move, pin or delete it; the three dots
+of an open note also find words in it, copy or share it. Holding the way back
+lists where it leads, and holding the number of open pages brings back the one
+that was closed last. With a keyboard, Ctrl or Cmd with K searches, N makes a note and
 \ shows the drawer. The settings hold the fifteen themes of the desktop app,
 the size of a note's text, and what Comet opens on.
 

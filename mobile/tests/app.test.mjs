@@ -73,12 +73,14 @@ async function start({ wide = false } = {}) {
   /** Open a file or a folder of the drawer. */
   const line = async (name) => { await drawer(); await tap(name, '.line-main'); };
   const part = async (name) => { await drawer(); await tap(name, name === 'Settings' ? 'button' : '.part'); };
+  /** Write in the note that is open. */
+  const edit = async () => { await tap('More'); await tap('Edit', '.choice'); };
   /** What the drawer lists. */
   const files = () => all('.line-name').map((name) => name.textContent);
   const rows = () => all('.row-title').map((row) => row.textContent);
   const text = () => all('.page, .sheet').map((page) => page.textContent).join('\n');
   const close = async () => { await act(async () => root.unmount()); window.close(); delete globalThis.IS_REACT_ACT_ENVIRONMENT; };
-  return { device, window, settle, all, find, tap, type, submit, systemBack, title, rows, text, close, events, note, write, into, drawer, line, part, files, send: (event) => act(async () => { tell(event); }) };
+  return { device, window, settle, all, find, tap, type, submit, systemBack, title, rows, text, close, events, note, write, into, drawer, line, part, files, edit, send: (event) => act(async () => { tell(event); }) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -115,7 +117,7 @@ console.log('\na phone: reading, ticking and writing a note');
   check('a box can be ticked while reading, and the file is changed', (await device.read('Notes', 'Welcome.md')).includes('- [x] Open a note\n- [x] Tick this box\n- [ ] Pair with Comet') && boxes().map((box) => box.checked).join() === 'true,true,false');
   check('and nothing else in the file is', (await device.read('Notes', 'Welcome.md')).replace('- [x] Tick this box', '- [ ] Tick this box').trim() === before.trim());
 
-  await app.tap('Edit');
+  await app.edit();
   check('the pencil opens the note for writing, with a row of buttons for the shape of the text', page().getAttribute('contenteditable') === 'true' && app.all('.formats .format').map((button) => button.getAttribute('aria-label')).join() === 'Shape of the text,Gamepad,Put in,Undo,Redo,Insert,To-do list,Link a note,Bold,Italic,Done');
   await app.write((note) => note.commands.insertContentAt(note.state.doc.content.size, { type: 'paragraph', content: [{ type: 'text', text: 'A line typed on the phone.' }] }));
   check('what is typed is not lost while it waits to be saved', app.text().includes('Saving…'));
@@ -128,7 +130,7 @@ console.log('\na phone: reading, ticking and writing a note');
   check('"Done" saves at once and shows the note for reading again', (await device.read('Notes', 'Welcome.md')).trimEnd().endsWith('More.') && page().getAttribute('contenteditable') === 'false' && app.text().includes('Saved'));
 
   // size and colour
-  await app.tap('Edit');
+  await app.edit();
   await app.write((note) => note.chain().setTextSelection({ from: note.state.doc.content.size - 6, to: note.state.doc.content.size - 1 }).run());
   await app.tap('Shape of the text');
   check('the keys that shape the text take the keyboard\'s place', app.all('.keys-page').length === 1 && page().getAttribute('inputmode') === 'none');
@@ -148,7 +150,7 @@ console.log('\na phone: reading, ticking and writing a note');
   await app.send({ kind: 'changed', workspace: 'Notes', paths: ['Welcome.md'] });
   await app.settle(40);
   check('a note a sync changed while it is open shows the new text', page().querySelector('h1')?.textContent === 'Changed on the computer');
-  await app.tap('Edit');
+  await app.edit();
   await app.write((note) => note.commands.setContent('# Being typed here', { contentType: 'markdown' }));
   await device.write('Notes', 'Welcome.md', '# Changed again on the computer\n');
   await app.send({ kind: 'changed', workspace: 'Notes', paths: ['Welcome.md'] });
@@ -163,7 +165,7 @@ console.log('\na phone: reading, ticking and writing a note');
   await act(async () => { document.dispatchEvent(new app.window.Event('visibilitychange')); });
   await app.settle(60);
   check('looked at again after being put aside, an open note shows what arrived meanwhile', page().querySelector('h1')?.textContent === 'Arrived while the phone was in a pocket');
-  await app.tap('Edit');
+  await app.edit();
   await app.write((note) => note.commands.insertContentAt(note.state.doc.content.size, { type: 'paragraph', content: [{ type: 'text', text: 'And one more line.' }] }));
   await app.tap('Done');
   await app.settle(40);
@@ -190,7 +192,7 @@ console.log('\na phone: the gamepad');
   await act(async () => { document.dispatchEvent(new app.window.Event('visibilitychange')); });
   await app.into('Notes');
   await app.line('Pad');
-  await app.tap('Edit');
+  await app.edit();
   const order = () => { const found = []; app.note().state.doc.descendants((node) => { if (node.isTextblock && node.textContent) found.push(node.textContent); }); return found.join(); };
   const caret = () => { const { $head } = app.note().state.selection; return `${$head.parent.textContent}:${$head.parentOffset}`; };
   const into = (text, offset) => app.write((note) => { note.state.doc.descendants((node, pos) => { if (node.isTextblock && node.textContent === text) note.commands.setTextSelection(pos + 1 + offset); }); });
@@ -283,7 +285,7 @@ console.log('\na phone: making, renaming, marking and removing');
   check('and the favorite inside it stays a favorite, here and in the file', await favorites() === 'Rome,Shopping list' && moved.records['item:Journeys/Rome.md']?.value?.favorite === true && !moved.records['item:Trips/Rome.md']?.value);
 
   await app.tap('More for Shopping list');
-  await app.tap('Move', '.choice');
+  await app.tap('Move to another folder', '.choice');
   check('a note can be moved to any other folder', app.all('.menu .choice').map((choice) => choice.textContent).join() === 'Journeys');
   await app.tap('Journeys', '.choice');
   await app.settle(900);
@@ -577,17 +579,17 @@ console.log('\na phone: a workspace as a tree, and as a map');
   const app = await start();
   await app.into('Notes');
   await app.line('Trips');
-  check('a folder opens in place', app.files().join('|') === 'Welcome|Trips|Packing|Rome|Before the trip|Ideas|Kitchen plan|Shopping.txt' && app.all('.line')[2].style.paddingLeft === '24px');
-  await app.tap('Close all folders');
+  check('a folder opens in place', app.files().join('|') === 'Welcome|Trips|Packing|Rome|Before the trip|Ideas|Kitchen plan|Shopping.txt' && app.all('.line')[2].style.paddingLeft === '28px');
+  await app.tap('More for the files'); await app.tap('Close all folders', '.choice');
   check('all can be closed at once', !app.files().includes('Rome'));
-  await app.tap('Open all folders');
+  await app.tap('More for the files'); await app.tap('Open all folders', '.choice');
   check('and opened', app.files().includes('Rome'));
-  await app.tap('Sort by last change');
+  await app.tap('More for the files'); await app.tap('Sort by last change', '.choice');
   check('the list can go by the last change', app.files().join('|') === 'Welcome|Trips|Rome|Packing|Ideas|Shopping.txt|Kitchen plan|Before the trip');
   await app.line('Rome');
   check('a file opens from the tree', app.title().join() === 'Rome');
   await app.drawer();
-  await app.tap('Brain: the workspace as a map');
+  await app.tap('More for the files'); await app.tap('See it as a map', '.choice');
   await app.settle(80);
   const nodes = () => app.all('.brain-node').map((node) => node.textContent);
   check('the map shows every folder and file around the workspace', app.title().join() === 'Brain' && nodes()[0] === 'Notes' && [...nodes()].sort().join('|') === 'Before the trip|Ideas|Kitchen plan|Notes|Packing|Rome|Shopping.txt|Trips|Welcome');
@@ -635,7 +637,7 @@ console.log('\na phone: swiping, and the icons of sites');
   check('the other way it goes back', app.title().join() === 'Ideas');
   await along(250);
 
-  await app.tap('Edit');
+  await app.edit();
   const writing = () => document.documentElement.classList.contains('is-writing');
   const pull = async (from, to) => { const place = document.querySelector('.stage .note-rich'), scroll = document.querySelector('.stage .note-scroll'); scroll.scrollTop = from; await act(async () => { place.focus(); place.dispatchEvent(touch('touchstart', 200, 300)); }); scroll.scrollTop = to; await act(async () => { place.dispatchEvent(touch('touchmove', 200, 300)); place.dispatchEvent(touch('touchend', 200, 300)); }); await app.settle(); };
   await pull(300, 380);
@@ -685,6 +687,29 @@ console.log('\na phone: the parts of the app, and what is open at once');
   await app.tap('Close Home');
   check('and can be closed there', app.all('.tab-card-title').map((card) => card.textContent).join() === 'Welcome');
   await app.tap('Done', '.tabs-foot button');
+  const hold = async (label) => { const button = app.find(label); await act(async () => { button.dispatchEvent(new app.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true })); button.click(); }); await app.settle(); };
+  const asked = () => app.all('.menu .choice').map((choice) => choice.textContent).join();
+  await hold('Open pages: 1');
+  check('holding the count offers what was closed again', asked() === 'New note in a new tab,Open another page,Reopen the last closed page,Close this page');
+  await app.tap('Reopen the last closed page', '.choice');
+  check('and opens it in a tab of its own', app.title().join() === 'Comet' && !!app.find('Open pages: 2'));
+  await hold('Back');
+  check('holding the way back lists where it leads', asked().startsWith('Welcome,'));
+  await app.tap('Welcome', '.choice'); await app.settle(40);
+  check('and goes there', app.title().join() === 'Welcome');
+  await app.tap('Open pages: 2'); await app.tap('Close Home'); await app.tap('Done', '.tabs-foot button');
+
+  await app.tap('More');
+  check('the menu of a note has what is done most on top, and what can\'t be undone last', app.all('.menu-quick .choice').map((choice) => choice.textContent).join() === 'Edit,Find,Favorite' && asked().endsWith('Copy as Markdown,Rename,Move to another folder,Delete'));
+  await app.tap('Find', '.choice');
+  await app.type(app.all('.find input')[0], 'comet'); await app.settle();
+  check('words can be found in a note', app.all('.find-count')[0].textContent === '1 of 3');
+  await app.tap('The one before');
+  check('from one to the next, around the ends', app.all('.find-count')[0].textContent === '3 of 3');
+  await app.type(app.all('.find input')[0], 'planned in rome'); await app.settle();
+  check('also where a part of them is a link', app.all('.find-count')[0].textContent === '1 of 1');
+  await app.tap('Stop finding');
+  check('and the top of the page is back', app.all('.find').length === 0);
   const left = app.window.localStorage.getItem('comet-mobile:open');
   check('what is open is remembered for the next time', left === JSON.stringify({ tabs: [{ kind: 'file', workspace: 'Notes', path: 'Welcome.md' }], tab: 0 }));
   await app.close();

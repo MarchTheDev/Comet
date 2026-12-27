@@ -2,6 +2,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useApp } from "./App";
+import { restingPlace } from "./drawers";
+import { feel, slide, useLeaving } from "./motion";
+import { moves } from "./settings";
 import { bringIn, create, folderHere, openToday } from "./create";
 import { Icon, More } from "./icons";
 import { freeName, joinPath, nameProblem } from "./paths";
@@ -30,7 +33,7 @@ export function IconButton({ label, onClick, children, active }: { label: string
 }
 
 export function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (on: boolean) => void; label: string; disabled?: boolean }) {
-  return <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} className={on ? "switch is-on" : "switch"} onClick={() => onChange(!on)}><span /></button>;
+  return <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} className={on ? "switch is-on" : "switch"} onClick={() => { feel("tick"); onChange(!on); }}><span /></button>;
 }
 
 /** How to put away each sheet that is open, the one on top last: the system's way of going back asks for it. */
@@ -46,9 +49,12 @@ export const beside = (onClose: () => void) => {
 /** Something that comes up from the bottom of a phone, or sits in the middle of a tablet, and is closed by tapping beside it. */
 export function Sheet({ title, onClose, children, alert }: { title: string; onClose: () => void; children: ReactNode; /** One question, asked in the middle of the page as the system asks its own. */ alert?: boolean }) {
   useOver(onClose);
+  const back = useRef<HTMLDivElement>(null);
+  useLeaving(back, (copy) => slide(copy.querySelector(".sheet"), { transform: back.current?.matches(".is-alert, .is-wide *") ? "scale(.96)" : "translateY(100%)" }));
+  usePull(back, onClose);
   // It lies over the whole app, also when it was asked for in a drawer.
   return createPortal(
-    <div className={alert ? "sheet-back is-alert" : "sheet-back"} {...beside(onClose)}>
+    <div ref={back} className={alert ? "sheet-back is-alert" : "sheet-back"} {...beside(onClose)}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title}>
         <div className="sheet-head"><h2>{title}</h2>{alert ? null : <button type="button" className="bar-button" onClick={onClose} aria-label="Close">{Icon.close()}</button>}</div>
         {children}
@@ -56,6 +62,47 @@ export function Sheet({ title, onClose, children, alert }: { title: string; onCl
     </div>,
     document.querySelector(".app") ?? document.body,
   );
+}
+
+/** On a phone a sheet goes with the finger that pulls it down, and is put away when it is let go far enough down, or fast enough. */
+function usePull(back: React.RefObject<HTMLDivElement | null>, onClose: () => void): void {
+  const close = useRef(onClose); close.current = onClose;
+  useEffect(() => {
+    const sheet = back.current?.querySelector<HTMLElement>(".sheet");
+    if (!sheet || back.current?.matches(".is-alert, .is-wide *")) return;
+    let held: { x: number; y: number; going: boolean; trail: Array<{ y: number; t: number }> } | null = null;
+    const start = (event: TouchEvent) => {
+      const touch = event.touches[0], target = event.target as Element;
+      held = event.touches.length === 1 && sheet.scrollTop <= 0 && !target.closest("input, textarea, select") ? { x: touch.clientX, y: touch.clientY, going: false, trail: [] } : null;
+    };
+    const move = (event: TouchEvent) => {
+      if (!held) return;
+      const touch = event.touches[0], dy = touch.clientY - held.y;
+      if (!held.going) {
+        if (Math.hypot(touch.clientX - held.x, dy) < 8) return;
+        if (dy < Math.abs(touch.clientX - held.x) || sheet.scrollTop > 0) { held = null; return; }
+        held.going = true; held.y = touch.clientY;
+        sheet.style.animation = "none"; sheet.style.transition = "none";
+      }
+      if (event.cancelable) event.preventDefault();
+      held.trail = [...held.trail.slice(-4), { y: touch.clientY, t: event.timeStamp }];
+      const down = touch.clientY - held.y;
+      sheet.style.transform = `translateY(${down > 0 ? down : down * 0.12}px)`;
+    };
+    const end = (event: TouchEvent) => {
+      const was = held;
+      held = null;
+      if (!was?.trail.length) return;
+      const first = was.trail[0], last = was.trail[was.trail.length - 1];
+      if (event.type === "touchend" && restingPlace(last.y - was.y, (last.y - first.y) / Math.max(1, last.t - first.t), [0, sheet.offsetHeight])) { close.current(); return; }
+      sheet.style.transition = moves() ? "transform .3s cubic-bezier(.32,.72,.24,1)" : "none";
+      sheet.style.transform = "";
+    };
+    sheet.addEventListener("touchstart", start, { passive: true });
+    sheet.addEventListener("touchmove", move, { passive: false });
+    sheet.addEventListener("touchend", end); sheet.addEventListener("touchcancel", end);
+    return () => { sheet.removeEventListener("touchstart", start); sheet.removeEventListener("touchmove", move); sheet.removeEventListener("touchend", end); sheet.removeEventListener("touchcancel", end); };
+  }, [back]);
 }
 
 /** While this lies over the page, Escape and the system's way of going back put it away. */
@@ -83,28 +130,32 @@ export function usePressed(): void {
     return () => window.removeEventListener("pointerdown", down, true);
   }, []);
 }
+/** The copy a menu that was just put away leaves: the menu it led to takes its place instead of coming out anew. */
+let making: HTMLElement | null = null;
 /** A menu beside what was pressed, under it or above it, whichever has the room. */
 export function Menu({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   useOver(onClose);
-  const box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null), back = useRef<HTMLDivElement>(null);
+  useLeaving(back, (copy) => { slide(copy.firstElementChild, { transform: "scale(.5)" }, 200); making = copy; queueMicrotask(() => { making = null; }); });
   useLayoutEffect(() => {
     const menu = box.current, frame = menu?.offsetParent;
     if (!menu || !frame) return;
+    if (making) { making.remove(); menu.classList.add("in-place"); }
     const { width, height, left, top } = frame.getBoundingClientRect(), middle = (pressed.left + pressed.right) / 2 - left;
     const x = Math.max(10, Math.min(width - menu.offsetWidth - 10, middle - menu.offsetWidth * (middle / width)));
     const under = pressed.bottom - top + 8, over = pressed.top - top - 8, below = height - under >= Math.min(menu.scrollHeight, over);
     Object.assign(menu.style, { left: `${x}px`, maxHeight: `${Math.max(160, (below ? height - under : over) - 12)}px`, transformOrigin: `${middle - x}px ${below ? "top" : "bottom"}`, ...(below ? { top: `${Math.min(under, height - 180)}px` } : { bottom: `${height - over}px` }) });
   }, []);
   return createPortal(
-    <div className="sheet-back is-menu" {...beside(onClose)}><div ref={box} className="menu" role="menu" aria-label={title}>{children}</div></div>,
+    <div ref={back} className="sheet-back is-menu" {...beside(onClose)}><div ref={box} className="menu" role="menu" aria-label={title}>{children}</div></div>,
     document.querySelector(".app") ?? document.body,
   );
 }
 
-export interface Choice { label: string; icon?: ReactNode; danger?: boolean; /** One of the few that stand side by side at the top. */ quick?: boolean; /** A line comes before it. */ apart?: boolean; /** It leads to another step in the same sheet, which is not closed. */ stay?: boolean; run: () => void }
+export interface Choice { label: string; icon?: ReactNode; danger?: boolean; /** It is on now. */ on?: boolean; /** One of the few that stand side by side at the top. */ quick?: boolean; /** A line comes before it. */ apart?: boolean; /** It leads to another step in the same sheet, which is not closed. */ stay?: boolean; run: () => void }
 export function ChoiceSheet({ title, choices, onClose, none }: { title: string; choices: Choice[]; onClose: () => void; none?: string }) {
-  const row = (choice: Choice) => (
-    <button key={choice.label} type="button" role="menuitem" className={`choice${choice.danger ? " is-danger" : ""}${choice.apart ? " is-apart" : ""}`} onClick={() => { if (!choice.stay) onClose(); choice.run(); }}>
+  const row = (choice: Choice, index: number) => (
+    <button key={`${index}:${choice.label}`} type="button" role="menuitem" className={`choice${choice.danger ? " is-danger" : ""}${choice.apart ? " is-apart" : ""}${choice.on ? " is-on" : ""}`} onClick={() => { if (!choice.stay) onClose(); choice.run(); }}>
       <span className="choice-icon">{choice.icon}</span><span className="choice-label">{choice.label}</span>
     </button>
   );
@@ -128,7 +179,7 @@ export function useHold(hold: () => void, tap: () => void) {
   const stop = () => window.clearTimeout(timer.current);
   useEffect(() => stop, []);
   return {
-    onPointerDown: (event: React.PointerEvent) => { held.current = false; from.current = { x: event.clientX, y: event.clientY }; stop(); if (event.button === 0) timer.current = window.setTimeout(() => { held.current = true; try { navigator.vibrate?.(8); } catch { /* a buzz is a nicety */ } hold(); }, LONG); },
+    onPointerDown: (event: React.PointerEvent) => { held.current = false; from.current = { x: event.clientX, y: event.clientY }; stop(); if (event.button === 0) timer.current = window.setTimeout(() => { held.current = true; feel("bump"); hold(); }, LONG); },
     onPointerMove: (event: React.PointerEvent) => { if (Math.hypot(event.clientX - from.current.x, event.clientY - from.current.y) > 8) stop(); },
     onPointerUp: stop, onPointerCancel: stop, onPointerLeave: stop,
     onContextMenu: (event: React.MouseEvent) => { event.preventDefault(); stop(); if (!held.current) { held.current = true; hold(); } },
@@ -263,5 +314,6 @@ export function SelectField({ label, value, onChange, options }: { label: string
 }
 /** Two or three choices side by side, one of them on. */
 export function Segments<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (value: T) => void; options: ReadonlyArray<{ id: T; label: string }> }) {
-  return <div className="segments" role="group" aria-label={label}>{options.map((option) => <button key={option.id} type="button" className={option.id === value ? "segment is-on" : "segment"} aria-pressed={option.id === value} onClick={() => onChange(option.id)}>{option.label}</button>)}</div>;
+  const at = options.findIndex((option) => option.id === value);
+  return <div className="segments" role="group" aria-label={label}><i style={{ width: `calc((100% - 8px) / ${options.length})`, transform: `translateX(${at * 100}%)` }} />{options.map((option) => <button key={option.id} type="button" className={option.id === value ? "segment is-on" : "segment"} aria-pressed={option.id === value} onClick={() => { if (option.id !== value) feel("tick"); onChange(option.id); }}>{option.label}</button>)}</div>;
 }

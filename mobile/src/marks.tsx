@@ -56,8 +56,8 @@ export function useEntries(workspace: string): Entry[] | null {
 /** How a file that is open here is moved: what is typed is written first, and nothing more goes to its old place. */
 export type Through = (change: () => Promise<string>) => Promise<string>;
 
-/** Everything that can be done with a file or folder, from the drawer or from its own page. */
-export function EntrySheet({ workspace, entry, onClose, extra = [], through, discard }: { workspace: string; entry: { path: string; dir: boolean }; onClose: () => void; extra?: Choice[]; through?: Through; discard?: () => void }) {
+/** Everything that can be done with a file or folder, from the drawer or from its own page: `extra` first, then where it is found, then its name and place, and last what can't be undone. */
+export function EntrySheet({ workspace, entry, onClose, extra = [], copy, through, discard }: { workspace: string; entry: { path: string; dir: boolean }; onClose: () => void; extra?: Choice[]; /** Its text can be copied whole. */ copy?: () => void; through?: Through; discard?: () => void }) {
   const app = useApp();
   const marks = useMarks(workspace);
   const mine = marksOf(marks.records, entry.path);
@@ -65,15 +65,16 @@ export function EntrySheet({ workspace, entry, onClose, extra = [], through, dis
   if (step === "rename") return <RenameSheet workspace={workspace} entry={entry} onClose={onClose} through={through} />;
   if (step === "move") return <MoveSheet workspace={workspace} entry={entry} onClose={onClose} through={through} />;
   if (step === "delete") return <DeleteSheet workspace={workspace} entry={entry} onClose={onClose} before={discard} />;
-  const leads = (label: string, icon: ReactNode, to: "rename" | "move" | "delete", danger = false): Choice => ({ label, icon, danger, quick: true, stay: true, run: () => setStep(to) });
+  const leads = (label: string, icon: ReactNode, to: "rename" | "move" | "delete", apart = false): Choice => ({ label, icon, apart, danger: to === "delete", stay: true, run: () => setStep(to) });
   return (
     <ChoiceSheet title={nameOf(entry.path)} onClose={onClose} choices={[
       ...extra,
       ...(entry.dir ? [] : [{ label: "Open in a new tab", icon: Icon.plus(), run: () => app.open({ kind: "file", workspace, path: entry.path }, true) }]),
-      { label: mine.favorite ? "Remove from favorites" : "Add to favorites", icon: Icon.star(mine.favorite), run: () => marks.change(entry.path, { favorite: !mine.favorite }) },
+      { label: extra.some((choice) => choice.quick) ? "Favorite" : mine.favorite ? "Remove from favorites" : "Add to favorites", on: mine.favorite, icon: Icon.star(mine.favorite), quick: extra.some((choice) => choice.quick), run: () => marks.change(entry.path, { favorite: !mine.favorite }) },
       { label: mine.pinned ? "Unpin" : "Pin to the top", icon: Icon.pin(), run: () => marks.change(entry.path, { pinned: !mine.pinned }) },
-      leads("Rename", Icon.edit(), "rename"),
-      leads("Move", Art.folderMove(), "move"),
+      ...(copy ? [{ label: "Copy as Markdown", icon: Art.copy(), run: copy }] : []),
+      leads("Rename", Art.text(), "rename", true),
+      leads("Move to another folder", Art.folderMove(), "move"),
       leads("Delete", Art.trash(), "delete", true),
     ]} />
   );

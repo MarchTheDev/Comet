@@ -1,6 +1,7 @@
 /** One file, opened: a note to read and write, a to-do board, a whiteboard, a picture to look at, or a word about a file the app can't open. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApp } from "./App";
+import { FindBar } from "./FindBar";
 import { Icon, More as Art } from "./icons";
 import { EntrySheet } from "./marks";
 import { NoteEditor } from "./NoteEditor";
@@ -52,6 +53,7 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
   const board = kind === "todo" || kind === "whiteboard";
   const writable = kind === "note" || kind === "text";
   const [sheet, setSheet] = useState<Sheets>(null);
+  const [finding, setFinding] = useState(false);
   const file = useFile(workspace, path, writable || board);
   const { text, problem: fileProblem, save } = file;
   // A note with nothing in it yet is there to be written; any other opens to be read, and a tap on its text begins writing.
@@ -130,7 +132,10 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
   }, [device, workspace, path, kind]);
 
   const loadPicture = useCallback((place: string) => device.bytes(workspace, place), [device, workspace]);
-  const copy = (address: string) => { void (navigator.clipboard?.writeText(address) ?? Promise.reject(new Error("no clipboard"))).then(() => app.say("Address copied."), () => app.say("Couldn't copy it. Press and hold the address to copy it yourself.")); };
+  const copy = (what: string, done = "Address copied.", failed = "Couldn't copy it. Press and hold the address to copy it yourself.") => { void (navigator.clipboard?.writeText(what) ?? Promise.reject(new Error("no clipboard"))).then(() => app.say(done), () => app.say(failed)); };
+  const copyNote = () => copy(text ?? "", "The note is copied.", "Couldn't copy the note.");
+  // Putting the share sheet away is not a failure; where there is none, the note is copied instead.
+  const share = () => { navigator.share({ title: shownTitle(path), text: text ?? "" }).catch((error: unknown) => { if ((error as Error)?.name !== "AbortError") copyNote(); }); };
   // A link to another file of the workspace opens that file; any other shows its address, to copy.
   const follow = useCallback((address: string) => {
     if (!address) return;
@@ -142,20 +147,22 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
 
   const title = shownTitle(path);
   const state = file.saving === "failed" ? "Couldn't save. Comet tries again at the next change." : file.saving === "waiting" ? "Saving…" : "Saved";
-  const named = writable && text !== null && !problem;
+  const named = writable && !problem;
   const where = [workspace, ...parentOf(path).split("/").filter(Boolean)].join(" › ");
-  const head = named ? <>{app.wide ? null : <p className="note-where">{where}</p>}<Title workspace={workspace} path={path} fresh={fresh} onEnter={() => { setWriting(true); (document.activeElement as HTMLElement | null)?.blur(); if (writing) document.querySelector<HTMLElement>(".stage .note-rich, .stage .note-editor")?.focus(); }}
+  const head = named && text !== null ? <>{app.wide ? null : <p className="note-where">{where}</p>}<Title workspace={workspace} path={path} fresh={fresh} onEnter={() => { setWriting(true); (document.activeElement as HTMLElement | null)?.blur(); if (writing) document.querySelector<HTMLElement>(".stage .note-rich, .stage .note-editor")?.focus(); }}
     rename={async (name) => app.renamed(workspace, path, await file.move(() => device.rename(workspace, path, name)))} /></> : null;
   return (
     <>
       <Header title={title} subtitle={(named || kind === "whiteboard") && !app.wide ? undefined : where} quiet={named} floats={named || (kind === "whiteboard" && !problem)}>
-        {named ? <IconButton label={writing ? "Done" : "Edit"} active={writing} onClick={() => write(!writing)}>{writing ? Icon.check() : Icon.edit()}</IconButton> : null}
+        {named && writing ? <IconButton label="Done" active onClick={() => write(false)}>{Icon.check()}</IconButton> : null}
+        {kind === "note" && named && !app.wide ? <span className="flip"><IconButton label="Outline and links" onClick={() => app.toggleSide("right")}>{Art.sidebar()}</IconButton></span> : null}
         {problem ? null : <IconButton label="More" onClick={() => setSheet({ kind: "more" })}>{Icon.more()}</IconButton>}
       </Header>
+      {finding && named ? <FindBar onClose={() => setFinding(false)} /> : null}
       {problem === "missing" ? <div className="scroll"><Empty title="This file is no longer here" text="It was removed or renamed, here or on another device." /></div>
         : problem ? <div className="scroll"><Empty title="This file can't be opened" text={problem} /></div>
         : writable ? (
-          text === null ? <div className="scroll" /> : (
+          text === null ? <div className="scroll note-scroll" /> : (
             <>
               {kind === "note"
                 ? <NoteEditor text={text} revision={file.revision} path={path} writing={writing} onWriting={write} head={head} label={`Text of ${title}`} onChange={file.change} onLink={follow} loadPicture={loadPicture} mentions={mentions} />
@@ -184,8 +191,12 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
             </Empty>
           </div>
         )}
-      {sheet?.kind === "more" ? <EntrySheet workspace={workspace} entry={{ path, dir: false }} onClose={() => setSheet(null)} through={file.move} discard={file.discard}
-        extra={named && kind === "note" && !app.wide ? [{ label: "Outline and links", icon: Art.list(), run: () => app.toggleSide("right") }] : []} /> : null}
+      {sheet?.kind === "more" ? <EntrySheet workspace={workspace} entry={{ path, dir: false }} onClose={() => setSheet(null)} through={file.move} discard={file.discard} copy={named ? copyNote : undefined}
+        extra={named ? [
+          { label: writing ? "Read" : "Edit", icon: writing ? Art.eye() : Icon.edit(), quick: true, run: () => write(!writing) },
+          { label: "Find", icon: Icon.search(), quick: true, run: () => { write(false); setFinding(true); } },
+          ...(typeof navigator.share === "function" ? [{ label: "Share", icon: Art.share(), quick: true, run: share }] : []),
+        ] : []} /> : null}
       {sheet?.kind === "link" ? (
         <Sheet title="Link" onClose={() => setSheet(null)}>
           <div className="form">

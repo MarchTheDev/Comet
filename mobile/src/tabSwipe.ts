@@ -4,7 +4,8 @@
  * finger lets go. After the last page there is nothing, and it gives only a little.
  */
 import { useEffect, useRef, type RefObject } from "react";
-import { restingPlace } from "./drawers";
+import { glideTime, restingPlace } from "./drawers";
+import { feel, leaveBehind } from "./motion";
 import { moves } from "./settings";
 
 interface Tabs { count: number; tab: number; /** Which of them is seen beside the page: -1, 1, or 0 for none. */ peek(side: number): void; go(tab: number): void }
@@ -45,11 +46,21 @@ export function useTabSwipe(frame: RefObject<HTMLElement | null>, tabs: Tabs): v
       if (!was?.going) return;
       const first = was.trail[0], last = was.trail[was.trail.length - 1], width = app.clientWidth || 390, { tab, count, go } = now.current, to = tab + was.side;
       const rest = event.type === "touchcancel" || to < 0 || to >= count ? 0 : restingPlace(last.x - was.x, (last.x - first.x) / Math.max(1, last.t - first.t), [0, -was.side * width]);
-      const done = () => { resting = 0; if (rest) go(to); settle(); };
+      const done = () => {
+        resting = 0;
+        // What was beside the page stays over it for a moment, until the page itself is there.
+        const beside = rest ? app.querySelector<HTMLElement>(".beside") : null, copy = beside?.parentElement ? leaveBehind(beside, beside.parentElement, { opacity: [1, 1, 0], offset: [0, 0.35, 1] }, 320) : null;
+        copy?.style.setProperty("transform", "none"); copy?.style.setProperty("left", "0");
+        if (rest) go(to);
+        settle();
+      };
       if (!moves()) { done(); return; }
+      const time = Math.round(glideTime(rest - (last.x - was.x), (last.x - first.x) / Math.max(1, last.t - first.t)));
+      if (rest) feel("tick");
+      app.style.setProperty("--settle", `${time}ms`);
       app.classList.add("is-settling");
       app.style.setProperty("--swipe", `${rest}px`);
-      resting = window.setTimeout(done, 260);
+      resting = window.setTimeout(done, time);
     };
     app.addEventListener("touchstart", start, { passive: true });
     app.addEventListener("touchmove", move, { passive: false });

@@ -428,6 +428,14 @@ const CometBulletList = BulletList.extend({
 const baseOrderedTokenizer = OrderedList.config.markdownTokenizer;
 
 const CometOrderedList = OrderedList.extend({
+  // The words of an item come as a "text" with tokens of its own, which the base reads as bare text: bold, italics, code
+  // and links in a numbered list then showed their Markdown signs. As a paragraph they are read like any other line.
+  parseMarkdown(token, helpers) {
+    return this.parent!({
+      ...token,
+      items: token.items?.map((item) => ({ ...item, tokens: item.tokens?.map((part) => (part.type === "text" && part.tokens ? { ...part, type: "paragraph" } : part)) })),
+    }, helpers);
+  },
   markdownTokenizer: baseOrderedTokenizer
     ? {
         ...baseOrderedTokenizer,

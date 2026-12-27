@@ -4,7 +4,7 @@
  * what a note is read as, and the stand-in device the browser preview uses.
  */
 import { afterRename as navAfterRename, begin, closeTab, goneWith, here, open, stepTo, without } from '../src/nav.ts';
-import { restingPlace } from '../src/drawers.ts';
+import { glideTime, restingPlace } from '../src/drawers.ts';
 import { follow } from '../src/tabSwipe.ts';
 import { flatten, onPhoto, whiten } from '../src/scan.ts';
 import { directionOf, moveUnit, removeUnit } from '../src/padActions.ts';
@@ -81,6 +81,7 @@ console.log('\nwhere the person is');
     const page = flatten({ data, width, height }, [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 60 }, { x: 0, y: 60 }]), clean = whiten(page), light = (x) => clean.data[(30 * width + x) * 4];
     check('its paper comes out white, shadow and all, and its ink stays dark', page.width === 100 && page.height === 60 && light(10) === 255 && light(90) === 255 && light(50) < 40);
   }
+  check('and goes the rest of the way as fast as it was thrown, within reason', glideTime(200, 2) === 260 && glideTime(300, 9) === 160 && glideTime(300, 0.1) === 380 && glideTime(200, -2) === 340);
   check('a drawer comes to rest where it was going, not where it was let go', restingPlace(60, 0, [0, 300]) === 0 && restingPlace(60, 1, [0, 300]) === 300 && restingPlace(250, -1, [0, 300]) === 0);
 }
 

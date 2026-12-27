@@ -19,6 +19,7 @@ import { FilePage } from "./FilePage";
 import { HomePage } from "./HomePage";
 import { Icon, More as Art } from "./icons";
 import { afterRename, begin, closeTab, goneWith, here, open as opened, stepTo, without, type Nav, type Route } from "./nav";
+import { leaveBehind, useLeaving } from "./motion";
 import { NotePanel } from "./NotePanel";
 import { afterRemoval, afterRename as marksAfterRename, readOrganization, saveOrganization } from "./organization";
 import { fileKind } from "./paths";
@@ -65,6 +66,8 @@ export interface AppState {
   woken: number;
   /** Look at something; with `fresh`, in a tab of its own. */
   open(route: Route, fresh?: boolean): void;
+  /** Look at one of the open tabs, which is seen already: nothing moves for it. */
+  goTab(index: number): void;
   goBack(): void;
   /** The drawers: on a phone one at most is in, on a tablet each stands beside the page or not. */
   shown: Record<Side, boolean>;
@@ -119,6 +122,13 @@ export function pageOf(route: Route): ReactNode {
     : route.kind === "feeds" ? <FeedsPage /> : route.kind === "articles" ? <ArticlesPage feed={route.feed} /> : route.kind === "article" ? <ArticlePage id={route.id} /> : <ToolPage tool={route.tool} />;
 }
 
+/** A word at the bottom of the page, for a moment. */
+function Toast({ text }: { text: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLeaving(box);
+  return <div ref={box} className="toast" role="status">{text}</div>;
+}
+
 export function App({ device }: { device: Device }) {
   const wide = useWide();
   const [settings, setSettings] = useState<Settings>(readSettings);
@@ -126,14 +136,13 @@ export function App({ device }: { device: Device }) {
   const [nav, setNav] = useState<Nav>(() => starting(settings));
   const navRef = useRef(nav);
   const wideRef = useRef(wide); wideRef.current = wide;
-  const [dir, setDir] = useState<"forward" | "back">("forward");
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [filesVersion, setFilesVersion] = useState(0);
   const [marksVersion, setMarksVersion] = useState(0);
   const [lastSync, setLastSync] = useState({ workspace: "", paths: [] as string[], count: 0 });
   const [woken, setWoken] = useState(0);
   const [message, setMessage] = useState("");
-  const [sheet, setSheet] = useState<"quick" | "another" | "tabs" | "tab" | "new" | null>(null);
+  const [sheet, setSheet] = useState<"quick" | "another" | "tabs" | "tab" | "new" | "before" | "after" | null>(null);
   const savers = useRef(new Set<() => Promise<void>>());
   const live = useRef<{ path: string; text: string } | null>(null);
   const frame = useRef<HTMLDivElement>(null);
@@ -141,12 +150,30 @@ export function App({ device }: { device: Device }) {
   const data = useMemo(() => createData(device, () => setMarksVersion((version) => version + 1)), [device]);
   const saveAll = useCallback(() => Promise.allSettled([...savers.current].map((save) => save())).then(() => data.flush()).catch(() => undefined), [data]);
 
+  /** The next page is seen already, so it is put there without moving. */
+  const still = useRef(false), entering = useRef(0);
   // --- where the person is, the drawers, and the window's history -----------------------------------------------------
   const goTo = useCallback((next: Nav) => {
     if (next === navRef.current) return;
-    setDir(next.at < navRef.current.at ? "back" : "forward");
+    const before = navRef.current, app = frame.current;
     navRef.current = next; setNav(next);
-    frame.current?.removeAttribute("data-quiet"); frame.current?.removeAttribute("data-swiped");
+    app?.removeAttribute("data-quiet"); app?.removeAttribute("data-past");
+    if (app && next.tabs[next.tab].id !== before.tabs[before.tab].id) {
+      // On a phone the next page comes in from the right over this one, and going back takes it away again. Under a
+      // drawer, or something else that lies over the page, the page is simply another one.
+      const covered = still.current || wideRef.current || panelRef.current !== null || openSheets.length > 0;
+      const how = still.current ? "still" : covered ? "fade" : next.at < before.at ? "back" : "on", page = app.querySelector<HTMLElement>(".stage > .page");
+      window.clearTimeout(entering.current);
+      app.querySelectorAll(".page.is-leaving").forEach((old) => old.remove());
+      if (page && !covered) {
+        // Caught half way, it goes on from where it is.
+        const at = getComputedStyle(page).transform;
+        leaveBehind(page, page.parentElement!, { transform: [at === "none" ? "translateX(0)" : at, how === "on" ? "translateX(-28%)" : "translateX(100%)"], filter: how === "on" ? ["brightness(1)", "brightness(.86)"] : ["none", "none"] }, 380)?.classList.add(`goes-${how}`);
+      }
+      app.dataset.enter = how;
+      entering.current = window.setTimeout(() => { delete app.dataset.enter; }, 420);
+    }
+    still.current = false;
     keep(OPEN, JSON.stringify({ tabs: next.tabs.map((place) => place.route), tab: next.tab }));
   }, []);
   /** The drawer that is in, on a phone. It has a step of its own in the window's history, so going back puts it away. */
@@ -179,7 +206,10 @@ export function App({ device }: { device: Device }) {
     putPanel(null);
   }, [goTo, putPanel, setPanel]);
   const open = useCallback((route: Route, fresh = false) => stepForward(opened(navRef.current, route, fresh)), [stepForward]);
-  const shut = useCallback((index: number) => stepForward(closeTab(navRef.current, index)), [stepForward]);
+  const goTab = useCallback((index: number) => { const tab = navRef.current.tabs[index]; if (!tab || index === navRef.current.tab) return; still.current = true; stepForward(opened(navRef.current, tab.route)); }, [stepForward]);
+  /** What was closed, the last one last: it can be opened again. */
+  const closed = useRef<Route[]>([]);
+  const shut = useCallback((index: number) => { const gone = navRef.current.tabs[index]; if (gone) closed.current = [...closed.current.slice(-19), gone.route]; stepForward(closeTab(navRef.current, index)); }, [stepForward]);
   const goBack = useCallback(() => { if (navRef.current.at > 0) window.history.back(); else open({ kind: "home" }); }, [open]);
   useEffect(() => {
     window.history.replaceState({ at: 0 }, "");
@@ -261,7 +291,7 @@ export function App({ device }: { device: Device }) {
   const noted = route.kind === "file" && fileKind(route.path) === "note";
   const shown = useMemo(() => (wide ? { left: beside.left, right: beside.right && noted } : { left: panel === "left", right: panel === "right" }), [wide, beside, noted, panel]);
   const app = useMemo<AppState>(() => ({
-    device, data, wide, nav, route, status, filesVersion, marksVersion, lastSync, woken, open, goBack, refreshStatus, shown, toggleSide, live, saveAll,
+    device, data, wide, nav, route, status, filesVersion, marksVersion, lastSync, woken, open, goTab, goBack, refreshStatus, shown, toggleSide, live, saveAll,
     settings, changeSettings, workspace: current, workspaces: names, chooseWorkspace,
     visit: (name) => { chooseWorkspace(name); open({ kind: "home" }); if (wide) setBeside((now) => ({ ...now, left: true })); else setPanel("left"); },
     search: () => setSheet("quick"),
@@ -281,12 +311,13 @@ export function App({ device }: { device: Device }) {
     },
     say: setMessage,
     beforeSync: (save) => { savers.current.add(save); return () => { savers.current.delete(save); }; },
-  }), [device, data, wide, nav, route, status, filesVersion, marksVersion, lastSync, woken, open, goBack, refreshStatus, shown, toggleSide, setPanel, saveAll, leave, goTo, changeMarks, settings, changeSettings, current, names, chooseWorkspace]);
+  }), [device, data, wide, nav, route, status, filesVersion, marksVersion, lastSync, woken, open, goTab, goBack, refreshStatus, shown, toggleSide, setPanel, saveAll, leave, goTo, changeMarks, settings, changeSettings, current, names, chooseWorkspace]);
 
   usePressed();
   /** The page beside this one, while swiping to it. */
   const [peek, setPeek] = useState(0);
-  useTabSwipe(frame, { count: nav.tabs.length, tab: nav.tab, peek: setPeek, go: (tab) => { open(nav.tabs[tab].route); frame.current?.setAttribute("data-swiped", ""); } });
+  useTabSwipe(frame, { count: nav.tabs.length, tab: nav.tab, peek: setPeek, go: goTab });
+  const goBefore = useHold(() => setSheet("before"), () => window.history.back()), goAfter = useHold(() => setSheet("after"), () => window.history.forward());
   const count = useHold(() => setSheet("tab"), () => setSheet("tabs"));
   useDrawers(frame, { wide, shown, right: noted, put: setPanel, stand });
 
@@ -309,10 +340,13 @@ export function App({ device }: { device: Device }) {
   const onScroll = (event: React.UIEvent<HTMLElement>) => {
     const element = event.target;
     if (!(element instanceof HTMLElement) || !element.classList.contains("scroll")) return;
-    const top = element.scrollTop, by = top - last.current;
+    // Past its end a page springs back by itself: that is not a move up.
+    const top = Math.max(0, Math.min(element.scrollTop, element.scrollHeight - element.clientHeight)), by = top - last.current;
     if (Math.abs(by) < 6) return;
     last.current = top;
     depths.current.set(place.id, top);
+    // Once the name of a note is out of sight, the top of the page says it.
+    frame.current?.toggleAttribute("data-past", top > 90);
     // The bar at the bottom steps aside while reading on, and is back at the first move up.
     if (by > 0 && top > 60) frame.current?.setAttribute("data-quiet", ""); else frame.current?.removeAttribute("data-quiet");
   };
@@ -321,11 +355,11 @@ export function App({ device }: { device: Device }) {
     const wanted = depths.current.get(place.id);
     if (!wanted) return;
     // The page is as long as it was only once its file has been read.
-    let tries = 20, timer = 0;
+    let tries = 40, timer = 0;
     const back = () => {
       const element = frame.current?.querySelector<HTMLElement>(".stage .scroll");
-      if (element && element.scrollHeight - element.clientHeight >= wanted) element.scrollTop = wanted;
-      else if (--tries) timer = window.setTimeout(back, 30);
+      if (element && element.scrollHeight - element.clientHeight >= wanted) { last.current = wanted; element.scrollTop = wanted; frame.current?.toggleAttribute("data-past", wanted > 90); }
+      else if (--tries) timer = window.setTimeout(back, 16);
     };
     back();
     return () => window.clearTimeout(timer);
@@ -337,13 +371,13 @@ export function App({ device }: { device: Device }) {
   const back = nav.at > 0, forward = nav.at < nav.trail.length - 1;
   const steps = (
     <>
-      <button type="button" className="bar-button" aria-label="Back" disabled={!back} onClick={() => window.history.back()}>{Icon.back()}</button>
-      <button type="button" className="bar-button flip" aria-label="Forward" disabled={!forward} onClick={() => window.history.forward()}>{Icon.back()}</button>
+      <button type="button" className="bar-button" aria-label="Back" disabled={!back} {...goBefore}>{Icon.back()}</button>
+      <button type="button" className="bar-button flip" aria-label="Forward" disabled={!forward} {...goAfter}>{Icon.back()}</button>
     </>
   );
   return (
     <Context.Provider value={app}>
-      <div ref={frame} className={`app${wide ? " is-wide" : ""}${shown.left ? " has-left" : ""}${shown.right ? " has-right" : ""}`} data-navdir={dir}>
+      <div ref={frame} className={`app${wide ? " is-wide" : ""}${shown.left ? " has-left" : ""}${shown.right ? " has-right" : ""}`}>
         {/* A drawer that is put away is not there for a screen reader or a keyboard either. */}
         <aside className="side is-left" aria-label="Workspace" inert={!shown.left}><Sidebar /></aside>
         <main className="stage" inert={!wide && panel !== null} onScrollCapture={onScroll}>
@@ -382,11 +416,13 @@ export function App({ device }: { device: Device }) {
         {sheet === "tab" ? <ChoiceSheet title={routeTitle(route)} onClose={() => setSheet(null)} choices={[
           { label: "New note in a new tab", icon: Icon.edit(), run: () => void create({ ...app, open: (made) => open(made, true) }, "note") },
           { label: "Open another page", icon: Icon.plus(), run: () => setSheet("another") },
+          ...(closed.current.length ? [{ label: "Reopen the last closed page", icon: Art.undo(), run: () => { const again = closed.current.pop(); if (again) open(again, true); } }] : []),
           { label: "Close this page", icon: Icon.close(), apart: true, run: () => shut(nav.tab) },
           ...(nav.tabs.length > 1 ? [{ label: "Close the others", icon: Art.trash(), run: () => stepForward({ ...navRef.current, tabs: [navRef.current.tabs[navRef.current.tab]], tab: 0 }) }] : []),
         ]} /> : null}
         {sheet === "new" ? <NewSheet onClose={() => setSheet(null)} /> : null}
-        {message ? <div className="toast" role="status">{message}</div> : null}
+        {sheet === "before" || sheet === "after" ? <ChoiceSheet title={sheet === "before" ? "Back to" : "Forward to"} onClose={() => setSheet(null)} choices={(sheet === "before" ? nav.trail.slice(0, nav.at).reverse() : nav.trail.slice(nav.at + 1)).slice(0, 12).map((step, index) => ({ label: routeTitle(step.route), icon: routeIcon(step.route), run: () => window.history.go(sheet === "before" ? -index - 1 : index + 1) }))} /> : null}
+        {message ? <Toast key={message} text={message} /> : null}
       </div>
     </Context.Provider>
   );

@@ -12,6 +12,7 @@ import { TextSelection } from "@tiptap/pm/state";
 import { alignColumn, caretSpot, columnAlign, deleteLine, deleteTable, duplicateLine, insertLine, moveLine, tableAt } from "../../shared/ts/tableActions";
 import { openSlashMenuAt } from "../../shared/ts/triggerMenus";
 import { Icon, More as Art } from "./icons";
+import { slide, useLeaving } from "./motion";
 import { copy, directionOf, indent, moveUnit, paste, removeUnit, selectUnit, step, type Direction } from "./padActions";
 import { useApp } from "./App";
 import { useAttach } from "./Attach";
@@ -64,7 +65,8 @@ export function WritingBar({ editor, path, onDone }: { editor: Editor; /** The n
   const [selecting, setSelecting] = useState(false);
   const [sheet, setSheet] = useState<"size" | "colour" | "link" | null>(null);
   const [address, setAddress] = useState("");
-  const pages = useRef<HTMLDivElement>(null);
+  const pages = useRef<HTMLDivElement>(null), whole = useRef<HTMLDivElement>(null);
+  useLeaving(whole, (copy) => slide(copy, { transform: "translateY(100%)" }));
   const { view, state } = editor;
 
   /** Put the phone's own keyboard away, or bring it back, with the caret staying where it is. */
@@ -150,7 +152,7 @@ export function WritingBar({ editor, path, onDone }: { editor: Editor; /** The n
   const colour = String(editor.getAttributes("textStyle").color ?? ""), size = String(editor.getAttributes("textStyle").fontSize ?? "");
 
   return (
-    <div className="writing" data-keys={keys ?? undefined}>
+    <div ref={whole} className="writing" data-keys={keys ?? undefined}>
       <div className="formats" role="toolbar" aria-label="Writing">
         {bar("Shape of the text", <b className="key-text">Aa</b>, () => show(keys === "format" ? null : "format"), keys === "format")}
         {bar("Gamepad", Art.gamepad(), () => show(keys === "pad" ? null : "pad"), keys === "pad")}

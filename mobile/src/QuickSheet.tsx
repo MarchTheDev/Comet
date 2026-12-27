@@ -6,6 +6,7 @@ import type { Hit } from "./device";
 import { latest } from "./HomePage";
 import { Icon, More as Art } from "./icons";
 import { useEntries } from "./marks";
+import { slide, useLeaving } from "./motion";
 import { nameProblem, parentOf, shownTitle } from "./paths";
 import { fileIcon } from "./Tabs";
 import { isDark } from "./settings";
@@ -18,6 +19,8 @@ export function QuickSheet({ onClose, fresh = false }: { onClose: () => void; /*
   const app = useMemo(() => (fresh ? { ...shell, open: (route: Parameters<typeof shell.open>[0]) => shell.open(route, true) } : shell), [shell, fresh]);
   const { workspace, device } = app;
   useOver(onClose);
+  const back = useRef<HTMLDivElement>(null);
+  useLeaving(back, (copy) => slide(copy.firstElementChild, { transform: "scale(.97) translateY(-8px)" }));
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<{ query: string; found: Hit[] }>({ query: "", found: [] });
   const field = useRef<HTMLInputElement>(null);
@@ -65,7 +68,7 @@ export function QuickSheet({ onClose, fresh = false }: { onClose: () => void; /*
   const all = groups.flatMap((group) => group.found);
   const go = (found: Found | undefined) => { if (!found) return; onClose(); found.run(); };
   return (
-    <div className="sheet-back is-quick" {...beside(onClose)}>
+    <div ref={back} className="sheet-back is-quick" {...beside(onClose)}>
       <div className="quick" role="dialog" aria-modal="true" aria-label="Search">
         <form className="quick-field" onSubmit={(event) => { event.preventDefault(); go(all[0]); }}>
           {Icon.search()}

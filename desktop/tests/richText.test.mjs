@@ -118,6 +118,9 @@ editor.destroy(); reopened.destroy(); reopenedHighlight.destroy(); combined.dest
   // on the first block only, not on every empty line left mid-note.
   // It is drawn on the block itself (`data-ghost` + ::before in the app's
   // stylesheet), never put into the line, so it cannot break into letters.
+  const numbered = makeBlockEditor('1. A *slanted* word\n2. Some `code`\n   - **inside**\n');
+  check('a numbered list shows its styles, not their signs, and is written back the same', numbered.getText().includes('A slanted word') && !!numbered.view.dom.querySelector('ol em') && !!numbered.view.dom.querySelector('ol code') && !!numbered.view.dom.querySelector('ol ul strong') && /^1\. A \*slanted\* word\n2\. Some `code`\n +- \*\*inside\*\*/.test(numbered.getMarkdown()));
+  numbered.destroy();
   const blankNote = makeBlockEditor('');
   const blankGhosts = [...blankNote.view.dom.querySelectorAll('.comet-ghost-block')];
   check('a blank note shows its ghost hint once', blankGhosts.length === 1 && (blankGhosts[0].getAttribute('data-ghost') ?? '').includes('Start writing') && blankGhosts[0].textContent === '');

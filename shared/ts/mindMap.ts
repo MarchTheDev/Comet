@@ -18,12 +18,14 @@ export interface MindMapBranch {
   folded?: boolean;
 }
 
-/** Which way the map grows from its centre. */
-export type MindMapSide = "right" | "both" | "left";
+/** Which way the map grows from its centre, or `tree`: one branch to a row,
+ * each a step in from its parent, for a map with too much in it to be read
+ * across. */
+export type MindMapSide = "right" | "both" | "left" | "tree";
 /** Filled branches, outlined ones, or no colour at all. */
 export type MindMapLook = "color" | "outline" | "plain";
 
-export const MIND_MAP_SIDES: readonly MindMapSide[] = ["left", "both", "right"];
+export const MIND_MAP_SIDES: readonly MindMapSide[] = ["left", "both", "right", "tree"];
 export const MIND_MAP_LOOKS: readonly MindMapLook[] = ["color", "outline", "plain"];
 
 export interface MindMapCard {
@@ -68,6 +70,10 @@ export const NEW_BRANCH = "New branch";
 
 const ROW_GAP = 14;
 const COLUMN_GAP = 64;
+const TREE_GAP = 6;
+/** How far a row of the tree stands in from its parent's, and where in that step its line runs. */
+const TREE_STEP = 34;
+const TREE_LINE = 16;
 
 /** How far a line is indented, counted in characters. A tab is four. */
 export function lineIndent(line: string): number {
@@ -155,6 +161,29 @@ export function writeMapOptions(side: MindMapSide, look: MindMapLook, root: Mind
   return [side === "right" ? "" : side, look === "color" ? "" : look, folded.length ? `folded=${folded.join(",")}` : "", scale].filter(Boolean).join(" ");
 }
 
+/** A map as the fence a note keeps it in; a `.mindmap` file holds this and nothing else. */
+export function mindMapFence(options: string, outline: string): string {
+  return ["```" + [MIND_MAP_LANGUAGE, options].filter(Boolean).join(" "), outline, "```"].join("\n");
+}
+
+/** A `.mindmap` file. One without the fence, written by hand, is an outline too. */
+export function readMindMapFile(text: string): { options: string; outline: string } {
+  const fence = /^\s*```mindmap\b([^\n]*)\n([\s\S]*?)\n?```\s*$/.exec(text.replace(/\r\n?/g, "\n"));
+  return fence ? { options: fence[1].trim(), outline: fence[2] } : { options: "", outline: text.trim() ? text : "" };
+}
+
+/** Every branch that is on the map, in the order it is read: what Tab goes through. */
+export function shownIds(root: MindMapBranch, id = "0"): string[] {
+  return [id, ...(root.folded ? [] : root.children.flatMap((child, index) => shownIds(child, `${id}.${index}`)))];
+}
+
+/** Fold every branch under the first level away, or open them all again when none is left open. */
+export function foldAll(root: MindMapBranch): void {
+  const branches = branchesInOrder(root).slice(1).filter((branch) => branch.children.length);
+  const fold = branches.some((branch) => !branch.folded);
+  for (const branch of branches) branch.folded = fold;
+}
+
 export function parentId(id: string): string {
   return id.slice(0, Math.max(0, id.lastIndexOf(".")));
 }
@@ -225,6 +254,7 @@ export function layoutMindMap(
   side: MindMapSide = "right",
   sizeOf: (branch: MindMapBranch, id: string) => { width: number; height: number } = guessedSize,
 ): MindMapLayout {
+  if (side === "tree") return layoutRows(root, sizeOf);
   const cards: MindMapCard[] = [];
   const joined: [MindMapCard, MindMapCard][] = [];
   const sizes = new Map<string, { width: number; height: number; family: number }>();
@@ -284,6 +314,28 @@ export function layoutMindMap(
     width: Math.ceil(Math.max(...cards.map((card) => card.x + card.width))),
     height: Math.ceil(Math.max(...cards.map((card) => card.y + card.height))),
   };
+}
+
+/** The tree: a row to a branch, joined to its parent by a line down the side. */
+function layoutRows(root: MindMapBranch, sizeOf: (branch: MindMapBranch, id: string) => { width: number; height: number }): MindMapLayout {
+  const cards: MindMapCard[] = [];
+  const links: MindMapLink[] = [];
+  let y = 0;
+  const walk = (branch: MindMapBranch, id: string, from?: MindMapCard) => {
+    const depth = id.split(".").length - 1;
+    const card: MindMapCard = { id, depth, text: branch.text, side: "right", tone: from ? (depth === 1 ? Number(id.slice(2)) : from.tone) : -1, x: depth * TREE_STEP, y, ...sizeOf(branch, id) };
+    cards.push(card);
+    y += card.height + TREE_GAP;
+    if (from) {
+      const x = from.x + TREE_LINE;
+      const middle = card.y + card.height / 2;
+      // The first line down is shared by every first-level branch, so it has no one's colour.
+      links.push({ from: from.id, to: id, tone: depth === 1 ? -1 : card.tone, path: `M ${x} ${from.y + from.height} V ${middle - 8} Q ${x} ${middle} ${x + 8} ${middle} H ${card.x}` });
+    }
+    if (!branch.folded) branch.children.forEach((child, index) => walk(child, `${id}.${index}`, card));
+  };
+  walk(root, "0");
+  return { cards, links, width: Math.ceil(Math.max(...cards.map((card) => card.x + card.width))), height: Math.ceil(y - TREE_GAP) };
 }
 
 /** Everything the map says, for a reader who is not looking at the picture. */

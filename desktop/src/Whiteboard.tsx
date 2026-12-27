@@ -860,7 +860,7 @@ interface AddOptions {
 }
 /** The size a new card has when it is only put down. */
 const placedSize = (type: PlacedType) => {
-  if (type === "mindmap") return { width: 385, height: 180 };
+  if (type === "mindmap") return { width: 470, height: 180 };
   const { width, height } = newWhiteboardItem(type, 0, 0);
   return { width, height };
 };
@@ -2441,7 +2441,7 @@ export function Whiteboard({
           )}
           {board.items.some((item) => item.id === editing && isMapCard(item)) && (
             <span className="whiteboard-shape-hint" role="status">
-              <span><kbd>Tab</kbd> new branch</span> <span><kbd>Enter</kbd> branch beside it</span> <span><kbd>Del</kbd> remove</span> <span>Type to rename, drag to move</span>
+              <span><kbd>Enter</kbd> new below</span> <span><kbd>Shift Enter</kbd> new inside</span> <span><kbd>Tab</kbd> next</span> <span>Type to rename, drag to move</span>
             </span>
           )}
           {pen && (

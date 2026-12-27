@@ -4643,6 +4643,9 @@ button.whiteboard-file-head { touch-action: none; }
 .comet-mindmap-grow button:hover { color: var(--panel); background: var(--tone); }
 @media (hover: none) { .comet-mindmap-grow button { opacity: 1; } }
 
+/* The tree: rows to be read down, so they are lower and may be longer. */
+.comet-mindmap[data-side="tree"] .comet-mindmap-card:not(.is-root) { max-width: 420px; padding-block: 4px; }
+
 /* A branch being carried, and where it would land. */
 .comet-mindmap-card.is-lifted { opacity: .35; }
 .comet-mindmap-card.is-ghost { z-index: 5; outline: 0; box-shadow: 0 8px 22px -8px #0a1a2466; opacity: .92; pointer-events: none; }

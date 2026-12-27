@@ -19,8 +19,8 @@ import { closeHistory } from "@tiptap/pm/history";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
 import {
-  branchAt, formatOutline, layoutMindMap, mindMapWords, moveBranch, parentId, parseOutline, pastedBranches, placeBranch,
-  readMapOptions, takeBranch, writeMapOptions, MIND_MAP_LANGUAGE, MIND_MAP_LOOKS, MIND_MAP_SIDES, MIND_MAP_START, NEW_BRANCH,
+  branchAt, foldAll, formatOutline, layoutMindMap, mindMapFence, mindMapWords, moveBranch, parentId, parseOutline, pastedBranches, placeBranch,
+  readMapOptions, shownIds, takeBranch, writeMapOptions, MIND_MAP_LANGUAGE, MIND_MAP_LOOKS, MIND_MAP_SIDES, MIND_MAP_START, NEW_BRANCH,
   type MindMapBranch, type MindMapCard, type MindMapLayout, type MindMapLook, type MindMapPlace, type MindMapSide,
 } from "../../../shared/ts/mindMap";
 import { undoRedoKey } from "./undoHistory";
@@ -39,6 +39,7 @@ const SIDES: Record<MindMapSide, [string, string]> = {
   left: ["Grow to the left", icon('<rect x="15" y="9" width="6" height="6" rx="1.5"/><path d="M15 12h-3M3 6h4c3 0 2 6 5 6M3 18h4c3 0 2-6 5-6"/>')],
   both: ["Grow to both sides", icon('<rect x="9" y="9" width="6" height="6" rx="1.5"/><path d="M2 6h2c3 0 2 6 5 6M2 18h2c3 0 2-6 5-6M22 6h-2c-3 0-2 6-5 6M22 18h-2c-3 0-2-6-5-6"/>')],
   right: ["Grow to the right", icon('<rect x="3" y="9" width="6" height="6" rx="1.5"/><path d="M9 12h3M21 6h-4c-3 0-2 6-5 6M21 18h-4c-3 0-2-6-5-6"/>')],
+  tree: ["Tree: one branch to a row", icon('<rect x="3" y="3" width="8" height="5" rx="1.5"/><path d="M6 8v10a1.5 1.5 0 0 0 1.5 1.5H11M6 12.5h5M14 12.5h7M14 19.5h7"/>')],
 };
 const LOOKS: Record<MindMapLook, string> = { color: "Filled colours", outline: "Coloured outlines", plain: "No colours" };
 
@@ -59,6 +60,11 @@ function press(className: string, label: string, html: string, run: () => void):
   button.addEventListener("click", run);
   return button;
 }
+
+/** Heard by the app: the map as a file of its own, under the name of its centre. */
+export const SAVE_MIND_MAP = "comet-save-mind-map";
+/** Heard by the page of a mind map file: the cards have been put in their places. */
+export const MIND_MAP_ARRANGED = "comet-mind-map-arranged";
 
 /** One card on the page. It is kept while the map changes around it, so the
  * card that has the keyboard still has it after every change. */
@@ -85,7 +91,7 @@ class MindMapView {
   private scale = "";
   private layout: MindMapLayout = { cards: [], links: [], width: 0, height: 0 };
   /** The card being written: its field, and the words it had before. */
-  private writing: { id: string; field: HTMLTextAreaElement; before: string } | null = null;
+  private writing: { id: string; field: HTMLTextAreaElement; before: string; fresh: boolean } | null = null;
   private stopDrag: (() => void) | null = null;
   private resize: ResizeObserver | null = null;
   private width = -1;
@@ -126,13 +132,17 @@ class MindMapView {
 
   private buildHead(): void {
     const add = press("comet-mindmap-press comet-mindmap-add", "Add a branch to the chosen card, or to the centre", `${PLUS}<span>Branch</span>`, () => this.add(this.chosen() || "0", "into"));
-    const hint = make("span", "comet-mindmap-hint", "<kbd>Tab</kbd> branch <kbd>Enter</kbd> next to it <kbd>Del</kbd> remove · type to rename, drag to move");
+    const hint = make("span", "comet-mindmap-hint", "<kbd>Enter</kbd> new below <kbd>Shift Enter</kbd> new inside <kbd>Tab</kbd> next · type to rename, drag to move");
     const sides = make("div", "comet-mindmap-choice");
     sides.append(...MIND_MAP_SIDES.map((side) => {
       const button = press("comet-mindmap-press", SIDES[side][0], SIDES[side][1], () => { this.side = side; this.save(true); });
       button.dataset.side = side;
       return button;
     }));
+    const fold = press("comet-mindmap-press", "Fold every branch, or open them all", icon('<path d="M7 20l5-5 5 5M7 4l5 5 5-5"/>'), () => {
+      foldAll(this.root);
+      this.save(true);
+    });
     const looks = make("div", "comet-mindmap-choice");
     looks.append(...MIND_MAP_LOOKS.map((look) => {
       const button = press("comet-mindmap-press", LOOKS[look], `<i class="comet-mindmap-swatch is-${look}"></i>`, () => { this.look = look; this.save(true); });
@@ -145,7 +155,12 @@ class MindMapView {
       this.editor.view.dispatch(closeHistory(this.editor.state.tr).delete(pos, pos + node.nodeSize));
       this.editor.view.focus();
     });
-    this.head.append(add, hint, sides, looks, remove);
+    const keep = press("comet-mindmap-press comet-mindmap-keep", "Save a copy as a mind map file", icon('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M12 12v5M9.5 14.5h5"/>'), () => {
+      this.finish();
+      const text = mindMapFence(writeMapOptions(this.side, this.look, this.root), formatOutline(this.root));
+      this.dom.dispatchEvent(new CustomEvent(SAVE_MIND_MAP, { bubbles: true, detail: { text, name: this.root.text } }));
+    });
+    this.head.append(add, hint, sides, fold, looks, keep, remove);
   }
 
   private place(): { pos: number; node: ProseMirrorNode } | null {
@@ -196,7 +211,7 @@ class MindMapView {
       if (this.chosen().startsWith(`${id}.`)) this.focusCard(id);
       this.save(true);
     });
-    const more = press("comet-mindmap-more", "Add a branch (Tab)", PLUS, () => this.add(id, "into"));
+    const more = press("comet-mindmap-more", "Add a branch inside (Shift+Enter)", PLUS, () => this.add(id, "into"));
     fold.tabIndex = more.tabIndex = -1;
     grow.append(fold, more);
     dom.append(words, grow);
@@ -247,6 +262,7 @@ class MindMapView {
       this.cards.delete(id);
     }
     this.dom.dataset.look = this.look;
+    this.dom.dataset.side = this.side;
     this.dom.classList.toggle("is-read-only", !this.editor.isEditable);
     for (const button of this.head.querySelectorAll<HTMLElement>("[data-side], [data-look]")) {
       button.setAttribute("aria-pressed", String((button.dataset.side ?? button.dataset.look) === (button.dataset.side ? this.side : this.look)));
@@ -289,6 +305,7 @@ class MindMapView {
       path.dataset.tone = String(link.tone % TONES);
       return path;
     }));
+    this.dom.dispatchEvent(new CustomEvent(MIND_MAP_ARRANGED, { bubbles: true }));
   }
 
   // --- choosing and writing -----------------------------------------------------
@@ -317,7 +334,7 @@ class MindMapView {
 
   /** Write a card in place. The field lies over the card's own words, which
    * stay underneath to give the card its size. */
-  private write(id: string, how: "all" | "end" | "replace"): void {
+  private write(id: string, how: "all" | "end" | "replace", fresh = false): void {
     const branch = branchAt(this.root, id);
     const card = this.cards.get(id);
     if (!branch || !card || !this.editor.isEditable || this.writing?.id === id) return;
@@ -326,7 +343,7 @@ class MindMapView {
     field.rows = 1;
     field.setAttribute("aria-label", "Branch");
     field.value = how === "replace" ? "" : branch.text;
-    this.writing = { id, field, before: branch.text };
+    this.writing = { id, field, before: branch.text, fresh };
     card.dom.classList.add("is-writing");
     card.dom.append(field);
     field.addEventListener("input", () => {
@@ -367,14 +384,15 @@ class MindMapView {
     this.save(true);
     const last = ids[ids.length - 1];
     this.focusCard(last);
-    if (branches.length === 1 && branches[0].text === NEW_BRANCH) this.write(last, "all");
+    if (branches.length === 1 && branches[0].text === NEW_BRANCH) this.write(last, "all", true);
   }
 
-  private remove(id: string): void {
+  /** `back`: to the card it was added from, rather than on to what follows it. */
+  private remove(id: string, back = false): void {
     if (!this.editor.isEditable || !takeBranch(this.root, id)) return;
     // The next one down takes its place; without one, the one above, then the parent.
     const above = `${parentId(id)}.${Number(id.slice(id.lastIndexOf(".") + 1)) - 1}`;
-    const next = [id, above, parentId(id)].find((other) => branchAt(this.root, other)) ?? "0";
+    const next = [...(back ? [] : [id]), above, parentId(id)].find((other) => branchAt(this.root, other)) ?? "0";
     this.focusCard(next);
     this.save(true);
     this.focusCard(next);
@@ -404,8 +422,18 @@ class MindMapView {
     }
 
     if (this.writing) {
-      if (event.key === "Enter" || event.key === "Escape") { done(); this.finish(); this.focusCard(id); }
-      else if (event.key === "Tab") { done(); if (event.shiftKey) { this.finish(); this.focusCard(id); } else this.add(id, "into"); }
+      if (event.key === "Enter" || event.key === "Escape" || event.key === "Tab") {
+        done();
+        const { fresh, field } = this.writing;
+        const unnamed = fresh && (!field.value.trim() || field.value === NEW_BRANCH);
+        this.finish();
+        // Writing one branch after another, Enter goes on to the next; on one
+        // that was given no name it ends the list, as it does in a note.
+        if (unnamed && event.key !== "Tab") this.remove(id, true);
+        else if (event.key === "Enter" && (fresh || event.shiftKey)) this.add(id, event.shiftKey ? "into" : "after");
+        else if (event.key === "Tab") this.next(id, event.shiftKey ? -1 : 1);
+        else this.focusCard(id);
+      }
       else if (!event.ctrlKey && !event.metaKey && !event.altKey) event.stopPropagation();
       return;
     }
@@ -420,9 +448,8 @@ class MindMapView {
       if (siblings[index + step]) this.move(id, `${parentId(id)}.${index + step}`, step < 0 ? "before" : "after");
       return;
     }
-    if (event.key === "Enter") { done(); this.add(id, "after"); }
-    else if (event.key === "Tab" && !event.shiftKey) { done(); this.add(id, "into"); }
-    else if (event.key === "Tab") { done(); if (id.split(".").length > 2) this.move(id, parentId(id), "after"); }
+    if (event.key === "Enter") { done(); this.add(id, event.shiftKey ? "into" : "after"); }
+    else if (event.key === "Tab") { done(); this.next(id, event.shiftKey ? -1 : 1); }
     else if (event.key === "Delete" || event.key === "Backspace") { done(); this.remove(id); }
     else if (event.key === "F2" || event.key === " ") { done(); this.write(id, "end"); }
     else if (event.key === "Escape") { done(); this.editor.view.focus(); }
@@ -431,9 +458,21 @@ class MindMapView {
     else if (event.key.length === 1) { event.stopPropagation(); this.write(id, "replace"); }
   }
 
+  /** Tab: the next card as the map is read, and round to the centre after the last. */
+  private next(id: string, step: 1 | -1): void {
+    const ids = shownIds(this.root);
+    this.focusCard(ids[(ids.indexOf(id) + step + ids.length) % ids.length]);
+  }
+
   private step(id: string, way: string): void {
     const from = this.layout.cards.find((card) => card.id === id);
     if (!from) return;
+    if (this.side === "tree") {
+      const ids = shownIds(this.root);
+      const to = way === "up" ? ids[ids.indexOf(id) - 1] : way === "down" ? ids[ids.indexOf(id) + 1] : way === "left" ? parentId(id) : ids.find((other) => parentId(other) === id);
+      if (to) this.focusCard(to);
+      return;
+    }
     let to: MindMapCard | undefined;
     if (way === "up" || way === "down") {
       const column = this.layout.cards.filter((card) => card.depth === from.depth && card.side === from.side).sort((a, b) => a.y - b.y);
@@ -572,7 +611,7 @@ class MindMapView {
     if (!card || this.mark.hidden) return;
     this.mark.style.left = `${card.x + this.padX}px`;
     this.mark.style.width = `${card.width}px`;
-    this.mark.style.top = `${card.y + this.padY + (drop?.place === "before" ? -8 : card.height + 5)}px`;
+    this.mark.style.top = `${card.y + this.padY + (this.side === "tree" ? (drop?.place === "before" ? -4 : card.height + 1) : drop?.place === "before" ? -8 : card.height + 5)}px`;
   }
 
   // --- what the editor asks of a block's view ------------------------------------
@@ -641,7 +680,7 @@ export const CometMindMap = Node.create({
   },
   renderMarkdown: (node: JSONContent, helpers: MarkdownRendererHelpers) => {
     const body = node.content ? helpers.renderChildren(node.content) : "";
-    return ["```" + [MIND_MAP_LANGUAGE, node.attrs?.options].filter(Boolean).join(" "), body, "```"].join("\n");
+    return mindMapFence(String(node.attrs?.options ?? ""), body);
   },
   addCommands() {
     return {

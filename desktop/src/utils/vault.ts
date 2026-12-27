@@ -53,7 +53,7 @@ export function noteTitle(name: string): string {
 
 /** Special Comet document & web shortcut extensions remain on disk, but are not useful labels. */
 export function displayEntryName(name: string): string {
-  return name.replace(/\.(?:comet-todo|comet-whiteboard|canva|edgeless|url)$/i, "");
+  return name.replace(/\.(?:comet-todo|comet-whiteboard|canva|edgeless|mindmap|url)$/i, "");
 }
 
 /**
@@ -64,7 +64,7 @@ export function displayEntryName(name: string): string {
 export function preserveRenamedExtension(originalName: string, nextInput: string): string {
   const trimmed = nextInput.trim();
   if (!trimmed) return trimmed;
-  const specialMatch = /\.(?:comet-todo|comet-whiteboard|canva|edgeless|url)$/i.exec(originalName);
+  const specialMatch = /\.(?:comet-todo|comet-whiteboard|canva|edgeless|mindmap|url)$/i.exec(originalName);
   if (specialMatch) {
     // An edgeless file keeps its own ending — including the older `.canva`
     // and `.comet-whiteboard` names, which a rename finishes converting.

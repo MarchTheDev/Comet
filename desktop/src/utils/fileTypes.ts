@@ -1,6 +1,6 @@
 import { fileName } from "./vault";
 
-export type FileKind = "markdown" | "text" | "image" | "audio" | "video" | "pdf" | "ebook" | "spreadsheet" | "link" | "todo" | "whiteboard" | "archive" | "other";
+export type FileKind = "markdown" | "text" | "image" | "audio" | "video" | "pdf" | "ebook" | "spreadsheet" | "link" | "todo" | "whiteboard" | "mindmap" | "archive" | "other";
 /** Workbook files Comet reads in its own viewer, the way it reads a PDF. `.xls` is listed so it is named as a spreadsheet and explained, not treated as text. */
 const SPREADSHEET_EXTENSIONS = new Set(["xlsx", "xlsm", "ods", "xls"]);
 const TEXT_EXTENSIONS = new Set(["txt", "text", "log", "csv", "tsv", "json", "jsonl", "xml", "yaml", "yml", "toml", "ini", "cfg", "conf", "html", "htm", "css", "js", "jsx", "ts", "tsx", "py", "rs", "sh", "sql", "tex", "rst"]);
@@ -29,9 +29,15 @@ export function fileKind(path: string): FileKind {
   if (extension === "comet-todo") return "todo";
   // `.edgeless` is the name now; the two older endings still open.
   if (extension === "edgeless" || extension === "canva" || extension === "comet-whiteboard") return "whiteboard";
+  if (extension === "mindmap") return "mindmap";
   if (SPREADSHEET_EXTENSIONS.has(extension)) return "spreadsheet";
   if (ARCHIVE_EXTENSIONS.has(extension)) return "archive";
   return "other";
+}
+
+/** Files that are text on disk but have a page of their own instead of the text editor. */
+export function isPageFile(path: string): boolean {
+  return ["link", "todo", "whiteboard", "mindmap"].includes(fileKind(path));
 }
 
 /** Unknown extensions are only offered for text editing after an explicit user action. */
@@ -52,6 +58,7 @@ export function fileKindLabel(path: string): string {
   if (kind === "link") return "Web link";
   if (kind === "todo") return "To-do board";
   if (kind === "whiteboard") return "Edgeless";
+  if (kind === "mindmap") return "Mind map";
   if (kind === "archive") return `Compressed folder (${extensionOf(path).toUpperCase()})`;
   const extension = extensionOf(path);
   return extension ? `${extension.toUpperCase()} file` : "File";

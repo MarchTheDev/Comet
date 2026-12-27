@@ -32,7 +32,9 @@ once and names it after its first line. Lists sort by name or date and filter
 by type or tag.
 
 **Boards:** To-do boards and edgeless surfaces that open beside your notes and
-save straight into the folder.
+save straight into the folder. A mind map can be a file of its own too
+(`.mindmap`, plain text inside), and one in a note or on an edgeless can be
+saved out as one.
 
 **Read:** Images, a keyboard-driven audio and video player, PDFs,
 spreadsheets (`.xlsx`, `.xlsm` and `.ods`, with formulas shown beside their

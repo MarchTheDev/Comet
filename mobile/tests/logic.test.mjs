@@ -3,7 +3,7 @@
  * and places of files, where the person is in the app, favorites and pins,
  * what a note is read as, and the stand-in device the browser preview uses.
  */
-import { afterRename as navAfterRename, begin, closeTab, goneWith, here, open, stepTo, without } from '../src/nav.ts';
+import { afterRename as navAfterRename, backFrom, begin, closeTab, goneWith, here, open, stepTo, without } from '../src/nav.ts';
 import { glideTime, restingPlace } from '../src/drawers.ts';
 import { follow } from '../src/tabSwipe.ts';
 import { flatten, onPhoto, whiten } from '../src/scan.ts';
@@ -32,7 +32,7 @@ console.log('\nnames and places of files');
 check('a place is joined from a folder and a name', joinPath('', 'a.md') === 'a.md' && joinPath('Trips', 'Rome.md') === 'Trips/Rome.md');
 check('the folder, name, ending and title of a place', parentOf('Trips/Rome.md') === 'Trips' && parentOf('a.md') === '' && nameOf('Trips/Rome.md') === 'Rome.md' && extensionOf('A.MD') === 'md' && extensionOf('.hidden') === '' && titleOf('x/Rome.final.md') === 'Rome.final');
 check('"Trips2" is not inside "Trips"', isWithin('Trips/Rome.md', 'Trips') && isWithin('Trips', 'Trips') && !isWithin('Trips2/a.md', 'Trips'));
-check('kinds of files', fileKind('a.md') === 'note' && fileKind('a.markdown') === 'note' && fileKind('a.txt') === 'text' && fileKind('a.PNG') === 'image' && fileKind('b.comet-todo') === 'todo' && fileKind('b.comet-whiteboard') === 'whiteboard' && fileKind('a.pdf') === 'other' && fileKind('README') === 'other');
+check('kinds of files', fileKind('a.md') === 'note' && fileKind('a.markdown') === 'note' && fileKind('a.txt') === 'text' && fileKind('a.PNG') === 'image' && fileKind('b.comet-todo') === 'todo' && fileKind('b.comet-whiteboard') === 'whiteboard' && fileKind('a.pdf') === 'pdf' && fileKind('a.MOV') === 'video' && fileKind('a.mp3') === 'audio' && fileKind('a.zip') === 'other' && fileKind('README') === 'other');
 check('Comet\'s own kinds are shown without their ending, other files with it', shownTitle('a/Rome.md') === 'Rome' && shownTitle('Kitchen plan.comet-whiteboard') === 'Kitchen plan' && shownTitle('b.comet-todo') === 'b' && shownTitle('Shopping.txt') === 'Shopping.txt' && shownTitle('a/README') === 'README');
 check('kinds in words', kindLabel('b.comet-whiteboard') === 'Edgeless' && kindLabel('b.canva') === 'Edgeless' && kindLabel('b.edgeless') === 'Edgeless' && kindLabel('a.pdf') === 'PDF document' && kindLabel('a.zip') === 'ZIP file' && kindLabel('README') === 'File');
 for (const good of ['Note.md', 'a b', 'über.txt', '日記.md', 'x.tar.gz', 'COM0', 'CONSOLE.md']) check(`"${good}" can be a name`, nameProblem(good) === '');
@@ -57,6 +57,9 @@ console.log('\nwhere the person is');
   nav = open(nav, file('Trips/Packing.md'));
   check('what is opened takes the place of what was seen, a step further', names(nav.tabs) === 'Trips/Packing.md' && names(nav.trail) === 'home,Trips/Rome.md,Trips/Packing.md' && nav.at === 2);
   check('opening what is seen already changes nothing', open(nav, file('Trips/Packing.md')) === nav);
+  const feed = open(open(open(first, { kind: 'feeds' }), { kind: 'articles', feed: 'x' }), { kind: 'article', id: '1' });
+  check('back from an article is its feed, from there the feeds, and from there nowhere', backFrom(feed).feed === 'x' && backFrom(stepTo(feed, 2)).kind === 'feeds' && backFrom(stepTo(feed, 1)) === null);
+  check('a page below another leads to it wherever the person came from, and a file to the step before', backFrom(open(nav, { kind: 'tool', tool: 'dates' })).kind === 'tools' && backFrom(nav).path === 'Trips/Rome.md' && backFrom(first) === null);
   const back = stepTo(nav, 1);
   check('back and forward walk the same trail', here(back).path === 'Trips/Rome.md' && here(stepTo(back, 2)).path === 'Trips/Packing.md' && back.trail.length === 3);
   check('a step to somewhere else ends the way forward', names(open(back, { kind: 'tools' }).trail) === 'home,Trips/Rome.md,tools');

@@ -144,7 +144,7 @@ export function useAttach({ picture, file }: { picture: (address: string, name: 
     try {
       for (const one of files) {
         if (what === "scan") setShown({ photo: await photoOf(one, 2400) });
-        else if (what === "files" && file && !/^image\/(png|jpe?g|gif|webp|hei[cf])$/i.test(one.type)) file(one);
+        else if ((what === "files" || what === "photos") && file && !/^image\/(png|jpe?g|gif|webp|hei[cf])$/i.test(one.type)) file(one);
         else picture((await photoOf(one, MOST)).toDataURL("image/jpeg", 0.8), what === "camera" ? "Photo" : nameOf(one));
       }
     } catch (error) { app.say(error instanceof Error ? error.message : "That couldn't be put in."); }
@@ -155,10 +155,10 @@ export function useAttach({ picture, file }: { picture: (address: string, name: 
     open: () => setShown("menu"),
     element: (
       <>
-        {input("photos", { accept: "image/*", multiple: true })}{input("camera", { accept: "image/*", capture: "environment" })}{input("scan", { accept: "image/*", capture: "environment" })}{file ? input("files", { multiple: true }) : null}
+        {input("photos", { accept: file ? "image/*,video/*" : "image/*", multiple: true })}{input("camera", { accept: "image/*", capture: "environment" })}{input("scan", { accept: "image/*", capture: "environment" })}{file ? input("files", { multiple: true }) : null}
         {shown === "menu" ? (
           <ChoiceSheet title="Put in" onClose={() => setShown(null)} choices={[
-            pick("Photos", Icon.image(), "photos"), pick("Take a photo", Art.camera(), "camera"), pick("Scan a page", Art.scan(), "scan"),
+            pick(file ? "Photos and videos" : "Photos", Icon.image(), "photos"), pick("Take a photo", Art.camera(), "camera"), pick("Scan a page", Art.scan(), "scan"),
             ...(file ? [{ label: "Drawing", icon: Art.pen(), apart: true, run: () => setShown("draw") }, pick("File", Icon.file(), "files")] : []),
           ]} />
         ) : null}

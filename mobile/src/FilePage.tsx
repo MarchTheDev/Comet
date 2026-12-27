@@ -1,20 +1,25 @@
 /** One file, opened: a note to read and write, a to-do board, a whiteboard, a picture to look at, or a word about a file the app can't open. */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApp } from "./App";
 import { FindBar } from "./FindBar";
 import { Icon, More as Art } from "./icons";
+import { MediaPage } from "./MediaPage";
+import { fromTemplate } from "./create";
 import { EntrySheet } from "./marks";
 import { NoteEditor } from "./NoteEditor";
 import { pictureInWorkspace } from "./NoteView";
-import { fileKind, imageType, kindLabel, nameOf, nameProblem, noteRelativeHref, parentOf, shownTitle, sizeText, titleOf } from "./paths";
+import { fileKind, isTemplate, mediaType, kindLabel, nameOf, nameProblem, noteRelativeHref, parentOf, shownTitle, sizeText, titleOf } from "./paths";
 import { SpreadsheetPage } from "./SpreadsheetPage";
 import type { MentionItem } from "../../shared/ts/triggerMenus";
 import { TodoPage } from "./TodoPage";
-import { Empty, Header, IconButton, Sheet } from "./ui";
+import { Empty, Header, IconButton, NameSheet, Sheet } from "./ui";
 import { useFile } from "./useFile";
 import { WhiteboardPage } from "./WhiteboardPage";
 
-type Sheets = { kind: "more" } | { kind: "link"; address: string } | null;
+/** What draws a PDF is large: it is read when the first one is opened. */
+const PdfPage = lazy(() => import("./PdfPage").then((module) => ({ default: module.PdfPage })));
+
+type Sheets = { kind: "more" } | { kind: "page" } | { kind: "link"; address: string } | null;
 
 /** Where a link in a file leads: to a file of the workspace, or to an address that can only be copied. */
 export function linkTarget(notePath: string, address: string, known: ReadonlySet<string>): { file: string } | { address: string } {
@@ -90,8 +95,11 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
 
   // --- a picture, or a file that is only named ------------------------------------------------------------------------
   const [picture, setPicture] = useState("");
-  const [workbook, setWorkbook] = useState<Uint8Array | null>(null);
+  /** All of a spreadsheet or a PDF. */
+  const [whole, setWhole] = useState<Uint8Array | null>(null);
+  const [leaf, setLeaf] = useState({ page: 1, of: 0 }), [wanted, setWanted] = useState<{ page: number } | null>(null);
   const [mentions, setMentions] = useState<MentionItem[]>([]);
+  const [templates, setTemplates] = useState<Array<{ label: string; load: () => Promise<string> }>>([]);
   const [size, setSize] = useState<number | null>(null);
   const [otherProblem, setOtherProblem] = useState("");
   useEffect(() => {
@@ -99,13 +107,13 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
     let alive = true, made = "";
     if (kind === "image") device.bytes(workspace, path).then((bytes) => {
       if (!alive) return;
-      made = URL.createObjectURL(new Blob([bytes as BlobPart], { type: imageType(path) }));
+      made = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mediaType(path) }));
       setPicture(made); setSize(bytes.length);
     }, (error: unknown) => { if (alive) setOtherProblem(error instanceof Error ? error.message : "This picture can't be shown."); });
-    else if (kind === "spreadsheet") device.bytes(workspace, path).then((bytes) => {
+    else if (kind === "spreadsheet" || kind === "pdf") device.bytes(workspace, path).then((bytes) => {
       if (!alive) return;
-      setWorkbook(bytes); setSize(bytes.length);
-    }, (error: unknown) => { if (alive) setOtherProblem(error instanceof Error ? error.message : "This spreadsheet can't be shown."); });
+      setWhole(bytes); setSize(bytes.length);
+    }, (error: unknown) => { if (alive) setOtherProblem(error instanceof Error ? error.message : "It can't be shown."); });
     else device.list(workspace, parentOf(path)).then((found) => { if (!alive) return; const entry = found.find((item) => item.path === path); if (entry) setSize(entry.size); else setOtherProblem("missing"); }, () => { if (alive) setOtherProblem("missing"); });
     return () => { alive = false; if (made) URL.revokeObjectURL(made); };
   }, [device, workspace, path, kind, writable, board]);
@@ -118,8 +126,9 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
     let alive = true;
     device.all(workspace).then((entries) => {
       if (!alive) return;
+      setTemplates(entries.filter((entry) => !entry.dir && entry.path !== path && isTemplate(entry.path) && fileKind(entry.path) === "note").map((entry) => ({ label: titleOf(entry.path), load: () => device.read(workspace, entry.path).then((words) => words ?? "") })));
       setMentions(entries
-        .filter((entry) => !entry.dir && entry.path !== path && fileKind(entry.path) === "note")
+        .filter((entry) => !entry.dir && entry.path !== path && fileKind(entry.path) === "note" && !isTemplate(entry.path))
         .slice(0, 500)
         .map((entry) => ({
           id: `doc:${entry.path}`,
@@ -132,10 +141,20 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
   }, [device, workspace, path, kind]);
 
   const loadPicture = useCallback((place: string) => device.bytes(workspace, place), [device, workspace]);
+  const loadAddress = useCallback((place: string) => device.address(workspace, place), [device, workspace]);
   const copy = (what: string, done = "Address copied.", failed = "Couldn't copy it. Press and hold the address to copy it yourself.") => { void (navigator.clipboard?.writeText(what) ?? Promise.reject(new Error("no clipboard"))).then(() => app.say(done), () => app.say(failed)); };
   const copyNote = () => copy(text ?? "", "The note is copied.", "Couldn't copy the note.");
   // Putting the share sheet away is not a failure; where there is none, the note is copied instead.
   const share = () => { navigator.share({ title: shownTitle(path), text: text ?? "" }).catch((error: unknown) => { if ((error as Error)?.name !== "AbortError") copyNote(); }); };
+  /** Any other file is handed over as it is: that is how another app opens it. */
+  const sharing = typeof navigator.share === "function" && typeof navigator.canShare === "function";
+  const shareFile = async () => {
+    try {
+      const files = [new File([await device.bytes(workspace, path) as BlobPart], nameOf(path), { type: mediaType(path) })];
+      if (!navigator.canShare({ files })) throw new Error("This device doesn't hand over this kind of file. It is in the Files app, under Comet.");
+      await navigator.share({ files });
+    } catch (error) { if ((error as Error)?.name !== "AbortError") app.say(error instanceof Error ? error.message : "It couldn't be handed over."); }
+  };
   // A link to another file of the workspace opens that file; any other shows its address, to copy.
   const follow = useCallback((address: string) => {
     if (!address) return;
@@ -153,7 +172,7 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
     rename={async (name) => app.renamed(workspace, path, await file.move(() => device.rename(workspace, path, name)))} /></> : null;
   return (
     <>
-      <Header title={title} subtitle={(named || kind === "whiteboard") && !app.wide ? undefined : where} quiet={named} floats={named || (kind === "whiteboard" && !problem)}>
+      <Header title={title} subtitle={leaf.of ? `Page ${leaf.page} of ${leaf.of}` : (named || kind === "whiteboard") && !app.wide ? undefined : where} quiet={named} floats={named || (kind === "whiteboard" && !problem)}>
         {named && writing ? <IconButton label="Done" active onClick={() => write(false)}>{Icon.check()}</IconButton> : null}
         {kind === "note" && named && !app.wide ? <span className="flip"><IconButton label="Outline and links" onClick={() => app.toggleSide("right")}>{Art.sidebar()}</IconButton></span> : null}
         {problem ? null : <IconButton label="More" onClick={() => setSheet({ kind: "more" })}>{Icon.more()}</IconButton>}
@@ -165,7 +184,7 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
           text === null ? <div className="scroll note-scroll" /> : (
             <>
               {kind === "note"
-                ? <NoteEditor text={text} revision={file.revision} path={path} writing={writing} onWriting={write} head={head} label={`Text of ${title}`} onChange={file.change} onLink={follow} loadPicture={loadPicture} mentions={mentions} />
+                ? <NoteEditor text={text} revision={file.revision} path={path} writing={writing} onWriting={write} head={head} label={`Text of ${title}`} onChange={file.change} onLink={follow} loadPicture={loadPicture} loadAddress={loadAddress} mentions={mentions} templates={templates} />
                 : (
                   <div className="scroll note-scroll">
                     {head}
@@ -181,13 +200,16 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
         ) : kind === "todo" ? (text === null ? <div className="scroll" /> : <TodoPage text={text} revision={file.revision} onChange={file.change} state={state} failed={file.saving === "failed"} />)
         : kind === "whiteboard" ? (text === null ? <div className="scroll" /> : <WhiteboardPage text={text} revision={file.revision} onChange={file.change} state={state} failed={file.saving === "failed"} workspace={workspace} path={path} onLink={(address) => setSheet({ kind: "link", address })} />)
         : kind === "image" ? (
-          <div className="scroll picture-scroll">{picture ? <img className="picture" src={picture} alt={title} /> : null}</div>
+          <div className="scroll picture-scroll">{picture ? <img className="picture" src={picture} alt={title} onError={() => setOtherProblem("This device can't show this kind of picture.")} /> : null}</div>
         ) : kind === "spreadsheet" ? (
-          workbook ? <SpreadsheetPage path={path} bytes={workbook} /> : <div className="scroll"><p className="notice">Opening spreadsheet…</p></div>
-        ) : (
+          whole ? <SpreadsheetPage path={path} bytes={whole} /> : <div className="scroll"><p className="notice">Opening spreadsheet…</p></div>
+        ) : kind === "pdf" ? (
+          <Suspense fallback={<div className="scroll" />}>{whole ? <PdfPage bytes={whole} wanted={wanted} onPlace={(page, of) => setLeaf({ page, of })} onProblem={setOtherProblem} /> : <div className="scroll" />}</Suspense>
+        ) : kind === "video" || kind === "audio" ? <MediaPage workspace={workspace} path={path} kind={kind} onProblem={setOtherProblem} /> : (
           <div className="scroll">
             <Empty title={nameOf(path)} text={`${kindLabel(path)}${size === null ? "" : `, ${sizeText(size)}`}`}>
               <p>Comet Mobile can't open this kind of file. It is kept here and synced like every other file.</p>
+              {sharing ? <button type="button" className="button is-main" onClick={() => void shareFile()}>Open in another app</button> : null}
             </Empty>
           </div>
         )}
@@ -196,7 +218,13 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
           { label: writing ? "Read" : "Edit", icon: writing ? Art.eye() : Icon.edit(), quick: true, run: () => write(!writing) },
           { label: "Find", icon: Icon.search(), quick: true, run: () => { write(false); setFinding(true); } },
           ...(typeof navigator.share === "function" ? [{ label: "Share", icon: Art.share(), quick: true, run: share }] : []),
-        ] : []} /> : null}
+          ...(isTemplate(path) ? [{ label: "New note from this", icon: Art.template(), run: () => void save().then(() => fromTemplate(app, path)) }] : []),
+        ] : [
+          ...(leaf.of > 1 ? [{ label: "Go to page", icon: Art.numbers(), stay: true, run: () => setSheet({ kind: "page" }) }] : []),
+          ...(sharing && !board ? [{ label: "Open in another app", icon: Art.share(), run: () => void shareFile() }] : []),
+        ]} /> : null}
+      {sheet?.kind === "page" ? <NameSheet title="Go to page" label={`Page, 1 to ${leaf.of}`} action="Go" initial={String(leaf.page)} onClose={() => setSheet(null)}
+        check={(page) => (/^\d+$/.test(page) && +page >= 1 && +page <= leaf.of ? "" : `This PDF has ${leaf.of} pages.`)} submit={async (page) => setWanted({ page: +page })} /> : null}
       {sheet?.kind === "link" ? (
         <Sheet title="Link" onClose={() => setSheet(null)}>
           <div className="form">

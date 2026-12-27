@@ -6,8 +6,8 @@ import { useApp } from "./App";
 import type { Entry } from "./device";
 import { Icon, More as Art } from "./icons";
 import { marksOf, readOrganization, saveOrganization, tagsIn, withMarks, type Tag } from "./organization";
-import { fileKind, isWithin, nameOf, nameProblem, parentOf } from "./paths";
-import { ChoiceSheet, ConfirmSheet, Empty, NameSheet, Tile, type Choice } from "./ui";
+import { isTemplate, isWithin, nameOf, nameProblem, parentOf } from "./paths";
+import { ChoiceSheet, ConfirmSheet, Empty, NameSheet, type Choice } from "./ui";
 
 /** The favorites, pins and tags of a workspace, and how to change the marks of one file or folder. */
 export function useMarks(workspace: string): { records: Records; tags: Map<string, Tag>; change(path: string, change: Partial<ItemMarks>): void } {
@@ -27,29 +27,22 @@ export function useMarks(workspace: string): { records: Records; tags: Map<strin
   };
 }
 
-/** Each kind of thing has a drawing and a colour of its own, so a list can be read at a glance. */
-export function entryIcon(entry: { dir: boolean; path: string }): ReactNode {
-  if (entry.dir) return <Tile tone="accent">{Icon.folder()}</Tile>;
-  const kind = fileKind(entry.path);
-  return kind === "note" || kind === "text" ? <Tile tone="grey">{Icon.note()}</Tile> : kind === "image" ? <Tile tone="green">{Icon.image()}</Tile> : kind === "todo" ? <Tile tone="amber">{Art.todo()}</Tile> : kind === "whiteboard" ? <Tile tone="violet">{Icon.board()}</Tile> : <Tile tone="grey">{Icon.file()}</Tile>;
-}
-
 /** What a page that belongs to a workspace says when there is none yet. */
 export function NoWorkspace({ what }: { what: string }) {
   const app = useApp();
   return <Empty title="No workspace yet" text={`${what} belong to a workspace. Make one first, or bring one over from Comet on your computer.`}><button type="button" className="button is-main" onClick={() => app.open({ kind: "workspaces" })}>Go to workspaces</button></Empty>;
 }
 
-/** Every file and folder of a workspace; null until they have been read. */
-export function useEntries(workspace: string): Entry[] | null {
+/** Every file and folder of a workspace, the templates only `withTemplates`; null until they have been read. */
+export function useEntries(workspace: string, withTemplates = false): Entry[] | null {
   const app = useApp();
   const [found, setFound] = useState<{ workspace: string; entries: Entry[] } | null>(null);
   useEffect(() => {
     if (!workspace) return;
     let alive = true;
-    app.device.all(workspace).then((entries) => { if (alive) setFound({ workspace, entries }); }, () => { if (alive) setFound({ workspace, entries: [] }); });
+    app.device.all(workspace).then((entries) => { if (alive) setFound({ workspace, entries: withTemplates ? entries : entries.filter((entry) => !isTemplate(entry.path)) }); }, () => { if (alive) setFound({ workspace, entries: [] }); });
     return () => { alive = false; };
-  }, [app.device, workspace, app.filesVersion]);
+  }, [app.device, workspace, withTemplates, app.filesVersion]);
   return found?.workspace === workspace ? found.entries : null;
 }
 

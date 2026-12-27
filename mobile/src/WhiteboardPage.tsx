@@ -248,7 +248,7 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
 
   const body = (found: WhiteboardItem): ReactNode => {
     if (editing?.id === found.id) {
-      if (found.type === "text") return <div className="card-text card-grow"><NoteEditor text={found.text} revision={revision} path={path} writing begin={editing.at} bar={below} onWriting={(on) => { if (!on) finish(); }} label="Text of the card" onChange={(markdown) => put(withItem(board, found.id, { text: markdown.slice(0, 10_000) }))} onLink={onLink} loadPicture={loadPicture} /></div>;
+      if (found.type === "text") return <div className="card-text card-grow"><NoteEditor text={found.text} revision={revision} path={path} writing begin={editing.at} bar={below} onWriting={(on) => { if (!on) finish(); }} label="Text of the card" onChange={(markdown) => put(withItem(board, found.id, { text: markdown.slice(0, 10_000) }))} onLink={onLink} loadPicture={loadPicture} loadAddress={(place) => device.address(workspace, place)} /></div>;
       if (found.type === "todo") return <BoardTodos item={found} change={(todos) => put(withCardTodos(board, found.id, todos))} />;
     }
     if (found.type === "text") return <div className="card-text"><NoteView text={found.text} path={path} onLink={onLink} loadPicture={loadPicture} /></div>;

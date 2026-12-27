@@ -61,13 +61,14 @@ async function start({ wide = false } = {}) {
     });
   };
   const submit = async () => { const form = all('form').at(-1); await act(async () => { form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); }); await settle(); };
+  const systemForward = async () => { await act(async () => { window.history.forward(); await sleep(20); }); await settle(); };
   const systemBack = async () => { await act(async () => { window.history.back(); await sleep(20); }); await settle(); };
   const title = () => all('.stage .bar-title h1, .cover-text h1').map((heading) => heading.textContent);
   /** The note that is open, as its editor; `write` does to it what typing would. */
   const note = () => all('.note-rich')[0]?.editor;
   const write = async (change) => { await act(async () => { change(note()); }); };
   /** The drawer at the left, where everything is found; on a tablet it stands there already. */
-  const drawer = async () => { if (!all('.side.is-left').length) await tap('Sidebar'); };
+  const drawer = async () => { if (all('.side.is-left').length) return; while (find('Back to ')) await tap('Back to '); await tap('Sidebar'); };
   /** Work in that workspace, and leave the drawer with its files open. */
   const into = async (workspace) => { await drawer(); await tap('Workspace: '); await tap(workspace, '.choice'); };
   /** Open a file or a folder of the drawer. */
@@ -81,7 +82,7 @@ async function start({ wide = false } = {}) {
   const rows = () => all('.row-title').map((row) => row.textContent);
   const text = () => all('.page, .sheet').map((page) => page.textContent).join('\n');
   const close = async () => { await act(async () => root.unmount()); window.close(); delete globalThis.IS_REACT_ACT_ENVIRONMENT; };
-  return { device, window, settle, all, find, tap, type, submit, systemBack, title, rows, text, close, events, note, write, into, drawer, line, part, files, edit, list, send: (event) => act(async () => { tell(event); }) };
+  return { device, window, settle, all, find, tap, type, submit, systemBack, systemForward, title, rows, text, close, events, note, write, into, drawer, line, part, files, edit, list, send: (event) => act(async () => { tell(event); }) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -107,7 +108,7 @@ console.log('\na phone: reading, ticking and writing a note');
   check('a note opens for reading, drawn from its Markdown', app.title().join() === 'Welcome' && page().querySelector('h1')?.textContent === 'Welcome to Comet Mobile' && page().querySelectorAll('blockquote').length === 1 && page().querySelector('strong')?.textContent === 'Sync');
   check('nothing of the Markdown\'s own signs is left on the page', !page().textContent.includes('**') && !page().textContent.includes('- ['));
   check('while reading, nothing can be typed and no row of buttons is shown', page().getAttribute('contenteditable') === 'false' && app.all('.formats').length === 0);
-  check('opening it puts the drawer away', app.all('.side').length === 0 && !!app.find('Back'));
+  check('opening it puts the drawer away', app.all('.side').length === 0 && !!app.find('Sidebar'));
   const before = await device.read('Notes', 'Welcome.md');
   const boxes = () => [...page().querySelectorAll('input[type=checkbox]')];
   check('tasks are boxes: one done, two not', boxes().map((box) => box.checked).join() === 'true,false,false');
@@ -174,7 +175,7 @@ console.log('\na phone: reading, ticking and writing a note');
 
   await app.systemBack();
   check('the system\'s back leaves the note', app.title().join() === 'Comet');
-  await app.tap('Forward');
+  await app.systemForward();
   check('and the way forward leads to it again', app.title().join() === 'Welcome');
   await app.drawer();
   await app.systemBack();
@@ -240,7 +241,7 @@ console.log('\na phone: making, renaming, marking and removing');
   await app.into('Notes');
   await app.systemBack();
   await app.tap('New');
-  check('a note, an edgeless, a to-do board or a folder can be made', app.all('.menu .choice').map((choice) => choice.textContent).join() === "New note,New edgeless,New to-do board,New folder,Today's note,Bring in files");
+  check('a note, an edgeless, a to-do board or a folder can be made', app.all('.menu .choice').map((choice) => choice.textContent).join() === "New note,New from a template,New edgeless,New to-do board,New folder,Today's note,Bring in files");
   await app.tap('New note', '.choice');
   check('a new note is a Markdown file, opened for writing at once, with its name ready to be written over', await device.read('Notes', 'Untitled.md') === '' && app.title().join() === 'Untitled' && app.all('.note-rich')[0]?.getAttribute('contenteditable') === 'true' && document.activeElement === named());
   await app.type(named(), 'Groceries');
@@ -257,7 +258,7 @@ console.log('\na phone: making, renaming, marking and removing');
   await leave();
   check('renamed while something is still to be saved, the text goes along and nothing is left behind', (await device.read('Notes', 'Shopping list.md')).trim() === '- [ ] eggs' && await device.read('Notes', 'Groceries.md') === null);
   await app.write((note) => note.commands.setContent('- [ ] eggs and milk', { contentType: 'markdown' }));
-  await app.tap('Back');
+  await app.systemBack();
   await app.settle(40);
   check('leaving a note saves it', (await device.read('Notes', 'Shopping list.md')).trim() === '- [ ] eggs and milk' && app.rows()[0] === 'Shopping list' && await device.read('Notes', 'Groceries.md') === null);
 
@@ -483,7 +484,7 @@ console.log('\na phone: a to-do board');
   await app.send({ kind: 'changed', workspace: 'Notes', paths: ['Before the trip.comet-todo'] });
   await app.settle(40);
   check('a board this version can\'t read says so and is left untouched', app.text().includes("can't be read") && await device.read('Notes', 'Before the trip.comet-todo') === '{"format":"comet-todo","version":99}');
-  await app.tap('Back');
+  await app.systemBack();
   await app.tap('New');
   await app.tap('New to-do board', '.choice');
   check('a new to-do board is a file the desktop app opens', parseTodo(await device.read('Notes', 'To-do.comet-todo'))?.tasks.length === 0 && app.title().join() === 'To-do' && app.text().includes('Nothing to do yet'));
@@ -568,7 +569,7 @@ console.log('\na phone: a whiteboard');
   await app.tap('Undo');
   await app.settle(900);
   check('and it can be undone', (await board()).strokes.length === strokes);
-  await app.tap('Back');
+  await app.systemBack();
   await app.tap('New');
   await app.tap('New edgeless', '.choice');
   check('a new edgeless is a file the desktop app opens', parseWhiteboard(await device.read('Notes', 'Edgeless.edgeless'))?.items.length === 0 && app.title().join() === 'Edgeless' && app.text().includes('Nothing on this surface yet'));
@@ -669,16 +670,50 @@ console.log('\na phone: the parts of the app, and what is open at once');
 {
   const app = await start();
   await app.drawer();
-  check('every part of the app is in the drawer', app.all('.part').map((part) => part.textContent).join() === 'Home,Calendar,Feeds,Tools' && !!app.find('Settings') && !!app.find('Sync is off'));
+  check('every part of the app is in the drawer', app.all('.part').map((part) => part.textContent).join() === 'Home,Calendar,Feeds,Templates,Tools' && !!app.find('Settings') && !!app.find('Sync is off'));
   await app.part('Tools');
   check('a tap goes to a part', app.title().join() === 'Tools' && app.all('.tool-card strong').map((card) => card.textContent).join() === 'Calculator,Dates,Percent & tax,Unit converter,Subscriptions');
   await app.part('Feeds'); await app.part('Calendar');
-  await app.tap('Back');
+  await app.systemBack();
   check('the way back goes one step at a time', app.title().join() === 'Feeds');
-  await app.tap('Forward');
+  await app.systemForward();
   check('and so does the way forward', app.title().join() === 'Calendar');
-  await app.tap('Back'); await app.tap('Back'); await app.tap('Back');
-  check('at the start there is nowhere further back', app.title().join() === 'Comet' && app.find('Back').disabled);
+  check('the bar at the bottom has no arrows, and what makes something new in its middle', app.all('.dock button').map((button) => button.getAttribute('aria-label')).join() === 'Search,New,Open pages: 1');
+  await app.part('Tools'); await app.tap('Dates', '.tool-card');
+  check('a page below another has the way back to it at its top', app.title().join() === 'Dates' && !!app.find('Back to Tools') && !app.find('Sidebar'));
+  await app.tap('Search'); await app.type(app.all('.quick-field input')[0], 'Calendar'); await app.settle(250); await app.tap('Calendar', '.quick-item'); await app.systemBack(); await app.tap('Back to Tools');
+  check('and it leads there', app.title().join() === 'Tools' && !!app.find('Sidebar'));
+  await app.part('Home');
+
+  // --- templates, and going back over the edge ---
+  await app.device.write('Notes', 'Templates/Meeting.md', '# Agenda\n\n- [ ] Who comes\n');
+  await act(async () => { document.dispatchEvent(new app.window.Event('visibilitychange')); }); await app.settle();
+  await app.into('Notes');
+  check('the templates are not among the files', app.files().length > 0 && !app.files().includes('Templates'));
+  await app.systemBack(); await app.tap('Search');
+  check('nor among what was last worked on', app.all('.quick-text').length > 0 && !app.all('.quick-text').some((found) => found.textContent.includes('Meeting')));
+  await app.systemBack();
+  await app.part('Templates');
+  check('they have a place of their own', app.title().join() === 'Templates' && app.rows().join() === 'Meeting');
+  await app.tap('Meeting', '.row-main');
+  check('where one is opened like any note, with the way back to them', app.title().join() === 'Meeting' && !!app.find('Back to Templates'));
+  await app.tap('New'); await app.tap('New from a template', '.choice'); await app.tap('Meeting', '.choice');
+  check('a new note begins as its template does, among the files', await app.device.read('Notes', 'Meeting.md') === '# Agenda\n\n- [ ] Who comes\n' && !!app.find('Sidebar'));
+  const swipe = async (from, to) => {
+    const at = app.all('.stage .page')[0];
+    const touch = (type, x) => { const event = new app.window.Event(type, { bubbles: true, cancelable: true }), point = { clientX: x, clientY: 300 }; Object.assign(event, { touches: type === 'touchend' ? [] : [point], changedTouches: [point] }); at.dispatchEvent(event); };
+    await act(async () => { touch('touchstart', from); for (const part of [0.2, 0.5, 1]) { touch('touchmove', from + (to - from) * part); await sleep(5); } });
+    const under = !!document.querySelector('.beside.is-under');
+    await act(async () => { touch('touchend', to); await sleep(450); }); await app.settle();
+    return under;
+  };
+  const seen = await swipe(6, 300);
+  check('a swipe from the edge goes back, to the page that is seen under this one', seen && app.title().join() === 'Meeting' && !!app.find('Back to Templates') && !document.querySelector('.beside'));
+  await swipe(6, 300);
+  check('from a page below another it leads to the page above', app.title().join() === 'Templates');
+  await swipe(6, 300);
+  check('and from there it brings in the sidebar, as a swipe from anywhere else does', app.all('.side.is-left').length === 1);
+  await app.part('Home');
   await app.into('Notes');
   await app.tap('More for Welcome');
   await app.tap('Open in a new tab', '.choice');
@@ -691,11 +726,11 @@ console.log('\na phone: the parts of the app, and what is open at once');
   const hold = async (label) => { const button = app.find(label); await act(async () => { button.dispatchEvent(new app.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true })); button.click(); }); await app.settle(); };
   const asked = () => app.all('.menu .choice').map((choice) => choice.textContent).join();
   await hold('Open pages: 1');
-  check('holding the count offers what was closed again', asked() === 'New note in a new tab,Open another page,Reopen the last closed page,Close this page');
+  check('holding the count offers what was closed again', asked() === 'New note in a new tab,Open another page,Reopen the last closed page,Pages before this one,Close this page');
   await app.tap('Reopen the last closed page', '.choice');
   check('and opens it in a tab of its own', app.title().join() === 'Comet' && !!app.find('Open pages: 2'));
-  await hold('Back');
-  check('holding the way back lists where it leads', asked().startsWith('Welcome,'));
+  await hold('Open pages: 2'); await app.tap('Pages before this one', '.choice');
+  check('the pages looked at before are listed', asked().startsWith('Welcome,'));
   await app.tap('Welcome', '.choice'); await app.settle(40);
   check('and goes there', app.title().join() === 'Welcome');
   await app.tap('Open pages: 2'); await app.tap('Close Home'); await app.tap('Done', '.tabs-foot button');

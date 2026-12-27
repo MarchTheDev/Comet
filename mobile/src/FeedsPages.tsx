@@ -279,7 +279,7 @@ export function ArticlePage({ id }: { id: string }) {
       {sheet?.kind === "more" ? (
         <ChoiceSheet title={article.title} onClose={() => setSheet(null)} choices={[
           ...(article.link ? [{ label: "Copy the address", icon: Art.link(), run: () => copy(article.link) }] : []),
-          { label: "Mark as not read", icon: Art.inbox(), run: () => { keep(workspace, (held) => ({ ...held, read: marked(held.read, id, false) })); app.goBack(); } },
+          { label: "Mark as not read", icon: Art.inbox(), run: () => { keep(workspace, (held) => ({ ...held, read: marked(held.read, id, false) })); app.goUp(); } },
         ]} />
       ) : null}
       {sheet?.kind === "link" ? (

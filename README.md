@@ -149,7 +149,9 @@ Comet for a phone or tablet is a separate app in this repository, in
 button at the top left, for the workspace: its files as a tree, its favorites
 and tags, and the way to every other part. Swipe left in a note for its outline
 and the links to it and from it, or press the button at the top right. A sheet
-can be pulled down to put it away. On a tablet the drawers stand beside the page,
+can be pulled down to put it away. A swipe that begins at the left edge goes back,
+and a page below another, like an article, also has a button for it at its top
+left. On a tablet the drawers stand beside the page,
 under a row of tabs.
 
 - **Notes** are written with the same editor as on a computer. A tap on the
@@ -159,6 +161,11 @@ under a row of tabs.
   moves the caret, a cross that moves or indents the line, and keys for blocks,
   the selection, or the table the caret is in. The paperclip puts in photos, a
   scanned page, a drawing, or a file.
+- **PDFs**, **videos and music** open too: a PDF page by page, larger with two
+  fingers, and the rest with the player of the phone. In a note a video or music
+  plays where it stands. Any other file can be handed to another app.
+- **Templates** have a place of their own, apart from the files, as on a
+  computer. A new note can begin from one, and **/** puts one into a note.
 - **Edgeless**: cards, to-dos, shapes, pictures and a pen. A tap chooses a card,
   another writes in it where it lies; two taps on an empty place make a new one. A pencil draws at once, and
   thicker the harder it is pressed; fingers then move the surface.
@@ -172,9 +179,9 @@ under a row of tabs.
   a unit converter, and subscriptions.
 
 A long press on a file offers to rename, move, pin or delete it; the three dots
-of an open note also find words in it, copy or share it. Holding the way back
-lists where it leads, and holding the number of open pages brings back the one
-that was closed last. With a keyboard, Ctrl or Cmd with K searches, N makes a note and
+of an open note also find words in it, copy or share it. Holding
+the number of open pages lists the pages before this one, and brings back the
+one that was closed last. With a keyboard, Ctrl or Cmd with K searches, N makes a note and
 \ shows the drawer. The settings hold the fifteen themes of the desktop app,
 the size of a note's text, and what Comet opens on.
 
@@ -264,6 +271,9 @@ mobile/                    Comet Mobile (Android, iPhone, iPad)
     HomePage.tsx           the first page: the parts, the notes last worked on
     ListPages.tsx          workspaces, folders, search
     FilePage.tsx           one file: a note, a board, a picture
+    PdfPage.tsx            a PDF, drawn by PDF.js
+    MediaPage.tsx          a video or music
+    TemplatesPage.tsx      the notes to begin others from
     NoteEditor.tsx         a note, read and written with the desktop's editor
     TodoPage.tsx           a to-do board
     WhiteboardPage.tsx     a whiteboard

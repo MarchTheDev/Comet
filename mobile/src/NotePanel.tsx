@@ -5,7 +5,7 @@ import { useApp } from "./App";
 import { linksOf } from "./graph";
 import { useEntries, useMarks } from "./marks";
 import { marksOf } from "./organization";
-import { fileKind, parentOf, shownTitle, whenText } from "./paths";
+import { fileKind, isTemplate, parentOf, shownTitle, whenText } from "./paths";
 import { fileIcon } from "./Tabs";
 
 /** The most notes that are read to find what leads here. */
@@ -14,7 +14,7 @@ const READ_MOST = 300;
 export function NotePanel({ workspace, path, shown }: { workspace: string; path: string; shown: boolean }) {
   const app = useApp();
   const { device, live } = app;
-  const entries = useEntries(workspace);
+  const entries = useEntries(workspace, isTemplate(path));
   const marks = useMarks(workspace);
   const mine = marksOf(marks.records, path);
   // The note is being written while this is open on a tablet: it is looked at now and then, never on each letter.

@@ -6,6 +6,7 @@
 
 use serde::Serialize;
 use std::fs;
+use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -233,14 +234,29 @@ pub async fn mobile_create_note(home: tauri::State<'_, Home>, path: String, text
 }
 
 /// A new folder; a new workspace when it is made directly in the folder of the workspaces.
-/// Bring a file of any kind into a workspace: a photo, a document picked on the phone.
-/// ponytail: its bytes come as a list of numbers, which is slow for large files; a raw request body once Android passes one on.
+/// Bring a file of any kind into a workspace: a photo, a film, a document picked on the phone. It comes in pieces:
+/// `at` is where this one goes, and with the last one the file gets its name. `part` tells it from others on their way.
+/// ponytail: the bytes come as a list of numbers, which is slow; a raw request body once Android passes one on.
 #[tauri::command]
-pub async fn mobile_add_file(home: tauri::State<'_, Home>, path: String, bytes: Vec<u8>) -> Result<(), String> {
-    let path = below(&home.0, &path)?;
-    named(&path)?;
-    if path.exists() { return Err("There is already something with that name here.".into()); }
-    write_whole(&path, &bytes)
+pub async fn mobile_add_file(home: tauri::State<'_, Home>, path: String, bytes: Vec<u8>, part: u32, at: u64, last: bool) -> Result<(), String> {
+    add_piece(&below(&home.0, &path)?, &bytes, part, at, last)
+}
+
+fn add_piece(path: &Path, bytes: &[u8], part: u32, at: u64, last: bool) -> Result<(), String> {
+    named(path)?;
+    let folder = path.parent().ok_or("That file has no folder.")?;
+    // Until it is whole it has a name the sync never sends.
+    let beside = folder.join(format!(".{part:x}.comet-sync-part"));
+    let put = || -> Result<(), String> {
+        if path.exists() { return Err("There is already something with that name here.".into()); }
+        if at == 0 { fs::create_dir_all(folder).map_err(failed)?; }
+        let mut file = if at == 0 { fs::File::create(&beside) } else { fs::OpenOptions::new().append(true).open(&beside) }.map_err(failed)?;
+        if file.metadata().map_err(failed)?.len() != at { return Err("That file didn't arrive whole. Try it again.".into()); }
+        file.write_all(bytes).map_err(failed)?;
+        if last { file.sync_all().map_err(failed)?; fs::rename(&beside, path).map_err(failed)?; }
+        Ok(())
+    };
+    put().inspect_err(|_| { let _ = fs::remove_file(&beside); })
 }
 
 #[tauri::command]
@@ -359,6 +375,23 @@ mod tests {
         assert!(landing(&home.join("Notes/Trips"), &home.join("Notes/Trips/Rome")).is_err(), "a folder can't go into itself");
         assert!(landing(&home.join("Notes/a.md"), &home.join("Notes/Gone")).is_err());
         let _ = fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn a_file_that_comes_in_pieces_has_its_name_only_once_it_is_whole() {
+        let home = folder("pieces");
+        let film = home.join("Notes/film.mp4");
+        add_piece(&film, b"one", 7, 0, false).unwrap();
+        assert!(!film.exists());
+        assert!(children(&home.join("Notes")).is_empty());
+        add_piece(&film, b"two", 7, 3, true).unwrap();
+        assert_eq!(fs::read(&film).unwrap(), b"onetwo");
+        assert!(add_piece(&film, b"x", 8, 0, true).is_err());
+        // a piece that is missing is noticed, and nothing is left behind
+        let other = home.join("Notes/other.mp4");
+        add_piece(&other, b"one", 9, 0, false).unwrap();
+        assert!(add_piece(&other, b"three", 9, 6, true).is_err());
+        assert_eq!(fs::read_dir(home.join("Notes")).unwrap().count(), 1);
     }
 
     #[test]

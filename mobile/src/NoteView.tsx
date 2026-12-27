@@ -7,7 +7,7 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { parseBlocks, type Block, type Inline, type ListItem } from "../../shared/ts/markdown";
-import { imageType, parentOf } from "./paths";
+import { fileKind, mediaType, nameOf, parentOf } from "./paths";
 
 /** The desktop editor writes a few things that are not Markdown: spaces that don't break, and some marks as tags. For reading they are taken out; the file is not changed. */
 export function forReading(text: string): string {
@@ -27,6 +27,11 @@ export function pictureInWorkspace(notePath: string, source: string): string | n
   return parts.length ? parts.join("/") : null;
 }
 
+/** A film, music or a PDF, which a note holds as it holds a picture. */
+export const isMedia = (path: string) => ["video", "audio", "pdf"].includes(fileKind(path));
+/** The desktop app writes how wide something is shown after its words: "Trip|420". */
+export const pictureWords = (alt: string) => { const [, words, width] = /^(.*?)(?:\|(\d+))?$/s.exec(alt)!; return { words, width: width ? Number(width) : null }; };
+
 export interface NoteViewProps {
   text: string;
   path: string;
@@ -44,7 +49,7 @@ function Picture({ path, label, load }: { path: string; label: string; load: (pa
     setAddress(null); setMissing(false);
     load(path).then((bytes) => {
       if (!alive) return;
-      made = URL.createObjectURL(new Blob([bytes as BlobPart], { type: imageType(path) }));
+      made = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mediaType(path) }));
       setAddress(made);
     }, () => { if (alive) setMissing(true); });
     return () => { alive = false; if (made) URL.revokeObjectURL(made); };
@@ -70,8 +75,9 @@ function inlines(list: Inline[], props: NoteViewProps): ReactNode[] {
     const before = list[index - 1];
     if (item.kind === "link" && before?.kind === "text" && before.text.endsWith("!")) {
       const place = pictureInWorkspace(props.path, item.href);
+      if (place && isMedia(place)) { out.push(<button key={index} type="button" className="note-link" onClick={() => props.onLink(item.href)}>{nameOf(place)}</button>); return; }
       out.push(place
-        ? <Picture key={index} path={place} label={item.text} load={props.loadPicture} />
+        ? <Picture key={index} path={place} label={pictureWords(item.text).words} load={props.loadPicture} />
         : <button key={index} type="button" className="note-link" onClick={() => props.onLink(item.href)}>{item.text || "Picture on the web"}</button>);
       return;
     }

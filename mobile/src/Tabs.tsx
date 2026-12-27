@@ -9,20 +9,22 @@ export function routeTitle(route: Route): string {
   switch (route.kind) {
     case "file": return shownTitle(route.path);
     case "tool": return TOOL_NAMES[route.tool];
-    case "articles": case "article": return "Feeds";
+    case "articles": return route.feed === "saved" ? "Saved" : "Feeds";
+    case "article": return "Article";
     default: return route.kind.charAt(0).toUpperCase() + route.kind.slice(1);
   }
 }
 /** The drawing of a kind of file. */
 export function fileIcon(path: string): ReactNode {
   const kind = fileKind(path);
-  return kind === "todo" ? Art.todo() : kind === "whiteboard" ? Icon.board() : kind === "image" ? Icon.image() : kind === "spreadsheet" ? Art.table() : kind === "other" ? Icon.file() : Icon.note();
+  return kind === "todo" ? Art.todo() : kind === "whiteboard" ? Icon.board() : kind === "image" ? Icon.image() : kind === "spreadsheet" ? Art.table() : kind === "pdf" ? Art.pdf() : kind === "video" ? Art.film() : kind === "audio" ? Art.music() : kind === "other" ? Icon.file() : Icon.note();
 }
 export function routeIcon(route: Route): ReactNode {
   switch (route.kind) {
     case "file": return fileIcon(route.path);
     case "home": return Art.home();
     case "brain": return Art.brain();
+    case "templates": return Art.template();
     case "calendar": return Art.calendar();
     case "tools": case "tool": return Art.tools();
     case "sync": return Icon.sync();

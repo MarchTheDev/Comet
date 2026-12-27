@@ -18,7 +18,7 @@ import { ArticlePage, ArticlesPage, FeedsPage } from "./FeedsPages";
 import { FilePage } from "./FilePage";
 import { HomePage } from "./HomePage";
 import { Icon, More as Art } from "./icons";
-import { afterRename, begin, closeTab, goneWith, here, open as opened, stepTo, without, type Nav, type Route } from "./nav";
+import { afterRename, backFrom, begin, closeTab, goneWith, here, open as opened, same, stepTo, without, type Nav, type Route } from "./nav";
 import { leaveBehind, useLeaving } from "./motion";
 import { NotePanel } from "./NotePanel";
 import { afterRemoval, afterRename as marksAfterRename, readOrganization, saveOrganization } from "./organization";
@@ -32,6 +32,7 @@ import { Preview } from "./Preview";
 import { routeIcon, routeTitle } from "./Tabs";
 import { useTabSwipe } from "./tabSwipe";
 import { TabsView } from "./TabsView";
+import { TemplatesPage } from "./TemplatesPage";
 import { ToolPage, ToolsPage } from "./ToolsPages";
 import { ChoiceSheet, NewSheet, openSheets, useHold, usePressed, useWide } from "./ui";
 import { WorkspacesPage } from "./WorkspacesPage";
@@ -68,7 +69,11 @@ export interface AppState {
   open(route: Route, fresh?: boolean): void;
   /** Look at one of the open tabs, which is seen already: nothing moves for it. */
   goTab(index: number): void;
-  goBack(): void;
+  /** Where going back leads from this page; null when nothing is above it. */
+  back: Route | null;
+  goUp(): void;
+  /** Show the pages that were looked at before this one. */
+  lookBack(): void;
   /** The drawers: on a phone one at most is in, on a tablet each stands beside the page or not. */
   shown: Record<Side, boolean>;
   toggleSide(side: Side): void;
@@ -119,7 +124,7 @@ function starting(settings: Settings): Nav {
 export function pageOf(route: Route): ReactNode {
   return route.kind === "home" ? <HomePage /> : route.kind === "workspaces" ? <WorkspacesPage /> : route.kind === "calendar" ? <CalendarPage /> : route.kind === "tools" ? <ToolsPage />
     : route.kind === "sync" ? <SyncPage /> : route.kind === "settings" ? <SettingsPage /> : route.kind === "file" ? <FilePage workspace={route.workspace} path={route.path} /> : route.kind === "brain" ? <BrainPage workspace={route.workspace} />
-    : route.kind === "feeds" ? <FeedsPage /> : route.kind === "articles" ? <ArticlesPage feed={route.feed} /> : route.kind === "article" ? <ArticlePage id={route.id} /> : <ToolPage tool={route.tool} />;
+    : route.kind === "templates" ? <TemplatesPage /> : route.kind === "feeds" ? <FeedsPage /> : route.kind === "articles" ? <ArticlesPage feed={route.feed} /> : route.kind === "article" ? <ArticlePage id={route.id} /> : <ToolPage tool={route.tool} />;
 }
 
 /** A word at the bottom of the page, for a moment. */
@@ -151,7 +156,7 @@ export function App({ device }: { device: Device }) {
   const saveAll = useCallback(() => Promise.allSettled([...savers.current].map((save) => save())).then(() => data.flush()).catch(() => undefined), [data]);
 
   /** The next page is seen already, so it is put there without moving. */
-  const still = useRef(false), entering = useRef(0);
+  const still = useRef(false), backwards = useRef(false), entering = useRef(0);
   // --- where the person is, the drawers, and the window's history -----------------------------------------------------
   const goTo = useCallback((next: Nav) => {
     if (next === navRef.current) return;
@@ -162,7 +167,7 @@ export function App({ device }: { device: Device }) {
       // On a phone the next page comes in from the right over this one, and going back takes it away again. Under a
       // drawer, or something else that lies over the page, the page is simply another one.
       const covered = still.current || wideRef.current || panelRef.current !== null || openSheets.length > 0;
-      const how = still.current ? "still" : covered ? "fade" : next.at < before.at ? "back" : "on", page = app.querySelector<HTMLElement>(".stage > .page");
+      const how = still.current ? "still" : covered ? "fade" : next.at < before.at || backwards.current ? "back" : "on", page = app.querySelector<HTMLElement>(".stage > .page");
       window.clearTimeout(entering.current);
       app.querySelectorAll(".page.is-leaving").forEach((old) => old.remove());
       if (page && !covered) {
@@ -173,7 +178,7 @@ export function App({ device }: { device: Device }) {
       app.dataset.enter = how;
       entering.current = window.setTimeout(() => { delete app.dataset.enter; }, 420);
     }
-    still.current = false;
+    still.current = backwards.current = false;
     keep(OPEN, JSON.stringify({ tabs: next.tabs.map((place) => place.route), tab: next.tab }));
   }, []);
   /** The drawer that is in, on a phone. It has a step of its own in the window's history, so going back puts it away. */
@@ -210,7 +215,13 @@ export function App({ device }: { device: Device }) {
   /** What was closed, the last one last: it can be opened again. */
   const closed = useRef<Route[]>([]);
   const shut = useCallback((index: number) => { const gone = navRef.current.tabs[index]; if (gone) closed.current = [...closed.current.slice(-19), gone.route]; stepForward(closeTab(navRef.current, index)); }, [stepForward]);
-  const goBack = useCallback(() => { if (navRef.current.at > 0) window.history.back(); else open({ kind: "home" }); }, [open]);
+  const goUp = useCallback(() => {
+    const { trail, at } = navRef.current, to = backFrom(navRef.current);
+    if (!to) return;
+    if (at > 0 && same(trail[at - 1].route, to)) { window.history.back(); return; }
+    backwards.current = true;
+    open(to);
+  }, [open]);
   useEffect(() => {
     window.history.replaceState({ at: 0 }, "");
     const onPop = (event: PopStateEvent) => {
@@ -290,8 +301,9 @@ export function App({ device }: { device: Device }) {
 
   const noted = route.kind === "file" && fileKind(route.path) === "note";
   const shown = useMemo(() => (wide ? { left: beside.left, right: beside.right && noted } : { left: panel === "left", right: panel === "right" }), [wide, beside, noted, panel]);
+  const back = useMemo(() => backFrom(nav), [nav]);
   const app = useMemo<AppState>(() => ({
-    device, data, wide, nav, route, status, filesVersion, marksVersion, lastSync, woken, open, goTab, goBack, refreshStatus, shown, toggleSide, live, saveAll,
+    device, data, wide, nav, route, status, filesVersion, marksVersion, lastSync, woken, open, goTab, back, goUp, lookBack: () => setSheet("before"), refreshStatus, shown, toggleSide, live, saveAll,
     settings, changeSettings, workspace: current, workspaces: names, chooseWorkspace,
     visit: (name) => { chooseWorkspace(name); open({ kind: "home" }); if (wide) setBeside((now) => ({ ...now, left: true })); else setPanel("left"); },
     search: () => setSheet("quick"),
@@ -311,7 +323,7 @@ export function App({ device }: { device: Device }) {
     },
     say: setMessage,
     beforeSync: (save) => { savers.current.add(save); return () => { savers.current.delete(save); }; },
-  }), [device, data, wide, nav, route, status, filesVersion, marksVersion, lastSync, woken, open, goTab, goBack, refreshStatus, shown, toggleSide, setPanel, saveAll, leave, goTo, changeMarks, settings, changeSettings, current, names, chooseWorkspace]);
+  }), [device, data, wide, nav, route, status, filesVersion, marksVersion, lastSync, woken, open, goTab, back, goUp, refreshStatus, shown, toggleSide, setPanel, saveAll, leave, goTo, changeMarks, settings, changeSettings, current, names, chooseWorkspace]);
 
   usePressed();
   /** The page beside this one, while swiping to it. */
@@ -319,7 +331,9 @@ export function App({ device }: { device: Device }) {
   useTabSwipe(frame, { count: nav.tabs.length, tab: nav.tab, peek: setPeek, go: goTab });
   const goBefore = useHold(() => setSheet("before"), () => window.history.back()), goAfter = useHold(() => setSheet("after"), () => window.history.forward());
   const count = useHold(() => setSheet("tab"), () => setSheet("tabs"));
-  useDrawers(frame, { wide, shown, right: noted, put: setPanel, stand });
+  /** The page before this one is seen under it while it is pulled away. */
+  const [under, setUnder] = useState(false);
+  useDrawers(frame, { wide, shown, right: noted, put: setPanel, stand, back: back !== null, peek: setUnder, goBack: () => { still.current = true; goUp(); } });
 
   // A tablet with a keyboard is worked like a computer.
   useEffect(() => {
@@ -368,10 +382,10 @@ export function App({ device }: { device: Device }) {
   const page = pageOf(route);
   // A page that shows a workspace's own things starts anew for another workspace.
   const key = `${place.id}:${"workspace" in route ? "" : current}`;
-  const back = nav.at > 0, forward = nav.at < nav.trail.length - 1;
+  const before = nav.at > 0, forward = nav.at < nav.trail.length - 1;
   const steps = (
     <>
-      <button type="button" className="bar-button" aria-label="Back" disabled={!back} {...goBefore}>{Icon.back()}</button>
+      <button type="button" className="bar-button" aria-label="Back" disabled={!before} {...goBefore}>{Icon.back()}</button>
       <button type="button" className="bar-button flip" aria-label="Forward" disabled={!forward} {...goAfter}>{Icon.back()}</button>
     </>
   );
@@ -400,11 +414,11 @@ export function App({ device }: { device: Device }) {
           ) : null}
           <div key={key} className={`page is-${route.kind}`}>{page}</div>
           {peek && nav.tabs[nav.tab + peek] ? <div className={peek > 0 ? "beside is-next" : "beside is-before"}><Preview key={nav.tabs[nav.tab + peek].id} route={nav.tabs[nav.tab + peek].route} /></div> : null}
+          {under && back ? <div className="beside is-under"><Preview route={back} whole depth={depths.current.get([...nav.tabs, ...nav.trail].find((step) => same(step.route, back))?.id ?? -1)} /></div> : null}
           {wide ? null : (
             <nav className="dock" aria-label="Comet">
-              {steps}
-              <button type="button" className="bar-button" aria-label="New" onClick={() => setSheet("new")}>{Icon.plus()}</button>
               <button type="button" className="bar-button" aria-label="Search" onClick={() => setSheet("quick")}>{Icon.search()}</button>
+              <button type="button" className="bar-button" aria-label="New" onClick={() => setSheet("new")}>{Icon.plus()}</button>
               <button type="button" className="bar-button" aria-label={`Open pages: ${nav.tabs.length}`} {...count}><span className="dock-count">{nav.tabs.length}</span></button>
             </nav>
           )}
@@ -417,6 +431,8 @@ export function App({ device }: { device: Device }) {
           { label: "New note in a new tab", icon: Icon.edit(), run: () => void create({ ...app, open: (made) => open(made, true) }, "note") },
           { label: "Open another page", icon: Icon.plus(), run: () => setSheet("another") },
           ...(closed.current.length ? [{ label: "Reopen the last closed page", icon: Art.undo(), run: () => { const again = closed.current.pop(); if (again) open(again, true); } }] : []),
+          ...(before ? [{ label: "Pages before this one", icon: Icon.back(), stay: true, run: () => setSheet("before") }] : []),
+          ...(forward ? [{ label: `Forward to ${routeTitle(nav.trail[nav.at + 1].route)}`, icon: Art.redo(), run: () => window.history.forward() }] : []),
           { label: "Close this page", icon: Icon.close(), apart: true, run: () => shut(nav.tab) },
           ...(nav.tabs.length > 1 ? [{ label: "Close the others", icon: Art.trash(), run: () => stepForward({ ...navRef.current, tabs: [navRef.current.tabs[navRef.current.tab]], tab: 0 }) }] : []),
         ]} /> : null}

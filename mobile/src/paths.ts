@@ -29,11 +29,21 @@ export function noteRelativeHref(fromPath: string, toPath: string): string {
 /** Is `path` this folder or something in it? */
 export const isWithin = (path: string, folder: string) => folder === "" || path === folder || path.startsWith(`${folder}/`);
 
-export type FileKind = "note" | "text" | "image" | "todo" | "whiteboard" | "spreadsheet" | "other";
+/**
+ * Templates are ordinary notes in the workspace's own folder of this name, so they sync and are written like any note.
+ * As in the desktop app they have a place of their own, and are not among the files anywhere else.
+ */
+export const TEMPLATES = "Templates";
+export const isTemplate = (path: string) => isWithin(path, TEMPLATES);
+
+export type FileKind = "note" | "text" | "image" | "todo" | "whiteboard" | "spreadsheet" | "pdf" | "video" | "audio" | "other";
 const SPREADSHEETS = new Set(["xlsx", "xlsm", "ods", "xls"]);
 const TEXT = new Set(["txt", "text", "log", "csv", "tsv", "json", "xml", "yaml", "yml", "toml", "ini", "html", "htm", "css", "js", "ts", "py", "rs", "sh", "sql", "tex", "mindmap"]);
-const IMAGES = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "avif", "svg"]);
-const TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", bmp: "image/bmp", avif: "image/avif", svg: "image/svg+xml" };
+const IMAGES = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "avif", "heic", "heif", "svg"]);
+const VIDEOS = new Set(["mp4", "m4v", "mov", "webm", "mkv", "avi", "3gp", "ogv", "mpg", "mpeg"]);
+const SOUNDS = new Set(["mp3", "m4a", "aac", "wav", "flac", "ogg", "oga", "opus", "aif", "aiff"]);
+const TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", bmp: "image/bmp", avif: "image/avif", svg: "image/svg+xml", heic: "image/heic", heif: "image/heif",
+  pdf: "application/pdf", mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", webm: "video/webm", ogv: "video/ogg", "3gp": "video/3gpp", mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", wav: "audio/wav", flac: "audio/flac", ogg: "audio/ogg", oga: "audio/ogg", opus: "audio/ogg" };
 
 export function fileKind(path: string): FileKind {
   const extension = extensionOf(path);
@@ -43,11 +53,14 @@ export function fileKind(path: string): FileKind {
   if (extension === "comet-todo") return "todo";
   if (extension === "edgeless" || extension === "canva" || extension === "comet-whiteboard") return "whiteboard";
   if (SPREADSHEETS.has(extension)) return "spreadsheet";
+  if (extension === "pdf") return "pdf";
+  if (VIDEOS.has(extension)) return "video";
+  if (SOUNDS.has(extension)) return "audio";
   return "other";
 }
 /** The name a file is shown under. Comet's own kinds are told apart by their icon and the line below the name, so their ending is left out; every other file keeps it. */
 export const shownTitle = (path: string) => { const kind = fileKind(path); return kind === "note" || kind === "todo" || kind === "whiteboard" ? titleOf(path) : nameOf(path); };
-export const imageType = (path: string) => TYPES[extensionOf(path)] ?? "application/octet-stream";
+export const mediaType = (path: string) => TYPES[extensionOf(path)] ?? "application/octet-stream";
 /** What kind of file this is, in words. */
 export function kindLabel(path: string): string {
   const kind = fileKind(path), extension = extensionOf(path);
@@ -57,7 +70,9 @@ export function kindLabel(path: string): string {
   if (kind === "todo") return "To-do board";
   if (kind === "whiteboard") return "Edgeless";
   if (kind === "spreadsheet") return "Spreadsheet";
-  if (extension === "pdf") return "PDF document";
+  if (kind === "pdf") return "PDF document";
+  if (kind === "video") return "Video";
+  if (kind === "audio") return "Audio";
   return extension ? `${extension.toUpperCase()} file` : "File";
 }
 

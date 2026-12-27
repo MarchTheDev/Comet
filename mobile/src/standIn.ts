@@ -6,7 +6,7 @@
  */
 import type { RemoteWorkspace, SyncStatus } from "../../shared/ts/lanSync";
 import type { Device, DeviceEvent, Entry, Hit } from "./device";
-import { isWithin, joinPath, nameOf, nameProblem, parentOf } from "./paths";
+import { isWithin, joinPath, mediaType, nameOf, nameProblem, parentOf } from "./paths";
 
 interface Item { dir: boolean; text: string; modified: number }
 type Tree = Record<string, Item>;
@@ -81,6 +81,17 @@ function sampleFeed(host: string, now: number): string {
   ].join("")}</channel></rss>`;
 }
 
+/** What is not text is kept as base64 behind this. */
+const PACKED = "data:;base64,";
+async function packed(file: Blob): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { /* not text */ }
+  let raw = "";
+  for (const byte of bytes) raw += String.fromCharCode(byte);
+  return PACKED + btoa(raw);
+}
+const bytesOf = (text: string) => (text.startsWith(PACKED) ? Uint8Array.from(atob(text.slice(PACKED.length)), (char) => char.charCodeAt(0)) : new TextEncoder().encode(text));
+
 export function standInDevice(store: Pick<Storage, "getItem" | "setItem"> | undefined = typeof localStorage === "undefined" ? undefined : localStorage, clock: () => number = Date.now): Device {
   let tree: Tree;
   try { tree = JSON.parse(store?.getItem(KEY) ?? "null") ?? seeded(SAMPLE, clock()); } catch { tree = seeded(SAMPLE, clock()); }
@@ -95,6 +106,7 @@ export function standInDevice(store: Pick<Storage, "getItem" | "setItem"> | unde
   };
   const entry = (workspace: string, key: string): Entry => ({ name: nameOf(key), path: workspace ? key.slice(workspace.length + 1) : key, dir: tree[key].dir, size: tree[key].dir ? 0 : new TextEncoder().encode(tree[key].text).length, modified: tree[key].modified });
   const sorted = (items: Entry[]) => items.sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  const foldersOf = (key: string) => { for (let folder = parentOf(key); folder; folder = parentOf(folder)) tree[folder] ??= { dir: true, text: "", modified: clock() }; };
   const childrenOf = (workspace: string, folder: string) => sorted(Object.keys(tree).filter((key) => parentOf(key) === full(workspace, folder) && !hidden(nameOf(key))).map((key) => entry(workspace, key)));
   const walk = (workspace: string, folder: string): Entry[] => childrenOf(workspace, folder).flatMap((item) => (item.dir ? [item, ...walk(workspace, item.path)] : [item]));
   const fail = (message: string): Promise<never> => Promise.reject(new Error(message));
@@ -118,14 +130,15 @@ export function standInDevice(store: Pick<Storage, "getItem" | "setItem"> | unde
     read: async (workspace, path) => { const item = tree[full(workspace, path)]; return item && !item.dir ? item.text : null; },
     write: async (workspace, path, text) => {
       const key = full(workspace, path);
-      for (let folder = parentOf(key); folder; folder = parentOf(folder)) tree[folder] ??= { dir: true, text: "", modified: clock() };
+      foldersOf(key);
       tree[key] = { dir: false, text, modified: clock() }; keep();
       return tree[key].modified;
     },
-    bytes: async (workspace, path) => new TextEncoder().encode(tree[full(workspace, path)]?.text ?? ""),
-    createNote: async (workspace, path, text) => { const key = full(workspace, path); if (nameProblem(nameOf(key))) return fail(nameProblem(nameOf(key))); if (tree[key]) return fail("There is already something with that name here."); tree[key] = { dir: false, text, modified: clock() }; keep(); },
+    bytes: async (workspace, path) => bytesOf(tree[full(workspace, path)]?.text ?? ""),
+    address: async (workspace, path) => URL.createObjectURL(new Blob([bytesOf(tree[full(workspace, path)]?.text ?? "") as BlobPart], { type: mediaType(path) })),
+    createNote: async (workspace, path, text) => { const key = full(workspace, path); if (nameProblem(nameOf(key))) return fail(nameProblem(nameOf(key))); if (tree[key]) return fail("There is already something with that name here."); foldersOf(key); tree[key] = { dir: false, text, modified: clock() }; keep(); },
     createFolder: async (workspace, path) => { const key = full(workspace, path); if (nameProblem(nameOf(key))) return fail(nameProblem(nameOf(key))); if (tree[key]) return fail("There is already something with that name here."); tree[key] = { dir: true, text: "", modified: clock() }; keep(); },
-    addFile: async (workspace, path, bytes) => { const key = full(workspace, path); if (tree[key]) return fail("There is already something with that name here."); tree[key] = { dir: false, text: new TextDecoder().decode(bytes), modified: clock() }; keep(); },
+    addFile: async (workspace, path, file) => { const key = full(workspace, path); if (tree[key]) return fail("There is already something with that name here."); foldersOf(key); tree[key] = { dir: false, text: await packed(file), modified: clock() }; keep(); },
     rename: async (workspace, path, name) => (nameProblem(name) ? fail(nameProblem(name)) : put(workspace, full(workspace, path), joinPath(parentOf(full(workspace, path)), name))),
     move: async (workspace, path, folder) => (folder && isWithin(folder, path) ? fail("A folder can't be moved into itself.") : put(workspace, full(workspace, path), joinPath(full(workspace, folder), nameOf(path)))),
     remove: async (workspace, path) => { for (const key of Object.keys(tree)) if (isWithin(key, full(workspace, path))) delete tree[key]; keep(); },

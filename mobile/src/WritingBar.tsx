@@ -17,7 +17,8 @@ import { copy, directionOf, indent, moveUnit, paste, removeUnit, selectUnit, ste
 import { useApp } from "./App";
 import { useAttach } from "./Attach";
 import { bringIn } from "./create";
-import { nameOf, parentOf } from "./paths";
+import { isMedia } from "./NoteView";
+import { nameOf, noteRelativeHref, parentOf, titleOf } from "./paths";
 import { ChoiceSheet, Menu, Sheet } from "./ui";
 
 /** The sizes and colours offered for text. The colours are the desktop app's. */
@@ -111,8 +112,16 @@ export function WritingBar({ editor, path, onDone }: { editor: Editor; /** The n
       const { $from, to } = editor.state.selection, line = $from.parent.isTextblock && $from.depth > 0;
       chain().insertContentAt(line ? { from: $from.parent.content.size ? $from.after() : $from.before(), to: $from.after() } : to, [{ type: "image", attrs: { src, alt } }, { type: "paragraph" }]).run();
     },
-    // It is kept beside the note, which links to it.
-    file: (file) => void bringIn(app, [file], parentOf(path ?? "")).then(([place]) => { if (place && !editor.isDestroyed) chain().setTextSelection(editor.state.selection.to).insertContent([{ type: "text", text: nameOf(place), marks: [{ type: "link", attrs: { href: encodeURIComponent(nameOf(place)) } }] }, { type: "text", text: " " }]).run(); }),
+    // A film, music or a PDF stands in the note as a picture does, and is kept where the desktop app keeps it; any other file is kept beside the note, which links to it.
+    file: (file) => {
+      const shown = isMedia(file.name);
+      void bringIn(app, [file], shown ? "Attachments" : parentOf(path ?? "")).then(([place]) => {
+        if (!place || editor.isDestroyed) return;
+        const name = nameOf(place), address = noteRelativeHref(path ?? "", place);
+        if (shown) under().insertContent([{ type: "image", attrs: { src: address, alt: titleOf(place).replace(/[[\]|]/g, " ") } }, { type: "paragraph" }]).run();
+        else chain().setTextSelection(editor.state.selection.to).insertContent([{ type: "text", text: name, marks: [{ type: "link", attrs: { href: address } }] }, { type: "text", text: " " }]).run();
+      });
+    },
   });
   const table = () => under().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
   const link = () => { setAddress(String(editor.getAttributes("link").href ?? "")); setSheet("link"); };

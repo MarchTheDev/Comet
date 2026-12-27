@@ -7,7 +7,7 @@ import { latest } from "./HomePage";
 import { Icon, More as Art } from "./icons";
 import { useEntries } from "./marks";
 import { slide, useLeaving } from "./motion";
-import { nameProblem, parentOf, shownTitle } from "./paths";
+import { isTemplate, nameProblem, parentOf, shownTitle } from "./paths";
 import { fileIcon } from "./Tabs";
 import { isDark } from "./settings";
 import { beside, useOver } from "./ui";
@@ -44,7 +44,7 @@ export function QuickSheet({ onClose, fresh = false }: { onClose: () => void; /*
       act("New note", Icon.edit(), () => void create(app, "note")), act("Today's note", Art.today(), () => void openToday(app)),
       act("New edgeless", Icon.board(), () => void create(app, "whiteboard")), act("New to-do board", Art.todo(), () => void create(app, "todo")),
       act("Home", Art.home(), () => app.open({ kind: "home" })), act("Calendar", Art.calendar(), () => app.open({ kind: "calendar" })), act("Feeds", Art.feeds(), () => app.open({ kind: "feeds" })),
-      act("Tools", Art.tools(), () => app.open({ kind: "tools" })), act("Calculator", Art.calculator(), () => app.open({ kind: "tool", tool: "calculator" })), act("Unit converter", Art.ruler(), () => app.open({ kind: "tool", tool: "units" })),
+      act("Templates", Art.template(), () => app.open({ kind: "templates" })), act("Tools", Art.tools(), () => app.open({ kind: "tools" })), act("Calculator", Art.calculator(), () => app.open({ kind: "tool", tool: "calculator" })), act("Unit converter", Art.ruler(), () => app.open({ kind: "tool", tool: "units" })),
       act("Subscriptions", Art.card(), () => app.open({ kind: "tool", tool: "subscriptions" })), ...(workspace ? [act("Brain: the workspace as a map", Art.brain(), () => app.open({ kind: "brain", workspace }))] : []),
       act("Workspaces", Icon.workspace(), () => app.open({ kind: "workspaces" })), act("Sync", Icon.sync(), () => app.open({ kind: "sync" })), act("Settings", Icon.settings(), () => app.open({ kind: "settings" })),
       act(dark ? "Light theme" : "Dark theme", Art.eye(), () => app.changeSettings({ theme: dark ? "light" : "dark" })),
@@ -57,7 +57,7 @@ export function QuickSheet({ onClose, fresh = false }: { onClose: () => void; /*
     groups.push({ title: "Last worked on", found: recent }, { title: "Do", found: acts.slice(0, 4) });
   } else {
     const wanted = words.toLowerCase();
-    const files = hits.found.map((hit) => file(hit.path, [parentOf(hit.path), hit.line].filter(Boolean).join(" · ")));
+    const files = hits.found.filter((hit) => !isTemplate(hit.path)).map((hit) => file(hit.path, [parentOf(hit.path), hit.line].filter(Boolean).join(" · ")));
     // A file named like what was typed comes before one that only mentions it.
     files.sort((a, b) => Number(b.title.toLowerCase().includes(wanted)) - Number(a.title.toLowerCase().includes(wanted)));
     const doing = { title: "Do", found: acts.filter((act) => act.title.toLowerCase().includes(wanted)) }, named = { title: "Files", found: files };

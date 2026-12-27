@@ -10,13 +10,13 @@ import { create, openToday } from "./create";
 import type { Entry } from "./device";
 import { readKept } from "./feedReader";
 import { Icon, More as Art } from "./icons";
-import { fileKind, kindLabel, parentOf, shownTitle, whenText } from "./paths";
+import { fileKind, isTemplate, kindLabel, parentOf, shownTitle, whenText } from "./paths";
 import { readEvents } from "./stores";
 import { Empty, Tile } from "./ui";
 
 /** The files most lately changed, newest first: what was most likely being worked on. */
 export function latest(found: ReadonlyArray<{ workspace: string; entry: Entry }>, most: number): Array<{ workspace: string; entry: Entry }> {
-  return found.filter((item) => !item.entry.dir && fileKind(item.entry.path) !== "other" && fileKind(item.entry.path) !== "image").sort((a, b) => b.entry.modified - a.entry.modified).slice(0, most);
+  return found.filter((item) => !item.entry.dir && !isTemplate(item.entry.path) && !["other", "image", "video", "audio"].includes(fileKind(item.entry.path))).sort((a, b) => b.entry.modified - a.entry.modified).slice(0, most);
 }
 /** A date as a person says it: "Today", "Tomorrow", "Friday 14 November". */
 export function dayText(date: string, today: string): string {
@@ -30,7 +30,7 @@ export function dayText(date: string, today: string): string {
 
 function fileTile(path: string): ReactNode {
   const kind = fileKind(path);
-  return kind === "todo" ? <Tile tone="amber">{Art.todo()}</Tile> : kind === "whiteboard" ? <Tile tone="violet">{Icon.board()}</Tile> : <Tile tone="grey">{Icon.note()}</Tile>;
+  return kind === "todo" ? <Tile tone="amber">{Art.todo()}</Tile> : kind === "whiteboard" ? <Tile tone="violet">{Icon.board()}</Tile> : kind === "pdf" ? <Tile tone="rose">{Art.pdf()}</Tile> : <Tile tone="grey">{Icon.note()}</Tile>;
 }
 
 export function HomePage() {

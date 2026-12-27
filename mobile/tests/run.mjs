@@ -26,7 +26,7 @@ try {
       platform: 'node',
       outfile: out,
       // Left to Node, so the bundle finds the copies installed here.
-      external: ['jsdom', 'react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', '@tauri-apps/api', '@tauri-apps/api/*'],
+      external: ['jsdom', 'react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', '@tauri-apps/api', '@tauri-apps/api/*', 'pdfjs-dist/*'],
       jsx: 'automatic',
       // tsconfig.json tells the type checker where the shared code's packages are; here the plugin below finds them, the way the app's build does.
       tsconfigRaw: { compilerOptions: { jsx: 'react-jsx', useDefineForClassFields: true } },
@@ -42,6 +42,13 @@ try {
             if (!inShared(args.importer) || path.isAbsolute(args.path) || args.pluginData === 'shared') return null;
             return b.resolve(args.path, { resolveDir: path.resolve('src'), kind: args.kind, pluginData: 'shared' });
           });
+        },
+      }, {
+        // PDF.js draws in a worker, which only the real build makes; a PDF is looked at in a browser
+        name: 'no-workers',
+        setup(b) {
+          b.onResolve({ filter: /\?worker/ }, (args) => ({ path: args.path, namespace: 'worker' }));
+          b.onLoad({ filter: /.*/, namespace: 'worker' }, () => ({ contents: 'export default class {}', loader: 'js' }));
         },
       }, {
         // what vite.config.ts provides when the app is built

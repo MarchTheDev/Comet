@@ -5,20 +5,26 @@ import { useApp } from "./App";
 import { restingPlace } from "./drawers";
 import { feel, slide, useLeaving } from "./motion";
 import { moves } from "./settings";
+import { partOf } from "./nav";
+import { routeTitle } from "./Tabs";
 import { bringIn, create, folderHere, openToday } from "./create";
 import { Icon, More } from "./icons";
+import { TemplateSheet } from "./TemplatesPage";
 import { freeName, joinPath, nameProblem } from "./paths";
 
 /**
- * The top of a page. A phone has the way to the drawer at its left; a tablet has it in the row of tabs above.
+ * The top of a page. A page below another has the way back at its left (held, it says where else one was); any other
+ * page of a phone has the way to the drawer there, which a tablet has in the row of tabs above.
  * `large`: the first page of a part of the app, whose name is written big. `quiet`: the page says its own name,
  * so the top only says where it is.
  */
 export function Header({ title, subtitle, children, large, quiet, floats }: { title: string; subtitle?: string; children?: ReactNode; large?: boolean; quiet?: boolean; /** On a phone its buttons lie over the page, which has the whole screen. */ floats?: boolean }) {
   const app = useApp();
+  // A file has the way to the sidebar here, as it is the other files that are looked for from it.
+  const below = app.route.kind === "file" && !partOf(app.route) ? null : app.back, hold = useHold(() => app.lookBack(), () => app.goUp());
   return (
     <header className={`bar${large ? " is-large" : ""}${quiet ? " is-quiet" : ""}${floats ? " floats" : ""}`}>
-      {app.wide ? <span className="bar-gap" aria-hidden="true" /> : <button type="button" className="bar-button is-glass" onClick={() => app.toggleSide("left")} aria-label="Sidebar">{More.sidebar()}</button>}
+      {below ? <button type="button" className="bar-button is-glass" aria-label={`Back to ${routeTitle(below)}`} {...hold}>{Icon.back()}</button> : app.wide ? <span className="bar-gap" aria-hidden="true" /> : <button type="button" className="bar-button is-glass" onClick={() => app.toggleSide("left")} aria-label="Sidebar">{More.sidebar()}</button>}
       <div className="bar-title">
         <h1>{title}</h1>
         {subtitle ? <p>{subtitle}</p> : null}
@@ -256,10 +262,11 @@ export function useWide(): boolean {
 /** What can be made. It goes beside the file that is open, or into `folder`. */
 export function NewSheet({ folder, onClose }: { folder?: string; onClose: () => void }) {
   const app = useApp();
-  const [naming, setNaming] = useState(false);
+  const [naming, setNaming] = useState(false), [templates, setTemplates] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const into = folder ?? folderHere(app);
   const make = (kind: Parameters<typeof create>[1]) => { onClose(); void create(app, kind, into); };
+  if (templates) return <TemplateSheet into={into} onClose={onClose} />;
   if (naming) {
     return (
       <NameSheet title="New folder" label="Name" action="Create" initial="New folder" onClose={onClose} check={nameProblem}
@@ -274,6 +281,7 @@ export function NewSheet({ folder, onClose }: { folder?: string; onClose: () => 
     <>
       <ChoiceSheet title={into ? `New in ${into.split("/").pop()}` : "New"} onClose={onClose} choices={[
         { label: "New note", icon: Icon.edit(), run: () => make("note") },
+        { label: "New from a template", icon: More.template(), stay: true, run: () => (app.workspace ? setTemplates(true) : make("note")) },
         { label: "New edgeless", icon: More.pen(), run: () => make("whiteboard") },
         { label: "New to-do board", icon: More.todo(), run: () => make("todo") },
         { label: "New folder", icon: Icon.folder(), stay: true, run: () => (app.workspace ? setNaming(true) : make("note")) },

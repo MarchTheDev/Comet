@@ -52,6 +52,10 @@ pub fn run() {
             app.manage(comet_sync::Engine::new(settings, options, Box::new(move |event: &str, payload: serde_json::Value| {
                 let _ = events.emit(event, payload);
             })));
+            // Films and music are played straight from their files, and from nowhere but the workspaces.
+            let scope = app.asset_protocol_scope();
+            scope.allow_directory(&home, true)?;
+            if let Ok(resolved) = home.canonicalize() { scope.allow_directory(resolved, true)?; }
             app.manage(files::Home(home));
 
             // The window is made here and not from the configuration, so that an iPhone can be told to leave out the

@@ -6,9 +6,9 @@ import { treeRows } from "./graph";
 import { Icon, More as Art } from "./icons";
 import { EntrySheet, useEntries, useMarks } from "./marks";
 import { useGlide } from "./motion";
-import type { Route } from "./nav";
+import { partOf, type Route } from "./nav";
 import { markedIn, marksOf } from "./organization";
-import { nameOf, parentOf, shownTitle } from "./paths";
+import { isTemplate, nameOf, parentOf, shownTitle } from "./paths";
 import { fileIcon } from "./Tabs";
 import { ChoiceSheet, IconButton, NewSheet, useHold } from "./ui";
 
@@ -43,7 +43,7 @@ export function Sidebar() {
   const list = useRef<HTMLDivElement>(null);
   const here = route.kind === "file" && route.workspace === workspace ? route.path : "";
   // The folders that lead to the open file are open, so it can be seen where it is.
-  useEffect(() => { if (here) setOpen((before) => { const next = new Set(before); for (let folder = parentOf(here); folder; folder = parentOf(folder)) next.add(folder); return next.size === before.size ? before : next; }); }, [here]);
+  useEffect(() => { if (here && !isTemplate(here)) setOpen((before) => { const next = new Set(before); for (let folder = parentOf(here); folder; folder = parentOf(folder)) next.add(folder); return next.size === before.size ? before : next; }); }, [here]);
   const pinned = useMemo(() => new Set(markedIn(marks.records).filter((item) => item.marks.pinned).map((item) => item.path)), [marks.records]);
   const rows = useMemo(() => treeRows(entries ?? [], open, pinned, latestFirst), [entries, open, pinned, latestFirst]);
   useGlide(list, view === "files" ? rows : view);
@@ -65,8 +65,10 @@ export function Sidebar() {
   const tags = [...marks.tags.values()].map((tag) => ({ tag, items: marked.filter((item) => item.marks.tags.includes(tag.key)) })).filter((item) => item.items.length);
   const any = (path: string) => (known.get(path)?.dir ? folder(path, 0, open.has(path)) : file(path, 0, true));
 
+  /** A page below a part belongs to it: an article to the feeds. */
+  const on = (to: Route) => route.kind === to.kind || partOf(route) === to.kind;
   const part = (to: Route, label: string, icon: ReactNode, badge?: number) => (
-    <button type="button" className={route.kind === to.kind ? "part is-on" : "part"} aria-current={route.kind === to.kind ? "page" : undefined} onClick={() => app.open(to)}><span className="line-icon">{icon}</span><span>{label}</span>{badge ? <em>{badge > 99 ? "99+" : badge}</em> : null}</button>
+    <button type="button" className={on(to) ? "part is-on" : "part"} aria-current={on(to) ? "page" : undefined} onClick={() => app.open(to)}><span className="line-icon">{icon}</span><span>{label}</span>{badge ? <em>{badge > 99 ? "99+" : badge}</em> : null}</button>
   );
   const synced = !status?.enabled ? "Sync is off" : status.peers.length ? `Syncs with ${status.peers.length === 1 ? status.peers[0].name : `${status.peers.length} computers`}` : "No computer paired";
   return (
@@ -77,7 +79,7 @@ export function Sidebar() {
       </header>
       <div ref={list} className="side-list">
         <nav className="parts" aria-label="Parts of Comet">
-          {part({ kind: "home" }, "Home", Art.home())}{part({ kind: "calendar" }, "Calendar", Art.calendar())}{part({ kind: "feeds" }, "Feeds", Art.feeds(), unread)}{part({ kind: "tools" }, "Tools", Art.tools())}
+          {part({ kind: "home" }, "Home", Art.home())}{part({ kind: "calendar" }, "Calendar", Art.calendar())}{part({ kind: "feeds" }, "Feeds", Art.feeds(), unread)}{part({ kind: "templates" }, "Templates", Art.template())}{part({ kind: "tools" }, "Tools", Art.tools())}
         </nav>
         {!workspace ? <p className="quiet">A workspace is a folder of notes. Make one, or bring one over from your computer.</p>
           : entries === null ? null

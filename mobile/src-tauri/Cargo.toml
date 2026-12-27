@@ -1,6 +1,6 @@
 [package]
 name = "comet-mobile"
-version = "0.6.0"
+version = "0.7.0"
 description = "Comet Mobile - your Comet workspaces on a phone or tablet"
 authors = ["Marco"]
 edition = "2024"
@@ -18,7 +18,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["protocol-asset"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The sync between this person's devices on the same network: the same engine

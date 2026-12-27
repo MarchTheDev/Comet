@@ -19,8 +19,8 @@ import { cleanNoteMarkdown } from "../../shared/ts/markdown";
 import { cometLinkExtension, noteBlockExtensions } from "../../shared/ts/noteExtensions";
 import { CometTriggerMenus, type MentionItem } from "../../shared/ts/triggerMenus";
 import { richTextExtensions } from "../../shared/ts/richText";
-import { pictureInWorkspace } from "./NoteView";
-import { imageType } from "./paths";
+import { isMedia, pictureInWorkspace, pictureWords } from "./NoteView";
+import { fileKind, mediaType, nameOf } from "./paths";
 import { WritingBar } from "./WritingBar";
 
 export interface NoteEditorProps {
@@ -39,8 +39,12 @@ export interface NoteEditorProps {
   /** A link was tapped: an address on the web, or the place of a file of the workspace. */
   onLink(address: string): void;
   loadPicture(path: string): Promise<Uint8Array>;
+  /** Where a film or music of the workspace can be played from. */
+  loadAddress(path: string): Promise<string>;
   /** Notes of the workspace `@` may link to; the dates every Comet offers are added by the menu itself. */
   mentions?: MentionItem[];
+  /** The templates of the workspace, which `/` puts in. */
+  templates?: { label: string; load: () => Promise<string> }[];
   /** It is written in from the start, with the caret at this place of the window or, without one, at the end. */
   begin?: { x: number; y: number } | null;
   /** Where the bar goes when the text stands in something smaller than the page. */
@@ -50,17 +54,42 @@ export interface NoteEditorProps {
 /** The text of a note as its file holds it. */
 export const noteMarkdown = (editor: Editor) => cleanNoteMarkdown(editor.getMarkdown());
 
+/** A film or music in a note plays where it stands; a PDF is named there, and a tap opens it. */
+function mediaIn(file: string, node: { type: unknown; attrs: Record<string, unknown> }, props: { current: NoteEditorProps }) {
+  const kind = fileKind(file), dom = document.createElement("div");
+  dom.className = "note-media"; dom.contentEditable = "false";
+  if (kind === "pdf") {
+    const button = document.createElement("button"), words = document.createElement("span"), mark = document.createElement("i"), small = document.createElement("small");
+    button.type = "button"; button.className = "note-file";
+    mark.textContent = "PDF"; small.textContent = "PDF document"; words.append(nameOf(file), small);
+    button.append(mark, words);
+    button.addEventListener("click", (event) => { event.stopPropagation(); props.current.onLink(String(node.attrs.src)); });
+    dom.append(button);
+  } else {
+    const player = document.createElement(kind === "video" ? "video" : "audio"), { words, width } = pictureWords(String(node.attrs.alt || ""));
+    player.controls = true; player.preload = "metadata"; player.setAttribute("playsinline", ""); player.setAttribute("aria-label", words || nameOf(file));
+    if (width && kind === "video") player.style.width = `${width}px`;
+    void props.current.loadAddress(file).then((address) => { player.src = address; }, () => undefined);
+    dom.append(player);
+  }
+  return { dom, stopEvent: () => true, ignoreMutation: () => true, update: (next: { type: unknown; attrs: Record<string, unknown> }) => next.type === node.type && next.attrs.src === node.attrs.src };
+}
+
 function extensions(props: { current: NoteEditorProps }, held: { current: Editor | null }) {
   // A picture of the workspace is read from its file; one on the web is never fetched.
   const picture = Image.extend({
     addNodeView() {
       return ({ node }) => {
+        const file = pictureInWorkspace(props.current.path, String(node.attrs.src || ""));
+        if (file && isMedia(file)) return mediaIn(file, node, props);
         const image = document.createElement("img");
         image.className = "note-picture";
         let made = "", shown = "";
         const show = (current: typeof node) => {
           const source = String(current.attrs.src || "");
-          image.alt = String(current.attrs.alt || "");
+          const { words, width } = pictureWords(String(current.attrs.alt || ""));
+          image.alt = words;
+          image.style.width = width ? `${width}px` : "";
           if (source === shown) return;
           shown = source;
           if (made) { URL.revokeObjectURL(made); made = ""; }
@@ -70,12 +99,12 @@ function extensions(props: { current: NoteEditorProps }, held: { current: Editor
           if (!place) return;
           props.current.loadPicture(place).then((bytes) => {
             if (shown !== source) return;
-            made = URL.createObjectURL(new Blob([bytes as BlobPart], { type: imageType(place) }));
+            made = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mediaType(place) }));
             image.src = made;
           }, () => undefined);
         };
         show(node);
-        return { dom: image, update: (next) => { if (next.type !== node.type) return false; show(next); return true; }, destroy: () => { if (made) URL.revokeObjectURL(made); } };
+        return { dom: image, update: (next) => { if (next.type !== node.type || isMedia(pictureInWorkspace(props.current.path, String(next.attrs.src || "")) ?? "")) return false; show(next); return true; }, destroy: () => { if (made) URL.revokeObjectURL(made); } };
       };
     },
   }).configure({ allowBase64: true });
@@ -95,7 +124,7 @@ function extensions(props: { current: NoteEditorProps }, held: { current: Editor
         return true;
       },
     }) : extension)),
-    CometTriggerMenus.configure({ getMentions: () => props.current.mentions ?? [] }),
+    CometTriggerMenus.configure({ getMentions: () => props.current.mentions ?? [], getTemplates: () => props.current.templates ?? [] }),
     ...richTextExtensions,
     picture,
     Markdown,
@@ -152,7 +181,7 @@ export function NoteEditor(props: NoteEditorProps) {
   const onClick = (event: React.MouseEvent<HTMLDivElement>) => {
     const target = event.target instanceof Element ? event.target : null, link = target?.closest("a"), editor = editorRef.current;
     if (link) { event.preventDefault(); if (!props.writing) props.onLink(link.getAttribute("href") ?? ""); return; }
-    if (props.writing || !editor || target?.closest("label, input, img") || !(window.getSelection()?.isCollapsed ?? true)) return;
+    if (props.writing || !editor || target?.closest("label, input, img, .note-media") || !(window.getSelection()?.isCollapsed ?? true)) return;
     // The keyboard of an iPhone only comes up when the note takes the caret during the tap itself.
     const at = editor.view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? editor.state.doc.content.size;
     editor.setEditable(true);

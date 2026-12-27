@@ -7,7 +7,7 @@
  * is also written in the window's own history (App.tsx), so the system's way
  * of going back takes the same step.
  */
-import { isWithin } from "./paths";
+import { isTemplate, isWithin } from "./paths";
 
 export type ToolId = "calculator" | "dates" | "percent" | "units" | "subscriptions";
 export type Route =
@@ -17,7 +17,8 @@ export type Route =
   | { kind: "brain"; workspace: string }
   /** The feeds of the chosen workspace, and the articles of one of them ("" for all of them, "saved" for the saved ones). */
   | { kind: "feeds" } | { kind: "articles"; feed: string } | { kind: "article"; id: string }
-  | { kind: "tool"; tool: ToolId };
+  | { kind: "tool"; tool: ToolId }
+  | { kind: "templates" };
 /** A page, with a number that stays the same when its file gets another name. */
 export interface Place { id: number; route: Route }
 export interface Nav {
@@ -42,6 +43,22 @@ export function begin(routes: readonly Route[] = [], tab = 0): Nav {
   return { tabs, tab: seen, trail: [tabs[seen]], at: 0 };
 }
 export const here = (nav: Nav): Route => nav.tabs[nav.tab].route;
+
+/** The part of the app a page belongs under; null when it is one, or belongs to none. */
+export const partOf = (route: Route): "feeds" | "tools" | "templates" | null =>
+  route.kind === "articles" || route.kind === "article" ? "feeds" : route.kind === "tool" ? "tools" : route.kind === "file" && isTemplate(route.path) ? "templates" : null;
+/**
+ * Where a swipe from the edge and the button at the top left lead back to. From a page below another that is the page
+ * above it, also when the person came from somewhere else; from a part of the app nowhere, as nothing is above it;
+ * and from any other page the step before.
+ */
+export function backFrom(nav: Nav): Route | null {
+  const route = here(nav), part = partOf(route);
+  if (route.kind === "article") return nav.trail.slice(0, nav.at).reverse().find((step) => step.route.kind === "articles")?.route ?? { kind: "articles", feed: "" };
+  if (part) return { kind: part };
+  if (["home", "calendar", "feeds", "tools", "templates"].includes(route.kind)) return null;
+  return nav.trail[nav.at - 1]?.route ?? null;
+}
 
 /** Show a place: in the tab that has it, else in the place of what is seen, or in a tab of its own. */
 function seen(nav: Nav, place: Place, fresh: boolean): Pick<Nav, "tabs" | "tab"> {

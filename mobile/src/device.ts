@@ -44,7 +44,9 @@ export interface Device {
   createNote(workspace: string, path: string, text: string): Promise<void>;
   createFolder(workspace: string, path: string): Promise<void>;
   /** Bring in a file of any kind, under a name nothing there has yet. */
-  addFile(workspace: string, path: string, bytes: Uint8Array): Promise<void>;
+  addFile(workspace: string, path: string, file: Blob): Promise<void>;
+  /** Where the window can play a film or music from, without having all of it at once. */
+  address(workspace: string, path: string): Promise<string>;
   /** Says the new place inside the workspace. */
   rename(workspace: string, path: string, name: string): Promise<string>;
   /** Put a file or folder into another folder of its workspace ("" for the top). Says the new place. */
@@ -103,8 +105,11 @@ const failure = (error: unknown) => new Error(inDeviceWords(typeof error === "st
 
 interface RawEntry { name: string; path: string; dir: boolean; size: number; modified: number }
 
+/** A file is brought in this much at a time. */
+const PIECE = 1024 * 1024;
+
 async function tauriDevice(): Promise<Device> {
-  const { invoke } = await import("@tauri-apps/api/core");
+  const { convertFileSrc, invoke } = await import("@tauri-apps/api/core");
   const { listen } = await import("@tauri-apps/api/event");
   const ask = async <T>(command: string, args?: Record<string, unknown>): Promise<T> => { try { return await invoke<T>(command, args); } catch (error) { throw failure(error); } };
   const home = (await ask<string>("mobile_home")).replace(/\/+$/, "");
@@ -134,7 +139,16 @@ async function tauriDevice(): Promise<Device> {
     bytes: async (workspace, path) => new Uint8Array(await ask<ArrayBuffer>("mobile_bytes", { path: full(workspace, path) })),
     createNote: (workspace, path, text) => ask("mobile_create_note", { path: full(workspace, path), text }),
     createFolder: (workspace, path) => ask("mobile_create_folder", { path: full(workspace, path) }),
-    addFile: (workspace, path, bytes) => ask("mobile_add_file", { path: full(workspace, path), bytes: Array.from(bytes) }),
+    addFile: async (workspace, path, file) => {
+      const part = Math.floor(Math.random() * 2 ** 32);
+      let at = 0;
+      do {
+        const piece = new Uint8Array(await file.slice(at, at + PIECE).arrayBuffer()), last = at + piece.length >= file.size;
+        await ask("mobile_add_file", { path: full(workspace, path), bytes: Array.from(piece), part, at, last });
+        at += PIECE;
+      } while (at < file.size);
+    },
+    address: async (workspace, path) => convertFileSrc(full(workspace, path)),
     rename: async (workspace, path, name) => placeOf(home, await ask<string>("mobile_rename", { path: full(workspace, path), name }))?.path ?? path,
     move: async (workspace, path, folder) => placeOf(home, await ask<string>("mobile_move", { path: full(workspace, path), folder: full(workspace, folder) }))?.path ?? path,
     remove: (workspace, path) => ask("mobile_delete", { path: full(workspace, path) }),

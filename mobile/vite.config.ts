@@ -1,4 +1,4 @@
-import { readFileSync } from "fs";
+import { readFileSync, readdirSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import react from "@vitejs/plugin-react";
@@ -44,8 +44,24 @@ const sharedPackages = {
   },
 };
 
+/** What PDF.js reads by its name while it draws a page: fonts, letter tables, colours and decoders. They are inside the app, so nothing is fetched. */
+const pdfBase = path.join(here, "node_modules/pdfjs-dist"), pdfFolders = ["cmaps", "standard_fonts", "wasm", "iccs"];
+const pdfResources = {
+  name: "comet-pdf-resources",
+  configureServer(server: import("vite").ViteDevServer) {
+    server.middlewares.use("/pdfjs", (req, res, next) => {
+      const [folder, name, more] = (req.url || "").split("?")[0].split("/").filter(Boolean);
+      if (more || !pdfFolders.includes(folder) || !/^[\w.-]+$/.test(name ?? "")) return next();
+      try { res.end(readFileSync(path.join(pdfBase, folder, name))); } catch { next(); }
+    });
+  },
+  generateBundle(this: import("rollup").PluginContext) {
+    for (const folder of pdfFolders) for (const file of readdirSync(path.join(pdfBase, folder), { withFileTypes: true })) if (file.isFile()) this.emitFile({ type: "asset", fileName: `pdfjs/${folder}/${file.name}`, source: readFileSync(path.join(pdfBase, folder, file.name)) });
+  },
+};
+
 export default defineConfig({
-  plugins: [sharedPackages, react(), versionModule],
+  plugins: [sharedPackages, react(), versionModule, pdfResources],
   clearScreen: false,
   build: {
     target: ["es2020", "safari15", "chrome100"],

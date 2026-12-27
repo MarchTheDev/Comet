@@ -149,11 +149,16 @@ small { font-size: 13px; color: var(--text-secondary); }
 .app.is-swiping .page, .app.is-swiping .beside { transform: translateX(var(--swipe, 0px)); }
 .app.is-settling .page, .app.is-settling .beside { transition: transform var(--settle, .26s) cubic-bezier(.25,.8,.3,1); }
 .beside { position: absolute; z-index: 3; top: 0; bottom: 0; width: 100%; overflow: hidden; background: var(--panel); box-shadow: 0 0 24px #0002; }
+/* going back: this page goes off to the right, and the one before it comes up from under it */
+.app.is-going-back .page:not(.preview) { position: relative; z-index: 2; background: var(--canvas); box-shadow: 0 0 24px #0003; transform: translateX(var(--swipe, 0px)); animation: none !important; }
+.app.is-going-back .page.is-file:not(.preview) { background: var(--panel); }
+.app.is-going-back .beside.is-under { transform: translateX(calc(-28% + var(--swipe, 0px) * .28)); }
+.app.is-going-back.is-settling :is(.page:not(.preview), .beside.is-under) { transition: transform var(--settle, .26s) cubic-bezier(.25,.8,.3,1); }
+.beside.is-under { left: 0; z-index: 1; box-shadow: none; }
+.beside.is-under.is-leaving { z-index: 3; }
 .beside.is-next { left: 100%; }
 .beside.is-before { right: 100%; }
 :root.keyboard-up .dock, :root.is-writing .dock { transform: translateY(150%); opacity: 0; visibility: hidden; transition: transform var(--glide), opacity .2s, visibility 0s .34s; }
-/* a way back or forward is only there when it leads somewhere */
-.dock .bar-button:disabled { flex-grow: .0001; width: 0; opacity: 0; visibility: hidden; }
 
 .strip { flex: 0 0 auto; display: flex; align-items: center; gap: 2px; height: calc(48px + var(--top)); padding: var(--top) calc(8px + var(--right)) 0 8px; background: var(--canvas); border-bottom: 1px solid var(--border); }
 .strip .bar-button { width: 40px; height: 40px; }
@@ -251,7 +256,7 @@ small { font-size: 13px; color: var(--text-secondary); }
 .app.is-wide .bar.floats::before { display: none; }
 .app.is-wide .bar.floats h1 { padding: 0; background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .app.is-wide .bar.floats > * { pointer-events: auto; }
-.app:not(.is-wide) .note-scroll { padding-top: calc(var(--top) + 62px); }
+.app:not(.is-wide) .bar.floats ~ .note-scroll { padding-top: calc(var(--top) + 62px); }
 .note-where { flex: 0 0 auto; width: 100%; max-width: 760px; margin: 0 auto; padding: 0 20px; font-size: 13px; font-weight: 550; color: var(--text-secondary); overflow-wrap: anywhere; }
 .note-where + .note-title { padding-top: 4px; }
 .app.is-wide .bar { min-height: 54px; padding-top: 5px; }
@@ -475,6 +480,25 @@ small { font-size: 13px; color: var(--text-secondary); }
 /* that a file is saved goes without saying; that it could not be does not */
 .save-state { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .save-state.is-failed { z-index: 9; left: 50%; bottom: calc(var(--foot) + 6px); width: max-content; max-width: 92%; height: auto; clip-path: none; transform: translateX(-50%); padding: 8px 14px; border-radius: 12px; background: var(--danger-soft); color: var(--danger); font-size: 13px; }
+.pdf { overflow: auto; background: var(--panel-soft); touch-action: pan-x pan-y; padding: 0 0 var(--foot); }
+.pdf-pages { width: calc(min(100%, 900px) * var(--zoom, 1)); margin: 0 auto; padding: calc(8px * var(--zoom, 1)); display: grid; gap: calc(8px * var(--zoom, 1)); will-change: transform; }
+.pdf-page { position: relative; width: 100%; background: #fff; border-radius: 4px; box-shadow: 0 1px 4px #0002; overflow: hidden; }
+.pdf-page canvas { display: block; width: 100%; height: 100%; }
+.pdf-page p { position: absolute; inset: 0; display: grid; place-items: center; color: #555; }
+.media { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 12px 12px var(--foot); }
+.media video { max-width: 100%; max-height: 100%; border-radius: 12px; background: #000; }
+.media audio { width: min(100%, 420px); }
+.media h2 { font-size: 18px; font-weight: 600; text-align: center; overflow-wrap: anywhere; }
+.media-art { display: grid; place-items: center; width: 120px; height: 120px; border-radius: 24px; background: var(--accent-soft); color: var(--accent-ink); }
+.media-art svg { width: 56px; height: 56px; }
+.note-media { display: block; margin: .6em 0; -webkit-user-select: none; user-select: none; }
+.note-media video { display: block; max-width: 100%; border-radius: 12px; background: #000; }
+.note-media audio { display: block; width: 100%; }
+.note-file { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-soft); text-align: left; font-size: 16px; }
+.note-file:active { background: var(--accent-soft); }
+.note-file i { flex: 0 0 auto; padding: 5px 7px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-ink); font-size: 12px; font-style: normal; font-weight: 600; }
+.note-file span { min-width: 0; overflow-wrap: anywhere; }
+.note-file small { display: block; font-size: 13px; color: var(--text-secondary); }
 .picture-scroll { display: grid; place-items: center; padding: 12px 12px calc(12px + var(--foot)); }
 .picture { max-width: 100%; height: auto; border-radius: 12px; }
 
@@ -830,7 +854,7 @@ small { font-size: 13px; color: var(--text-secondary); }
 /* --- movement -------------------------------------------------------------------------------------------------------
  * A page settles in, drawers and sheets glide. All of it hangs off the setting (`data-animations`, set in settings.ts),
  * and the system's wish for less movement wins over it. The words of a note themselves never move. */
-.app[data-enter="still"] .page, .app.is-swiping .page { animation: none !important; }
+.app[data-enter="still"] .page, .app:is(.is-swiping, .is-going-back) .page { animation: none !important; }
 :root[data-animations="on"] .page { animation: comet-fade-in .2s ease-out both; }
 /* on a phone the next page comes in over this one from the right, and going back takes it away again */
 :root[data-animations="on"] .app[data-enter="on"] .page:not(.is-leaving, .preview) { animation: comet-page-on .38s cubic-bezier(.32,.72,.24,1) both; }

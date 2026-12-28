@@ -19,7 +19,10 @@ there as ordinary files — no account, no database, nothing to export.
 ## What it does
 
 **Write:** Markdown that saves as you type, with a rich editor and a plain
-source view when you want it.
+source view when you want it. Spelling is checked as you type in English (US
+and UK), Italian, Spanish, French and German, with corrections in the
+right-click menu. The dictionaries are part of the app, so what you write never
+leaves the computer.
 
 **Organise:** Files and folders on disk, with list, gallery, tree and brain
 views, plus tags and favorites. What you delete waits in the workspace's
@@ -46,11 +49,11 @@ some of its pages, and players fold to one line. They are ordinary Markdown
 pictures; files from elsewhere are copied into the workspace's
 hidden `.comet/files` folder, so they sync but stay out of the file list.
 
-**Write:** Notes carry tables, to-do lists, equations and mind maps, and two
-menus that appear as you type: `/` for blocks (headings, lists, quotes, tables,
+**Blocks and links:** Notes carry tables, to-do lists, equations and mind
+maps, and two menus that appear as you type: `/` for blocks (headings, lists, quotes, tables,
 mind maps, code, dividers) and `@` for linking other notes, tags and dates. A
-note has its own edgeless surface, one press away in its top bar (Page and
-Edgeless): the note itself sits in the middle, still written in place, and
+note can begin from a template, and has its own edgeless surface, one press
+away in its top bar (Page and Edgeless): the note itself sits in the middle, still written in place, and
 what you put around it — notes, mind maps, shapes, lines, pictures, files —
 lives there. The surface is the note's
 second view rather than a second file, so it is kept in the workspace's own
@@ -83,8 +86,8 @@ page is open; without a connection the last ones are used.
 other directly over your home or office network, encrypted, after you pair
 them once with a code. No account, no server, nothing over the internet.
 
-**Make it yours:** 14 palettes plus System, interface scaling, a
-width-adjustable sidebar whose entries you choose and order, and rebindable shortcuts.
+**Make it yours:** 14 palettes plus System, interface scaling (also with
+`Ctrl/Cmd` and the mouse wheel), a width-adjustable sidebar whose entries you choose and order, and rebindable shortcuts.
 
 **Stay out of the way:** Tray, launch at login, close to tray, and a workspace
 that reopens where you left it.
@@ -179,6 +182,7 @@ under a row of tabs.
   fingers, and the rest with the player of the phone. In a note a video or music
   plays where it stands, a PDF can be read page by page, and a mind map is drawn
   as on a computer. Any other file can be handed to another app.
+- **Spreadsheets** can be read, sheet by sheet.
 - **Mind maps** kept as files open on a surface of their own: one finger moves
   it, two zoom, and a button writes in the chosen card. In a note a map is zoomed with two
   fingers or its two buttons.
@@ -205,15 +209,16 @@ one that was closed last. With a keyboard, Ctrl or Cmd with K searches, N makes 
 the size of a note's text, and what Comet opens on.
 
 A surface drawn on with a pencil's pressure opens in versions of Comet for the
-computer after 1.1; an older one doesn't open it, and leaves it as it is.
+computer from 1.1 on; an older one doesn't open it, and leaves it as it is.
 
 It syncs with Comet on your computers over your own network, with the same
 pairing codes. The events of the calendar, the feeds followed and the
 subscriptions are files of the workspace, so they are the same on every device
 it syncs with; which articles were read or saved is kept on each device.
 
-Not on the phone yet: adding links or files to
-a whiteboard, and making or changing the lines between cards and between
+Not on the phone yet: the trash (what is deleted there is gone for good), a
+note's own edgeless surface, spell check by Comet itself, adding links or files
+to a whiteboard, and making or changing the lines between cards and between
 tasks. What a board made on a computer has of these is shown, and kept when
 the board is changed on the phone.
 
@@ -236,6 +241,7 @@ Mobile releases are tagged `mobile-v<version>`. The desktop app only looks at
 releases tagged `v<version>`, so it never offers a mobile release as an update.
 When publishing a mobile release, untick "Set as the latest release", so that
 the download link at the top of this page keeps leading to the desktop app.
+When both are published at once, publish the mobile one first.
 
 Without the repository secrets `ANDROID_KEYSTORE_BASE64`,
 `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS` (and `ANDROID_KEY_PASSWORD`
@@ -262,7 +268,11 @@ desktop/                   the desktop app (Windows and Linux)
     SettingsPage.tsx       appearance, themes, shortcuts, updates
     ExploreViews.tsx       list, gallery, tree and brain views
     TodoBoard.tsx          to-do boards
-    Whiteboard.tsx         whiteboards
+    Whiteboard.tsx         edgeless surfaces
+    MindMapPage.tsx        a mind map kept as a file
+    TabBar.tsx             tabs
+    SidePane.tsx           the second file of a split view
+    TrashView.tsx          what was deleted in the last 30 days
     CalendarView.tsx       the local calendar
     RssView.tsx            custom RSS feeds and built-in article reader
     ToolsView.tsx          calculator, converters, date tools
@@ -273,6 +283,7 @@ desktop/                   the desktop app (Windows and Linux)
     src/lib.rs             filesystem commands, window and tray
     src/upload.rs          streamed file imports
     src/rss.rs             RSS, full-article fetching and OPML export
+    src/spelling.rs        spell check
     src/link_preview.rs    link metadata and public URL checks
     src/lan_sync.rs        what the window can ask of the sync engine
     src/update.rs          the Windows and Linux update handoff
@@ -288,7 +299,10 @@ mobile/                    Comet Mobile (Android, iPhone, iPad)
   src/
     App.tsx                the shell: where the person is, back, phone and tablet layout
     HomePage.tsx           the first page: the parts, the notes last worked on
-    ListPages.tsx          workspaces, folders, search
+    Sidebar.tsx            the drawer: parts, favorites, tags and the files as a tree
+    WorkspacesPage.tsx     the workspaces on the device
+    TabsView.tsx           the pages that are open
+    QuickSheet.tsx         search, and things to do
     FilePage.tsx           one file: a note, a board, a picture
     PdfPage.tsx            a PDF, drawn by PDF.js
     MediaPage.tsx          a video or music
@@ -296,10 +310,13 @@ mobile/                    Comet Mobile (Android, iPhone, iPad)
     NoteEditor.tsx         a note, read and written with the desktop's editor
     TodoPage.tsx           a to-do board
     WhiteboardPage.tsx     a whiteboard
-    ExplorePages.tsx       a workspace as a tree, and as a map
+    WritingBar.tsx         the bar over the keyboard, Aa and the gamepad
+    MindMapPage.tsx        a mind map kept as a file
+    SpreadsheetPage.tsx    a workbook, for reading
+    BrainPage.tsx          a workspace as a map of its notes
     FeedsPages.tsx         feeds and their articles
     CalendarPage.tsx       the calendar
-    ToolsPages.tsx         calculator, dates, percentages, units
+    ToolsPages.tsx         calculator, dates, percentages, units, currency
     SubscriptionsPage.tsx  subscriptions
     SyncPage.tsx           pairing and choosing what syncs
     SettingsPage.tsx       themes, text size, where the files are, version
@@ -323,6 +340,9 @@ shared/                    what both apps are built from
   ts/lanSync.ts            what a window knows about the sync
   ts/noteExtensions.ts     the editor of a note: what both apps understand in one
   ts/richText.ts           sizes, colours and highlight of a note's text
+  ts/noteMedia.ts          pictures, PDFs, video and music in a note
+  ts/mindMap.ts            what a mind map is, and its file
+  ts/spreadsheet.ts        reading a workbook
   ts/todo.ts               the file of a to-do board
   ts/whiteboard.ts         the file of a whiteboard
   ts/siteIcons.ts          the icon of a service or a site

@@ -243,17 +243,6 @@ When publishing a mobile release, untick "Set as the latest release", so that
 the download link at the top of this page keeps leading to the desktop app.
 When both are published at once, publish the mobile one first.
 
-Without the repository secrets `ANDROID_KEYSTORE_BASE64`,
-`ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS` (and `ANDROID_KEY_PASSWORD`
-when it differs), each Android build is signed with a key made for that build
-alone, and one build cannot be installed over another. To sign with a key of
-your own, make one once and keep it safe:
-
-```
-keytool -genkeypair -keystore comet-mobile.jks -alias comet -keyalg RSA -keysize 2048 -validity 10000
-base64 -w0 comet-mobile.jks    # the value of ANDROID_KEYSTORE_BASE64
-```
-
 ## Layout
 
 Two apps and what they share. Nothing in `desktop/` is used by `mobile/` or

@@ -219,8 +219,8 @@ the site, and nothing else, is sent to an icon service (DuckDuckGo, then
 Google); the settings turn that off. The logos of well-known services are part
 of the app.
 
-- Android: `Comet-Mobile-<version>-android.apk`.
-- iPhone and iPad: `Comet-Mobile-<version>-ios-unsigned.ipa`. It is not
+- Android: `Comet-Mobile-<version>.apk`.
+- iPhone and iPad: `Comet-Mobile-<version>.ipa`. It is not
   signed, because that needs an Apple developer account. An iPhone does not
   install it as it is; tools such as AltStore or Sideloadly sign it with your
   own Apple ID.

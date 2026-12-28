@@ -223,7 +223,7 @@ jobs:
             echo "one-build" > ../mobile-android-key.txt
           fi
           mkdir -p ../mobile-out
-          out="../mobile-out/Comet-Mobile-${VERSION}-android.apk"
+          out="../mobile-out/Comet-Mobile-${VERSION}.apk"
           "$tools/zipalign" -p -f 4 "$unsigned" "$RUNNER_TEMP/aligned.apk"
           KS_PASS="$KEYSTORE_PASSWORD" K_PASS="$KEY_PASSWORD" "$tools/apksigner" sign --ks "$store" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KS_PASS --key-pass env:K_PASS --out "$out" "$RUNNER_TEMP/aligned.apk"
           "$tools/apksigner" verify "$out"
@@ -248,27 +248,12 @@ jobs:
           path: mobile-out/
           if-no-files-found: error
 
-  # GitHub's Macs with Apple's own chips are at times all taken: a build then
-  # waits a quarter of an hour and is given up on before it starts. Both pools
-  # therefore build at the same time, in parallel, under different artifact
-  # names, and the release takes the .ipa from whichever of them finished.
-  # What is built is the same app either way: the steps are in
-  # .github/actions/mobile-ios. Each job is bounded, so a pool that cannot be
-  # had costs an hour at most, never the whole run.
+  # Built on an Intel Mac: GitHub's Macs with Apple's own chips were too often
+  # all taken, and the build was given up on before it started. What comes out
+  # is the same app for iPhone and iPad. The steps are in
+  # .github/actions/mobile-ios.
   ios:
     name: iPhone and iPad (.ipa, not signed)
-    needs: version
-    runs-on: macos-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/mobile-ios
-        with:
-          version: ${{ needs.version.outputs.version }}
-          artifact-name: mobile-ios-arm
-
-  ios_again:
-    name: iPhone and iPad, on another kind of Mac
     needs: version
     runs-on: macos-15-intel
     timeout-minutes: 60
@@ -277,16 +262,16 @@ jobs:
       - uses: ./.github/actions/mobile-ios
         with:
           version: ${{ needs.version.outputs.version }}
-          artifact-name: mobile-ios-intel
+          artifact-name: mobile-ios
 
-  # The draft is made from whatever was built. When neither kind of Mac could
+  # The draft is made from whatever was built. When the Mac could not
   # build the iPhone app, that must not keep the Android build from being
   # released. The release says which file is missing, and "Re-run failed jobs"
   # on the run's page builds it and makes the draft again with both.
   release:
     name: Draft release
-    needs: [version, android, ios, ios_again]
-    if: ${{ !cancelled() && needs.version.result == 'success' && (needs.android.result == 'success' || needs.ios.result == 'success' || needs.ios_again.result == 'success') }}
+    needs: [version, android, ios]
+    if: ${{ !cancelled() && needs.version.result == 'success' && (needs.android.result == 'success' || needs.ios.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -308,8 +293,8 @@ jobs:
           {
             echo "Comet Mobile ${VERSION}: Comet on a phone or tablet."
             echo
-            if [ -f "out/Comet-Mobile-${VERSION}-android.apk" ]; then
-              echo "**Android**: \`Comet-Mobile-${VERSION}-android.apk\`. Open it on the phone or tablet and allow the installation."
+            if [ -f "out/Comet-Mobile-${VERSION}.apk" ]; then
+              echo "**Android**: \`Comet-Mobile-${VERSION}.apk\`. Open it on the phone or tablet and allow the installation."
               if [ "$key" = "own" ]; then
                 echo "It is signed with this project's own key, so it installs over an earlier version."
               else
@@ -319,8 +304,8 @@ jobs:
               echo "**Android**: not in this release. Its build did not finish; see the run on the Actions page."
             fi
             echo
-            if [ -f "out/Comet-Mobile-${VERSION}-ios-unsigned.ipa" ]; then
-              echo "**iPhone and iPad**: \`Comet-Mobile-${VERSION}-ios-unsigned.ipa\`. It is **not signed**, so an iPhone or iPad does not install it as it is. It is for tools that sign an app with your own Apple ID, such as AltStore or Sideloadly."
+            if [ -f "out/Comet-Mobile-${VERSION}.ipa" ]; then
+              echo "**iPhone and iPad**: \`Comet-Mobile-${VERSION}.ipa\`. It is **not signed**, so an iPhone or iPad does not install it as it is. It is for tools that sign an app with your own Apple ID, such as AltStore or Sideloadly."
             else
               echo "**iPhone and iPad**: not in this release. GitHub had no Mac free to build it, or its build did not finish. On the Actions page, open the run \"Mobile release\" and choose \"Re-run failed jobs\": the file is then built and added here."
             fi

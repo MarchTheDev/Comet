@@ -11,7 +11,7 @@ import type { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import { alignColumn, caretSpot, columnAlign, deleteLine, deleteTable, duplicateLine, insertLine, moveLine, tableAt } from "../../shared/ts/tableActions";
 import { newNoteFileFolder } from "../../shared/ts/noteMedia";
-import { slashCommands } from "../../shared/ts/triggerMenus";
+import { slashCommands, toggleMentionMenu } from "../../shared/ts/triggerMenus";
 import { Icon, More as Art } from "./icons";
 import { slide, useLeaving } from "./motion";
 import { copy, directionOf, indent, moveUnit, paste, removeUnit, selectUnit, step, type Direction } from "./padActions";
@@ -179,7 +179,7 @@ export function WritingBar({ editor, path, onDone }: { editor: Editor; /** The n
         <div className="formats-row">
           {path === undefined ? null : bar("Put in", Art.clip(), attach.open)}
           {bar("Gamepad", Art.gamepad(), () => show(keys === "pad" ? null : "pad"), keys === "pad")}
-          {bar("Link a note", <b className="key-text">[[ ]]</b>, () => { const { $from } = state.selection; show(null); chain().insertContent(/(^|\s)$/.test($from.parent.textBetween(0, $from.parentOffset, " ", " ")) ? "@" : " @").run(); })}
+          {bar("Link a note", <b className="key-text">[[ ]]</b>, () => { show(null); chain().run(); toggleMentionMenu(editor); })}
           {bar("Undo", Art.undo(), () => chain().undo().run(), false, !editor.can().undo())}
           {bar("Redo", Art.redo(), () => chain().redo().run(), false, !editor.can().redo())}
           {bar("Shape of the text", <b className="key-text">Aa</b>, () => show(keys === "format" ? null : "format"), keys === "format")}

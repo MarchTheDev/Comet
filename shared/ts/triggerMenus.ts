@@ -82,6 +82,8 @@ interface ActiveTrigger {
   indexSource?: "keys" | "hover";
 }
 
+type Opened = { from: number; kind: ActiveTrigger["kind"] };
+
 interface TriggerState {
   active: ActiveTrigger | null;
   dismissedFrom: number | null;
@@ -89,12 +91,22 @@ interface TriggerState {
    * A menu opened without a typed marker: the block handle's `+` puts the
    * caret in a fresh empty block and asks for the `/` menu there. Nothing
    * is written into the note — the `/` a trigger usually leaves behind — so
-   * a menu dismissed without a choice leaves an honestly empty line.
+   * a menu dismissed without a choice leaves an honestly empty line. The
+   * phone's `[[ ]]` button asks for the `@` menu the same way.
    */
-  opened: { from: number } | null;
+  opened: Opened | null;
 }
 
 const pluginKey = new PluginKey<TriggerState>("cometTriggerMenus");
+
+/**
+ * A button that shows the `@` menu at the caret, and takes it away when it is
+ * already there. Nothing is typed into the note either way.
+ */
+export function toggleMentionMenu(editor: Editor): void {
+  const active = pluginKey.getState(editor.state)?.active;
+  editor.view.dispatch(editor.state.tr.setMeta(pluginKey, active ? { dismissedFrom: active.from } : { openMention: editor.state.selection.from }));
+}
 
 /**
  * Ask for the `/` menu at `pos` without typing anything there.
@@ -221,7 +233,7 @@ function findTrigger(state: EditorState, getMentions?: () => MentionItem[], getT
  * same as one summoned by typing, without leaving a `/` in the note. Moving
  * away, writing a line break, or choosing closes it.
  */
-function openedTrigger(state: EditorState, opened: { from: number }, getTemplates?: () => MenuItem[]): ActiveTrigger | null {
+function openedTrigger(state: EditorState, opened: Opened, getTemplates?: () => MenuItem[], getMentions?: () => MentionItem[]): ActiveTrigger | null {
   const { selection } = state;
   if (!selection.empty) return null;
   const $head = selection.$head;
@@ -234,9 +246,9 @@ function openedTrigger(state: EditorState, opened: { from: number }, getTemplate
   // A line break ends the invitation: the writer has moved on.
   if (/\n/.test(typed) || typed.length > 60) return null;
   const query = typed.trim();
-  const items = slashFor(query, Boolean(state.schema.nodes.table), getTemplates?.() ?? []);
+  const items = opened.kind === "mention" ? mentionsFor(query, getMentions?.() ?? []) : slashFor(query, Boolean(state.schema.nodes.table), getTemplates?.() ?? []);
   if (!items.length) return null;
-  return { kind: "slash", from, to: $head.pos, query, items, index: 0 };
+  return { kind: opened.kind, from, to: $head.pos, query, items, index: 0 };
 }
 
 /** The templates of the host, as rows of the `/` menu. */
@@ -302,8 +314,13 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
   };
 
   if (active.kind === "mention") {
-    const text = item.text ?? item.label;
+    let text = item.text ?? item.label;
     if (!text) return false;
+    // A menu opened by a button can stand right after a word: the link doesn't run into it.
+    if (/[^\s([{]$/.test(state.doc.textBetween(state.doc.resolve(active.from).start(), active.from, "", " "))) {
+      tr.insertText(" ", active.from);
+      active = { ...active, from: active.from + 1, to: active.to + 1 };
+    }
     const marks = item.href && schema.marks.link ? [schema.marks.link.create({ href: item.href })] : [];
     tr.replaceWith(active.from, active.to, schema.text(text, marks));
     if (item.href) tr.setMeta("preventAutolink", true);
@@ -883,20 +900,21 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
     const getTemplates = (): MenuItem[] => [...(listMedia?.(editor) ?? []), ...templateItems(editor, listTemplates)];
     const flat = this.options.flat;
     const find = (state: EditorState) => flattened(findTrigger(state, getMentions, getTemplates), flat);
-    const openedAt = (state: EditorState, opened: { from: number }) => flattened(openedTrigger(state, opened, getTemplates), flat);
+    const openedAt = (state: EditorState, opened: Opened) => flattened(openedTrigger(state, opened, getTemplates, getMentions), flat);
     return [
       new Plugin<TriggerState>({
         key: pluginKey,
         state: {
           init: (): TriggerState => ({ active: null, dismissedFrom: null, opened: null }),
           apply(tr: Transaction, prev: TriggerState, _oldState: EditorState, newState: EditorState) {
-            const meta = tr.getMeta(pluginKey) as { index?: number; source?: "keys" | "hover"; dismissedFrom?: number | null; openSlash?: number } | undefined;
+            const meta = tr.getMeta(pluginKey) as { index?: number; source?: "keys" | "hover"; dismissedFrom?: number | null; openSlash?: number; openMention?: number } | undefined;
             if (meta && typeof meta === "object" && "dismissedFrom" in meta) {
               if (meta.dismissedFrom === null) return { active: find(newState), dismissedFrom: null, opened: null };
               return { active: null, dismissedFrom: meta.dismissedFrom ?? null, opened: null };
             }
-            if (meta && typeof meta === "object" && typeof meta.openSlash === "number") {
-              const opened = { from: meta.openSlash };
+            const asked = meta?.openSlash ?? meta?.openMention;
+            if (typeof asked === "number") {
+              const opened: Opened = { from: asked, kind: meta?.openSlash === undefined ? "mention" : "slash" };
               return { active: openedAt(newState, opened), dismissedFrom: null, opened };
             }
             // A menu opened by a button stays while the caret stays with it.

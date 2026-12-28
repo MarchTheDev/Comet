@@ -1,15 +1,14 @@
 name: Build Comet Mobile for iPhone and iPad
 description: >-
   Builds the unsigned .ipa from mobile/ and uploads it under the caller's
-  artifact name. Kept apart from mobile.yml because that workflow builds it
-  on two kinds of Mac at once, in two pools GitHub keeps apart.
+  artifact name. Kept apart from mobile.yml, which only says which Mac.
 
 inputs:
   version:
     description: The version of Comet Mobile, as mobile/VERSION holds it.
     required: true
   artifact-name:
-    description: The artifact this build uploads under. The two Mac pools use different names, so both can build at once.
+    description: The artifact this build uploads under.
     required: false
     default: mobile-ios
 
@@ -84,7 +83,7 @@ runs:
           exit 1
         fi
         mkdir -p ../mobile-out
-        out="../mobile-out/Comet-Mobile-${VERSION}-ios-unsigned.ipa"
+        out="../mobile-out/Comet-Mobile-${VERSION}.ipa"
         cp "$ipa" "$out"
         # Tauri's packer can write the .ipa twice into the same file. When the second is shorter, the end of the
         # first stays behind it, and a phone's installer says it can't be extracted. The file is cut where the

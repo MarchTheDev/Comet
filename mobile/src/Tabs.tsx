@@ -4,7 +4,7 @@ import { Icon, More as Art } from "./icons";
 import type { Route } from "./nav";
 import { fileKind, shownTitle } from "./paths";
 
-const TOOL_NAMES = { calculator: "Calculator", dates: "Dates", percent: "Percent & tax", units: "Unit converter", subscriptions: "Subscriptions" };
+const TOOL_NAMES = { calculator: "Calculator", dates: "Dates", percent: "Percent & tax", units: "Unit converter", currency: "Currency exchange", subscriptions: "Subscriptions" };
 export function routeTitle(route: Route): string {
   switch (route.kind) {
     case "file": return shownTitle(route.path);

@@ -12,7 +12,7 @@ const changed = new Set<Listener>(), arrived = new Set<Listener>();
 const tell = (listeners: Set<Listener>, kind: DataKind, vault: string) => { for (const listener of [...listeners]) { try { listener(kind, vault); } catch { /* one listener failing must not stop the others */ } } };
 
 export const dataBus = {
-  /** The store of `kind` for `vault` was changed on this device. Shortcuts belong to no workspace: leave `vault` empty. */
+  /** The store of `kind` for `vault` was changed on this device. Shortcuts and currencies belong to no workspace: leave `vault` empty. */
   touched(kind: DataKind, vault = ""): void { tell(changed, kind, vault); },
   onTouched(listener: Listener): () => void { changed.add(listener); return () => { changed.delete(listener); }; },
   /** The store of `kind` for `vault` was rewritten with what another device sent. */

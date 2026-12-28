@@ -9,7 +9,7 @@
  */
 import { isTemplate, isWithin } from "./paths";
 
-export type ToolId = "calculator" | "dates" | "percent" | "units" | "subscriptions";
+export type ToolId = "calculator" | "dates" | "percent" | "units" | "currency" | "subscriptions";
 export type Route =
   | { kind: "home" } | { kind: "workspaces" } | { kind: "calendar" } | { kind: "tools" } | { kind: "sync" } | { kind: "settings" }
   | { kind: "file"; workspace: string; path: string }

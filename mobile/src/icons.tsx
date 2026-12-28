@@ -106,6 +106,7 @@ export const More = {
   refresh: () => svg(<><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" /><path d="M19.5 4.5v4h-4" /></>),
   bookmark: (filled = false) => <svg width="22" height="22" viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z" /></svg>,
   inbox: () => svg(<><path d="M4 13l2.5-7.5h11L20 13v5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18z" /><path d="M4 13h4.5l1 2.5h5l1-2.5H20" /></>),
+  coins: () => svg(<><circle cx="9" cy="9" r="5.5" /><path d="M17.2 10.3a5.5 5.5 0 1 1-6.9 6.9" /><path d="M8 7.2h1.2v4" /></>),
   swap: () => svg(<><path d="M7 4v15M7 19l-3.5-3.5M7 19l3.5-3.5" /><path d="M17 20V5M17 5l-3.5 3.5M17 5l3.5 3.5" /></>),
   erase: () => svg(<><path d="M9 6h10.5a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5.5-6z" /><path d="M12 9.5l5 5M17 9.5l-5 5" /></>),
   template: () => svg(<><rect x="8" y="3.5" width="12" height="13.5" rx="2" /><path d="M5 7.500a1.500 1.500 0 0 0-1 1.500v9.500a2 2 0 0 0 2 2h8.500a1.500 1.500 0 0 0 1.500-1" /><path d="M11.500 8h5M11.500 11.500h5" /></>),

@@ -73,8 +73,11 @@ reading with images and tables, and OPML import/export.
 sidebar: what each costs per month and per year, the day it is paid, what you
 pay it with and, if you like, the payments on the calendar.
 
-**Tools:** Calculator, date calculator, percent and tax calculator and unit
-converter.
+**Tools:** Calculator, date calculator, percent and tax calculator, unit
+converter and currency exchange. Currency exchange keeps the currencies you use
+in a list: type an amount in any of them and the others follow. The day's rates
+come from [frankfurter.dev](https://frankfurter.dev); without a connection the
+last ones are used.
 
 **Sync:** Keep a workspace the same on your own computers. They talk to each
 other directly over your home or office network, encrypted, after you pair
@@ -107,12 +110,12 @@ Your notes and files stay in the workspace folder you choose — Comet never
 moves them into a database.
 
 Tags, pins, favorites, the order you put files in, calendar events, the list of
-RSS feeds, the positions in the brain view and the keyboard shortcuts you
-changed are kept in Comet's local profile (`%LOCALAPPDATA%\com.comet` on
+RSS feeds, the positions in the brain view, the keyboard shortcuts you changed
+and the currencies you keep are kept in Comet's local profile (`%LOCALAPPDATA%\com.comet` on
 Windows, `~/.local/share/com.comet` on Linux) and also written to small
 readable files in the workspace, in its `.comet` folder: `organization.json`,
-`calendar.json`, `feeds.json`, `layout.json` and `shortcuts.json`, next to
-`subscriptions.json`. So they travel with the workspace and sync with it.
+`calendar.json`, `feeds.json`, `layout.json`, `shortcuts.json` and
+`currencies.json`, next to `subscriptions.json`. So they travel with the workspace and sync with it.
 Files are named in them by their place inside the workspace, so the workspace
 can sit in a different folder on each computer.
 
@@ -192,7 +195,7 @@ under a row of tabs.
 - **Calendar** (swipe across the month for the next one), **Feeds** (articles as
   plain text and pictures, never as the page the site wrote),
   **Subscriptions**, and **Tools**: a calculator, dates, percentages and tax,
-  and a unit converter.
+  a unit converter and currency exchange.
 
 A long press on a file offers to rename, move, pin or delete it; the three dots
 of an open note also find words in it, copy or share it. Holding
@@ -325,6 +328,7 @@ shared/                    what both apps are built from
   ts/siteIcons.ts          the icon of a service or a site
   ts/calendar.ts           the workspace's calendar file
   ts/subscriptions.ts      the workspace's subscriptions file
+  ts/currency.ts           currency exchange: rates, kept currencies
   ts/toolsMath.ts          the calculator and the converters
 
 assets/icon/               the icon source and its exported PNG

@@ -7,6 +7,7 @@
  */
 import { MAX_CALENDAR_EVENTS, readCalendar, saveCalendar, validCalendarEvent, type CalendarEvent } from "./calendar";
 import { MAX_GRAPH_POSITIONS, graphLayoutReadable, readGraphLayout, saveGraphLayout, validGraphPoint, type GraphPoint } from "./graphLayout";
+import { currenciesKind } from "../../../shared/ts/currency";
 import type { Json, Records } from "../../../shared/ts/portable";
 import { IDENTITY_KEY, tagKey, validTag } from "../../../shared/ts/organization";
 import { DATA_FILE_NAMES, createWorkspaceData as createSharedWorkspaceData, inside, kindsOfPaths as kindsAmong, outside, safeRelative, type DataIo, type DataKind, type DataKindSpec, type WorkspaceDataOptions } from "../../../shared/ts/workspaceData";
@@ -182,12 +183,12 @@ const shortcuts: DataKindSpec = {
   },
 };
 
-export const DATA_KINDS: DataKindSpec[] = [organization, calendar, feeds, layout, shortcuts];
+export const DATA_KINDS: DataKindSpec[] = [organization, calendar, feeds, layout, shortcuts, currenciesKind()];
 export const DATA_FILES = DATA_KINDS.map((kind) => kind.file);
 /** The kinds whose file is among these paths (as a sync reports them: full paths or paths inside the workspace). */
 export const kindsOfPaths = (paths: readonly string[]): DataKind[] => kindsAmong(paths, DATA_KINDS);
 
-/** The keeper of this data, with the desktop's five kinds unless others are given. */
+/** The keeper of this data, with the desktop's kinds unless others are given. */
 export function createWorkspaceData(io: DataIo, options: Partial<WorkspaceDataOptions> = {}) {
   return createSharedWorkspaceData(io, { ...options, kinds: options.kinds ?? DATA_KINDS });
 }

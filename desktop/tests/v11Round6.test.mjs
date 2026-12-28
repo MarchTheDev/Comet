@@ -77,7 +77,7 @@ console.log('\nSubscriptions has its own place in the sidebar');
 
   await act(async () => root.render(React.createElement(ToolsView)));
   const tiles = [...document.querySelectorAll('.tools-tile strong')].map((item) => item.textContent);
-  check('Tools holds the four tools that keep nothing', same(tiles, ['Calculator', 'Date calculator', 'Percent & tax', 'Unit converter']) && document.querySelector('.tools-count').textContent === '4 TOOLS');
+  check('Tools holds the five tools', same(tiles, ['Calculator', 'Date calculator', 'Percent & tax', 'Unit converter', 'Currency exchange']) && document.querySelector('.tools-count').textContent === '5 TOOLS');
   check('Tools no longer speaks of subscriptions', !/subscription/i.test(document.getElementById('root').textContent) && !/subscription/i.test(read('src/ToolsView.tsx')));
 
   await act(async () => root.render(React.createElement(SubscriptionsView, { vault: SAMPLE_VAULT_PATH, iconsOnline: false, onCalendar: false })));

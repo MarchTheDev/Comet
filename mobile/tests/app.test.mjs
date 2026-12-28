@@ -680,7 +680,7 @@ console.log('\na phone: the parts of the app, and what is open at once');
   await app.drawer();
   check('every part of the app is in the drawer', app.all('.part').map((part) => part.textContent).join() === 'Home,Calendar,Feeds,Subscriptions,Templates,Tools' && !!app.find('Settings') && !!app.find('Sync is off'));
   await app.part('Tools');
-  check('a tap goes to a part', app.title().join() === 'Tools' && app.all('.tool-card strong').map((card) => card.textContent).join() === 'Calculator,Dates,Percent & tax,Unit converter');
+  check('a tap goes to a part', app.title().join() === 'Tools' && app.all('.tool-card strong').map((card) => card.textContent).join() === 'Calculator,Dates,Percent & tax,Unit converter,Currency exchange');
   await app.part('Feeds'); await app.part('Calendar');
   await app.systemBack();
   check('the way back goes one step at a time', app.title().join() === 'Feeds');
@@ -792,6 +792,18 @@ console.log('\na phone: the tools');
   await app.tap('Unit converter', '.tool-card');
   await app.type(field('Amount'), '10');
   check('units are converted', /^\d/.test(app.all('.result strong')[0].textContent));
+  await app.systemBack();
+
+  await app.tap('Currency exchange', '.tool-card');
+  await app.type(field('Amount in US Dollar'), '11,6');
+  check('typing in one currency moves the others', field('Amount in Euro').value === '10.00' && field('Amount in British Pound').value === '8.70');
+  await app.tap('Add a currency');
+  await app.type(field('Find a currency'), 'yen');
+  await app.tap('Add Japanese Yen');
+  await app.tap('Remove British Pound');
+  await app.systemBack();
+  await app.tap('Currency exchange', '.tool-card');
+  check('the currencies that were kept are there again', app.all('.money-name').map((item) => item.textContent).join() === 'Euro,US Dollar,Japanese Yen');
   await app.systemBack();
 
   await app.tap('Dates', '.tool-card');

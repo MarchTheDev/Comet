@@ -2790,6 +2790,17 @@ async function decodeDesktopRssBody(res: DesktopFetchedRssResponse): Promise<str
   }
 }
 
+/** The text at a public web address, asked for the way a feed is. */
+export async function fetchWebText(url: string): Promise<string> {
+  if (isDesktopTauriRuntime()) {
+    try { return await decodeDesktopRssBody(await invoke<DesktopFetchedRssResponse>("fetch_rss_feed", { url })); }
+    catch (failure) { throw new Error(typeof failure === "string" ? failure : "Couldn't reach that site."); }
+  }
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`The site answered with an error (${response.status}).`);
+  return response.text();
+}
+
 export async function fetchAndParseFeed(rawUrl: string): Promise<ParsedFeedResult> {
   const normalized = normalizeFeedUrl(rawUrl);
   if (!normalized) {

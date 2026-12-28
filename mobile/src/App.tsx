@@ -59,8 +59,8 @@ export interface AppState {
   chooseWorkspace(name: string): void;
   /** Work in that workspace: its files are shown. */
   visit(name: string): void;
-  /** The calendar or the feeds of a workspace were changed here. */
-  dataChanged(workspace: string, kind: "calendar" | "feeds"): void;
+  /** The calendar or the feeds of a workspace, or the kept currencies, were changed here. */
+  dataChanged(workspace: string, kind: "calendar" | "feeds" | "currencies"): void;
   /** The files a sync last changed, so an open note can tell whether it is one of them. */
   lastSync: { workspace: string; paths: string[]; count: number };
   /** Goes up each time the app is looked at again after being put aside: what is open looks at its file once more. */

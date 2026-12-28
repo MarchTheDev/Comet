@@ -1,25 +1,27 @@
 /**
  * The tools: a calculator, sums with dates, percentages and tax, a unit
- * converter, and the subscriptions of a workspace. The sums are the desktop
+ * converter, currency exchange, and the subscriptions of a workspace. The sums are the desktop
  * app's own (shared/ts/toolsMath.ts); the pages are made for a thumb.
  */
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import {
   CONVERSION_CATEGORIES, addToDate, adjustedByPercent, calculateTax, civilDay, cleanToolNumber, convertUnits, evaluateCalculation, formatToolNumber,
   parseToolNumber, percentOf, percentageChange, percentageOf, weekdaysBetween, type DateUnit,
 } from "../../shared/ts/toolsMath";
+import { createCurrencyPage } from "../../shared/ts/currency";
 import { dateKey } from "../../shared/ts/calendar";
 import { useApp } from "./App";
-import { More as Art } from "./icons";
+import { Icon, More as Art } from "./icons";
 import type { ToolId } from "./nav";
 import { SubscriptionsTool } from "./SubscriptionsPage";
-import { Header, Segments, SelectField, TextField, Tile } from "./ui";
+import { Header, Segments, SelectField, Sheet, TextField, Tile } from "./ui";
 
 const TOOLS: Array<{ id: ToolId; name: string; line: string; icon: () => ReactNode; tone: "accent" | "green" | "violet" | "amber" | "rose" }> = [
   { id: "calculator", name: "Calculator", line: "Sums, brackets, powers and percentages", icon: Art.calculator, tone: "accent" },
   { id: "dates", name: "Dates", line: "Days between two dates, or a date some time away", icon: Art.calendar, tone: "rose" },
   { id: "percent", name: "Percent & tax", line: "Shares, changes, and adding or removing tax", icon: Art.percent, tone: "green" },
   { id: "units", name: "Unit converter", line: "Length, weight, temperature and more", icon: Art.ruler, tone: "amber" },
+  { id: "currency", name: "Currency exchange", line: "Your currencies, at today's rates", icon: Art.coins, tone: "violet" },
   { id: "subscriptions", name: "Subscriptions", line: "What you pay for regularly, and when", icon: Art.card, tone: "violet" },
 ];
 const nameOfTool = (tool: ToolId) => TOOLS.find((item) => item.id === tool)?.name ?? "Tool";
@@ -51,7 +53,7 @@ export function ToolPage({ tool }: { tool: ToolId }) {
       <Header title={nameOfTool(tool)} />
       <div className="scroll">
         <div className="tool-page">
-          {tool === "calculator" ? <Calculator /> : tool === "dates" ? <Dates /> : tool === "percent" ? <Percent /> : <Converter />}
+          {tool === "calculator" ? <Calculator /> : tool === "dates" ? <Dates /> : tool === "percent" ? <Percent /> : tool === "currency" ? <Currencies /> : <Converter />}
         </div>
       </div>
     </>
@@ -226,5 +228,53 @@ function Converter() {
       </div>
       <Result label={converted === null ? "Result" : labelOf(to)} note={converted === null ? problem : category.note}>{converted === null ? "—" : formatToolNumber(converted)}</Result>
     </section>
+  );
+}
+
+// --- currencies --------------------------------------------------------------------------------------------------------------
+function Currencies() {
+  const app = useApp(), latest = useRef(app);
+  latest.current = app;
+  const [adding, setAdding] = useState(false), [query, setQuery] = useState(""), [, show] = useReducer((count: number) => count + 1, 0);
+  const [money] = useState(() => createCurrencyPage({ fetchText: async (url) => (await latest.current.device.fetchText(url)).body, changed: () => latest.current.dataChanged(latest.current.workspace, "currencies"), show }));
+  useEffect(() => { money.open(); }, [money]);
+  // Something came from another device, or was changed on this one.
+  useEffect(() => { money.reread(); }, [money, app.marksVersion]);
+  const { rows, date, loading, problem } = money.state();
+  const offers = adding ? money.offers(query) : [];
+  const close = () => { setAdding(false); setQuery(""); };
+  const add = (code: string) => { money.add(code); close(); };
+  return (
+    <>
+      <ul className="money">
+        {rows.map((row) => (
+          <li key={row.code} className={row.active ? "money-row is-active" : "money-row"}>
+            <span className="money-sign" aria-hidden="true">{row.sign}</span>
+            <label className="money-body">
+              <span className="money-name">{row.name}</span>
+              <input aria-label={`Amount in ${row.name}`} inputMode="decimal" autoComplete="off" enterKeyHint="done" placeholder="—" disabled={!row.known} value={row.value}
+                onFocus={(event) => { const field = event.currentTarget; field.select(); money.focus(row.code); requestAnimationFrame(() => { if (money.untouched()) field.select(); }); }} onBlur={() => money.focus("")}
+                onChange={(event) => money.type(row.code, event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+              <span className="money-rate">{row.known ? row.rate || row.code : `No rate for ${row.code} just now`}</span>
+            </label>
+            <button type="button" className="row-more" aria-label={`Remove ${row.name}`} onClick={() => money.remove(row.code)}>{Icon.close()}</button>
+          </li>
+        ))}
+      </ul>
+      {rows.length ? null : <p className="hint">Add the currencies you use, and they will be here each time.</p>}
+      <button type="button" className="button" onClick={() => setAdding(true)}>Add a currency</button>
+      {problem ? <p className="problem" role="alert">{date ? "Couldn't get newer rates, so these are the last ones." : "Couldn't get the exchange rates."} {problem}</p> : null}
+      <p className="hint">{date ? `Rates of ${date}, from central banks through frankfurter.dev. A bank or card adds its own fee.` : loading ? "Getting the rates" : "Comet needs a connection the first time, to get the rates."}</p>
+      <button type="button" className="text-button" disabled={loading} onClick={() => void money.update()}>{loading ? "Updating" : "Update rates"}</button>
+      {adding ? (
+        <Sheet title="Add a currency" onClose={close}>
+          <label className="search-field is-in-sheet">{Icon.search()}<input type="search" aria-label="Find a currency" placeholder="Name or code" value={query} autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="done" onChange={(event) => setQuery(event.target.value)} /></label>
+          <div className="choices money-offers">
+            {offers.map((item) => <button key={item.code} type="button" className="choice" aria-label={`Add ${item.name}`} onClick={() => add(item.code)}><span className="money-code">{item.code}</span><span className="choice-label">{item.name}</span></button>)}
+            {offers.length ? null : <p className="hint">{date ? "No currency is called that." : "The list comes with the rates."}</p>}
+          </div>
+        </Sheet>
+      ) : null}
+    </>
   );
 }

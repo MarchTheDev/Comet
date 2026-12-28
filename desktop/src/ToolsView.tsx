@@ -1,23 +1,27 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import {
-  ArrowLeft, ArrowLeftRight, ArrowRight, Calculator, CalendarDays,
-  Delete, Percent, Ruler, ShieldCheck, type LucideIcon,
+  ArrowLeft, ArrowLeftRight, ArrowRight, Calculator, CalendarDays, Coins,
+  Delete, Percent, Plus, RefreshCw, Ruler, Search, ShieldCheck, X, type LucideIcon,
 } from "lucide-react";
 import { AppSelect } from "./AppSelect";
 import { ToolDateField } from "./ToolDateField";
 import { dateKey } from "./utils/calendar";
+import { createCurrencyPage } from "../../shared/ts/currency";
+import { dataBus } from "./utils/dataBus";
+import { fetchWebText } from "./utils/rss";
 import { calculatorInput,
   addToDate, adjustedByPercent, calculateTax, civilDay, cleanToolNumber, CONVERSION_CATEGORIES, convertUnits,
   evaluateCalculation, formatToolNumber, parseToolNumber, percentOf, percentageChange, percentageOf, weekdaysBetween, type DateUnit,
 } from "./utils/toolsMath";
 
-export type ToolId = "calculator" | "date" | "percent" | "converter";
+export type ToolId = "calculator" | "date" | "percent" | "converter" | "currency";
 type Tool = { id: ToolId; title: string; description: string; detail: string; icon: LucideIcon };
 export const TOOLS: Tool[] = [
   { id: "calculator", title: "Calculator", description: "A little help with the numbers.", detail: "Do the math, without leaving your workspace.", icon: Calculator },
   { id: "date", title: "Date calculator", description: "Count days or find a future date.", detail: "Find the time between dates, or add and subtract days.", icon: CalendarDays },
   { id: "percent", title: "Percent & tax", description: "Work out percentages, changes and VAT.", detail: "Everyday percentages and tax, made a little simpler.", icon: Percent },
   { id: "converter", title: "Unit converter", description: "Convert measurements in a moment.", detail: "Convert everyday measurements and digital storage.", icon: Ruler },
+  { id: "currency", title: "Currency exchange", description: "Your currencies, at today's rates.", detail: "Type an amount in any currency and the others follow.", icon: Coins },
 ];
 
 export function ToolsView({ active: controlled, onToolChange }: { active?: ToolId | null; onToolChange?: (tool: ToolId | null) => void } = {}) {
@@ -44,11 +48,11 @@ export function ToolsView({ active: controlled, onToolChange }: { active?: ToolI
           <span className="tools-tile-copy"><strong>{title}</strong><small>{description}</small></span>
         </button>)}
       </div>
-      <div className="tools-privacy"><ShieldCheck size={17} aria-hidden="true" /><span><strong>Made for your workspace.</strong> These tools work offline; their inputs and results aren't saved by the tools.</span></div>
+      <div className="tools-privacy"><ShieldCheck size={17} aria-hidden="true" /><span><strong>Made for your workspace.</strong> These tools work offline, and what you type isn't saved. Only Currency exchange goes online, to fetch the day's rates; offline it uses the last ones.</span></div>
     </> : <>
       <button type="button" className="tools-back" onClick={() => changeTool(null)}><ArrowLeft size={15} /> All tools</button>
       <header className="tools-detail-heading"><span className="tools-detail-icon"><tool.icon size={22} aria-hidden="true" /></span><div><span className="tools-kicker">COMET TOOLS</span><h1 id="tools-title" tabIndex={-1}>{tool.title}</h1><p>{tool.detail}</p></div></header>
-      {tool.id === "calculator" ? <CalculatorTool /> : tool.id === "date" ? <DateTool /> : tool.id === "percent" ? <PercentTool /> : <ConverterTool />}
+      {tool.id === "calculator" ? <CalculatorTool /> : tool.id === "date" ? <DateTool /> : tool.id === "percent" ? <PercentTool /> : tool.id === "currency" ? <CurrencyTool /> : <ConverterTool />}
     </>}
   </section>;
 }
@@ -217,4 +221,32 @@ function ConverterTool() {
     <div className="converter-fields"><div><Field label="Amount" value={value} onChange={setValue} /><SelectField label="From unit" value={from} onChange={setFrom}>{category.units.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</SelectField></div><button type="button" className="converter-swap" onClick={swap} aria-label="Swap units" title="Swap units"><ArrowLeftRight size={18} /></button><div><div className="converter-output"><span>RESULT</span><output aria-live="polite">{converted === null ? "—" : formatToolNumber(converted)}</output></div><SelectField label="To unit" value={to} onChange={setTo}>{category.units.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</SelectField></div></div>
     {error && <Message>{error}</Message>}<p className="tool-footnote">Use a comma or a period as the decimal separator. {category.note ?? "Results are rounded for display."}</p>
   </div></div>;
+}
+
+function CurrencyTool() {
+  const [query, setQuery] = useState(""), [, show] = useReducer((count: number) => count + 1, 0);
+  const [money] = useState(() => createCurrencyPage({ fetchText: fetchWebText, changed: () => dataBus.touched("currencies"), show }));
+  useEffect(() => { money.open(); return dataBus.onArrived((kind) => { if (kind === "currencies") money.reread(); }); }, [money]);
+  const { rows, date, loading, problem } = money.state();
+  const offers = money.offers(query);
+  const add = (code: string) => { money.add(code); setQuery(""); };
+  return <div className="tool-two-column currency-layout">
+    <div className="tool-surface">
+      <SurfaceTitle title="Your currencies"><button type="button" className="currency-update" disabled={loading} onClick={() => void money.update()}><RefreshCw size={13} aria-hidden="true" />{loading ? "Updating" : "Update rates"}</button></SurfaceTitle>
+      {rows.length ? <ul className="currency-rows">{rows.map((row) => <li key={row.code} className={row.active ? "currency-row is-active" : "currency-row"}>
+        <span className="currency-sign" aria-hidden="true">{row.sign}</span>
+        <span className="currency-name"><strong>{row.name}</strong><small>{row.known ? row.rate || row.code : `No rate for ${row.code} just now`}</small></span>
+        <input aria-label={`Amount in ${row.name}`} inputMode="decimal" autoComplete="off" placeholder="—" disabled={!row.known} value={row.value}
+          onFocus={(event) => { const field = event.currentTarget; field.select(); money.focus(row.code); requestAnimationFrame(() => { if (money.untouched()) field.select(); }); }} onBlur={() => money.focus("")} onChange={(event) => money.type(row.code, event.target.value)} />
+        <button type="button" className="currency-remove" aria-label={`Remove ${row.name}`} title="Remove" onClick={() => money.remove(row.code)}><X size={15} /></button>
+      </li>)}</ul> : <div className="tool-empty"><span><Coins size={20} /></span><strong>No currencies kept</strong><p>Add the ones you use, and they will be here each time.</p></div>}
+      {problem && <Message>{date ? "Couldn't get newer rates, so these are the last ones." : "Couldn't get the exchange rates."} {problem}</Message>}
+      <p className="tool-footnote">{date ? `Rates of ${date}, from central banks through frankfurter.dev. A bank or card adds its own fee.` : loading ? "Getting the rates" : "Comet needs a connection the first time, to get the rates."}</p>
+    </div>
+    <aside className="tool-surface"><SurfaceTitle title="Add a currency" />
+      <label className="tool-input-wrap currency-search"><Search size={15} aria-hidden="true" /><input type="search" aria-label="Find a currency" placeholder="Name or code" value={query} autoComplete="off" spellCheck={false} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && query.trim() && offers[0]) add(offers[0].code); }} /></label>
+      {offers.length ? <ul className="currency-offers">{offers.map((item) => <li key={item.code}><button type="button" aria-label={`Add ${item.name}`} onClick={() => add(item.code)}><span className="currency-code">{item.code}</span><span>{item.name}</span><Plus size={14} aria-hidden="true" /></button></li>)}</ul>
+        : <p className="tool-footnote">{date ? "No currency is called that." : "The list comes with the rates."}</p>}
+    </aside>
+  </div>;
 }

@@ -1,7 +1,7 @@
 /**
  * Keeps the workspace data that lives in a device's own storage (tags, pins,
  * favorites and the order of files; calendar events; RSS feeds; the positions
- * in the brain view; keyboard shortcuts) in step with small files in the
+ * in the brain view; keyboard shortcuts; kept currencies) in step with small files in the
  * workspace's `.comet` folder, so it is synced with the workspace.
  *
  * This file is shared: the desktop app and Comet Mobile both build from it,
@@ -17,7 +17,7 @@
  */
 import { fileRecords, mergeRemote, noteLocal, parseDoc, parseKnown, prune, sameFileRecords, serializeDoc, settle, type FileRecords, type KnownMap, type Records } from "./portable";
 
-export type DataKind = "organization" | "calendar" | "feeds" | "layout" | "shortcuts";
+export type DataKind = "organization" | "calendar" | "feeds" | "layout" | "shortcuts" | "currencies";
 /** The name of each kind's file in the workspace's `.comet` folder. The sync engine knows the same names (`MERGED_BY_APP` in shared/sync/src/tree.rs). */
 export const DATA_FILE_NAMES: Record<DataKind, string> = {
   organization: "organization.json",
@@ -25,13 +25,14 @@ export const DATA_FILE_NAMES: Record<DataKind, string> = {
   feeds: "feeds.json",
   layout: "layout.json",
   shortcuts: "shortcuts.json",
+  currencies: "currencies.json",
 };
 
 export interface DataKindSpec {
   id: DataKind;
   /** The name of its file in `.comet`. */
   file: string;
-  /** Shortcuts belong to the app, not to one workspace: they are remembered once and written into every workspace opened. */
+  /** Shortcuts and kept currencies belong to the person, not to one workspace: they are remembered once and written into every workspace opened. */
   shared?: boolean;
   /** What the store holds, as records. Null when the store can't be read just now: nothing is done then. */
   read(vault: string): Records | null;
@@ -130,7 +131,7 @@ export function createWorkspaceData(io: DataIo, options: WorkspaceDataOptions) {
   return {
     /** A workspace was opened: read its files, and write what this device has that they do not. */
     open(vault: string): Promise<void> { current = vault; return vault ? enqueue(() => reconcile(vault, kinds.map((kind) => kind.id), false)) : Promise.resolve(); },
-    /** A store changed here. Shortcuts are written into the workspace that is open. */
+    /** A store changed here. What is shared by all workspaces is written into the workspace that is open. */
     touched(kind: DataKind, vault = ""): void {
       const target = kinds.find((item) => item.id === kind)?.shared ? current : vault;
       if (!target) return;

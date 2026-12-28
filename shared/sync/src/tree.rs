@@ -333,9 +333,9 @@ pub fn stamp(seconds: i64) -> String {
 }
 
 /// The files in which Comet keeps what travels with a workspace besides the notes: tags, pins and
-/// favorites, calendar events, RSS feeds, positions in the brain view, keyboard shortcuts. Every record
+/// favorites, calendar events, RSS feeds, positions in the brain view, keyboard shortcuts, kept currencies. Every record
 /// in them carries the time it changed, and Comet merges two versions itself; see `utils/portable.ts`.
-pub const MERGED_BY_APP: [&str; 5] = [".comet/organization.json", ".comet/calendar.json", ".comet/feeds.json", ".comet/layout.json", ".comet/shortcuts.json"];
+pub const MERGED_BY_APP: [&str; 6] = [".comet/organization.json", ".comet/calendar.json", ".comet/feeds.json", ".comet/layout.json", ".comet/shortcuts.json", ".comet/currencies.json"];
 
 /// True for a file whose two versions Comet merges itself, so that no conflict copy is needed.
 pub fn merged_by_app(path: &str) -> bool { MERGED_BY_APP.contains(&path) }

@@ -4,6 +4,7 @@
  * storage, and a pretend computer to pair with. Nothing here is used when the
  * app runs on a phone or tablet.
  */
+import { RATES_URL } from "../../shared/ts/currency";
 import type { RemoteWorkspace, SyncStatus } from "../../shared/ts/lanSync";
 import type { Device, DeviceEvent, Entry, Hit } from "./device";
 import { isWithin, joinPath, mediaType, nameOf, nameProblem, parentOf } from "./paths";
@@ -81,6 +82,9 @@ function sampleFeed(host: string, now: number): string {
   ].join("")}</channel></rss>`;
 }
 
+/** A few exchange rates, in the form the service sends them. */
+const sampleRates = (now: number) => JSON.stringify(Object.entries({ EUR: 1, USD: 1.16, GBP: 0.87, CHF: 0.93, JPY: 181.5, CAD: 1.62, AUD: 1.77, SEK: 10.9, PLN: 4.24, TRY: 49.8, KWD: 0.356, VND: 30480 }).map(([quote, rate]) => ({ date: new Date(now).toISOString().slice(0, 10), base: "EUR", quote, rate })));
+
 /** What is not text is kept as base64 behind this. */
 const PACKED = "data:;base64,";
 async function packed(file: Blob): Promise<string> {
@@ -155,6 +159,7 @@ export function standInDevice(store: Pick<Storage, "getItem" | "setItem"> | unde
 
     // The preview asks nothing of the web: every address gives the same pretend feed, and a page names its feed.
     fetchText: async (url) => {
+      if (url === RATES_URL) return { finalUrl: url, contentType: "application/json", body: sampleRates(clock()) };
       const site = (() => { try { return new URL(url); } catch { return null; } })();
       if (!site || site.hostname.startsWith("nothing.")) return fail("Couldn't reach that site. Check the address and the connection.");
       if (!/feed|rss|atom|xml/i.test(site.pathname)) return { finalUrl: url, contentType: "text/html", body: `<!doctype html><html><head><title>${site.hostname}</title><link rel="alternate" type="application/rss+xml" href="/feed.xml"></head><body>A page.</body></html>` };

@@ -795,15 +795,16 @@ console.log('\na phone: the tools');
   await app.systemBack();
 
   await app.tap('Currency exchange', '.tool-card');
-  await app.type(field('Amount in US Dollar'), '11,6');
-  check('typing in one currency moves the others', field('Amount in Euro').value === '10.00' && field('Amount in British Pound').value === '8.70');
-  await app.tap('Add a currency');
+  await app.type(field('To amount'), '11,6');
+  check('either side of the converter can be typed in', field('From amount').value === '10.00' && app.all('.money-favorites output').map((item) => item.textContent).join() === '10.00,11.60,8.70');
+  await app.tap('To: US Dollar');
   await app.type(field('Find a currency'), 'yen');
-  await app.tap('Add Japanese Yen');
-  await app.tap('Remove British Pound');
+  await app.tap('Favorite: Japanese Yen');
+  await app.tap('Japanese Yen', '.money-list button');
+  await app.tap('Favorite: British Pound');
   await app.systemBack();
   await app.tap('Currency exchange', '.tool-card');
-  check('the currencies that were kept are there again', app.all('.money-name').map((item) => item.textContent).join() === 'Euro,US Dollar,Japanese Yen');
+  check('the pair and the starred currencies are there again', app.all('.money-pick .money-code').map((item) => item.textContent).join() === 'EUR,JPY' && app.all('.money-favorites .row-title').map((item) => item.textContent).join() === 'Euro,US Dollar,Japanese Yen');
   await app.systemBack();
 
   await app.tap('Dates', '.tool-card');

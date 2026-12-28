@@ -1,39 +1,38 @@
 /**
- * Currency exchange: the currencies a person keeps, the rates between them,
- * and what both apps' pages show. The pages themselves are each app's own.
+ * Currency exchange: a converter between any two currencies, the favorite
+ * currencies below it, and the live rates behind both. The pages themselves
+ * are each app's own.
  *
- * The rates come from frankfurter.dev, which puts together what central banks
- * publish each day; it needs no account or key. All rates are asked for at
- * once, so the service never learns which currencies are looked at, and they
- * are remembered, so the page works without a connection too.
+ * The rates are Coinbase's public ones (docs.cdp.coinbase.com, "Exchange
+ * rates"), which follow the market and need no account or key. All rates are
+ * asked for at once, so the service never learns which currencies are looked
+ * at, and the last ones are remembered for when there is no connection.
  *
- * The kept currencies belong to the person, not to one workspace. They travel
- * the way the keyboard shortcuts do: in `.comet/currencies.json` of every
+ * The favorites belong to the person, not to one workspace. They travel the
+ * way the keyboard shortcuts do: in `.comet/currencies.json` of every
  * workspace that is opened (see `workspaceData.ts`).
  */
 import type { Records } from "./portable";
 import { parseToolNumber } from "./toolsMath";
 import { DATA_FILE_NAMES, type DataKindSpec } from "./workspaceData";
 
-export const RATES_URL = "https://api.frankfurter.dev/v2/rates?base=EUR";
+export const RATES_URL = "https://api.coinbase.com/v2/exchange-rates?currency=EUR";
 export const STARTING_CURRENCIES = ["EUR", "USD", "GBP"];
-const COMMON = ["EUR", "USD", "GBP", "CHF", "JPY", "CAD", "AUD", "CNY", "INR", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "RON", "TRY", "BRL", "MXN"];
-const SAVED_KEY = "comet:currencies:v1", RATES_KEY = "comet:currency-rates:v1";
-/** Rates change once a day, at an hour that differs from bank to bank. */
-const FRESH_MS = 3 * 60 * 60 * 1000;
-/** A rate this much older than the newest one is no longer published, and is left out. */
-const STALE_DAYS = 30;
+/** The money in use today, the most used first. The service also lists coins, some under the code of a currency that is gone, so only these are taken from it. */
+const CODES = ("EUR USD GBP CHF JPY CAD AUD CNY INR SEK NOK DKK PLN CZK HUF RON TRY BRL MXN "
+  + "AED AFN ALL AMD AOA ARS AWG AZN BAM BBD BDT BHD BIF BMD BND BOB BSD BTN BWP BYN BZD CDF CLP COP CRC CUP CVE DJF DOP DZD EGP ERN ETB FJD FKP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HTG "
+  + "IDR ILS IQD IRR ISK JMD JOD KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MYR MZN NAD NGN NIO NPR NZD OMR PAB PEN PGK PHP PKR PYG "
+  + "QAR RSD RUB RWF SAR SBD SCR SDG SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TTD TWD TZS UAH UGX UYU UZS VES VND VUV WST XAF XCD XCG XOF XPF YER ZAR ZMW ZWG").split(" ");
+const SAVED_KEY = "comet:currencies:v1", RATES_KEY = "comet:currency-rates:v2", PAIR_KEY = "comet:currency-pair:v1";
+/** While the page is seen, the rates are asked for again this often. */
+const EVERY_MS = 60 * 1000;
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 const browserStore = (): Store | undefined => { try { return typeof localStorage === "undefined" ? undefined : localStorage; } catch { return undefined; } };
 
 // --- names and amounts -------------------------------------------------------------------------------------------------
 const NAMES = (() => { try { return new Intl.DisplayNames("en", { type: "currency", fallback: "none" }); } catch { return null; } })();
-/** The name of a currency, or "" for a code that is not one people pay with (metals, drawing rights, coins). */
-export function currencyName(code: string): string {
-  if (!/^[A-Z]{3}$/.test(code) || /^X(AU|AG|PT|PD|DR)$/.test(code)) return "";
-  try { return NAMES?.of(code) ?? ""; } catch { return ""; }
-}
+export function currencyName(code: string): string { try { return NAMES?.of(code) ?? code; } catch { return code; } }
 /** "€", "$", or the code itself when the currency has no short sign. */
 export function currencySign(code: string): string {
   try {
@@ -50,23 +49,20 @@ export function amountText(value: number, code: string, grouped = true): string 
   return new Intl.NumberFormat(grouped ? undefined : "en", { ...options, useGrouping: grouped }).format(value);
 }
 /** What one unit is worth, with enough figures to be of use for any pair. */
-export const rateText = (value: number) => new Intl.NumberFormat(undefined, value >= 1000 ? { maximumFractionDigits: 0 } : { maximumSignificantDigits: 5 }).format(value);
+export const rateText = (value: number) => new Intl.NumberFormat(undefined, value >= 1000 ? { maximumFractionDigits: 2 } : { maximumSignificantDigits: 6 }).format(value);
 
 // --- the rates ---------------------------------------------------------------------------------------------------------
-/** How much of each currency one euro is worth, on the day of the newest rate. */
-export interface Rates { date: string; fetchedAt: number; perEuro: Record<string, number> }
+/** How much of each currency one euro is worth, and when that was asked. */
+export interface Rates { at: number; perEuro: Record<string, number> }
 
-/** The service's answer: a list of `{ date, base, quote, rate }`. Throws when it is anything else. */
+/** The service's answer: `{ data: { currency: "EUR", rates: { USD: "1.12", … } } }`. Throws when it is anything else. */
 export function parseRates(text: string, now: number): Rates {
-  const wrong = () => new Error("The exchange rates came back in a form Comet doesn't know.");
-  let list: unknown;
-  try { list = JSON.parse(text); } catch { throw wrong(); }
-  if (!Array.isArray(list)) throw wrong();
-  const rows = list.filter((row): row is { date: string; quote: string; rate: number } => !!row && row.base === "EUR" && typeof row.quote === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.date) && Number.isFinite(row.rate) && row.rate > 0 && currencyName(row.quote) !== "");
-  if (rows.length < 2) throw wrong();
-  const date = rows.reduce((newest, row) => (row.date > newest ? row.date : newest), "");
-  const oldest = Date.parse(date) - STALE_DAYS * 86_400_000;
-  return { date, fetchedAt: now, perEuro: { ...Object.fromEntries(rows.filter((row) => Date.parse(row.date) >= oldest).map((row) => [row.quote, row.rate])), EUR: 1 } };
+  let data: { currency?: unknown; rates?: Record<string, unknown> } | undefined;
+  try { data = JSON.parse(text)?.data; } catch { /* said below */ }
+  const rates = data?.currency === "EUR" && data.rates && typeof data.rates === "object" ? data.rates : {};
+  const known = CODES.map((code) => [code, Number(rates[code])] as const).filter(([, rate]) => Number.isFinite(rate) && rate > 0);
+  if (known.length < 2) throw new Error("The rates came back in a form Comet doesn't know.");
+  return { at: now, perEuro: { ...Object.fromEntries(known), EUR: 1 } };
 }
 /** Null when there is no rate for one of the two. */
 export function convertCurrency(amount: number, from: string, to: string, rates: Rates | null): number | null {
@@ -76,11 +72,11 @@ export function convertCurrency(amount: number, from: string, to: string, rates:
 function rememberedRates(): Rates | null {
   try {
     const kept = JSON.parse(browserStore()?.getItem(RATES_KEY) ?? "null") as Rates | null;
-    return kept && typeof kept.date === "string" && typeof kept.fetchedAt === "number" && kept.perEuro?.EUR === 1 ? kept : null;
+    return kept && typeof kept.at === "number" && kept.perEuro?.EUR === 1 ? kept : null;
   } catch { return null; }
 }
 
-// --- the kept currencies ---------------------------------------------------------------------------------------------------
+// --- the favorites ---------------------------------------------------------------------------------------------------
 const LIST = "currencies";
 const cleanCodes = (value: unknown): string[] => (Array.isArray(value) ? [...new Set(value.filter((code): code is string => typeof code === "string" && /^[A-Z]{3}$/.test(code)))] : []);
 /** No records when none were chosen yet; null when they can't be read just now, which is never taken for "none". */
@@ -105,62 +101,76 @@ export const currenciesKind = (store?: Store): DataKindSpec => ({
 });
 
 // --- the page --------------------------------------------------------------------------------------------------------------
-export interface CurrencyRow { code: string; name: string; sign: string; /** What its field says. */ value: string; /** "1 EUR = 1.157 USD"; "" for the one that is typed in. */ rate: string; known: boolean; active: boolean }
+export type Side = "from" | "to";
+export interface Currency { code: string; name: string; sign: string }
+export interface CurrencyAmount extends Currency { /** What its field says; "" when there is no rate for it. */ value: string }
+
+function rememberedPair(): Record<Side, string> {
+  try {
+    const kept = JSON.parse(browserStore()?.getItem(PAIR_KEY) ?? "null") as Record<Side, string> | null;
+    if (kept && CODES.includes(kept.from) && CODES.includes(kept.to) && kept.from !== kept.to) return { from: kept.from, to: kept.to };
+  } catch { /* it starts as new */ }
+  return { from: "EUR", to: "USD" };
+}
 
 /**
- * What the page holds. Every kept currency is a row with an amount in it, and
- * whichever amount is typed in, the others follow. `show` is called whenever
- * the page has to be drawn again, `changed` when the list was changed here.
+ * What the page holds: the two currencies of the converter, either of which
+ * can be typed in, and what the same amount is in each favorite. `show` is
+ * called whenever the page has to be drawn again, `changed` when the
+ * favorites were changed here, and `seen` says whether anyone is looking.
  */
-export function createCurrencyPage({ fetchText, changed, show }: { fetchText: (url: string) => Promise<string>; changed: () => void; show: () => void }) {
-  let saved = readCurrencies(), rates = rememberedRates(), typed = { code: "", text: "1" }, focused = "", fresh = false, loading = false, problem = "";
-  const active = () => (saved.includes(typed.code) ? typed.code : saved[0] ?? "");
-  const worth = (code: string) => { const amount = parseToolNumber(typed.text); return amount === null ? null : convertCurrency(amount, active(), code, rates); };
-  const keep = (next: string[]) => { saved = next; saveCurrencies(next); changed(); show(); };
+export function createCurrencyPage({ fetchText, changed, show, seen }: { fetchText: (url: string) => Promise<string>; changed: () => void; show: () => void; seen: () => boolean }) {
+  let favorites = readCurrencies(), rates = rememberedRates(), pair = rememberedPair(), typed: { side: Side; text: string } = { side: "from", text: "1" };
+  let focused: Side | "" = "", untouched = false, loading = false, problem = "";
+  const other = (side: Side): Side => (side === "from" ? "to" : "from");
+  const worth = (code: string) => { const amount = parseToolNumber(typed.text); return amount === null ? null : convertCurrency(amount, pair[typed.side], code, rates); };
+  const currency = (code: string): Currency => ({ code, name: currencyName(code), sign: currencySign(code) });
+  const written = (code: string, grouped = true) => { const value = worth(code); return value === null ? "" : amountText(value, code, grouped); };
+  const rate = (from: string, to: string) => { const one = convertCurrency(1, from, to, rates); return one === null ? "" : `1 ${from} = ${rateText(one)} ${to}`; };
+  const choose = (next: Record<Side, string>) => { pair = next; try { browserStore()?.setItem(PAIR_KEY, JSON.stringify(pair)); } catch { /* it is remembered until the page closes */ } show(); };
   const update = async () => {
     if (loading) return;
-    loading = true; problem = ""; show();
+    loading = true;
     try {
-      rates = parseRates(await fetchText(RATES_URL), Date.now());
-      try { browserStore()?.setItem(RATES_KEY, JSON.stringify(rates)); } catch { /* they are fetched again next time */ }
-    } catch (failure) { problem = failure instanceof Error ? failure.message : "The exchange rates couldn't be fetched."; }
+      rates = parseRates(await fetchText(RATES_URL), Date.now()); problem = "";
+      try { browserStore()?.setItem(RATES_KEY, JSON.stringify(rates)); } catch { /* they are asked for again next time */ }
+    } catch (failure) { problem = failure instanceof Error ? failure.message : "The rates couldn't be fetched."; }
     loading = false; show();
   };
+  const when = (at: number) => new Intl.DateTimeFormat(undefined, { ...(Date.now() - at > 12 * 60 * 60 * 1000 ? { day: "numeric", month: "long" } as const : {}), hour: "numeric", minute: "2-digit" }).format(at);
   return {
-    update,
-    /** The page is seen: rates that are not of today are fetched. */
-    open() { if (!rates || Math.abs(Date.now() - rates.fetchedAt) > FRESH_MS) void update(); },
-    /** The list may have come from another device. */
-    reread() { saved = readCurrencies(); show(); },
-    state: () => ({
-      loading, problem,
-      date: rates ? new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(rates.date)) : "",
-      rows: saved.map((code): CurrencyRow => {
-        const from = active(), value = worth(code), one = convertCurrency(1, from, code, rates);
-        return {
-          code, name: currencyName(code) || code, sign: currencySign(code), active: code === from, known: !rates || code in rates.perEuro,
-          value: code === from ? typed.text : value === null ? "" : amountText(value, code, code !== focused),
-          rate: code === from || one === null ? "" : `1 ${from} = ${rateText(one)} ${code}`,
-        };
-      }),
-    }),
-    type(code: string, text: string) { typed = { code, text }; fresh = false; show(); },
-    focus(code: string) { focused = code; fresh = code !== ""; show(); },
-    /** Nothing was typed since the field was entered, so what is in it may still be selected. */
-    untouched: () => fresh,
-    add(code: string) { if (!saved.includes(code)) keep([...saved, code]); },
-    remove(code: string) {
-      const next = saved.filter((item) => item !== code);
-      // The amounts stay as they are: the first one left is now the one they follow.
-      if (code === active() && next.length) { const value = worth(next[0]); typed = { code: next[0], text: value === null ? "1" : amountText(value, next[0], false) }; }
-      keep(next);
+    /** The page is opened: the rates are fetched now and again every minute, until what this returns is called. */
+    open(): () => void {
+      void update();
+      const timer = setInterval(() => { if (seen()) void update(); }, EVERY_MS);
+      return () => clearInterval(timer);
     },
-    /** The currencies that can be added, those named like `query`; the most used first. */
-    offers(query: string) {
-      const words = query.trim().toLowerCase(), place = (code: string) => (COMMON.indexOf(code) + 1 || COMMON.length + 1), begins = (code: string) => Number(words !== "" && code.toLowerCase().startsWith(words));
-      return Object.keys(rates?.perEuro ?? {}).filter((code) => !saved.includes(code)).map((code) => ({ code, name: currencyName(code), sign: currencySign(code) }))
-        .filter((item) => item.name && `${item.code} ${item.name} ${item.sign}`.toLowerCase().includes(words))
-        .sort((a, b) => begins(b.code) - begins(a.code) || place(a.code) - place(b.code) || a.name.localeCompare(b.name));
+    /** The favorites may have come from another device. */
+    reread() { favorites = readCurrencies(); show(); },
+    state() {
+      const side = (name: Side): CurrencyAmount => ({ ...currency(pair[name]), value: name === typed.side ? typed.text : written(pair[name], name !== focused) });
+      return {
+        from: side("from"), to: side("to"), rate: rate(pair.from, pair.to), back: rate(pair.to, pair.from),
+        /** How fresh the rates are, and what went wrong if they are not. */
+        status: rates ? (problem ? `Couldn't reach the live rates. These are from ${when(rates.at)}.` : `Live market rate, updated ${when(rates.at)}`) : problem ? `Couldn't get the rates. ${problem}` : "Getting the rates",
+        failed: problem !== "",
+        favorites: favorites.map((code) => ({ ...currency(code), value: written(code), rate: code === pair.from ? "" : rate(pair.from, code) })),
+      };
+    },
+    type(side: Side, text: string) { typed = { side, text }; untouched = false; show(); },
+    focus(side: Side | "") { focused = side; untouched = side !== ""; show(); },
+    /** Nothing was typed since the field was entered, so what is in it may still be selected. */
+    untouched: () => untouched,
+    /** Choosing the currency of the other side swaps the two. */
+    pick(side: Side, code: string) { choose(code === pair[other(side)] ? { from: pair.to, to: pair.from } : { ...pair, [side]: code }); },
+    swap() { choose({ from: pair.to, to: pair.from }); },
+    star(code: string) { favorites = favorites.includes(code) ? favorites.filter((item) => item !== code) : [...favorites, code]; saveCurrencies(favorites); changed(); show(); },
+    /** The currencies to choose from, those named like `query`; the favorites first, then the most used. */
+    list(query: string) {
+      const words = query.trim().toLowerCase(), begins = (code: string) => Number(words !== "" && code.toLowerCase().startsWith(words));
+      return CODES.filter((code) => !rates || code in rates.perEuro).map((code) => ({ ...currency(code), starred: favorites.includes(code) }))
+        .filter((item) => `${item.code} ${item.name} ${item.sign}`.toLowerCase().includes(words))
+        .sort((a, b) => begins(b.code) - begins(a.code) || Number(b.starred) - Number(a.starred));
     },
   };
 }

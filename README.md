@@ -74,10 +74,10 @@ sidebar: what each costs per month and per year, the day it is paid, what you
 pay it with and, if you like, the payments on the calendar.
 
 **Tools:** Calculator, date calculator, percent and tax calculator, unit
-converter and currency exchange. Currency exchange keeps the currencies you use
-in a list: type an amount in any of them and the others follow. The day's rates
-come from [frankfurter.dev](https://frankfurter.dev); without a connection the
-last ones are used.
+converter and currency exchange. Currency exchange converts between any two
+currencies at live market rates, and shows the ones you starred below. The rates
+come from Coinbase's public service and are fetched again every minute while the
+page is open; without a connection the last ones are used.
 
 **Sync:** Keep a workspace the same on your own computers. They talk to each
 other directly over your home or office network, encrypted, after you pair
@@ -111,7 +111,7 @@ moves them into a database.
 
 Tags, pins, favorites, the order you put files in, calendar events, the list of
 RSS feeds, the positions in the brain view, the keyboard shortcuts you changed
-and the currencies you keep are kept in Comet's local profile (`%LOCALAPPDATA%\com.comet` on
+and your favorite currencies are kept in Comet's local profile (`%LOCALAPPDATA%\com.comet` on
 Windows, `~/.local/share/com.comet` on Linux) and also written to small
 readable files in the workspace, in its `.comet` folder: `organization.json`,
 `calendar.json`, `feeds.json`, `layout.json`, `shortcuts.json` and
@@ -328,7 +328,7 @@ shared/                    what both apps are built from
   ts/siteIcons.ts          the icon of a service or a site
   ts/calendar.ts           the workspace's calendar file
   ts/subscriptions.ts      the workspace's subscriptions file
-  ts/currency.ts           currency exchange: rates, kept currencies
+  ts/currency.ts           currency exchange: live rates, favorites
   ts/toolsMath.ts          the calculator and the converters
 
 assets/icon/               the icon source and its exported PNG

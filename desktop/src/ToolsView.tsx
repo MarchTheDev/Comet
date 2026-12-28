@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft, ArrowLeftRight, ArrowRight, Calculator, CalendarDays, Coins,
-  Delete, Percent, Plus, RefreshCw, Ruler, Search, ShieldCheck, X, type LucideIcon,
+  Delete, Percent, Ruler, Search, ShieldCheck, Star, ChevronDown, type LucideIcon,
 } from "lucide-react";
 import { AppSelect } from "./AppSelect";
 import { ToolDateField } from "./ToolDateField";
 import { dateKey } from "./utils/calendar";
-import { createCurrencyPage } from "../../shared/ts/currency";
+import { createCurrencyPage, type CurrencyAmount, type Side } from "../../shared/ts/currency";
 import { dataBus } from "./utils/dataBus";
 import { fetchWebText } from "./utils/rss";
 import { calculatorInput,
@@ -21,7 +21,7 @@ export const TOOLS: Tool[] = [
   { id: "date", title: "Date calculator", description: "Count days or find a future date.", detail: "Find the time between dates, or add and subtract days.", icon: CalendarDays },
   { id: "percent", title: "Percent & tax", description: "Work out percentages, changes and VAT.", detail: "Everyday percentages and tax, made a little simpler.", icon: Percent },
   { id: "converter", title: "Unit converter", description: "Convert measurements in a moment.", detail: "Convert everyday measurements and digital storage.", icon: Ruler },
-  { id: "currency", title: "Currency exchange", description: "Your currencies, at today's rates.", detail: "Type an amount in any currency and the others follow.", icon: Coins },
+  { id: "currency", title: "Currency exchange", description: "Live rates between any two currencies.", detail: "Convert at the live market rate, and keep your favorites below.", icon: Coins },
 ];
 
 export function ToolsView({ active: controlled, onToolChange }: { active?: ToolId | null; onToolChange?: (tool: ToolId | null) => void } = {}) {
@@ -48,7 +48,7 @@ export function ToolsView({ active: controlled, onToolChange }: { active?: ToolI
           <span className="tools-tile-copy"><strong>{title}</strong><small>{description}</small></span>
         </button>)}
       </div>
-      <div className="tools-privacy"><ShieldCheck size={17} aria-hidden="true" /><span><strong>Made for your workspace.</strong> These tools work offline, and what you type isn't saved. Only Currency exchange goes online, to fetch the day's rates; offline it uses the last ones.</span></div>
+      <div className="tools-privacy"><ShieldCheck size={17} aria-hidden="true" /><span><strong>Made for your workspace.</strong> These tools work offline, and what you type isn't saved. Only Currency exchange goes online, for the live rates.</span></div>
     </> : <>
       <button type="button" className="tools-back" onClick={() => changeTool(null)}><ArrowLeft size={15} /> All tools</button>
       <header className="tools-detail-heading"><span className="tools-detail-icon"><tool.icon size={22} aria-hidden="true" /></span><div><span className="tools-kicker">COMET TOOLS</span><h1 id="tools-title" tabIndex={-1}>{tool.title}</h1><p>{tool.detail}</p></div></header>
@@ -224,29 +224,50 @@ function ConverterTool() {
 }
 
 function CurrencyTool() {
-  const [query, setQuery] = useState(""), [, show] = useReducer((count: number) => count + 1, 0);
-  const [money] = useState(() => createCurrencyPage({ fetchText: fetchWebText, changed: () => dataBus.touched("currencies"), show }));
-  useEffect(() => { money.open(); return dataBus.onArrived((kind) => { if (kind === "currencies") money.reread(); }); }, [money]);
-  const { rows, date, loading, problem } = money.state();
-  const offers = money.offers(query);
-  const add = (code: string) => { money.add(code); setQuery(""); };
-  return <div className="tool-two-column currency-layout">
-    <div className="tool-surface">
-      <SurfaceTitle title="Your currencies"><button type="button" className="currency-update" disabled={loading} onClick={() => void money.update()}><RefreshCw size={13} aria-hidden="true" />{loading ? "Updating" : "Update rates"}</button></SurfaceTitle>
-      {rows.length ? <ul className="currency-rows">{rows.map((row) => <li key={row.code} className={row.active ? "currency-row is-active" : "currency-row"}>
-        <span className="currency-sign" aria-hidden="true">{row.sign}</span>
-        <span className="currency-name"><strong>{row.name}</strong><small>{row.known ? row.rate || row.code : `No rate for ${row.code} just now`}</small></span>
-        <input aria-label={`Amount in ${row.name}`} inputMode="decimal" autoComplete="off" placeholder="—" disabled={!row.known} value={row.value}
-          onFocus={(event) => { const field = event.currentTarget; field.select(); money.focus(row.code); requestAnimationFrame(() => { if (money.untouched()) field.select(); }); }} onBlur={() => money.focus("")} onChange={(event) => money.type(row.code, event.target.value)} />
-        <button type="button" className="currency-remove" aria-label={`Remove ${row.name}`} title="Remove" onClick={() => money.remove(row.code)}><X size={15} /></button>
-      </li>)}</ul> : <div className="tool-empty"><span><Coins size={20} /></span><strong>No currencies kept</strong><p>Add the ones you use, and they will be here each time.</p></div>}
-      {problem && <Message>{date ? "Couldn't get newer rates, so these are the last ones." : "Couldn't get the exchange rates."} {problem}</Message>}
-      <p className="tool-footnote">{date ? `Rates of ${date}, from central banks through frankfurter.dev. A bank or card adds its own fee.` : loading ? "Getting the rates" : "Comet needs a connection the first time, to get the rates."}</p>
+  const [picking, setPicking] = useState<Side | null>(null), [, show] = useReducer((count: number) => count + 1, 0);
+  const [money] = useState(() => createCurrencyPage({ fetchText: fetchWebText, changed: () => dataBus.touched("currencies"), show, seen: () => !document.hidden }));
+  useEffect(() => money.open(), [money]);
+  useEffect(() => dataBus.onArrived((kind) => { if (kind === "currencies") money.reread(); }), [money]);
+  const { from, to, rate, back, status, failed, favorites } = money.state();
+  const side = (name: Side, label: string, item: CurrencyAmount) => <div className="currency-side">
+    <button type="button" className="currency-pick" aria-label={`${label}: ${item.name}`} aria-haspopup="dialog" aria-expanded={picking === name} onClick={() => setPicking(picking === name ? null : name)}>
+      <span className="currency-sign" aria-hidden="true">{item.sign}</span><span className="currency-name"><strong>{item.code}</strong><small>{item.name}</small></span><ChevronDown size={16} aria-hidden="true" />
+    </button>
+    <input className="currency-amount" aria-label={`${label} amount`} inputMode="decimal" autoComplete="off" placeholder="—" value={item.value}
+      onFocus={(event) => { const field = event.currentTarget; field.select(); money.focus(name); requestAnimationFrame(() => { if (money.untouched()) field.select(); }); }} onBlur={() => money.focus("")} onChange={(event) => money.type(name, event.target.value)} />
+    {picking === name && <CurrencyPicker list={money.list} chosen={item.code} onStar={money.star} onPick={(code) => { money.pick(name, code); setPicking(null); }} onClose={() => setPicking(null)} />}
+  </div>;
+  return <div className="tool-centered currency-layout">
+    <div className="tool-surface currency-converter">
+      <div className="currency-pair">{side("from", "From", from)}<button type="button" className="converter-swap" onClick={money.swap} aria-label="Swap currencies" title="Swap currencies"><ArrowLeftRight size={18} /></button>{side("to", "To", to)}</div>
+      <div className="currency-rate"><strong>{rate || "—"}</strong><span>{back}</span><small role="status" className={failed ? "is-failed" : ""}>{status}</small></div>
     </div>
-    <aside className="tool-surface"><SurfaceTitle title="Add a currency" />
-      <label className="tool-input-wrap currency-search"><Search size={15} aria-hidden="true" /><input type="search" aria-label="Find a currency" placeholder="Name or code" value={query} autoComplete="off" spellCheck={false} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && query.trim() && offers[0]) add(offers[0].code); }} /></label>
-      {offers.length ? <ul className="currency-offers">{offers.map((item) => <li key={item.code}><button type="button" aria-label={`Add ${item.name}`} onClick={() => add(item.code)}><span className="currency-code">{item.code}</span><span>{item.name}</span><Plus size={14} aria-hidden="true" /></button></li>)}</ul>
-        : <p className="tool-footnote">{date ? "No currency is called that." : "The list comes with the rates."}</p>}
-    </aside>
+    <h2 className="currency-heading">Favorites</h2>
+    {favorites.length ? <ul className="currency-rows">{favorites.map((item) => <li key={item.code} className="currency-row">
+      <button type="button" className="currency-open" aria-label={`Convert to ${item.name}`} onClick={() => { if (item.code !== from.code) money.pick("to", item.code); }}>
+        <span className="currency-sign" aria-hidden="true">{item.sign}</span><span className="currency-name"><strong>{item.name}</strong><small>{item.rate || item.code}</small></span><output>{item.value || "—"}</output>
+      </button>
+      <StarButton on name={item.name} onClick={() => money.star(item.code)} />
+    </li>)}</ul> : <p className="currency-none">Star a currency in the converter's list and it stays here.</p>}
+  </div>;
+}
+function StarButton({ on, name, onClick }: { on: boolean; name: string; onClick: () => void }) {
+  return <button type="button" className={on ? "currency-star is-on" : "currency-star"} aria-pressed={on} aria-label={`Favorite: ${name}`} title={on ? "Remove from favorites" : "Add to favorites"} onClick={onClick}><Star size={16} fill={on ? "currentColor" : "none"} /></button>;
+}
+/** The list that comes out of either side of the converter: a press on a name chooses it, a press on its star keeps it below. */
+function CurrencyPicker({ list, chosen, onPick, onStar, onClose }: { list: ReturnType<typeof createCurrencyPage>["list"]; chosen: string; onPick: (code: string) => void; onStar: (code: string) => void; onClose: () => void }) {
+  const [query, setQuery] = useState(""), box = useRef<HTMLDivElement>(null), close = useRef(onClose);
+  close.current = onClose;
+  // The order stays as it was when the list was opened, so a row does not run off when its star is pressed.
+  const order = useMemo(() => list(query).map((item) => item.code), [list, query]);
+  const known = new Map(list(query).map((item) => [item.code, item])), found = order.flatMap((code) => known.get(code) ?? []);
+  useEffect(() => {
+    const outside = (event: PointerEvent) => { if (!box.current?.parentElement?.contains(event.target as Node)) close.current(); };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, []);
+  return <div ref={box} className="currency-picker" role="dialog" aria-label="Choose a currency" onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); (box.current?.parentElement?.querySelector(".currency-pick") as HTMLElement | null)?.focus(); onClose(); } }}>
+    <label className="tool-input-wrap currency-search"><Search size={15} aria-hidden="true" /><input autoFocus type="search" aria-label="Find a currency" placeholder="Name or code" value={query} autoComplete="off" spellCheck={false} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && found[0]) onPick(found[0].code); }} /></label>
+    {found.length ? <ul>{found.map((item) => <li key={item.code} className={item.code === chosen ? "is-chosen" : ""}><button type="button" aria-label={item.name} onClick={() => onPick(item.code)}><span className="currency-code">{item.code}</span><span>{item.name}</span></button><StarButton on={item.starred} name={item.name} onClick={() => onStar(item.code)} /></li>)}</ul> : <p className="tool-footnote">No currency is called that.</p>}
   </div>;
 }

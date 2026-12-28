@@ -561,19 +561,35 @@ small { font-size: 13px; color: var(--text-secondary); }
 .result > small { color: inherit; font-size: 12px; }
 .triple .result > strong { font-size: 16px; }
 .totals { gap: 10px; }
-/* currency exchange: one row for each kept currency, and every row can be typed in */
-.money { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.money-row { display: flex; align-items: center; gap: 12px; padding: 12px 4px 12px 14px; border: 1.5px solid transparent; border-radius: 16px; background: var(--panel); box-shadow: var(--lift); }
-.money-row.is-active, .money-row:focus-within { border-color: var(--accent); }
+/* currency exchange: the converter, and the starred currencies below it */
+.money-converter { gap: 0; }
+.money-side { display: flex; align-items: center; gap: 14px; }
+.money-pick { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; height: 60px; padding: 0 14px 0 8px; border-radius: 16px; background: var(--panel-soft); border: 1px solid var(--border); }
+.money-pick:active { background: var(--accent-soft); }
+.money-pick .money-code { flex: 0 0 auto; color: var(--text); font-size: 16px; font-weight: 600; }
 .money-sign { flex: 0 0 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: var(--accent-soft); color: var(--accent-ink); font-size: 16px; font-weight: 600; }
-.money-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
-.money-name { font-size: 13px; font-weight: 600; color: var(--text-secondary); }
-.money-body input { width: 100%; min-width: 0; height: 36px; padding: 0; border: 0; border-radius: 0; outline: 0; background: none; color: var(--text); font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.money-rate { font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.money-offers { height: 48vh; overflow-y: auto; }
-.money-code { flex: 0 0 48px; color: var(--text-secondary); font-size: 14px; font-variant-numeric: tabular-nums; }
+.money-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; text-align: right; }
+.money-name { font-size: 13px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.money-body input { width: 100%; min-width: 0; height: 40px; padding: 0; border: 0; border-radius: 0; outline: 0; background: none; color: var(--text); font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.money-between { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+.money-between::before, .money-between::after { content: ""; flex: 1 1 auto; height: 1px; background: var(--border); }
+.money-between .swap { height: 44px; }
+.money-rate { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: 18px; font-variant-numeric: tabular-nums; text-align: center; }
+.money-rate strong { font-size: 17px; font-weight: 600; }
+.money-rate span { min-height: 20px; font-size: 14px; color: var(--text-secondary); }
+.money-rate small { margin-top: 6px; font-size: 13px; color: var(--text-secondary); }
+.money-rate small.is-failed { color: var(--danger); }
+.money-favorites .row { background: var(--panel); box-shadow: var(--lift); }
+.money-favorites .row + .row { margin-top: 8px; }
+.money-favorites .row-main { min-height: 64px; }
+.money-favorites .row-title { font-size: 15px; }
+.money-favorites output { flex: 0 0 auto; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.money-star.is-on { color: var(--star); }
+.money-star.is-on svg { fill: currentColor; }
+.money-list { height: 52vh; margin: 0; overflow-y: auto; }
+.money-list .row-main { min-height: 50px; }
+.money-code { flex: 0 0 44px; color: var(--text-secondary); font-size: 14px; }
 .search-field.is-in-sheet { margin: 0 0 8px; background: var(--panel-soft); box-shadow: none; }
-.tool-page > .text-button { align-self: center; }
 .swap-row { display: flex; align-items: flex-end; gap: 8px; }
 .swap-row .field { flex: 1 1 0; }
 .swap { flex: 0 0 auto; width: 44px; height: 48px; display: grid; place-items: center; border-radius: 14px; color: var(--accent-ink); background: var(--accent-soft); }

@@ -567,7 +567,8 @@ small { font-size: 13px; color: var(--text-secondary); }
 .money-pick { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; height: 60px; padding: 0 14px 0 8px; border-radius: 16px; background: var(--panel-soft); border: 1px solid var(--border); }
 .money-pick:active { background: var(--accent-soft); }
 .money-pick .money-code { flex: 0 0 auto; color: var(--text); font-size: 16px; font-weight: 600; }
-.money-sign { flex: 0 0 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: var(--accent-soft); color: var(--accent-ink); font-size: 16px; font-weight: 600; }
+/* A width of its own: WebKit does not count a flex-basis when it works out how wide the button around it is, and the code then stuck out. */
+.money-sign { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: var(--accent-soft); color: var(--accent-ink); font-size: 16px; font-weight: 600; }
 .money-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; text-align: right; }
 .money-name { font-size: 13px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .money-body input { width: 100%; min-width: 0; height: 40px; padding: 0; border: 0; border-radius: 0; outline: 0; background: none; color: var(--text); font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }

@@ -1,16 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { ArrowUpRight, Check, Eye, LoaderCircle, Pencil, X } from "lucide-react";
 import { FileIcon } from "./FileIcon";
 import { fileCardName } from "./WhiteboardFileCard";
 import { fileKind, fileKindLabel, isTextFile } from "./utils/fileTypes";
 import { NoteQuickEdit } from "./NoteReadOnly";
-import { PdfView } from "./PdfView";
 import { SpreadsheetView } from "./SpreadsheetView";
 import { sampleVault } from "./utils/sampleVault";
 import { parseTodo } from "./utils/todo";
 import { relativePath, type Entry } from "./utils/vault";
 import { desktopAvailable, isSamplePath, readNote, writeNote } from "./utils/vaultBridge";
+
+const PdfView = lazy(() => import("./PdfView").then((module) => ({ default: module.PdfView })));
 
 /** Where a picture, a sound or a film of the workspace can be loaded from, or "" when it cannot. */
 export function workspaceMediaSource(vault: string, entry: Entry): string {
@@ -170,7 +171,7 @@ export function WhiteboardQuickView({ vault, entry, onClose, onOpen, onSaved }: 
                 {loaded.tasks.map((task, index) => <span key={index} className={task.done ? "is-done" : ""}>{task.text || "Untitled"}</span>)}
               </div>
             )
-            : loaded.kind === "document" && loaded.document === "pdf" ? <PdfView url={loaded.src} sample={isSamplePath(vault)} onOpenExternal={onOpen} />
+            : loaded.kind === "document" && loaded.document === "pdf" ? <Suspense fallback={<div className="quick-view-note"><LoaderCircle size={18} className="spin" /> Opening…</div>}><PdfView url={loaded.src} sample={isSamplePath(vault)} onOpenExternal={onOpen} /></Suspense>
             : loaded.kind === "document" ? <SpreadsheetView url={loaded.src} path={entry.path} sample={isSamplePath(vault)} onOpenExternal={onOpen} />
             : loaded.kind === "media" && loaded.media === "image" ? <img src={loaded.src} alt={name} draggable={false} />
             : loaded.kind === "media" && loaded.media === "video" ? <video src={loaded.src} controls autoPlay={false} />

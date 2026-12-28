@@ -192,6 +192,7 @@ jobs:
           if ($null -eq $appIcon) { throw "The standalone executable has no embedded application icon." }
           $appIcon.Dispose()
           Copy-Item $exe "$out/Comet.exe"
+          Write-Output "::notice title=Windows::Comet.exe is $([Math]::Round((Get-Item $exe).Length / 1MB, 2)) MB"
 
           # The portable folder: the same program, with a line saying so.
           $portable = "artifacts/portable"

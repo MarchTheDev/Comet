@@ -4,7 +4,6 @@ import { fileURLToPath } from "url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
-import { viteSingleFile } from "vite-plugin-singlefile";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 /**
@@ -44,6 +43,9 @@ const versionModule = {
 // Serve them in development and copy the dependency's resources to dist during
 // builds, without checking generated assets into the repository.
 const pdfDirectories = ["cmaps", "standard_fonts", "wasm", "iccs"];
+// Left out: what Comet never asks for. Scripts inside a PDF are not run (quickjs), every system's web view has
+// WebAssembly (nowasm), and a PDF can't name the UTF-8 and UTF-32 letter tables (ISO 32000, 9.7.5.2).
+const pdfUnused = /^quickjs|_nowasm_|-UTF(?:8|32)-/;
 const pdfBase = path.join(__dirname, "node_modules/pdfjs-dist");
 const pdfResources = {
   name: "comet-pdf-resources",
@@ -60,7 +62,7 @@ const pdfResources = {
   },
   generateBundle(this: import("rollup").PluginContext) {
     for (const directory of pdfDirectories) for (const file of readdirSync(path.join(pdfBase, directory), { withFileTypes: true })) {
-      if (file.isFile()) this.emitFile({ type: "asset", fileName: `pdfjs/${directory}/${file.name}`, source: readFileSync(path.join(pdfBase, directory, file.name)) });
+      if (file.isFile() && !pdfUnused.test(file.name)) this.emitFile({ type: "asset", fileName: `pdfjs/${directory}/${file.name}`, source: readFileSync(path.join(pdfBase, directory, file.name)) });
     }
   },
 };
@@ -93,7 +95,7 @@ const sharedPackages = {
   },
 };
 export default defineConfig({
-  plugins: [sharedPackages, react(), tailwindcss(), viteSingleFile(), versionModule, pdfResources, spellResources],
+  plugins: [sharedPackages, react(), tailwindcss(), versionModule, pdfResources, spellResources],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src"),

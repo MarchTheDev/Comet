@@ -46,6 +46,8 @@ const sharedPackages = {
 
 /** What PDF.js reads by its name while it draws a page: fonts, letter tables, colours and decoders. They are inside the app, so nothing is fetched. */
 const pdfBase = path.join(here, "node_modules/pdfjs-dist"), pdfFolders = ["cmaps", "standard_fonts", "wasm", "iccs"];
+/** Left out: scripts inside a PDF are not run (quickjs), and a PDF can't name the UTF-8 and UTF-32 letter tables (ISO 32000, 9.7.5.2). The decoders without WebAssembly stay: an iPhone in Lockdown Mode has none. */
+const pdfUnused = /^quickjs|QUICKJS$|-UTF(?:8|32)-/;
 const pdfResources = {
   name: "comet-pdf-resources",
   configureServer(server: import("vite").ViteDevServer) {
@@ -56,7 +58,7 @@ const pdfResources = {
     });
   },
   generateBundle(this: import("rollup").PluginContext) {
-    for (const folder of pdfFolders) for (const file of readdirSync(path.join(pdfBase, folder), { withFileTypes: true })) if (file.isFile()) this.emitFile({ type: "asset", fileName: `pdfjs/${folder}/${file.name}`, source: readFileSync(path.join(pdfBase, folder, file.name)) });
+    for (const folder of pdfFolders) for (const file of readdirSync(path.join(pdfBase, folder), { withFileTypes: true })) if (file.isFile() && !pdfUnused.test(file.name)) this.emitFile({ type: "asset", fileName: `pdfjs/${folder}/${file.name}`, source: readFileSync(path.join(pdfBase, folder, file.name)) });
   },
 };
 

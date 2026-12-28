@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, FileText, Film, Music2, Pause, Play } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { pageNumbers, writePages, type NoteMedia } from "../../shared/ts/noteMedia";
 import { AudioPlayer, VideoPlayer } from "./MediaPlayer";
-import { loadPdf, PdfPage } from "./PdfView";
+
+const PdfPage = lazy(() => import("./PdfView").then((module) => ({ default: module.PdfPage })));
 
 interface Props {
   kind: "pdf" | "video" | "audio"; media: NoteMedia; url: string; path: string; vault: string; name: string; editable: boolean;
@@ -21,10 +22,13 @@ export function NoteMediaBlock({ kind, media, url, path, vault, name, editable, 
   useEffect(() => setFolded(media.folded), [media.folded]);
   useEffect(() => {
     if (kind !== "pdf" || !url) return;
-    let active = true;
-    const { document, close } = loadPdf(url);
+    let active = true, close = () => {};
     setPdf(null); setError("");
-    document.then((result) => { if (active) setPdf(result); }, (reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : "Couldn't read this PDF."); });
+    void import("./PdfView").then(({ loadPdf }) => {
+      if (!active) return;
+      const opened = loadPdf(url); close = opened.close;
+      return opened.document.then((result) => { if (active) setPdf(result); });
+    }).catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : "Couldn't read this PDF."); });
     return () => { active = false; close(); };
   }, [kind, url]);
 
@@ -73,7 +77,7 @@ function FittedPage({ pdf, page }: { pdf: PDFDocumentProxy; page: number }) {
     const watch = new ResizeObserver(fit); watch.observe(element);
     return () => { active = false; watch.disconnect(); };
   }, [pdf, page]);
-  return <div ref={host} className="note-media-page">{zoom > 0 && <PdfPage document={pdf} page={page} zoom={zoom} />}</div>;
+  return <div ref={host} className="note-media-page">{zoom > 0 && <Suspense fallback={null}><PdfPage document={pdf} page={page} zoom={zoom} /></Suspense>}</div>;
 }
 
 function PagesField({ written, total, onChange }: { written: string; total: number; onChange: (pages: string) => void }) {

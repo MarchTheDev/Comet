@@ -2001,7 +2001,7 @@ function App() {
           event.preventDefault();
           const hideToTray = settingsRef.current.closeToTray && available && handlersReady;
           if (!hideToTray) { await finishAndQuit(); return; }
-          try { await flushAll(); await windowHandle.hide(); }
+          try { await flushAll(); await invoke("hide_to_tray"); }
           catch { setNotice("Couldn't save your changes or hide the window, so Comet stayed open. Retry before closing."); }
         });
         if (!active) { stopClose(); return; }
@@ -3636,7 +3636,7 @@ function App() {
           <p className="modal-path">{folderOfFile(outsideFile)}</p>
           <div className="modal-actions">
             <button type="button" className="secondary-button" onClick={() => setOutsideFile("")}>Not now</button>
-            <button type="button" className="primary-button" autoFocus onClick={() => { const file = outsideFile; setOutsideFile(""); void (async () => { await activateVault(folderOfFile(file), false); await openFileInWorkspace(file, folderOfFile(file)); })(); }}>Add folder and open</button>
+            <button type="button" className="primary-button" autoFocus onClick={() => { const file = outsideFile; setOutsideFile(""); void (async () => { await activateVault(folderOfFile(file), true); await openFileInWorkspace(file, folderOfFile(file)); })(); }}>Add folder and open</button>
           </div>
         </div>
       </div>}

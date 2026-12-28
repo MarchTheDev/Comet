@@ -1,6 +1,5 @@
+import { lazy, Suspense } from "react";
 import { AudioPlayer, VideoPlayer } from "./MediaPlayer";
-import { EpubView } from "./EpubView";
-import { PdfView } from "./PdfView";
 import { SpreadsheetView } from "./SpreadsheetView";
 import { ArchiveView } from "./ArchiveView";
 import { ExternalLink, File, Globe, Pencil } from "lucide-react";
@@ -9,6 +8,10 @@ import { fileKind, fileKindLabel } from "./utils/fileTypes";
 import { LinkEmbedCard } from "./utils/linkEmbeds";
 import { parseShortcut, videoLink } from "./utils/links";
 import { displayEntryName, fileName } from "./utils/vault";
+
+// Read when the first PDF or book is opened: the two readers are more than half of the app's code.
+const PdfView = lazy(() => import("./PdfView").then((module) => ({ default: module.PdfView })));
+const EpubView = lazy(() => import("./EpubView").then((module) => ({ default: module.EpubView })));
 
 interface MediaViewProps {
   path: string;
@@ -115,11 +118,11 @@ export function MediaView({
           )}
         </div>
       ) : kind === "pdf" && url ? (
-        <PdfView key={url} url={url} sample={sample} onOpenExternal={onOpenExternal} />
+        <Suspense fallback={<span className="pdf-loading">Opening PDF…</span>}><PdfView key={url} url={url} sample={sample} onOpenExternal={onOpenExternal} /></Suspense>
       ) : kind === "spreadsheet" && url ? (
         <SpreadsheetView key={url} url={url} path={path} sample={sample} onOpenExternal={onOpenExternal} />
       ) : kind === "ebook" && url ? (
-        <EpubView key={url} url={url} path={path} sample={sample} onOpenExternal={onOpenExternal} />
+        <Suspense fallback={<span className="pdf-loading">Opening book…</span>}><EpubView key={url} url={url} path={path} sample={sample} onOpenExternal={onOpenExternal} /></Suspense>
       ) : kind === "archive" ? (
         <ArchiveView key={url || path} path={path} url={url} sample={sample} onOpenExternal={onOpenExternal} />
       ) : kind === "image" && url ? (

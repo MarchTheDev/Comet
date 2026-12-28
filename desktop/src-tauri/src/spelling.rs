@@ -23,6 +23,8 @@ pub struct Dictionaries(Mutex<HashMap<String, Option<Arc<Dictionary>>>>);
 impl Dictionaries {
     fn get(&self, languages: &[String], read: impl Fn(&str) -> Option<String>) -> Vec<(String, Arc<Dictionary>)> {
         let mut loaded = self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        // A language that was turned off gives its memory back.
+        loaded.retain(|language, _| languages.contains(language));
         languages
             .iter()
             .filter(|language| LANGUAGES.contains(&language.as_str()))

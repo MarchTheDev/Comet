@@ -556,8 +556,35 @@ fn take_opened_files(state: tauri::State<'_, OpenedFiles>) -> Vec<String> {
     std::mem::take(&mut *waiting)
 }
 
+/// Hidden in the tray, Comet still syncs, but nobody looks at it: the web view may give its memory back.
+/// Windows only, and only where its WebView2 knows how; elsewhere the web view decides by itself.
+#[allow(unused_variables)]
+fn use_less_memory(window: &tauri::WebviewWindow, less: bool) {
+    #[cfg(windows)]
+    let _ = window.with_webview(move |view| {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW as LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL as NORMAL, ICoreWebView2_19,
+        };
+        use windows_core::Interface;
+        unsafe {
+            if let Ok(web) = view.controller().CoreWebView2().and_then(|web| web.cast::<ICoreWebView2_19>()) {
+                let _ = web.SetMemoryUsageTargetLevel(if less { LOW } else { NORMAL });
+            }
+        }
+    });
+}
+
+/// Closing the window with "close to tray" on. The page has saved everything before it asks for this.
+#[tauri::command]
+fn hide_to_tray(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.hide().map_err(|error| error.to_string())?;
+    use_less_memory(&window, true);
+    Ok(())
+}
+
 fn show_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
+        use_less_memory(&window, false);
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
@@ -642,6 +669,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             list_vault,
             tray_available,
+            hide_to_tray,
             take_opened_files,
             update::install_update,
             link_preview::fetch_link_preview,

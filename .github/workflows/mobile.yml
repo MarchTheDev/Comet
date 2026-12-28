@@ -121,7 +121,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+          targets: aarch64-linux-android,armv7-linux-androideabi
 
       - uses: swatinem/rust-cache@v2
         with:
@@ -180,12 +180,14 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
+          # Phones and tablets are all arm. Code for x86_64, which only emulators
+          # run, was a third of the .apk's size.
           # Gradle downloads its plugins from Maven Central, which answers a
           # busy moment with a 429 and no retry of its own. A build refused
           # there is worth building again after a pause; a build that fails
           # three times is a real failure and says so.
           attempt=1
-          until npx tauri android build --apk --ci --target aarch64 armv7 x86_64 2>&1 | tee -a ../mobile-android.log; do
+          until npx tauri android build --apk --ci --target aarch64 armv7 2>&1 | tee -a ../mobile-android.log; do
             if [ "$attempt" -ge 3 ]; then
               echo "::error ::The Android build failed on its third attempt too; the log above says why."
               exit 1

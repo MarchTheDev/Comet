@@ -61,14 +61,16 @@ export function linkForPath({ vault, note, entries = [] }: Where, pasted: string
 
 /** The pictures shown since Comet was opened, by path: one whose file is deleted can still be shown, and put back. */
 const shown = new Map<string, Blob>();
-const KEPT = 60, KEPT_BYTES = 32 * 1024 * 1024;
+/** The most that is kept, of all of them together: they stay in memory. */
+const KEPT_BYTES = 48 * 1024 * 1024;
 async function remember(path: string, url: string): Promise<void> {
   if (shown.has(path)) return;
   try {
     const picture = await (await fetch(url)).blob();
     if (!picture.size || picture.size > KEPT_BYTES) return;
     shown.set(path, picture);
-    if (shown.size > KEPT) shown.delete(shown.keys().next().value!);
+    let bytes = 0;
+    for (const [kept, { size }] of [...shown].reverse()) if ((bytes += size) > KEPT_BYTES) shown.delete(kept);
   } catch { /* It is on screen; only putting it back later is lost. */ }
 }
 

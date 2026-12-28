@@ -1,7 +1,6 @@
 import { AppSelect } from "./AppSelect";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Maximize, Minimize, Music2, Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX } from "lucide-react";
-import { parseWebStream, selectCover } from "music-metadata";
 import { invoke } from "@tauri-apps/api/core";
 import { desktopAvailable } from "./utils/vaultBridge";
 import { downloadCover, readCover, saveCover, validCoverUrl, readCoverAlias, saveCoverAlias, sampleCoverFingerprint, readAudioInfo, saveAudioInfo, type CachedAudioInfo } from "./utils/coverCache";
@@ -89,6 +88,8 @@ function useAudioInfo(url: string, name: string, fingerprint: string | null | un
           }
           if (cached) { show(cached); return; }
         }
+        if (!active) return;
+        const { parseWebStream, selectCover } = await import("music-metadata");
         if (!active) return;
         const response = await fetch(url, { signal: controller.signal });
         if (!response.ok || !response.body) return;

@@ -2458,11 +2458,6 @@ export function Whiteboard({
               </button>
             </span>
           )}
-          {board.items.some((item) => item.id === editing && isMapCard(item)) && (
-            <span className="whiteboard-shape-hint" role="status">
-              <span><kbd>Enter</kbd> new below</span> <span><kbd>Shift Enter</kbd> new inside</span> <span><kbd>Tab</kbd> next</span> <span>Type to rename, drag to move</span>
-            </span>
-          )}
           {pen && (
             <div className="whiteboard-pen-options" role="group" aria-label="Pen settings">
               <ColorMenu color={penColor} label="Pen color" onChange={setPenColor} />

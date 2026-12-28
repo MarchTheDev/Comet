@@ -187,7 +187,6 @@ class MindMapView {
 
   private buildHead(): void {
     const add = press(this.doc, "comet-mindmap-press comet-mindmap-add", "Add a branch to the chosen card, or to the centre", `${PLUS}<span>Branch</span>`, () => this.add(this.chosen() || "0", "into"));
-    const hint = make(this.doc, "span", "comet-mindmap-hint", "<kbd>Enter</kbd> new below <kbd>Shift Enter</kbd> new inside <kbd>Tab</kbd> next · <span></span>");
     const sides = make(this.doc, "div", "comet-mindmap-choice");
     sides.append(...MIND_MAP_SIDES.map((side) => {
       const button = press(this.doc, "comet-mindmap-press", SIDES[side][0], SIDES[side][1], () => { this.side = side; this.glides = true; this.save(true); });
@@ -216,7 +215,7 @@ class MindMapView {
       const text = mindMapFence(writeMapOptions(this.side, this.look, this.root), formatOutline(this.root));
       this.dom.dispatchEvent(new this.doc.defaultView!.CustomEvent(SAVE_MIND_MAP, { bubbles: true, detail: { text, name: this.root.text } }));
     });
-    this.head.append(add, hint, sides, fold, looks, keep, remove);
+    this.head.append(add, sides, fold, looks, keep, remove);
     if (!this.touch) return;
     // A finger writes nothing by being put on a card: that, and taking a branch away, have buttons of their own.
     const rename = press(this.doc, "comet-mindmap-press", "Rename the chosen card", icon('<path d="M4 20l4-1 11-11-3-3L5 16z"/>'), () => this.write(this.chosen() || "0", "all"));
@@ -300,7 +299,7 @@ class MindMapView {
     const words = make(this.doc, "span", "comet-mindmap-text");
     const grow = make(this.doc, "span", "comet-mindmap-grow");
     const fold = press(this.doc, "comet-mindmap-fold", "", "", () => this.fold(id));
-    const more = press(this.doc, "comet-mindmap-more", "Add a branch inside (Shift+Enter)", PLUS, () => this.add(id, "into"));
+    const more = press(this.doc, "comet-mindmap-more", "Add a branch inside", PLUS, () => this.add(id, "into"));
     fold.tabIndex = more.tabIndex = -1;
     grow.append(fold, more);
     dom.append(words, grow);
@@ -371,7 +370,6 @@ class MindMapView {
     for (const button of this.head.querySelectorAll<HTMLElement>("[data-side], [data-look]")) {
       button.setAttribute("aria-pressed", String((button.dataset.side ?? button.dataset.look) === (button.dataset.side ? this.side : this.look)));
     }
-    this.head.querySelector(".comet-mindmap-hint span")!.textContent = this.side === "tree" ? "press to fold or open, twice to rename" : "type to rename, drag to move";
     this.map.setAttribute("aria-label", `Mind map: ${mindMapWords(this.root)}`);
     this.arrange(from ? { from, leaving } : undefined);
   }

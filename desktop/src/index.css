@@ -4615,11 +4615,13 @@ button.whiteboard-file-head { touch-action: none; }
 .comet-mindmap-press:hover { color: var(--text); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .comet-mindmap-press[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent-soft); }
 .comet-mindmap-press:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.comet-mindmap-add { padding: 0 8px 0 5px; }
+.comet-mindmap-add { padding: 0 8px 0 5px; margin-right: auto; }
+/* In a note the map is alone in its box until it is pointed at or worked in. */
+@media (hover: hover) {
+  .comet-mindmap-head { opacity: 0; transition: opacity .15s ease; }
+  :is(.comet-mindmap:is(:hover, :focus-within, .ProseMirror-selectednode), .is-mindmap) .comet-mindmap-head { opacity: 1; }
+}
 .comet-mindmap-choice { display: flex; flex: 0 0 auto; gap: 1px; padding-right: 4px; margin-right: 2px; border-right: 1px solid var(--border); }
-.comet-mindmap-hint { flex: 1 1 0; min-width: 0; overflow: hidden; font-size: calc(11px * var(--interface-text-scale, 1)); white-space: nowrap; text-overflow: ellipsis; opacity: 0; transition: opacity .12s ease; }
-.comet-mindmap:focus-within .comet-mindmap-hint { opacity: 1; }
-.comet-mindmap-hint kbd { margin-left: 5px; padding: 1px 4px; border: 1px solid var(--border); border-radius: var(--radius-xs); background: var(--panel); font: inherit; font-weight: 650; }
 .comet-mindmap-swatch { width: 14px; height: 14px; border: 1.5px solid #8b6fd6; border-radius: var(--radius-xs); }
 .comet-mindmap-swatch.is-color { background: #8b6fd666; }
 .comet-mindmap-swatch.is-plain { border-color: var(--text-muted); }

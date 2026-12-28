@@ -1182,7 +1182,6 @@ body:has(.app:not(.is-wide)) > .comet-trigger-menu { left: 8px !important; right
 .comet-mindmap-card.is-drop { outline: 2px dashed var(--accent); outline-offset: 3px; }
 .comet-mindmap-drop { position: absolute; z-index: 4; height: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; }
 .comet-mindmap-drop[hidden] { display: none; }
-.comet-mindmap-hint { display: none; }
 /* in a note the page scrolls under a finger that is on the map, and every branch can be grown without hovering */
 .note-rich .comet-mindmap-card { touch-action: auto; }
 .comet-mindmap-grow button { opacity: 1; }

@@ -97,7 +97,7 @@
 .whiteboard .is-mindmap .ProseMirror > :not(.comet-mindmap) { display: none; }
 .whiteboard .is-mindmap .comet-mindmap { margin: 0; border: 0; background: none; }
 .whiteboard .is-mindmap .comet-mindmap-map { padding: 0; overflow: visible; cursor: inherit; }
-.whiteboard .is-mindmap .comet-mindmap-hint, .whiteboard .is-mindmap .comet-mindmap-head > button:last-child { display: none; }
+.whiteboard .is-mindmap .comet-mindmap-head > button:last-child { display: none; }
 .whiteboard .is-mindmap { min-width: 470px; }
 .whiteboard .is-mindmap > .whiteboard-title-row { box-sizing: border-box; width: 0; min-width: 100%; }
 .whiteboard .is-mindmap .comet-mindmap-head { position: absolute; z-index: 6; top: -26px; right: 92px; display: none; gap: 1px; padding: 0 6px 0 0; border-right: 1px solid var(--border); pointer-events: auto; }
@@ -105,7 +105,6 @@
 .whiteboard .is-mindmap:has(> .is-deleting) .comet-mindmap-head { display: none; }
 .whiteboard .is-mindmap .comet-mindmap-add span { display: none; }
 .whiteboard .is-mindmap .comet-mindmap-add { padding: 0 5px; }
-.whiteboard-shape-hint kbd { padding: 1px 5px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--panel-soft); color: var(--text-secondary); font: inherit; font-weight: 650; }
 .whiteboard .is-subject .whiteboard-rich-editor { padding: 34px 64px 44px 0; }
 .whiteboard .is-subject:not(.is-editing) .comet-block-handle { display: none; }
 
@@ -177,7 +176,6 @@
 .mindmap-page .comet-mindmap { position: static; margin: 0; border: 0; background: none; }
 .mindmap-page .comet-mindmap-map { position: absolute; top: 0; left: 0; padding: 0; overflow: visible; cursor: inherit; transform: translate(var(--pan-x, 0), var(--pan-y, 0)); }
 .mindmap-page .comet-mindmap-head { position: absolute; z-index: 6; bottom: 16px; left: 50%; width: max-content; max-width: calc(100% - 28px); height: 42px; padding: 0 7px; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--panel-raised); box-shadow: 0 1px 3px #0b1a2414, 0 10px 30px #0b1a241f; transform: translateX(-50%); cursor: default; }
-.mindmap-page .comet-mindmap-hint { position: absolute; bottom: calc(100% + 8px); left: 50%; overflow: visible; transform: translateX(-50%); pointer-events: none; }
 .mindmap-page .comet-mindmap-head > button:last-child, .mindmap-page .comet-mindmap-keep { display: none; }
 .mindmap-page .comet-mindmap-choice:nth-last-child(3) { padding: 0; margin: 0; border: 0; }
 .mindmap-page .whiteboard-toolbar { position: absolute; z-index: 5; }

@@ -9,7 +9,7 @@ embedded in the standalone Windows executable. Windows setup artwork lives in `p
 To regenerate the desktop icons after editing the SVG:
 
 ```sh
-cd web
+cd desktop
 cp ../assets/icon/comet.svg public/comet.svg
 npm run tauri icon ../assets/icon/comet.svg
 cp src-tauri/icons/icon.png ../assets/icon/comet.png

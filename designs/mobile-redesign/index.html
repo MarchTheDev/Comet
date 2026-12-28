@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comet Mobile — three redesign directions</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f1013; color: #e8e9ec; padding: 36px 20px 60px; }
+  header.page { max-width: 1240px; margin: 0 auto 26px; }
+  header.page h1 { font-size: 26px; font-weight: 750; letter-spacing: -.01em; }
+  header.page p { margin-top: 8px; color: #a7abb5; font-size: 14.5px; line-height: 1.55; max-width: 760px; }
+  header.page p strong { color: #e8e9ec; }
+  .row { display: flex; gap: 34px; justify-content: center; flex-wrap: wrap; max-width: 1280px; margin: 0 auto; align-items: flex-start; }
+  .slot { width: 362px; }
+  .caption { margin-top: 16px; background: #17181d; border: 1px solid #26282f; border-radius: 14px; padding: 14px 16px; }
+  .caption h2 { font-size: 16px; }
+  .caption h2 .key { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; background: #26282f; margin-right: 8px; font-size: 13px; }
+  .caption p { margin-top: 7px; color: #a7abb5; font-size: 13px; line-height: 1.55; }
+  .caption ul { margin: 8px 0 0 18px; color: #a7abb5; font-size: 13px; line-height: 1.7; }
+
+  /* ---------- shared phone chrome ---------- */
+  .phone { position: relative; width: 362px; height: 748px; border-radius: 44px; border: 1px solid #33363f; background: #000; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 24px 60px #000a; font-family: var(--font-body); }
+  .statusbar { height: 34px; flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; padding: 6px 22px 0; font-size: 12px; font-weight: 650; color: var(--ink); background: var(--bg); position: relative; z-index: 6; }
+  .statusbar .dots { letter-spacing: 2px; font-size: 10px; }
+  .screenwrap { position: relative; flex: 1 1 auto; background: var(--bg); overflow: hidden; }
+  .screen { position: absolute; inset: 0; overflow: hidden; padding: 14px 20px 20px; opacity: 0; pointer-events: none; transform: translateY(6px); transition: opacity .22s ease, transform .22s ease; color: var(--ink); }
+  .screen.is-active { opacity: 1; pointer-events: auto; transform: none; }
+  .tabbar { flex: 0 0 auto; display: flex; align-items: flex-end; padding: 8px 14px 14px; background: var(--tabbar-bg); border-top: 1px solid var(--line); position: relative; z-index: 6; }
+  .tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; background: none; border: 0; color: var(--muted); font: inherit; font-size: 10.5px; font-weight: 650; cursor: pointer; padding: 2px 0 0; }
+  .tab .glyph { font-size: 19px; line-height: 1; }
+  .tab.is-active { color: var(--accent); }
+  .fab { flex: 0 0 auto; width: 54px; height: 54px; margin: -22px 4px 0; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); font-size: 27px; line-height: 1; font-weight: 350; cursor: pointer; box-shadow: 0 8px 20px #0005; display: grid; place-items: center; }
+  .fab:active { transform: scale(.95); }
+
+  /* sheet */
+  .backdrop { position: absolute; inset: 0; background: #0009; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 8; }
+  .sheet { position: absolute; left: 10px; right: 10px; bottom: 10px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 22px; padding: 10px 12px 16px; z-index: 9; transform: translateY(115%); transition: transform .26s cubic-bezier(.3,.9,.3,1); box-shadow: 0 18px 44px #0008; }
+  .phone.sheet-open .backdrop { opacity: 1; pointer-events: auto; }
+  .phone.sheet-open .sheet { transform: none; }
+  .grabber { width: 38px; height: 4px; border-radius: 2px; background: var(--line); margin: 2px auto 10px; }
+  .sheet h3 { font-family: var(--font-head); font-size: 17px; padding: 0 8px 8px; }
+  .sheet .opt { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 10px; border: 0; border-radius: 14px; background: none; color: var(--ink); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; text-align: left; }
+  .sheet .opt:hover { background: var(--hover); }
+  .sheet .opt small { display: block; font-weight: 450; color: var(--muted); font-size: 12px; margin-top: 1px; }
+  .opt-ic { flex: 0 0 38px; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-size: 17px; }
+  .sheet .where { padding: 10px 10px 0; color: var(--muted); font-size: 12px; }
+
+  /* home / lists */
+  .toprow { display: flex; align-items: center; gap: 10px; }
+  .avatar { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-size: 14px; font-weight: 750; }
+  .toprow .ws { min-width: 0; }
+  .toprow .ws b { display: block; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .toprow .ws span { color: var(--muted); font-size: 12px; }
+  .toprow .spacer { flex: 1; }
+  .iconbtn { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); display: grid; place-items: center; font-size: 15px; cursor: pointer; }
+  h1.greet { font-family: var(--font-head); font-size: 27px; font-weight: var(--head-weight); margin: 18px 0 4px; letter-spacing: -.01em; }
+  .sub { color: var(--muted); font-size: 13.5px; }
+  .search { margin-top: 16px; display: flex; align-items: center; gap: 9px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--pill-radius); padding: 11px 15px; color: var(--muted); font-size: 14px; }
+  .continue-card { margin-top: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--card-radius); padding: 15px 16px; }
+  .continue-card .kick { color: var(--accent); font-size: 11px; font-weight: 750; letter-spacing: .07em; }
+  .continue-card h3 { font-family: var(--font-head); font-size: 18px; font-weight: var(--head-weight); margin-top: 5px; }
+  .continue-card p { color: var(--muted); font-size: 13px; line-height: 1.5; margin-top: 5px; }
+  .continue-card .meta { display: flex; justify-content: space-between; color: var(--muted); font-size: 11.5px; margin-top: 10px; }
+  .secttl { margin: 20px 0 8px; color: var(--muted); font-size: 11.5px; font-weight: 750; letter-spacing: .07em; text-transform: uppercase; }
+  .rowline { display: flex; align-items: center; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+  .rowline:last-child { border-bottom: 0; }
+  .file-ic { flex: 0 0 34px; width: 34px; height: 34px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-size: 15px; }
+  .rowline .grow { flex: 1; min-width: 0; }
+  .rowline b { display: block; font-size: 14.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rowline span { color: var(--muted); font-size: 12px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+  .chev { color: var(--muted); font-size: 16px; }
+
+  /* chips (files) */
+  .chips { display: flex; gap: 7px; margin-top: 14px; }
+  .chip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 12.5px; font-weight: 650; }
+  .chip.is-active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+  /* editor */
+  .ed-top { display: flex; align-items: center; gap: 8px; }
+  .ed-title { flex: 1; text-align: center; font-size: 13px; font-weight: 700; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ed-body { margin-top: 18px; font-size: 15.5px; line-height: 1.62; }
+  .ed-body h2.ed-h { font-family: var(--font-head); font-size: 23px; font-weight: var(--head-weight); margin: 6px 0 8px; }
+  .ed-body h3.ed-h3 { font-family: var(--font-head); font-size: 17px; font-weight: var(--head-weight); margin: 16px 0 6px; }
+  .ed-body p { margin: 7px 0; }
+  .ed-body .ghost { color: var(--muted); opacity: .75; }
+  .ed-body .ghost::after { content: "▏"; color: var(--accent); opacity: .9; }
+  .ed-body .sel { background: var(--accent-soft); border-radius: 4px; padding: 1px 2px; }
+  .ed-body a { color: var(--accent); text-decoration: none; }
+  .todo { display: flex; gap: 9px; align-items: flex-start; margin: 7px 0; }
+  .todo .box { flex: 0 0 auto; width: 19px; height: 19px; margin-top: 2px; border-radius: 6px; border: 1.6px solid var(--muted); display: grid; place-items: center; font-size: 12px; color: var(--accent-ink); }
+  .todo.done .box { background: var(--accent); border-color: var(--accent); }
+  .todo.done span:last-child { color: var(--muted); text-decoration: line-through; }
+  .bubble { position: absolute; left: 50%; transform: translateX(-50%); top: 300px; display: flex; gap: 3px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 5px 8px; box-shadow: 0 10px 26px #0007; z-index: 5; }
+  .bubble button { border: 0; background: none; color: var(--ink); font: inherit; font-size: 13px; font-weight: 700; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; display: grid; place-items: center; }
+  .bubble button.on { background: var(--accent-soft); color: var(--accent); }
+  .bubble .sep { width: 1px; height: 18px; background: var(--line); }
+  .bubble .lnk { color: var(--accent); font-size: 12px; width: auto; padding: 0 8px; border-radius: 999px; }
+
+  /* tools list */
+  .toolrow { display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 2px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+  .toolrow b { display: block; font-size: 15px; font-weight: 650; }
+  .toolrow span { color: var(--muted); font-size: 12.5px; display: block; margin-top: 1px; }
+
+  /* ---------- Design A: Paper ---------- */
+  .d-a { --bg: #f6f1e7; --surface: #fffdf7; --ink: #241d14; --muted: #8d8071; --accent: #bc5a34; --accent-ink: #fff7ee; --accent-soft: #f3e2d4; --line: #e6dac4; --hover: #f1e9d8; --tabbar-bg: #fffdf7; --card-radius: 16px; --pill-radius: 999px; --font-head: Georgia, "Times New Roman", serif; --font-body: Georgia, "Times New Roman", serif; --head-weight: 700; }
+  .d-a .screen .sans { font-family: -apple-system, "Segoe UI", sans-serif; }
+  .d-a h1.greet { font-size: 29px; }
+  .d-a .continue-card { box-shadow: 0 2px 10px #b39b6d26; }
+  .d-a .tabbar { padding-top: 10px; }
+  .d-a .fab { border-radius: 18px; }
+
+  /* ---------- Design B: Slate ---------- */
+  .d-b { --bg: #eceff3; --surface: #ffffff; --ink: #16202c; --muted: #6f7f8f; --accent: #3b6fe0; --accent-ink: #ffffff; --accent-soft: #e2ebfd; --line: #d9e1ea; --hover: #f2f5f9; --tabbar-bg: #eceff3; --card-radius: 20px; --pill-radius: 16px; --font-head: -apple-system, "Segoe UI", Roboto, sans-serif; --font-body: -apple-system, "Segoe UI", Roboto, sans-serif; --head-weight: 750; }
+  .d-b .tabbar { margin: 10px 14px 12px; border: 1px solid var(--line); border-radius: 999px; padding: 8px 10px 10px; box-shadow: 0 12px 30px #8296ad38; background: var(--surface); }
+  .d-b .screen { padding: 16px 18px 20px; }
+  .d-b .continue-card { box-shadow: 0 4px 16px #8296ad26; }
+  .d-b .rowline { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 11px 13px; margin-bottom: 8px; }
+  .d-b .file-ic { border-radius: 12px; }
+  .d-b h1.greet { font-size: 25px; }
+  .d-b .ed-body { font-size: 15px; }
+
+  /* ---------- Design C: Midnight ---------- */
+  .d-c { --bg: #121317; --surface: #1c1f25; --ink: #edeff3; --muted: #98a0ad; --accent: #8a7cf5; --accent-ink: #ffffff; --accent-soft: #8a7cf52b; --line: #2b2f38; --hover: #23262e; --tabbar-bg: #17191e; --card-radius: 14px; --pill-radius: 12px; --font-head: -apple-system, "Segoe UI", Roboto, sans-serif; --font-body: -apple-system, "Segoe UI", Roboto, sans-serif; --head-weight: 720; }
+  .d-c .statusbar { color: var(--ink); }
+  .d-c .continue-card { background: linear-gradient(135deg, #8a7cf533, var(--surface) 55%); }
+  .d-c .ed-body h2.ed-h, .d-c .ed-body h3.ed-h3 { color: var(--accent); }
+  .d-c .file-ic { border-radius: 9px; }
+  .d-c .tabbar { border-top-color: var(--line); }
+</style>
+</head>
+<body>
+<header class="page">
+  <h1>Comet Mobile — three redesign directions</h1>
+  <p>Same app, same features (home, files, editor, canvas, to-dos, subscriptions, calendar, sync) — three different 'suits'. <strong>Tap around inside the phones:</strong> the bottom tabs switch screens, and the big central <strong>+</strong> opens the create sheet. Tell me <strong>A</strong>, <strong>B</strong> or <strong>C</strong> — or what to mix (e.g. “A’s calm, B’s tab bar”). Then we rebuild the real app in that direction, feature-parity included.</p>
+</header>
+<div class="row" id="row"></div>
+
+<script>
+const fileIcon = t => ({"note":"¶","canvas":"◇","todo":"☑","folder":"▱","board":"☑"}[t] || "¶");
+const homeFiles = [
+  ["Kitchen makeover", "canvas", "Canvas · updated yesterday", "◇"],
+  ["Invoices 2026", "note", "Note · Marco · 2 days ago", "¶"],
+  ["Reading list", "todo", "To-do board · 3 open", "☑"],
+];
+const screens = `
+  <section class="screen is-active" data-screen="home">
+    <div class="toprow">
+      <span class="avatar">M</span>
+      <div class="ws"><b>Journal</b><span>Synced · this computer</span></div>
+      <span class="spacer"></span>
+      <button class="iconbtn" aria-hidden="true">⌕</button>
+      <button class="iconbtn" aria-hidden="true">◎</button>
+    </div>
+    <h1 class="greet">Good evening, Marco</h1>
+    <p class="sub">Tuesday 23 December · 3 things due this week</p>
+    <div class="search">⌕ &nbsp;Search notes, canvases…</div>
+    <div class="continue-card">
+      <div class="kick">CONTINUE WRITING</div>
+      <h3>Trip notes — Friuli</h3>
+      <p>Trains to Udine, the little library near the station, and that bakery with the…</p>
+      <div class="meta"><span>Edited 12 min ago</span><span>248 words</span></div>
+    </div>
+    <div class="secttl">Pinned</div>
+    ${homeFiles.map(f => `<div class="rowline"><span class="file-ic">${f[3]}</span><div class="grow"><b>${f[0]}</b><span>${f[2]}</span></div><span class="chev">›</span></div>`).join("")}
+    <div class="secttl">Recent</div>
+    <div class="rowline"><span class="file-ic">¶</span><div class="grow"><b>Books to give away</b><span>Note · yesterday</span></div><span class="chev">›</span></div>
+    <div class="rowline"><span class="file-ic">☑</span><div class="grow"><b>House repairs</b><span>To-do board · Monday</span></div><span class="chev">›</span></div>
+  </section>
+  <section class="screen" data-screen="files">
+    <div class="toprow">
+      <div class="ws"><b style="font-size:19px">Files</b><span>Journal · 24 items</span></div>
+      <span class="spacer"></span>
+      <button class="iconbtn" aria-hidden="true">⤕</button>
+    </div>
+    <div class="chips"><span class="chip is-active">All</span><span class="chip">Notes</span><span class="chip">Canvases</span><span class="chip">To-dos</span></div>
+    <div class="secttl">Folders</div>
+    <div class="rowline"><span class="file-ic">▱</span><div class="grow"><b>Projects</b><span>8 items</span></div><span class="chev">›</span></div>
+    <div class="rowline"><span class="file-ic">▱</span><div class="grow"><b>Reading</b><span>12 items</span></div><span class="chev">›</span></div>
+    <div class="secttl">Today</div>
+    <div class="rowline"><span class="file-ic">¶</span><div class="grow"><b>Trip notes — Friuli</b><span>Note · 248 words · 12 min ago</span></div></div>
+    <div class="rowline"><span class="file-ic">◇</span><div class="grow"><b>Kitchen makeover</b><span>Canvas · 6 cards</span></div></div>
+    <div class="secttl">Earlier</div>
+    <div class="rowline"><span class="file-ic">☑</span><div class="grow"><b>Reading list</b><span>To-do board · 2 of 9 done</span></div></div>
+    <div class="rowline"><span class="file-ic">¶</span><div class="grow"><b>Invoices 2026</b><span>Note · last week</span></div></div>
+  </section>
+  <section class="screen" data-screen="editor">
+    <div class="ed-top">
+      <button class="iconbtn" aria-hidden="true">‹</button>
+      <div class="ed-title">Trip notes — Friuli</div>
+      <button class="iconbtn" aria-hidden="true">•••</button>
+    </div>
+    <div class="ed-body">
+      <h2 class="ed-h">Trip notes — Friuli</h2>
+      <p>The train to Udine leaves at nine. <span class="sel">The little library by the station</span> opens at ten, and Marta said the bakery on Via Gemona still does the good poppy-seed strudel.</p>
+      <h3 class="ed-h3">Packing</h3>
+      <div class="todo"><span class="box">✓</span><span>Tickets and passport</span></div>
+      <div class="todo done"><span class="box">✓</span><span>Charge the camera battery</span></div>
+      <div class="todo"><span class="box"></span><span>Ask about the <a href="#" onclick="return false">photo walk</a> on Saturday</span></div>
+      <p class="ghost">Type / for blocks</p>
+      <p style="color:var(--muted);font-size:12.5px">Saved locally · synced</p>
+    </div>
+    <div class="bubble"><button class="on">B</button><button><i>I</i></button><button><u>U</u></button><span class="sep"></span><button class="lnk">Link</button><button>✎</button></div>
+  </section>
+  <section class="screen" data-screen="tools">
+    <h1 class="greet" style="margin-top:4px">Tools</h1>
+    <p class="sub">The rest of Comet, one tap away</p>
+    <div style="margin-top:14px">
+      <button class="toolrow"><span class="file-ic">▦</span><span class="grow" style="flex:1"><b>Subscriptions</b><span>Next payment: TorBox · 4 Jan</span></span><span class="chev">›</span></button>
+      <button class="toolrow"><span class="file-ic">▦</span><span class="grow" style="flex:1"><b>Calendar</b><span>December 2026</span></span><span class="chev">›</span></button>
+      <button class="toolrow"><span class="file-ic">☑</span><span class="grow" style="flex:1"><b>To-do boards</b><span>Reading list · House repairs</span></span><span class="chev">›</span></button>
+      <button class="toolrow"><span class="file-ic">◎</span><span class="grow" style="flex:1"><b>Sync</b><span>With this computer · just now</span></span><span class="chev">›</span></button>
+      <button class="toolrow"><span class="file-ic">⚙</span><span class="grow" style="flex:1"><b>Settings</b><span>Back button, animations, text size</span></span><span class="chev">›</span></button>
+    </div>
+  </section>`;
+
+const sheet = `
+  <div class="backdrop"></div>
+  <div class="sheet" role="dialog" aria-label="Create">
+    <div class="grabber"></div>
+    <h3>Create in Journal</h3>
+    <button class="opt" data-close><span class="opt-ic">¶</span><span>Note<small>A Markdown page, ready to write</small></span></button>
+    <button class="opt" data-close><span class="opt-ic">◇</span><span>Canvas<small>Cards and shapes on a whiteboard</small></span></button>
+    <button class="opt" data-close><span class="opt-ic">☑</span><span>To-do board<small>A board for a list that gets done</small></span></button>
+    <button class="opt" data-close><span class="opt-ic">▱</span><span>Folder<small>Keep related things together</small></span></button>
+    <div class="where">New things land in the current folder.</div>
+  </div>`;
+
+const tabbar = `
+  <nav class="tabbar">
+    <button class="tab is-active" data-tab="home"><span class="glyph">⌂</span>Home</button>
+    <button class="tab" data-tab="files"><span class="glyph">▤</span>Files</button>
+    <button class="fab" data-create aria-label="Create">+</button>
+    <button class="tab" data-tab="editor"><span class="glyph">✎</span>Write</button>
+    <button class="tab" data-tab="tools"><span class="glyph">▦</span>Tools</button>
+  </nav>`;
+
+const designs = [
+  { cls: "d-a", key: "A", name: "Paper", points: ["Warm paper background, serif display type — a notebook that feels printed.", "Flat bottom bar; the + is a rounded square that lifts the thumb.", "Calmest of the three; best if Comet should feel like a journal, not an app."] },
+  { cls: "d-b", key: "B", name: "Slate", points: ["Cool grey-blue with white cards and soft shadows; the most 'modern app' of the three.", "Floating pill tab bar with a raised centre + button.", "Card rows in Files are the most scannable; filter chips up top."] },
+  { cls: "d-c", key: "C", name: "Midnight", points: ["Dark-first, violet accent, headings picked out in the accent colour.", "Same layout skeleton as B but quieter and denser; easy on the eyes at night.", "If most writing happens in the evening, this is the one."] },
+];
+
+const row = document.getElementById("row");
+for (const d of designs) {
+  const slot = document.createElement("div");
+  slot.className = "slot";
+  slot.innerHTML = `
+    <div class="phone ${d.cls}" data-phone>
+      <div class="statusbar"><span>9:41</span><span class="dots">●●●○</span></div>
+      <div class="screenwrap">${screens}</div>
+      ${sheet}
+      ${tabbar}
+    </div>
+    <div class="caption">
+      <h2><span class="key">${d.key}</span>${d.name}</h2>
+      <ul>${d.points.map(p => `<li>${p}</li>`).join("")}</ul>
+      <p>Reply <strong>${d.key}</strong>, or a mix — then we build it for real.</p>
+    </div>`;
+  row.appendChild(slot);
+}
+
+document.querySelectorAll("[data-phone]").forEach(phone => {
+  const screensEls = phone.querySelectorAll(".screen");
+  const tabs = phone.querySelectorAll("[data-tab]");
+  tabs.forEach(tab => tab.addEventListener("click", () => {
+    tabs.forEach(t => t.classList.toggle("is-active", t === tab));
+    screensEls.forEach(scr => scr.classList.toggle("is-active", scr.dataset.screen === tab.dataset.tab));
+    phone.classList.remove("sheet-open");
+  }));
+  phone.querySelector("[data-create]").addEventListener("click", () => phone.classList.toggle("sheet-open"));
+  phone.querySelector(".backdrop").addEventListener("click", () => phone.classList.remove("sheet-open"));
+  phone.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => {
+    phone.classList.remove("sheet-open");
+    tabs.forEach(t => t.classList.toggle("is-active", t.dataset.tab === "editor"));
+    screensEls.forEach(scr => scr.classList.toggle("is-active", scr.dataset.screen === "editor"));
+  }));
+});
+</script>
+</body>
+</html>

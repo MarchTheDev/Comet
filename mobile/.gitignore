@@ -1,0 +1,7 @@
+node_modules
+dist
+.test-build
+# The Android and Xcode projects are made by `tauri android init` and
+# `tauri ios init`, on the build machine, from what is in src-tauri.
+src-tauri/gen
+src-tauri/target

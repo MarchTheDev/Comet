@@ -1,0 +1,183 @@
+/* The edgeless surface: the whole page is the canvas, and everything else
+   floats over it. Loaded after index.css, whose older rules for a boxed
+   whiteboard it replaces. */
+
+/* ---- The page ---- */
+.workspace-scroll.has-edgeless { padding: 0; overflow: hidden; }
+.edgeless-workspace { height: 100%; }
+.todo-board.whiteboard { height: 100%; padding: 0; border: 0; border-radius: 0; background: var(--panel); box-shadow: none; animation: none; }
+.whiteboard .whiteboard-stage { height: 100%; min-height: 0; border: 0; border-radius: 0; background: var(--panel-soft); cursor: default; scrollbar-width: none; overscroll-behavior: none; }
+.whiteboard .whiteboard-stage::-webkit-scrollbar { display: none; }
+.whiteboard .todo-canvas-size { background-image: radial-gradient(circle, color-mix(in srgb, var(--text-muted) var(--dot-ink), transparent) 1px, transparent 1.4px); background-size: var(--dots) var(--dots); }
+.whiteboard .todo-canvas-inner { position: absolute; }
+.whiteboard > .dialog-error { position: absolute; z-index: 14; top: 62px; left: 50%; margin: 0; transform: translateX(-50%); }
+.whiteboard-stage.is-panning { cursor: grab; }
+.whiteboard-stage.is-panning:active { cursor: grabbing; }
+.whiteboard-stage.is-joining .whiteboard-item { cursor: crosshair; }
+/* With the hand or a drawing tool, a press is for the surface, whatever is under it. */
+.whiteboard-stage:is(.is-panning, .pen-mode) :is(.whiteboard-item, .edgeless-group, .todo-link-hit, .todo-link-controls) { pointer-events: none !important; }
+.whiteboard-stage:is(.is-panning, .pen-mode) .whiteboard-item * { pointer-events: none !important; }
+
+/* ---- The name, and the two views of a note ---- */
+.edgeless-top { position: absolute; z-index: 12; top: 12px; left: 14px; right: 14px; display: flex; justify-content: space-between; gap: 12px; pointer-events: none; }
+.edgeless-pill { display: flex; align-items: center; gap: 6px; min-width: 0; height: 40px; padding: 0 10px 0 5px; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--panel-raised); box-shadow: 0 1px 3px #0b1a240f, 0 4px 14px #0b1a2412; pointer-events: auto; }
+.edgeless-pill.is-end { flex: none; gap: 2px; padding: 0 4px; }
+.edgeless-pill .icon-button { width: 32px; height: 32px; }
+.edgeless-pill h2 { min-width: 0; margin: 0 2px 0 6px; font-size: calc(13px * var(--interface-text-scale, 1)); letter-spacing: -.01em; }
+.edgeless-pill .rename-title { display: block; max-width: min(42vw, 420px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.edgeless-pill .save-indicator { flex: none; }
+.view-switch { display: inline-flex; flex: none; gap: 2px; padding: 2px; border-radius: var(--radius); background: var(--panel-soft); box-shadow: inset 0 0 0 1px var(--border); }
+.view-switch button { display: grid; place-items: center; width: 30px; height: 26px; padding: 0; color: var(--text-muted); border: 0; border-radius: var(--radius); background: transparent; }
+.view-switch button:hover { color: var(--accent-ink); }
+.view-switch button.active { color: var(--accent-ink); background: var(--panel-raised); box-shadow: 0 1px 3px #0b1a2426; }
+.note-topbar-left .view-switch { margin-right: 8px; }
+
+/* ---- The tools ---- */
+.whiteboard-toolbar { left: 0; right: 0; bottom: 16px; display: flex; align-items: flex-end; justify-content: center; width: auto; max-width: none; padding: 0 14px; transform: none; border: 0; background: none; box-shadow: none; backdrop-filter: none; pointer-events: none; container-type: inline-size; }
+.whiteboard-toolbar .whiteboard-dock { flex-wrap: nowrap; border-color: var(--border); border-radius: var(--radius-xl); box-shadow: 0 1px 3px #0b1a2414, 0 10px 30px #0b1a241f; backdrop-filter: none; pointer-events: auto; }
+.whiteboard-toolbar .whiteboard-dock-tools { gap: 2px; padding: 5px 6px; }
+.whiteboard-toolbar .whiteboard-dock-tools button { flex-direction: column; gap: 3px; width: auto; min-width: 50px; min-height: 46px; padding: 5px 6px 4px; border-radius: var(--radius-l); }
+.whiteboard-toolbar .whiteboard-dock-tools .tool-label { position: static; display: block; width: auto; height: auto; overflow: visible; clip-path: none; font-size: calc(9.5px * var(--interface-text-scale, 1)); font-weight: 600; line-height: 1.1; }
+.whiteboard-toolbar .whiteboard-dock button svg { flex: none; }
+.whiteboard-toolbar .whiteboard-dock button.active { box-shadow: none; }
+.whiteboard-toolbar .whiteboard-shape-menu > button > svg:last-child { display: none; }
+.whiteboard-toolbar .whiteboard-tool-sep { height: 28px; margin: 0 4px; align-self: center; }
+.whiteboard-toolbar .whiteboard-dock-view { position: absolute; right: 14px; bottom: 0; border-radius: var(--radius-l); }
+.whiteboard-toolbar .whiteboard-shape-options { top: auto; bottom: calc(100% + 14px); left: 50%; min-width: 0; grid-auto-flow: column; padding: 6px; border-radius: var(--radius-l); transform: translateX(-50%); }
+.whiteboard-toolbar .whiteboard-dock .whiteboard-shape-options button { flex-direction: column; min-width: 62px; font-size: calc(9.5px * var(--interface-text-scale, 1)); }
+.whiteboard-toolbar .whiteboard-pen-options { position: absolute; bottom: calc(100% + 12px); left: 50%; display: flex; align-items: center; gap: 3px; padding: 5px 7px; transform: translateX(-50%); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--panel-raised); box-shadow: 0 1px 3px #0b1a2414, 0 8px 24px #0b1a241f; }
+.whiteboard-toolbar .whiteboard-dock .whiteboard-pen-options > button { display: grid; place-items: center; width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; }
+.whiteboard-toolbar .whiteboard-dock .whiteboard-pen-options > button[aria-pressed="true"] { background: var(--accent-soft); }
+.whiteboard-pen-options i { display: block; border-radius: 50%; }
+.whiteboard-toolbar .whiteboard-shape-hint { position: absolute; bottom: calc(100% + 12px); left: 50%; padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-raised); white-space: nowrap; }
+.whiteboard-toolbar .whiteboard-shape-hint button { display: inline; min-width: 0; min-height: 0; padding: 0 4px; }
+.whiteboard-toolbar .whiteboard-dock-tools :is(.color-menu-trigger, .app-select-trigger) { min-width: 36px; }
+/* Not enough room for both beside each other: the view goes one row up. */
+@container (max-width: 1130px) { .whiteboard-toolbar .whiteboard-dock-view { bottom: 68px; } }
+@container (max-width: 720px) {
+  .whiteboard-toolbar .whiteboard-dock-tools .tool-label { display: none; }
+  .whiteboard-toolbar .whiteboard-dock-tools button { min-width: 36px; min-height: 36px; padding: 5px; }
+  .whiteboard-toolbar .whiteboard-dock-view { bottom: 58px; }
+}
+@container (max-width: 500px) { .whiteboard-toolbar .whiteboard-dock-tools { flex-wrap: wrap; justify-content: center; } .whiteboard-toolbar .whiteboard-dock-view { bottom: 100px; } }
+
+/* ---- Cards ---- */
+.whiteboard .whiteboard-item { --ring: 0 0 #0000; --lift: 0 0 0 1px color-mix(in srgb, var(--item-color) 24%, var(--border)), 0 2px 10px #0b1a2412; border: 0; border-radius: var(--radius-l); background: color-mix(in srgb, var(--item-color) 7%, var(--panel-raised)); box-shadow: var(--ring), var(--lift); cursor: default; }
+.whiteboard .whiteboard-item.whiteboard-shape, .whiteboard .whiteboard-item.is-file-icon { --lift: 0 0 #0000; background: transparent; }
+.whiteboard .whiteboard-item.whiteboard-image { --lift: 0 0 #0000; background: transparent; }
+.whiteboard .whiteboard-item.whiteboard-image > img { padding: 0; border-radius: var(--radius-l); }
+/* The line round a selected card is drawn on the card's own curve. */
+.whiteboard .whiteboard-item:hover { --ring: 0 0 0 calc(1.5px / var(--z)) color-mix(in srgb, var(--accent) 45%, transparent); }
+.whiteboard .whiteboard-item:is(.is-picked, .is-editing, .is-target) { --ring: 0 0 0 calc(2px / var(--z)) var(--accent); }
+.whiteboard .whiteboard-item.is-editing { cursor: text; }
+.whiteboard .whiteboard-item.is-editing > .whiteboard-title-row { cursor: grab; }
+/* As wide as the title, so the rest of the strip is free to drag the card by. */
+.whiteboard .whiteboard-title-row .whiteboard-title-input { width: 0; min-width: 100%; }
+/* Words wait until the card is written in, so a press anywhere on it can move it. */
+.whiteboard .whiteboard-item:not(.is-editing) > :is(.whiteboard-text-body, .shape-content), .whiteboard .whiteboard-item > img { pointer-events: none; }
+.whiteboard .shape-content textarea { position: relative; field-sizing: content; flex: 0 1 auto; width: 82%; max-height: 90%; text-align: center; font-size: calc(13px * var(--interface-text-scale, 1)); }
+.whiteboard .whiteboard-shape:not(.is-editing) .shape-content textarea { overflow: hidden; }
+/* The name of a card is part of it; an unnamed note says so only when it is pointed at. */
+.whiteboard .whiteboard-item:not(.is-picked, .is-editing) .whiteboard-title-input { pointer-events: none; }
+.whiteboard .whiteboard-text:not(:hover, .is-picked, .is-editing) .whiteboard-title-input::placeholder { opacity: 0; }
+.whiteboard .whiteboard-link:not(.is-picked) iframe { pointer-events: none; }
+.whiteboard .whiteboard-link-list { cursor: inherit; }
+.whiteboard .whiteboard-item-content.whiteboard-text-body { padding: 0; }
+.whiteboard .grows .whiteboard-rich-wrap { min-height: 100%; flex: 1; overflow: visible; }
+.whiteboard .grows .whiteboard-rich-editor { overflow: visible; padding: 2px 15px 14px; }
+.whiteboard .grows:not(.is-subject) .ProseMirror { padding-left: 0; }
+.whiteboard .grows:not(.is-subject) .comet-block-handle { display: none; }
+
+/* The note this surface belongs to: a page lying on it. */
+.whiteboard .whiteboard-item.is-subject { --lift: 0 0 0 1px var(--border), 0 4px 24px #0b1a241a; background: var(--panel); }
+
+/* A mind map: its name and its own tools along the top, and the map on a quiet background. */
+.whiteboard .is-mindmap .whiteboard-rich-editor { padding: 0; }
+/* The empty line the editor keeps after a map has no place in a card that is only a map. */
+.whiteboard .is-mindmap .ProseMirror > :not(.comet-mindmap) { display: none; }
+.whiteboard .is-mindmap .comet-mindmap { margin: 0; border: 0; background: none; }
+.whiteboard .is-mindmap .comet-mindmap-map { padding: 0; overflow: visible; cursor: inherit; }
+.whiteboard .is-mindmap .comet-mindmap-head > button:last-child { display: none; }
+.whiteboard .is-mindmap { min-width: 470px; }
+.whiteboard .is-mindmap > .whiteboard-title-row { box-sizing: border-box; width: 0; min-width: 100%; }
+.whiteboard .is-mindmap .comet-mindmap-head { position: absolute; z-index: 6; top: -26px; right: 92px; display: none; gap: 1px; padding: 0 6px 0 0; border-right: 1px solid var(--border); pointer-events: auto; }
+.whiteboard .is-mindmap:is(.is-alone, .is-editing) .comet-mindmap-head { display: flex; }
+.whiteboard .is-mindmap:has(> .is-deleting) .comet-mindmap-head { display: none; }
+.whiteboard .is-mindmap .comet-mindmap-add span { display: none; }
+.whiteboard .is-mindmap .comet-mindmap-add { padding: 0 5px; }
+.whiteboard .is-subject .whiteboard-rich-editor { padding: 34px 64px 44px 0; }
+.whiteboard .is-subject:not(.is-editing) .comet-block-handle { display: none; }
+
+/* ---- What can be done with a card, in the card's own corner ---- */
+.whiteboard .whiteboard-item > .whiteboard-item-header { position: absolute; z-index: 7; top: 5px; right: 6px; bottom: auto; left: auto; display: none; align-items: center; gap: 1px; width: auto; min-width: 0; height: 26px; margin: 0; padding: 0; opacity: 1; pointer-events: auto; border: 0; border-radius: var(--radius); background: none; box-shadow: none; }
+.whiteboard :is(.is-alone, .is-editing) > .whiteboard-item-header, .whiteboard .whiteboard-item > .whiteboard-item-header:focus-within { display: flex; }
+.whiteboard .whiteboard-item > .whiteboard-item-header button { display: grid; place-items: center; flex: none; min-width: 26px; height: 26px; padding: 0 5px; opacity: 1; color: var(--text-secondary); border: 0; border-radius: var(--radius-s); background: transparent; }
+.whiteboard .whiteboard-item > .whiteboard-item-header button:is(:hover, [aria-pressed="true"]) { color: var(--accent-ink); background: var(--accent-soft); }
+.whiteboard .whiteboard-item > .whiteboard-item-header .whiteboard-delete-confirm { color: var(--danger, #c0392b); }
+.whiteboard .whiteboard-item > .is-deleting > :not(.whiteboard-delete-confirm, .whiteboard-delete-confirm + button) { display: none; }
+.whiteboard :is(.is-alone, .is-editing) > .whiteboard-title-row { padding-right: 96px; }
+.whiteboard .is-mindmap:is(.is-alone, .is-editing) > .whiteboard-title-row { padding-right: 375px; }
+/* Over a picture or a shape the buttons need something under them to be read; a box too small for them has them on its edge. */
+.whiteboard :is(.whiteboard-image, .whiteboard-shape, .is-small) > .whiteboard-item-header { background: color-mix(in srgb, var(--panel-raised) 90%, transparent); box-shadow: 0 0 0 1px var(--border); }
+.whiteboard .is-small > .whiteboard-item-header { top: auto; right: auto; bottom: calc(100% + 28px / var(--z)); left: 50%; transform: translateX(-50%) scale(calc(1 / var(--z))); transform-origin: bottom center; }
+
+/* ---- The bar over a group: one size at every zoom ---- */
+.whiteboard .edgeless-bar { position: absolute; z-index: 20; bottom: 100%; left: 50%; top: auto; display: none; align-items: center; gap: 2px; width: max-content; height: 38px; min-width: 0; margin: 0 0 calc(28px / var(--z)); padding: 0 5px; opacity: 1; overflow: visible; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--panel-raised); box-shadow: 0 1px 3px #0b1a2414, 0 8px 24px #0b1a241f; cursor: default; pointer-events: auto; transform-origin: bottom center; transform: translate(calc(-50% + var(--bar-x, 0px)), var(--bar-y, 0px)) scale(calc(1 / var(--z))); }
+.whiteboard .edgeless-group > .edgeless-bar { display: flex; }
+.whiteboard .edgeless-bar button { display: grid; place-items: center; flex: none; min-width: 28px; height: 28px; padding: 0 5px; opacity: 1; color: var(--text-secondary); border: 0; border-radius: var(--radius); background: transparent; }
+.whiteboard .edgeless-bar button:hover, .whiteboard .edgeless-bar button:is(.active, [aria-pressed="true"]) { color: var(--accent-ink); background: var(--accent-soft); }
+.whiteboard .edgeless-bar > span:not(.whiteboard-toolbar-sep) { flex: none; padding: 0 6px; font-size: calc(10px * var(--interface-text-scale, 1)); white-space: nowrap; }
+.edgeless-group { position: absolute; z-index: 1100; border: calc(1.5px / var(--z)) dashed var(--accent); border-radius: var(--radius-l); pointer-events: none; }
+.edgeless-marquee { position: absolute; z-index: 1101; border: calc(1px / var(--z)) solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; }
+
+/* ---- Handles ---- */
+.whiteboard .whiteboard-resize { width: calc(18px / var(--z)); height: calc(18px / var(--z)); margin: 0; }
+.whiteboard .whiteboard-resize.is-nw { top: calc(4px - 9px / var(--z)); left: calc(4px - 9px / var(--z)); }
+.whiteboard .whiteboard-resize.is-ne { top: calc(4px - 9px / var(--z)); right: calc(4px - 9px / var(--z)); }
+.whiteboard .whiteboard-resize.is-sw { bottom: calc(4px - 9px / var(--z)); left: calc(4px - 9px / var(--z)); }
+.whiteboard .whiteboard-resize.is-se { right: calc(4px - 9px / var(--z)); bottom: calc(4px - 9px / var(--z)); }
+.whiteboard .whiteboard-resize::after { inset: 25%; border-radius: 50%; background: var(--panel-raised); box-shadow: 0 0 0 calc(1.5px / var(--z)) var(--accent); }
+/* The grip shows on the corner that is pointed at, so the round corners stay in sight. */
+.whiteboard .whiteboard-item > .whiteboard-resize:not(:hover, :active, :focus-visible)::after { opacity: 0; }
+.whiteboard .is-alone > .whiteboard-resize:is(:hover, :active, :focus-visible)::after { opacity: 1; }
+@media (hover: none) { .whiteboard .whiteboard-item.is-alone > .whiteboard-resize.whiteboard-resize::after { opacity: 1 !important; } }
+.whiteboard .whiteboard-item:not(.is-alone) > .whiteboard-resize:not(:focus-visible) { pointer-events: none; }
+.whiteboard .whiteboard-item:not(.is-alone) > .whiteboard-resize:not(:focus-visible)::after { opacity: 0; }
+/* Where an arrow is drawn from: one still point on each side of the selected card. */
+.edgeless-join { position: absolute; z-index: 4; display: none; width: 22px; height: 22px; margin: -11px; padding: 0; border: 0; background: none; cursor: crosshair; touch-action: none; transform: scale(calc(1 / var(--z))); }
+.edgeless-join::after { position: absolute; inset: 6px; border-radius: 50%; background: var(--accent); opacity: .55; content: ""; transition: inset .12s ease, opacity .12s ease; }
+.edgeless-join:hover::after, .edgeless-join:focus-visible::after { inset: 3px; opacity: 1; }
+.is-alone:not(.is-mindmap.is-editing) > .edgeless-join { display: block; }
+.edgeless-join.is-top { top: calc(-14px / var(--z)); left: 50%; }
+.edgeless-join.is-right { top: 50%; left: calc(100% + 14px / var(--z)); }
+.edgeless-join.is-bottom { top: calc(100% + 14px / var(--z)); left: 50%; }
+.edgeless-join.is-left { top: 50%; left: calc(-14px / var(--z)); }
+
+/* ---- Lines ---- */
+.whiteboard .whiteboard-shape-visual, .whiteboard .whiteboard-shape-preview { overflow: visible; }
+.whiteboard-shape-preview.is-placing { z-index: 1101; }
+.whiteboard-shape-preview.is-placing > *, .edgeless-ghost { stroke: var(--accent); fill: color-mix(in srgb, var(--accent) 10%, transparent); }
+.edgeless-ghost { position: absolute; z-index: 1101; display: grid; place-items: center; color: var(--accent-ink); border: calc(1.5px / var(--z)) dashed var(--accent); border-radius: var(--radius-l); background: color-mix(in srgb, var(--accent) 9%, transparent); font-size: calc(12px / var(--z)); font-weight: 650; pointer-events: none; }
+.whiteboard .todo-link-line { stroke-width: 2; }
+.whiteboard .todo-connections-svg g.selected .todo-link-line { stroke-width: 3; }
+.whiteboard .todo-canvas-empty { top: 50%; left: 50%; justify-items: center; width: max-content; max-width: none; text-align: center; pointer-events: none; }
+
+/* A card that holds text is as tall as its words. */
+.whiteboard .grows > .whiteboard-item-content { flex: 1 0 auto; min-height: 0; overflow: visible; }
+.whiteboard .grows :is(.whiteboard-rich-wrap, .whiteboard-rich-editor) { flex: 1 0 auto; height: auto; max-height: none; min-width: 0; }
+.whiteboard .grows .whiteboard-rich-editor > div, .whiteboard .grows .ProseMirror { min-height: 0; }
+
+/* ---- A mind map file: the map alone, on the same kind of page ---- */
+.mindmap-page { position: relative; height: 100%; background: var(--panel-soft); }
+/* `clip` and not `hidden`: a hidden box can still be scrolled by the focus moving about in it. */
+.mindmap-page-stage { position: absolute; inset: 0; overflow: clip; cursor: grab; touch-action: none; }
+.mindmap-page-stage.is-panning, .mindmap-page-stage.is-panning * { cursor: grabbing; }
+.mindmap-page-editor { height: 100%; outline: 0; }
+.mindmap-page .comet-mindmap { position: static; margin: 0; border: 0; background: none; }
+.mindmap-page .comet-mindmap-map { position: absolute; top: 0; left: 0; padding: 0; overflow: visible; cursor: inherit; transform: translate(var(--pan-x, 0), var(--pan-y, 0)); }
+.mindmap-page .comet-mindmap-head { position: absolute; z-index: 6; bottom: 16px; left: 50%; width: max-content; max-width: calc(100% - 28px); height: 42px; padding: 0 7px; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--panel-raised); box-shadow: 0 1px 3px #0b1a2414, 0 10px 30px #0b1a241f; transform: translateX(-50%); cursor: default; }
+.mindmap-page .comet-mindmap-head > button:last-child, .mindmap-page .comet-mindmap-keep { display: none; }
+.mindmap-page .comet-mindmap-choice:nth-last-child(3) { padding: 0; margin: 0; border: 0; }
+.mindmap-page .whiteboard-toolbar { position: absolute; z-index: 5; }
+.comet-root.has-title-bar .mindmap-page.is-full-screen > .edgeless-top { top: 42px; }
+@media (max-width: 1100px) { .mindmap-page .whiteboard-dock-view { bottom: 58px; } }

@@ -427,7 +427,7 @@ console.log('\na tablet: the settings');
 {
   const app = await start({ wide: true });
   await app.part('Settings');
-  check('settings say which version this is and where the files are', app.title().join() === 'Settings' && /Comet Mobile \d+\.\d+\.\d+/.test(app.text()) && app.text().includes('Where your files are'));
+  check('settings say which version this is and where the files are', app.title().join() === 'Settings' && /Comet Mobile \d+\.\d+/.test(app.text()) && app.text().includes('Where your files are'));
   const kept = () => JSON.parse(app.window.localStorage.getItem('comet-mobile:settings'));
   check('every theme of the desktop app is offered', app.all('.theme .theme-name').map((name) => name.firstChild.textContent).join() === 'Like the system,Light,Dark,Emerald,Rubellite,Navy,Light (coral),Blue,Sakura,Matcha,Ember,Gothic,Frog,Nightjar,Onyx');
   await app.tap('Dark', '[role=radio]');

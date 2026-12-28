@@ -11,7 +11,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
  * names the files of a mobile release. It has nothing to do with the desktop
  * app's version in desktop/VERSION.
  */
-const VERSION = process.env.COMET_MOBILE_VERSION?.trim() || readFileSync(path.resolve(here, "VERSION"), "utf8").trim();
+const VERSION = process.env.COMET_MOBILE_VERSION?.trim() || readFileSync(path.resolve(here, "VERSION"), "utf8").trim().replace(/^(\d+\.\d+)\.0$/, "$1");
 
 const versionModule = {
   name: "comet-mobile-version",

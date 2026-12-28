@@ -5,7 +5,7 @@ description: >-
 
 inputs:
   version:
-    description: The version of Comet Mobile, as mobile/VERSION holds it.
+    description: The version of Comet Mobile as it is shown, such as 1.0.
     required: true
   artifact-name:
     description: The artifact this build uploads under.
@@ -102,17 +102,22 @@ runs:
             with open(sys.argv[1], "r+b") as file:
                 file.truncate(at + 22 + comment)
         PY
-        if ! unzip -tq "$out"; then
-          echo "::error ::The .ipa is damaged: it can't be extracted."
-          exit 1
-        fi
-        # What is inside, for reading without downloading it.
         plist="$(unzip -Z1 "$out" | grep -E '^Payload/[^/]+\.app/Info\.plist$' | head -1)"
         if [ -z "$plist" ]; then
           echo "::error ::The .ipa has no Payload/<app>/Info.plist, so it is not an app an iPhone could take."
           unzip -Z1 "$out" | head -20 | sed -E 's/^/::error ::/'
           exit 1
         fi
+        # The version an iPhone shows, written as the release is. Nothing is
+        # signed yet, so the file can be changed inside the .ipa.
+        whole="$(cd ../mobile-out && pwd)/Comet-Mobile-${VERSION}.ipa"
+        edit="$(mktemp -d)"
+        (cd "$edit" && unzip -q "$whole" "$plist" && /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$plist" && zip -q "$whole" "$plist")
+        if ! unzip -tq "$out"; then
+          echo "::error ::The .ipa is damaged: it can't be extracted."
+          exit 1
+        fi
+        # What is inside, for reading without downloading it.
         unzip -p "$out" "$plist" > "$RUNNER_TEMP/Info.plist"
         for key in CFBundleIdentifier CFBundleShortVersionString MinimumOSVersion NSLocalNetworkUsageDescription UIFileSharingEnabled LSSupportsOpeningDocumentsInPlace; do
           echo "::notice title=iOS::$key = $(/usr/libexec/PlistBuddy -c "Print :$key" "$RUNNER_TEMP/Info.plist" 2>/dev/null || echo 'not set')"

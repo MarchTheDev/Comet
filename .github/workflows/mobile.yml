@@ -76,6 +76,10 @@ jobs:
               exit 1
             fi
           done
+          # What people read: a version ending in .0 is written without it (1.0.0
+          # is 1.0). The files that name it keep all three, as Cargo and Tauri
+          # want them.
+          if [[ "$version" =~ ^([0-9]+\.[0-9]+)\.0$ ]]; then version="${BASH_REMATCH[1]}"; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "::notice title=Comet Mobile::version $version"
 
@@ -167,6 +171,9 @@ jobs:
           sed -i -E 's/^(\s*)targetSdk = [0-9]+/\1targetSdk = 36/' app/build.gradle.kts
           grep -E '^\s*(compileSdk|targetSdk|minSdk) = ' app/build.gradle.kts | sed -E 's/^\s*/::notice title=Android::/'
           grep -q 'android.permission.INTERNET' app/src/main/AndroidManifest.xml
+          # The version Android shows for the app, written as the release is.
+          grep -qE '^\s*versionName = ' app/build.gradle.kts
+          sed -i -E "s/^(\s*)versionName = .*/\1versionName = \"$VERSION\"/" app/build.gradle.kts
 
       - name: Build
         working-directory: mobile

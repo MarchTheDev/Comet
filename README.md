@@ -156,8 +156,9 @@ button at the top left, for the workspace, laid out like the sidebar of the
 desktop app: search and +, every part of the app, then favorites, tags and
 all the files as a tree, each kind in its colour and in the order it has on the
 computer. Hold a file and pull it to put it elsewhere, into a folder
-included. A folder is chosen in a window of them, both to move something and to say where a new file
-goes. Going back from a file brings the drawer over it, and closing the drawer shows home. Swipe left in a note for its outline
+included. A folder is chosen in a window of them, in the sidebar's order and with the files in each, both to move something and to say where a new file
+goes. Going back from a file brings the drawer over it, with the file
+still open behind. Swipe left in a note for its outline
 and the links to it and from it, or press the button at the top right. A sheet
 can be pulled down to put it away. A swipe that begins at the left edge goes back,
 and a page below another, like an article, also has a button for it at its top

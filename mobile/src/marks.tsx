@@ -5,8 +5,11 @@ import type { Records } from "../../shared/ts/portable";
 import { useApp } from "./App";
 import type { Entry } from "./device";
 import { Icon, More as Art } from "./icons";
-import { marksOf, readOrganization, saveOrganization, tagsIn, withMarks, type Tag } from "./organization";
-import { isTemplate, isWithin, nameOf, nameProblem, parentOf } from "./paths";
+import { treeRows } from "./graph";
+import { markedIn, marksOf, ordersIn, readOrganization, saveOrganization, tagsIn, withMarks, type Tag } from "./organization";
+import { isTemplate, isWithin, nameOf, nameProblem, parentOf, shownTitle } from "./paths";
+import { sortedByChange } from "./Sidebar";
+import { fileIcon } from "./Tabs";
 import { ChoiceSheet, ConfirmSheet, Empty, NameSheet, Sheet, type Choice } from "./ui";
 
 /** The favorites, pins and tags of a workspace, and how to change the marks of one file or folder. */
@@ -91,25 +94,26 @@ export function RenameSheet({ workspace, entry, onClose, through = (change) => c
  */
 export function FolderPicker({ workspace, title, action, initial, taken, onPick, onClose }: { workspace: string; title: string; action: string; initial: string; taken?: (folder: string) => boolean; onPick: (folder: string) => void; onClose: () => void }) {
   const app = useApp();
-  const folders = (useEntries(workspace) ?? []).filter((item) => item.dir).map((item) => item.path);
+  const entries = useEntries(workspace) ?? [];
+  const { records } = useMarks(workspace);
   const [chosen, setChosen] = useState(initial);
   const [open, setOpen] = useState<ReadonlySet<string>>(() => { const set = new Set<string>(); for (let folder = initial; folder; folder = parentOf(folder)) set.add(folder); return set; });
   const [naming, setNaming] = useState(false);
-  const inside = (parent: string) => folders.filter((folder) => parentOf(folder) === parent).sort((a, b) => nameOf(a).localeCompare(nameOf(b), undefined, { numeric: true, sensitivity: "base" }));
-  const branch = (folder: string, depth: number): ReactNode => {
-    const below = inside(folder), shut = taken?.(folder) ?? false, isOpen = !folder || open.has(folder);
-    return (
-      <div key={folder} role="none">
-        <div className={folder === chosen ? "folder-row is-on" : "folder-row"} style={{ paddingLeft: depth * 18 }}>
-          {folder && below.length ? <button type="button" className={isOpen ? "folder-fold is-open" : "folder-fold"} aria-label={`${isOpen ? "Close" : "Open"} ${nameOf(folder)}`} onClick={() => setOpen((before) => { const next = new Set(before); if (!next.delete(folder)) next.add(folder); return next; })}>{Icon.chevron()}</button> : <span className="folder-fold" />}
-          <button type="button" role="treeitem" aria-selected={folder === chosen} className="folder-name" disabled={shut} onClick={() => setChosen(folder)}>
-            <span className="kind kind-folder">{folder ? Icon.folder() : Icon.workspace()}</span><span>{folder ? nameOf(folder) : workspace}</span>
-          </button>
-        </div>
-        {isOpen ? below.map((child) => branch(child, depth + 1)) : null}
-      </div>
-    );
+  // The same order as the sidebar's list: pins, then by hand or by last change.
+  const rows = treeRows(entries, open, new Set(markedIn(records).filter((item) => item.marks.pinned).map((item) => item.path)), sortedByChange(), ordersIn(records));
+  /** A tap on a folder chooses it (where that can be) and opens it, or shuts it when it was chosen already. */
+  const pick = (folder: string) => {
+    const can = !taken?.(folder);
+    if (can) setChosen(folder);
+    if (folder) setOpen((before) => { const next = new Set(before); if (!next.delete(folder)) next.add(folder); else if (can && folder !== chosen) next.add(folder); return next; });
   };
+  const folderRow = (folder: string, depth: number, isOpen: boolean) => (
+    <button key={folder} type="button" role="treeitem" aria-selected={folder === chosen} aria-expanded={folder ? isOpen : undefined} aria-disabled={taken?.(folder) || undefined}
+      className={folder === chosen ? "folder-row folder-name is-on" : "folder-row folder-name"} style={{ paddingLeft: depth * 18 }} onClick={() => pick(folder)}>
+      <span className={isOpen && folder ? "folder-fold is-open" : "folder-fold"}>{folder ? Icon.chevron() : null}</span>
+      <span className="kind kind-folder">{folder ? Icon.folder() : Icon.workspace()}</span><span>{folder ? nameOf(folder) : workspace}</span>
+    </button>
+  );
   if (naming) {
     return (
       <NameSheet title="New folder" label={`In ${chosen ? nameOf(chosen) : workspace}`} action="Create" initial="New folder" check={nameProblem} onClose={() => setNaming(false)}
@@ -118,14 +122,20 @@ export function FolderPicker({ workspace, title, action, initial, taken, onPick,
           if (there.some((other) => other.toLowerCase() === name.toLowerCase())) throw new Error("There is already something with that name here.");
           const made = chosen ? `${chosen}/${name}` : name;
           await app.device.createFolder(workspace, made); app.device.poke(workspace); app.filesChanged();
-          setOpen((before) => new Set(before).add(chosen)); setChosen(made);
+          setOpen((before) => { const next = new Set(before); for (let folder = chosen; folder; folder = parentOf(folder)) next.add(folder); return next; }); setChosen(made);
         }} />
     );
   }
   return (
     <Sheet title={title} onClose={onClose}>
       <div className="folder-window">
-        <div className="folder-tree" role="tree" aria-label="Folders">{branch("", 0)}</div>
+        <div className="folder-tree" role="tree" aria-label="Folders">
+          {folderRow("", 0, true)}
+          {rows.map(({ entry, depth, open: isOpen }) => entry.dir ? folderRow(entry.path, depth + 1, isOpen) : (
+            // What is in there already, to know the folder by. Not a thing to choose.
+            <div key={entry.path} className="folder-row folder-file" style={{ paddingLeft: (depth + 1) * 18 }}><span className="folder-fold" />{fileIcon(entry.path)}<span>{shownTitle(entry.path)}</span></div>
+          ))}
+        </div>
         <p className="hint">{chosen ? chosen.split("/").join(" › ") : `${workspace}, at the top`}</p>
         <div className="form-actions">
           <button type="button" className="button" onClick={() => setNaming(true)}>New folder</button>

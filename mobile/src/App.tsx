@@ -219,28 +219,15 @@ export function App({ device }: { device: Device }) {
   const closed = useRef<Route[]>([]);
   const shut = useCallback((index: number) => { const gone = navRef.current.tabs[index]; if (gone) closed.current = [...closed.current.slice(-19), gone.route]; stepForward(closeTab(navRef.current, index)); }, [stepForward]);
   const showDrawer = useCallback(() => { if (wideRef.current) stand("left", true); else setPanel("left"); }, [stand, setPanel]);
-  /** The file goes for home once the drawer is in over it, so home is not seen arriving: it is there when the drawer is closed. */
-  const putAway = useCallback(() => {
-    const from = navRef.current;
-    window.setTimeout(() => {
-      // Something else was opened meanwhile, from the drawer: that stays.
-      if (navRef.current !== from) return;
-      const next = opened(from, { kind: "home" }), drawn = panelRef.current;
-      still.current = true; goTo(next);
-      // The drawer's step of the history stays the last one, with home under it.
-      if (drawn) window.history.replaceState({ at: next.at }, "");
-      else window.history.pushState({ at: next.at }, "");
-      if (drawn) window.history.pushState({ at: next.at, panel: drawn }, "");
-    }, wideRef.current ? 0 : 360);
-  }, [goTo]);
   const goUp = useCallback(() => {
     const { trail, at } = navRef.current, to = backFrom(navRef.current);
     if (!to) return;
-    if (isPlainFile(here(navRef.current))) { showDrawer(); putAway(); return; }
+    // Back from a file brings the drawer over it: the file stays open.
+    if (isPlainFile(here(navRef.current))) { showDrawer(); return; }
     if (at > 0 && same(trail[at - 1].route, to)) { window.history.back(); return; }
     backwards.current = true;
     open(to);
-  }, [open, showDrawer, putAway]);
+  }, [open, showDrawer]);
   useEffect(() => {
     window.history.replaceState({ at: 0 }, "");
     const onPop = (event: PopStateEvent) => {
@@ -251,7 +238,7 @@ export function App({ device }: { device: Device }) {
       // The system's way back off a file does the same as the app's own.
       if (at < navRef.current.at && !panelRef.current && !state?.panel && isPlainFile(here(navRef.current))) {
         window.history.pushState({ at: navRef.current.at }, "");
-        showDrawer(); putAway();
+        showDrawer();
         return;
       }
       putPanel(wideRef.current ? null : state?.panel ?? null);
@@ -259,7 +246,7 @@ export function App({ device }: { device: Device }) {
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, [goTo, putPanel, showDrawer, putAway]);
+  }, [goTo, putPanel, showDrawer]);
   /** Leave every place that no longer exists, and take as many steps back in the history as places were left. */
   const leave = useCallback((gone: (route: Route) => boolean) => {
     const before = navRef.current, next = without(before, gone);
@@ -358,7 +345,7 @@ export function App({ device }: { device: Device }) {
   const count = useHold(() => setSheet("tab"), () => setSheet("tabs"));
   /** The page before this one is seen under it while it is pulled away. */
   const [under, setUnder] = useState(false);
-  useDrawers(frame, { wide, shown, right: noted, put: setPanel, stand, back: back !== null && !isPlainFile(route), away: isPlainFile(route) ? putAway : undefined, peek: setUnder, goBack: () => { still.current = true; goUp(); } });
+  useDrawers(frame, { wide, shown, right: noted, put: setPanel, stand, back: back !== null && !isPlainFile(route), file: isPlainFile(route), peek: setUnder, goBack: () => { still.current = true; goUp(); } });
 
   // A tablet with a keyboard is worked like a computer.
   useEffect(() => {

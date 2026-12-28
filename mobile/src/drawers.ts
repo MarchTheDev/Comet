@@ -13,7 +13,7 @@ import { feel, leaveBehind } from "./motion";
 import { moves } from "./settings";
 
 export type Side = "left" | "right";
-interface Drawers { wide: boolean; shown: Record<Side, boolean>; /** There is something to show at the right. */ right: boolean; /** On a phone: pull this one in, or put away the one that is. */ put(side: Side | null): void; /** On a tablet: stand it beside the page, or away. */ stand(side: Side, on: boolean): void; /** There is a page to go back to. */ back: boolean; /** Have it seen under this one, or no longer. */ peek(on: boolean): void; goBack(): void; /** A file is open: a swipe from the left edge that brings the drawer is the way back off it. */ away?(): void }
+interface Drawers { wide: boolean; shown: Record<Side, boolean>; /** There is something to show at the right. */ right: boolean; /** On a phone: pull this one in, or put away the one that is. */ put(side: Side | null): void; /** On a tablet: stand it beside the page, or away. */ stand(side: Side, on: boolean): void; /** There is a page to go back to. */ back: boolean; /** Have it seen under this one, or no longer. */ peek(on: boolean): void; goBack(): void; /** A file is open: a swipe from its left edge brings the drawer, over the writing too. */ file: boolean }
 /** A finger that goes down this near to the edge means to go back. */
 const EDGE = 28;
 
@@ -39,18 +39,18 @@ export function useDrawers(frame: RefObject<HTMLElement | null>, drawers: Drawer
     const app = frame.current;
     if (!app) return;
     let resting = 0, leaving = 0;
-    let held: { x: number; y: number; from: number; back: boolean; edge: boolean; going: boolean; trail: Array<{ x: number; t: number }> } | null = null;
+    let held: { x: number; y: number; from: number; back: boolean; going: boolean; trail: Array<{ x: number; t: number }> } | null = null;
     const start = (event: TouchEvent) => {
       const touch = event.touches[0];
       held = null;
       if (leaving || event.touches.length !== 1 || !(event.target instanceof Element)) return;
       const { wide, shown } = now.current;
       const back = !wide && now.current.back && !shown.left && !shown.right && touch.clientX <= EDGE && !event.target.closest(".dock, .tabs-view, .over, .sheet-back");
-      const edge = !wide && !!now.current.away && !shown.left && !shown.right && touch.clientX <= EDGE && !event.target.closest(".dock, .tabs-view, .over, .sheet-back");
+      const edge = !wide && now.current.file && !shown.left && !shown.right && touch.clientX <= EDGE && !event.target.closest(".dock, .tabs-view, .over, .sheet-back");
       if ((!back && !edge && hasItsOwn(event.target, app)) || !(window.getSelection()?.isCollapsed ?? true)) return;
       const stage = app.querySelector(".stage");
       const moved = !now.current.wide && stage && typeof DOMMatrixReadOnly !== "undefined" ? new DOMMatrixReadOnly(getComputedStyle(stage).transform).m41 : 0;
-      held = { x: touch.clientX, y: touch.clientY, from: moved, back, edge, going: false, trail: [{ x: touch.clientX, t: event.timeStamp }] };
+      held = { x: touch.clientX, y: touch.clientY, from: moved, back, going: false, trail: [{ x: touch.clientX, t: event.timeStamp }] };
     };
     const move = (event: TouchEvent) => {
       if (!held) return;
@@ -121,7 +121,6 @@ export function useDrawers(frame: RefObject<HTMLElement | null>, drawers: Drawer
       const to = rest > 0 ? "left" : rest < 0 ? "right" : null;
       if (to !== (shown.left ? "left" : shown.right ? "right" : null)) feel("tick");
       put(to);
-      if (was.edge && to === "left") now.current.away?.();
     };
     app.addEventListener("touchstart", start, { passive: true });
     app.addEventListener("touchmove", move, { passive: false });

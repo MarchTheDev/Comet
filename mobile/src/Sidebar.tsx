@@ -17,6 +17,8 @@ import { fileIcon } from "./Tabs";
 import { ChoiceSheet, IconButton, NewSheet, useHold } from "./ui";
 
 const SORT = "comet-mobile:latest-first";
+/** Whether the files are listed by last change, as the person last had it. */
+export const sortedByChange = () => { try { return localStorage.getItem(SORT) === "1"; } catch { return false; } };
 export type Drop = "before" | "after" | "into";
 /**
  * A line that is held comes loose: pulled, it goes where it is let go (before or after a line, into a folder, or to
@@ -103,7 +105,7 @@ export function Sidebar() {
   const marks = useMarks(workspace);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [openTags, setOpenTags] = useState<ReadonlySet<string>>(new Set());
-  const [latestFirst, setLatestFirst] = useState(() => { try { return localStorage.getItem(SORT) === "1"; } catch { return false; } });
+  const [latestFirst, setLatestFirst] = useState(sortedByChange);
   const [sheet, setSheet] = useState<{ kind: "new"; folder: string } | { kind: "more"; path: string; dir: boolean } | { kind: "workspace" } | { kind: "icon" } | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const here = route.kind === "file" && route.workspace === workspace ? route.path : "";

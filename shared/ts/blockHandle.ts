@@ -28,9 +28,10 @@
  */
 import { Extension } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { NodeSelection, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { blockIcon, iconForLabel } from "./blockIcons";
+import { indentLines } from "./noteIndent";
 
 const blockHandleKey = new PluginKey("cometBlockHandle");
 
@@ -263,7 +264,13 @@ interface MenuEntry {
   run?: BlockAction;
 }
 
-function menuFor(block: TopBlock): MenuEntry[] {
+/** The step for the whole block, or null when it can't be taken. */
+function indentBlock(view: EditorView, block: TopBlock, way: 1 | -1): Transaction | null {
+  const { state } = view;
+  return indentLines(state.apply(state.tr.setSelection(NodeSelection.create(state.doc, block.from))), way);
+}
+
+function menuFor(view: EditorView, block: TopBlock): MenuEntry[] {
   const name = block.node.type.name;
   const isText = block.node.isTextblock && name !== "codeBlock";
   const isPlain = name === "paragraph";
@@ -287,6 +294,10 @@ function menuFor(block: TopBlock): MenuEntry[] {
   entries.push({ label: "Actions", heading: true });
   entries.push({ label: "Move up", run: moveBlock(-1) });
   entries.push({ label: "Move down", run: moveBlock(1) });
+  // The same step as Tab and Shift+Tab, for the block as a whole.
+  for (const [label, way] of [["Indent", 1], ["Outdent", -1]] as const) {
+    if (indentBlock(view, block, way)) entries.push({ label, run: (on, fresh) => { const tr = indentBlock(on, fresh, way); if (tr) on.dispatch(tr); on.focus(); } });
+  }
   entries.push({ label: "Copy text", run: copyBlock });
   entries.push({ label: "Duplicate block", run: duplicateBlock });
   entries.push({ label: "Delete block", danger: true, run: deleteBlock });
@@ -555,7 +566,7 @@ class BlockHandleView {
     const menu = doc.createElement("div");
     menu.className = "comet-block-menu";
     menu.setAttribute("role", "menu");
-    for (const entry of menuFor(block)) {
+    for (const entry of menuFor(this.view, block)) {
       if (entry.heading) {
         const head = doc.createElement("div");
         head.className = "comet-block-menu-heading";

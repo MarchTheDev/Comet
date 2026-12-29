@@ -7,6 +7,7 @@ import type { Editor } from "@tiptap/core";
 import { Fragment, type Node as DocNode, type ResolvedPos } from "@tiptap/pm/model";
 import { Selection, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
+import { indentSelection } from "../../shared/ts/noteIndent";
 
 export type Direction = "up" | "down" | "left" | "right";
 const ITEMS = new Set(["listItem", "taskItem"]);
@@ -120,10 +121,10 @@ export function moveUnit(state: EditorState, way: -1 | 1): Transaction | null {
   return $head.node(box).type.name === "blockquote" ? past(box - 1, $head.index(box - 1), [leaving, remains], 0) : null;
 }
 
-/** One step in or out; an item of a list goes under the one above it, or out from it. */
+/** One step in or out, the way Tab does it. */
 export function indent(editor: Editor, way: -1 | 1): void {
-  const chain = editor.chain().focus(), item = editor.isActive("taskItem") ? "taskItem" : "listItem";
-  if (way > 0) chain.sinkListItem(item).run(); else chain.liftListItem(item).run();
+  editor.commands.focus();
+  indentSelection(editor, way);
 }
 
 /** Copied here last, for when the clipboard may not be read, and so that a block is pasted as the block it was. */

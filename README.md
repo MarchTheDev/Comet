@@ -61,6 +61,12 @@ second view rather than a second file, so it is kept in the workspace's own
 Its ⋯ menu saves a copy as an ordinary `.edgeless` file, and the note keeps
 its own.
 
+**Moving lines in and out:** `Tab` puts a line, a list or a code block one
+step under what stands above it, and `Shift + Tab` or `Backspace` at its start
+brings it back. In a code block `Tab` moves the code, unless the caret is at
+its very start. In the file a step is only spaces, so other apps read the
+note as before.
+
 **Several at once:** Tabs for files and folders (middle click, or `Ctrl/Cmd + T`)
 and a split view with a second file beside the one you are in, both open for
 writing. A long note has an outline of its headings and find and replace
@@ -328,6 +334,7 @@ shared/                    what both apps are built from
   ts/organization.ts       how tags, pins and favorites are written down
   ts/lanSync.ts            what a window knows about the sync
   ts/noteExtensions.ts     the editor of a note: what both apps understand in one
+  ts/noteIndent.ts         Tab, and where Backspace stops
   ts/richText.ts           sizes, colours and highlight of a note's text
   ts/noteMedia.ts          pictures, PDFs, video and music in a note
   ts/mindMap.ts            what a mind map is, and its file

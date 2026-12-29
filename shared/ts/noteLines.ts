@@ -31,14 +31,14 @@ const isList = (node: ProseMirrorNode | null | undefined) => isItem(node?.firstC
 /**
  * Give the lines from `from` to `to` a block of their own, and say where the
  * two places are afterwards. With `each`, every line gets one. Empty lines
- * just above become empty blocks, so the space left there stays. The lines of
- * a list item are left alone: an item starts with a paragraph, whatever it is.
+ * just above become empty blocks, so the space left there stays. The first
+ * lines of a list item are left alone: an item starts with a paragraph, whatever it is.
  */
 export function isolateLines(tr: Transaction, from: number, to: number, each = false): { from: number; to: number } {
   const cuts: { pos: number; side: 1 | -1 }[] = [];
-  tr.doc.nodesBetween(from, to, (node, pos, parent) => {
+  tr.doc.nodesBetween(from, to, (node, pos, parent, index) => {
     if (!node.isTextblock) return true;
-    if (node.type.spec.code || isItem(parent)) return false;
+    if (node.type.spec.code || (isItem(parent) && !index)) return false;
     const breaks: number[] = [];
     node.forEach((child, offset) => { if (isBreak(child)) breaks.push(pos + 1 + offset); });
     const above = breaks.filter((at) => at < from);

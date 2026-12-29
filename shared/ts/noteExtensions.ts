@@ -11,12 +11,14 @@ import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/s
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { canJoin } from "@tiptap/pm/transform";
 import { CometBlockHandle } from "./blockHandle";
+import { CometIndent, guardLines, readIndent, writeIndent } from "./noteIndent";
 import { CometNoteLines, isolateLines, lineMarker } from "./noteLines";
 
 const CODE_FENCE_LINE = /^(?:```|~~~)([a-z0-9_+-]*)?[\s\n]$/i;
 const CODE_FENCE_ENTER = /^(?:```|~~~)([a-z0-9_+-]*)?$/i;
 const BULLET_LINE = /^([-+*])\s$/;
-const ORDERED_LINE = /^(\d+)[.)]\s$/;
+// Up to three digits: "1998. " at the start of a line is a year, not item 1998.
+const ORDERED_LINE = /^(\d{1,3})[.)]\s$/;
 const TASK_LINE = /^(?:[-+*]\s+)?\[([ xX])\]\s$/;
 const TYPED_ORDERED_SEQUENCE =
   /^\s*(?:[a-zA-Z]|[ivxlcdmIVXLCDM]{1,6})[.)]\s+\S[^\n]*\n\s*(?:[a-zA-Z]|[ivxlcdmIVXLCDM]{1,6})[.)]\s+/;
@@ -387,6 +389,10 @@ function tryConvertFenceOnEnter(editor: { state: EditorState; view: { dispatch: 
 }
 
 const CometCodeBlock = CodeBlock.extend({
+  // A fence may stand up to three spaces in. The base took one that did for something else and left it out of the note.
+  parseMarkdown(token, helpers) {
+    return this.parent!(token.codeBlockStyle === "indented" ? token : { ...token, raw: token.raw?.trimStart() }, helpers);
+  },
   addKeyboardShortcuts() {
     const parentShortcuts = this.parent?.() ?? {};
     return {
@@ -405,8 +411,8 @@ const CometCodeBlock = CodeBlock.extend({
     return [createCodeFenceInputRule(this.type)];
   },
 }).configure({
-  enableTabIndentation: true,
-  tabSize: 2,
+  // Tab is cometIndent's.
+  enableTabIndentation: false,
 });
 
 const CometBulletList = BulletList.extend({
@@ -502,6 +508,8 @@ interface InternalMarkdownManager {
     index?: number,
     level?: number,
   ) => string;
+  escapeMarkdownSyntax: (text: string) => string;
+  parseHTMLToken: (token: { raw?: string; text?: string; block?: boolean }) => JSONContent | JSONContent[] | null;
   isEmptyOutput: (markdown: string) => boolean;
   createImplicitEmptyParagraphsFromSpace: (
     token: { raw?: string },
@@ -533,6 +541,12 @@ function normalizeEmptyListMarkersForParse(markdown: string): string {
       continue;
     }
     if (!fence) {
+      // An empty box is one only with a space behind it, which the file does not keep.
+      if (/^[ \t]*[-+*][ \t]+\[[ xX]\]\r?$/.test(line)) {
+        lines[i] = `${line.trimEnd()} `;
+        changed = true;
+        continue;
+      }
       const bulletEmpty = /^([ \t]{0,12}[-+*])[ \t]+\r?$/.exec(line);
       if (bulletEmpty) {
         lines[i] = bulletEmpty[1];
@@ -630,6 +644,24 @@ function installCometMarkdownBlankLineRules(): void {
   const origSerialize = proto.serialize;
   const origParse = proto.parse;
   const origParseToken = proto.parseToken;
+  const origRender = proto.renderNodeToMarkdown;
+  const origEscape = proto.escapeMarkdownSyntax;
+  const origParseHtml = proto.parseHTMLToken;
+
+  proto.renderNodeToMarkdown = function renderCometNode(this: InternalMarkdownManager, node, ...rest) {
+    return writeIndent(node, origRender.call(this, node, ...rest));
+  };
+  // Coloured and highlighted words stand between tags, and there too `\_` is a written `_`. Read as
+  // it stands, such words gained a backslash each time the note was opened.
+  proto.parseHTMLToken = function parseCometHtml(this: InternalMarkdownManager, token) {
+    if (token.block !== false || !/^<(?:span|mark)\b/i.test(token.raw ?? "")) return origParseHtml.call(this, token);
+    const raw = token.raw!.replace(/<[^>]*>|\\([!-/:-@[-`{-~])/g, (hit, sign?: string) => sign ?? hit);
+    return origParseHtml.call(this, { ...token, raw, text: raw });
+  };
+  // `a == b and c == d` is not a highlight.
+  proto.escapeMarkdownSyntax = function escapeCometText(this: InternalMarkdownManager, text) {
+    return origEscape.call(this, text).replace(/={2,}/g, (signs) => "\\=".repeat(signs.length));
+  };
 
   proto.serialize = function serializeCometDoc(
     this: InternalMarkdownManager,
@@ -694,7 +726,9 @@ function installCometMarkdownBlankLineRules(): void {
     const prevRoot = this.__cometRootParseActive;
     this.__cometRootParseActive = false;
     try {
-      return origParseToken.call(this, token, parseImplicitEmptyParagraphs);
+      const made = origParseToken.call(this, token, parseImplicitEmptyParagraphs);
+      const raw = (token as { raw?: string }).raw ?? "";
+      return Array.isArray(made) ? made.map((node) => readIndent(node, raw)) : made && readIndent(made, raw);
     } finally {
       this.__cometRootParseActive = prevRoot;
     }
@@ -890,7 +924,19 @@ const CometParagraph = Paragraph.extend({
         if (CODE_FENCE_ENTER.test(currentLine)) return false;
         for (let depth = $from.depth; depth >= 1; depth -= 1) {
           const ancestor = $from.node(depth).type.name;
-          if (ancestor === "listItem" || ancestor === "taskItem") return false;
+          if (ancestor !== "listItem" && ancestor !== "taskItem") continue;
+          // Under an item's first line the text goes on like any other; Enter on an empty line of it starts the next item.
+          if (depth !== $from.depth - 1 || !$from.index(depth)) return false;
+          const atEnd = selection.empty && $from.parentOffset === $from.parent.content.size && $from.indexAfter(depth) === $from.node(depth).childCount;
+          if (!atEnd || ($from.parent.childCount && $from.nodeBefore?.type.name !== "hardBreak")) break;
+          return editor.commands.command(({ tr }) => {
+            if ($from.parent.childCount) tr.delete($from.pos - 1, $from.pos);
+            else tr.delete($from.before(), $from.after());
+            const after = tr.mapping.map($from.after(depth)), item = $from.node(depth).type.createAndFill();
+            if (!item) return false;
+            tr.insert(after, item).setSelection(TextSelection.create(tr.doc, after + 2)).scrollIntoView();
+            return true;
+          });
         }
         // Enter on an empty last line of a quote leaves the quote, as it leaves a list.
         if (selection.empty && $from.parentOffset === $from.parent.content.size && $from.node(-1).type.name === "blockquote"
@@ -923,7 +969,7 @@ const CometParagraph = Paragraph.extend({
     const rendered = h.renderChildren(content);
     if (NBSP_ONLY_PARAGRAPH.test(rendered)) return "";
     const align = textAlignValue(node.attrs?.textAlign);
-    if (!align || align === "left") return rendered;
+    if (!align || align === "left") return guardLines(rendered);
     const inner = alignedHtml(node, () => rendered.replace(/ *\n/g, "<br>"));
     return `<p style="text-align:${align}">${inner ?? rendered}</p>`;
   },
@@ -1484,6 +1530,7 @@ export const noteTableExtensions = [
 
 export const noteBlockExtensions = [
   CometTypingGuards,
+  CometIndent,
   CometListSetup,
   CometParagraph,
   CometHeading,

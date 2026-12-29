@@ -55,6 +55,7 @@ const checks = [
   'tests/v13Features.test.mjs',
   'tests/tables.test.mjs',
   'tests/noteLines.test.mjs',
+  'tests/noteIndent.test.mjs',
   'tests/trash.test.mjs',
   'tests/findAndCreate.test.mjs',
   'tests/openNotes.test.mjs',

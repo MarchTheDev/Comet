@@ -201,7 +201,9 @@ export function NoteEditor(props: NoteEditorProps) {
     const at = editor.view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? editor.state.doc.content.size;
     editor.setEditable(true);
     editor.view.dom.setAttribute("aria-readonly", "false");
-    editor.chain().setTextSelection(at).focus(undefined, { scrollIntoView: false }).run();
+    // First the focus, then the caret: in one step, the focus moved the caret itself and the step was refused.
+    editor.view.focus();
+    editor.commands.setTextSelection(at);
     props.onWriting(true);
   };
 

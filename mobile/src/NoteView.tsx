@@ -6,6 +6,12 @@
  * workspace.
  */
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Editor } from "@tiptap/core";
+import StarterKit from "@tiptap/starter-kit";
+import { DRAWINGS, drawingDocument, type DrawingKind } from "../../shared/ts/drawingFile";
+import { parseFlowchart } from "../../shared/ts/flowchart";
+import { CometFlowchart } from "../../shared/ts/flowchartView";
+import { CometMindMap } from "../../shared/ts/mindMapView";
 import { parseBlocks, parseInline, type Block, type Inline, type ListItem } from "../../shared/ts/markdown";
 import { calloutAttributes } from "../../shared/ts/calloutBlocks";
 import { calloutName, styleCallouts } from "../../shared/ts/callouts";
@@ -156,6 +162,24 @@ export function Line(props: Pick<NoteViewProps, "text" | "path" | "onLink" | "lo
   return <>{inlines(parseInline(props.text), props)}</>;
 }
 
+/** The mind map or flowchart a piece of code stands for, if it does. */
+const drawingOf = (language: string, text: string): DrawingKind | null => (language === "mindmap" ? "mindmap" : language === "mermaid" && parseFlowchart(text) ? "flowchart" : null);
+
+/** A mind map or a flowchart, to be looked at: drawn by the same code that draws it where it is written. */
+function Drawing({ kind, options, text }: { kind: DrawingKind; options: string; text: string }) {
+  const place = useRef<HTMLDivElement>(null);
+  const scale = Number(/\bscale=([\d.]+)/.exec(options)?.[1]) || 1;
+  useEffect(() => {
+    const editor = new Editor({
+      element: place.current!, editable: false,
+      extensions: [drawingDocument(kind), StarterKit.configure({ document: false, trailingNode: false }), kind === "mindmap" ? CometMindMap : CometFlowchart],
+      content: { type: "doc", content: [{ type: DRAWINGS[kind].node, attrs: { options }, ...(text ? { content: [{ type: "text", text }] } : {}) }] },
+    });
+    return () => editor.destroy();
+  }, [kind, options, text]);
+  return <div ref={place} className="note-drawing" style={scale === 1 ? undefined : { zoom: scale }} />;
+}
+
 export function NoteView(props: NoteViewProps) {
   const blocks = parseBlocks(forReading(props.text));
   let task = 0;
@@ -187,7 +211,11 @@ export function NoteView(props: NoteViewProps) {
       case "ul": return <ul key={index} className={entry.items.every((one) => one.box) ? "note-tasks" : undefined}>{entry.items.map(item)}</ul>;
       case "ol": return <ol key={index}>{entry.items.map(item)}</ol>;
       case "quote": return quote(entry.inlines, index);
-      case "code": return <pre key={index}><code>{entry.text}</code></pre>;
+      case "code": {
+        const drawing = drawingOf(entry.language, entry.text);
+        if (drawing) return <Drawing key={index} kind={drawing} options={entry.options ?? ""} text={entry.text} />;
+        return <pre key={index}><code>{entry.text}</code></pre>;
+      }
       case "table": return (
         <div key={index} className="note-table-wrap"><table className="note-table">
           <thead><tr>{entry.header.map((cell, c) => <th key={c} style={entry.align[c] ? { textAlign: entry.align[c]! } : undefined}>{inlines(cell, props)}</th>)}</tr></thead>

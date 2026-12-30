@@ -3,7 +3,7 @@ import { Markdown } from "@tiptap/markdown";
 import { CometTriggerMenus } from "../../../shared/ts/triggerMenus";
 import { FindInNote } from "./findInNote";
 import { LinkEmbeds, openExternalWebUrl, SystemPaths, type SystemPathWorkspace } from "./linkEmbeds";
-import { cometLinkExtension, CometMindMap, noteBlockExtensions } from "./noteExtensions";
+import { cometLinkExtension, CometFlowchart, CometMindMap, noteBlockExtensions } from "./noteExtensions";
 import { mediaMenuItems, noteMedia, type NoteFiles } from "./noteMedia";
 import { richTextExtensions } from "./richText";
 import { templateItems } from "./templates";
@@ -26,7 +26,7 @@ export interface NoteHost {
 export const noteEditorExtensions = (host: NoteHost) => [
   StarterKit.configure({ paragraph: false, heading: false, codeBlock: false, bulletList: false, orderedList: false, link: false }),
   cometLinkExtension,
-  ...noteBlockExtensions, CometMindMap,
+  ...noteBlockExtensions, CometMindMap, CometFlowchart,
   // `/` blocks and `@` notes/tags/dates, in the note and (through the shared
   // extensions) in whiteboard cards too.
   CometTriggerMenus.configure({

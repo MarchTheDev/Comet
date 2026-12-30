@@ -11,6 +11,7 @@ import { Extension, InputRule, type CommandProps } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection, TextSelection, type Transaction } from "@tiptap/pm/state";
+import { flowchartOfLines, formatFlowchart } from "./flowchart";
 import { formatOutline, MIND_MAP_START, parseOutline } from "./mindMap";
 
 declare module "@tiptap/core" {
@@ -20,6 +21,8 @@ declare module "@tiptap/core" {
       turnIntoTable: () => ReturnType;
       /** Make a mind map of the selected lines, the first in its centre. False when they cannot be. */
       turnIntoMindMap: () => ReturnType;
+      /** The selected lines, one step after another. */
+      turnIntoFlowchart: () => ReturnType;
     };
   }
 }
@@ -91,7 +94,7 @@ function linesOf(blocks: Fragment): Line[] | null {
   let onlyWords = true;
   const walk = (node: ProseMirrorNode, depth: number) => {
     if (node.isTextblock) {
-      if (node.type.name === "mindMap") { onlyWords = false; return; }
+      if (node.type.name === "mindMap" || node.type.name === "flowchart") { onlyWords = false; return; }
       let line: ProseMirrorNode[] = [];
       const end = () => {
         if (line.some((piece) => piece.text?.trim())) lines.push({ depth, content: Fragment.fromArray(line) });
@@ -208,6 +211,14 @@ export const CometNoteLines = Extension.create({
           const outline = words.length > 1 ? formatOutline(parseOutline(words.join("\n"))) : MIND_MAP_START.replace(/^.*/, () => words[0].trim());
           return mindMap.create(null, props.state.schema.text(outline));
         });
+        if (at === null) return false;
+        if (props.dispatch) props.tr.setSelection(NodeSelection.create(props.tr.doc, at)).scrollIntoView();
+        return true;
+      },
+      turnIntoFlowchart: () => (props) => {
+        const { flowchart } = props.state.schema.nodes;
+        const at = flowchart ? replaceLines(props, (lines) =>
+          flowchart.create(null, props.state.schema.text(formatFlowchart(flowchartOfLines(lines.map((line) => line.content.textBetween(0, line.content.size).trim())))))) : null;
         if (at === null) return false;
         if (props.dispatch) props.tr.setSelection(NodeSelection.create(props.tr.doc, at)).scrollIntoView();
         return true;

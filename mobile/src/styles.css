@@ -825,6 +825,12 @@ small { font-size: 13px; color: var(--text-secondary); }
 .card-title { flex: 0 0 auto; padding: 8px 10px 0; font-size: 13px; font-weight: 650; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-text { flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .card-text .note-reading { padding: 8px 10px; font-size: 14px; line-height: 1.45; }
+/* a mind map or a flowchart that is only looked at: a press belongs to the card it is in */
+.note-drawing { pointer-events: none; }
+.note-drawing .comet-mindmap { margin: 0; border: 0; background: none; }
+.note-drawing .comet-mindmap-map { padding: 0; }
+.note-drawing .comet-flow-word { background: color-mix(in srgb, var(--card, var(--panel)) 8%, var(--panel)); }
+.note-drawing :is(.comet-mindmap-grow, .comet-mindmap-zoom) { display: none; }
 .card-text .note-reading > * + * { margin-top: .4em; }
 .card-todos, .card-links { list-style: none; margin: 0; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
 .card-todos li { display: flex; align-items: flex-start; gap: 8px; }
@@ -1097,7 +1103,7 @@ body:has(.app:not(.is-wide)) > .comet-trigger-menu { left: 8px !important; right
 .kind { display: grid; place-items: center; color: #6b7f8c; }
 .kind-folder { color: #b97d25; } .kind-note { color: #2b7cae; } .kind-image { color: #2f8f62; } .kind-pdf { color: #c4514c; }
 .kind-video { color: #bd6b1c; } .kind-audio { color: #b4528c; } .kind-todo { color: #6f56c4; } .kind-whiteboard { color: #1f8299; }
-.kind-spreadsheet { color: #358a3b; } .kind-mindmap { color: #7a5fb0; } .kind-other { color: #73718a; }
+.kind-spreadsheet { color: #358a3b; } .kind-mindmap { color: #7a5fb0; } .kind-flowchart { color: #a8583a; } .kind-other { color: #73718a; }
 .parts .part-home { color: #2b7cae; } .parts .part-calendar { color: #c4514c; } .parts .part-feeds { color: #bd6b1c; }
 .parts .part-subscriptions { color: #2f8f62; } .parts .part-templates { color: #6f56c4; } .parts .part-tools { color: #1f8299; }
 :root[data-theme="dark"] .kind { color: #9fb0bb; }
@@ -1111,6 +1117,7 @@ body:has(.app:not(.is-wide)) > .comet-trigger-menu { left: 8px !important; right
 :root[data-theme="dark"] :is(.kind-whiteboard, .part-tools) { color: #78c6df; }
 :root[data-theme="dark"] .kind-spreadsheet { color: #6fbf73; }
 :root[data-theme="dark"] .kind-mindmap { color: #c3a6f0; }
+:root[data-theme="dark"] .kind-flowchart { color: #e8a58a; }
 :root[data-theme="dark"] .kind-other { color: #a9a8ba; }
 .line .kind svg, .line-icon .kind svg { width: 20px; height: 20px; }
 
@@ -1229,6 +1236,10 @@ body:has(.app:not(.is-wide)) > .comet-trigger-menu { left: 8px !important; right
 .map-stage .comet-mindmap { position: static; margin: 0; border: 0; background: none; }
 .map-stage .comet-mindmap-map { position: absolute; top: 0; left: 0; padding: 0; overflow: visible; cursor: inherit; transform: translate(var(--pan-x, 0), var(--pan-y, 0)); }
 .map-stage .comet-mindmap-head { position: absolute; z-index: 6; top: 8px; left: 50%; max-width: calc(100% - 24px); padding: 4px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel); box-shadow: var(--lift); transform: translateX(-50%); }
+/* a step's plus stands on the arrow below it, so it is there only for the chosen one */
+.is-flow .comet-mindmap-card:not(:focus, :focus-within) .comet-mindmap-grow button { opacity: 0; pointer-events: none; }
+.is-flow .comet-mindmap-grow button { min-width: 24px; height: 24px; border-radius: 12px; }
+.map-stage .comet-flow-word { background: var(--panel); }
 .map-stage .comet-mindmap-head > button:last-child, .map-stage .comet-mindmap-keep { display: none; }
 
 /* the pages of a PDF inside a note: a window of them, read by scrolling in it */

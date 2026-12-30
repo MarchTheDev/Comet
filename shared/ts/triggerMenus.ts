@@ -29,6 +29,7 @@ import type { EditorView } from "@tiptap/pm/view";
 import { blockIcon, iconForItemId } from "./blockIcons";
 import { CALLOUT_FORMS, formAt, formTabs, placeCallout, type CalloutForm } from "./calloutBlocks";
 import { calloutGuess, calloutIcon, calloutOf, calloutStudio, calloutTypes, createCallout, wordOf } from "./callouts";
+import { FLOWCHART_START } from "./flowchart";
 import { MIND_MAP_START } from "./mindMap";
 import { convertFenceRangeToCodeBlock } from "./noteExtensions";
 import { joinLists } from "./noteIndent";
@@ -151,6 +152,7 @@ const SLASH_ITEMS: MenuItem[] = [
   { id: "table", label: "Table", hint: "Rows and columns", group: "Blocks", keywords: "table grid rows columns spreadsheet" },
   // AFFiNE's mind map, written on the map and kept as an outline.
   { id: "mindmap", label: "Mind map", hint: "Ideas that branch from a centre", group: "Blocks", keywords: "mindmap mind map tree outline diagram brainstorm" },
+  { id: "flowchart", label: "Flowchart", hint: "Steps, questions and yes or no", group: "Blocks", keywords: "flowchart flow chart diagram steps decision question process yes no mermaid" },
   { id: "divider", label: "Divider", hint: "A horizontal rule", group: "Blocks", keys: "---", keywords: "divider rule hr separator line" },
   { id: "toc", label: "Table of contents", hint: "The note's headings, as a list", group: "Blocks", keywords: "toc contents headings index outline" },
   // The media list is gone; these two are the ones a note is written with.
@@ -522,14 +524,15 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
       if (!rule || !paragraphType) return done(active.from);
       return done(putBlock(tr, at, rule.create()) + 2);
     }
-    case "mindmap": {
-      const map = schema.nodes.mindMap;
+    case "mindmap":
+    case "flowchart": {
+      const map = item.id === "mindmap" ? schema.nodes.mindMap : schema.nodes.flowchart;
       if (!map || !paragraphType) return done(active.from);
-      const placed = putBlock(tr, at, map.create(null, schema.text(MIND_MAP_START)));
+      const placed = putBlock(tr, at, map.create(null, schema.text(item.id === "mindmap" ? MIND_MAP_START : FLOWCHART_START)));
       tr.setSelection(NodeSelection.create(tr.doc, placed));
       tr.setMeta(pluginKey, { dismissedFrom: null });
       view.dispatch(tr);
-      // The new map is ready to be written: its centre is the first thing typed.
+      // The new one is ready to be written: its centre, or its first step, is the first thing typed.
       (view.nodeDOM(placed) as HTMLElement | null)?.querySelector<HTMLElement>("[data-mindmap-card]")?.focus();
       return true;
     }

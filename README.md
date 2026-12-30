@@ -35,9 +35,10 @@ once and names it after its first line. Lists sort by name or date and filter
 by type or tag.
 
 **Boards:** To-do boards and edgeless surfaces that open beside your notes and
-save straight into the folder. A mind map can be a file of its own too
-(`.mindmap`, plain text inside), and one in a note or on an edgeless can be
-saved out as one.
+save straight into the folder. A mind map (`.mindmap`) and a flowchart
+(`.flowchart`) can be files of their own too, plain text inside, and one in a
+note or on an edgeless can be saved out as one. Flowcharts are kept as Mermaid,
+so GitHub and other editors draw them as well.
 
 **Read:** Images, a keyboard-driven audio and video player, PDFs,
 spreadsheets (`.xlsx`, `.xlsm` and `.ods`, with formulas shown beside their
@@ -352,6 +353,7 @@ shared/                    what both apps are built from
   ts/richText.ts           sizes, colours and highlight of a note's text
   ts/noteMedia.ts          pictures, PDFs, video and music in a note
   ts/mindMap.ts            what a mind map is, and its file
+  ts/flowchart.ts          what a flowchart is, its text, and where its steps stand
   ts/spreadsheet.ts        reading a workbook
   ts/todo.ts               the file of a to-do board
   ts/whiteboard.ts         the file of a whiteboard

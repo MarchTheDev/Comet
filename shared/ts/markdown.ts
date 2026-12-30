@@ -36,7 +36,8 @@ export type Block =
   | { kind: "ul"; items: ListItem[] }
   | { kind: "ol"; items: ListItem[] }
   | { kind: "quote"; inlines: Inline[] }
-  | { kind: "code"; text: string; language: string }
+  /** `options` is what stands after the language in the first line of the fence. */
+  | { kind: "code"; text: string; language: string; options?: string }
   | { kind: "rule" }
   | { kind: "table"; header: Inline[][]; rows: Inline[][][]; align: Array<"left" | "center" | "right" | null> };
 
@@ -88,7 +89,7 @@ export function parseBlocks(text: string): Block[] {
   const out: Block[] = [];
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   let paragraph: string[] = [];
-  let fenced: { language: string; lines: string[] } | null = null;
+  let fenced: { language: string; options?: string; lines: string[] } | null = null;
   let quoteAll = false;
 
   const flush = () => {
@@ -109,7 +110,7 @@ export function parseBlocks(text: string): Block[] {
 
     if (fenced) {
       if (/^```\s*$/.test(trimmed)) {
-        out.push({ kind: "code", text: fenced.lines.join("\n"), language: fenced.language });
+        out.push({ kind: "code", text: fenced.lines.join("\n"), language: fenced.language, ...(fenced.options ? { options: fenced.options } : {}) });
         fenced = null;
       } else {
         fenced.lines.push(raw);
@@ -119,7 +120,8 @@ export function parseBlocks(text: string): Block[] {
 
     if (/^```/.test(trimmed)) {
       flush();
-      fenced = { language: trimmed.slice(3).trim().split(/\s+/)[0] ?? "", lines: [] };
+      const [language = "", ...options] = trimmed.slice(3).trim().split(/\s+/);
+      fenced = { language, options: options.join(" "), lines: [] };
       quoteAll = false;
       continue;
     }
@@ -243,7 +245,7 @@ export function parseBlocks(text: string): Block[] {
   }
 
   flush();
-  if (fenced) out.push({ kind: "code", text: fenced.lines.join("\n"), language: fenced.language });
+  if (fenced) out.push({ kind: "code", text: fenced.lines.join("\n"), language: fenced.language, ...(fenced.options ? { options: fenced.options } : {}) });
   return out;
 }
 

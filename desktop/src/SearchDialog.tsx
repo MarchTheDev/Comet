@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { FilePlus2, Network, Search, Shapes, Tag, X, type LucideIcon } from "lucide-react";
+import { FilePlus2, Network, Search, Shapes, Tag, Workflow, X, type LucideIcon } from "lucide-react";
 import { FileIcon } from "./FileIcon";
 import { matchesCommand } from "./utils/listing";
 import { displayEntryName, type Entry, type SearchHit } from "./utils/vault";
@@ -17,7 +17,7 @@ interface Props {
   tags: WorkspaceTag[];
   onQuery: (query: string) => void;
   onOpen: (entry: Entry) => void;
-  onCreate: (kind: "note" | "whiteboard" | "mindmap", name: string) => void;
+  onCreate: (kind: "note" | "whiteboard" | "mindmap" | "flowchart", name: string) => void;
   onClose: () => void;
 }
 export function SearchDialog({ query, results, searching, entries, recent, commands, tags, onQuery, onOpen, onCreate, onClose }: Props) {
@@ -38,6 +38,7 @@ export function SearchDialog({ query, results, searching, entries, recent, comma
       { id: "create:note", icon: <FilePlus2 size={18} />, title: `New note “${term}”`, run: () => onCreate("note", term) },
       { id: "create:whiteboard", icon: <Shapes size={18} />, title: `New edgeless “${term}”`, run: () => onCreate("whiteboard", term) },
       { id: "create:mindmap", icon: <Network size={18} />, title: `New mind map “${term}”`, run: () => onCreate("mindmap", term) },
+      { id: "create:flowchart", icon: <Workflow size={18} />, title: `New flowchart “${term}”`, run: () => onCreate("flowchart", term) },
     ] },
   ] : [
     { label: "RECENT", rows: recent.map((entry) => fileRow(entry)) },

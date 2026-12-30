@@ -34,6 +34,7 @@ import {
   Trash2,
   Triangle,
   Type,
+  Workflow,
   X,
 } from "lucide-react";
 import {
@@ -65,10 +66,12 @@ import { inlineLinkAt, insertInlineLink, removeInlineLink } from "./utils/inline
 import { droppedBrowserLink } from "./utils/links";
 import { noteTypingEvent } from "./utils/typingLog";
 import { cleanNoteMarkdown } from "../../shared/ts/markdown";
+import { FLOWCHART_START, parseFlowchart } from "../../shared/ts/flowchart";
 import { MIND_MAP_START } from "../../shared/ts/mindMap";
 import {
   cometLinkExtension,
   noteBlockExtensions,
+  CometFlowchart,
   CometMindMap,
 } from "./utils/noteExtensions";
 import { CometTriggerMenus } from "../../shared/ts/triggerMenus";
@@ -401,7 +404,7 @@ function WhiteboardRichText({
           link: false,
         }),
         cometLinkExtension,
-        ...noteBlockExtensions, CometMindMap,
+        ...noteBlockExtensions, CometMindMap, CometFlowchart,
         // The same `/` blocks (and `@` dates) as a note, inside a canvas text box.
         CometTriggerMenus.configure({
           getTemplates: () => templateItems(workspaceRef.current.vault, workspaceRef.current.entries),
@@ -854,7 +857,9 @@ const dotGap = (zoom: number) => {
   while (gap < 20) gap *= 2;
   return gap;
 };
-type PlacedType = WhiteboardItemType | "mindmap";
+type PlacedType = WhiteboardItemType | "mindmap" | "flowchart";
+/** A mind map or a flowchart: a text card that holds nothing but its fence. */
+const isDrawing = (type: PlacedType): type is "mindmap" | "flowchart" => type === "mindmap" || type === "flowchart";
 interface AddOptions {
   image?: string;
   links?: WhiteboardLinkEntry[];
@@ -869,6 +874,7 @@ interface AddOptions {
 /** The size a new card has when it is only put down. */
 const placedSize = (type: PlacedType) => {
   if (type === "mindmap") return { width: 470, height: 180 };
+  if (type === "flowchart") return { width: 520, height: 330 };
   const { width, height } = newWhiteboardItem(type, 0, 0);
   return { width, height };
 };
@@ -877,14 +883,18 @@ const LEAST_SIZE: Partial<Record<PlacedType, { width: number; height: number }>>
   todo: { width: 200, height: 130 },
   link: { width: 220, height: 130 },
 };
-const PLACED_NAMES: Record<PlacedType, string> = { text: "note", mindmap: "mind map", todo: "to-do list", link: "link box", file: "file", image: "picture", shape: "shape" };
+const PLACED_NAMES: Record<PlacedType, string> = { text: "note", mindmap: "mind map", flowchart: "flowchart", todo: "to-do list", link: "link box", file: "file", image: "picture", shape: "shape" };
 const JOIN_SIDES = ["top", "right", "bottom", "left"] as const;
-/** A text card that is one mind map and nothing else: the map lies on the surface itself. */
+/** A text card that is one mind map or flowchart and nothing else: the map lies on the surface itself. */
 /** How large a map is drawn is kept with the map, in the first line of its fence. */
-const mapScale = (text: string) => Number(/^\s*```mindmap\b[^\n]*?\sscale=([\d.]+)/.exec(text)?.[1]) || 1;
+const mapScale = (text: string) => Number(/^\s*```(?:mindmap|mermaid)\b[^\n]*?\sscale=([\d.]+)/.exec(text)?.[1]) || 1;
 const withMapScale = (text: string, scale: number) =>
-  text.replace(/^(\s*```mindmap\b[^\n]*?)(?:\s+scale=[\d.]+)?([^\n]*)/, (_, head: string, rest: string) => `${(head + rest).trimEnd()}${scale === 1 ? "" : ` scale=${Math.round(scale * 1000) / 1000}`}`);
-const isMapCard = (item: WhiteboardItem) => item.type === "text" && /^\s*```mindmap\b[^\n]*\n(?:(?!```)[^\n]*\n)*```\s*$/.test(item.text);
+  text.replace(/^(\s*```(?:mindmap|mermaid)\b[^\n]*?)(?:\s+scale=[\d.]+)?([^\n]*)/, (_, head: string, rest: string) => `${(head + rest).trimEnd()}${scale === 1 ? "" : ` scale=${Math.round(scale * 1000) / 1000}`}`);
+const drawingOf = (item: WhiteboardItem): "mindmap" | "flowchart" | null => {
+  const fence = item.type === "text" ? /^\s*```(mindmap|mermaid)\b[^\n]*\n((?:(?!```)[^\n]*\n)*)```\s*$/.exec(item.text) : null;
+  return !fence ? null : fence[1] === "mindmap" ? "mindmap" : parseFlowchart(fence[2]) ? "flowchart" : null;
+};
+const isMapCard = (item: WhiteboardItem) => drawingOf(item) !== null;
 /** After a card was dragged by a link, letting go is not a press on the link. */
 const swallowClick = () => {
   const swallow = (event: MouseEvent) => { event.preventDefault(); event.stopPropagation(); };
@@ -1454,15 +1464,15 @@ export function Whiteboard({
   };
 
   /**
-   * `mindmap` is not a kind of card of its own: it is a text card whose first
-   * block is a mind map (see `isMapCard`), so a map on the surface is written
+   * `mindmap` and `flowchart` are not kinds of card of their own: they are text cards whose first
+   * block is one (see `isMapCard`), so a map on the surface is written
    * and moved like every other card.
    */
   const add = (type: PlacedType, { image = "", links = [], size: wanted, at, text = "", scale = 1, view }: AddOptions = {}) => {
     selectTool();
-    const mindmap = type === "mindmap";
-    const prototype = { ...newWhiteboardItem(mindmap ? "text" : type, 0, 0, image), ...placedSize(type), ...wanted, text, links, ...(view ? { view } : {}) };
-    if (mindmap) prototype.text = withMapScale(`\`\`\`mindmap\n${MIND_MAP_START}\n\`\`\``, scale);
+    const drawing = isDrawing(type);
+    const prototype = { ...newWhiteboardItem(isDrawing(type) ? "text" : type, 0, 0, image), ...placedSize(type), ...wanted, text, links, ...(view ? { view } : {}) };
+    if (drawing) prototype.text = withMapScale(type === "flowchart" ? `\`\`\`mermaid\n${FLOWCHART_START}\n\`\`\`` : `\`\`\`mindmap\n${MIND_MAP_START}\n\`\`\``, scale);
     const spot = at ?? findOpenWhiteboardSpot(
       latest.current.items.map((item) => ({ ...item, ...size(item) })),
       { width: prototype.width, height: prototype.height },
@@ -1474,8 +1484,8 @@ export function Whiteboard({
       bringToFront(created.id, nextItems);
       if (!at) reveal(latest.current.items.find((item) => item.id === created.id) ?? created);
       setPicked([created.id]);
-      setEditing(type === "text" || mindmap ? created.id : "");
-      if (type === "text" || type === "link" || mindmap) {
+      setEditing(type === "text" || drawing ? created.id : "");
+      if (type === "text" || type === "link" || drawing) {
         writeAt.current = null;
         setPendingCardFocusId(created.id);
       } else if (type === "todo") setPendingTodoFocus({ itemId: created.id, entryId: null });
@@ -1503,7 +1513,7 @@ export function Whiteboard({
     // A press puts it down at its usual size; a drag draws the size.
     if (Math.hypot(end.x - start.x, end.y - start.y) * frameRef.current.zoom < 14) { add(type, { ...options, at: centred(start) }); return; }
     const at = { x: box.x, y: box.y };
-    if (type === "mindmap") {
+    if (isDrawing(type)) {
       const usual = placedSize(type);
       add(type, { ...options, at, scale: Math.max(0.5, Math.min(3, Math.min(box.width / usual.width, box.height / usual.height))) });
     } else if (type === "image" && options.size) {
@@ -1946,7 +1956,7 @@ export function Whiteboard({
   const mapAt = (item: WhiteboardItem, shown: CardRect, corner: ResizeCorner, plain: { width: number; height: number }, wanted: number) => {
     const was = mapScale(item.text);
     const scale = Math.round(Math.max(0.5, Math.min(3, wanted)) * 1000) / 1000;
-    const width = Math.max(placedSize("mindmap").width, plain.width * scale);
+    const width = Math.max(placedSize(drawingOf(item) ?? "mindmap").width, plain.width * scale);
     const height = shown.height + plain.height * (scale - was);
     return {
       text: withMapScale(item.text, scale),
@@ -2171,6 +2181,7 @@ export function Whiteboard({
       case "n":
       case "t": hold("text"); return true;
       case "m": hold("mindmap"); return true;
+      case "c": hold("flowchart"); return true;
       case "a": { const next = !arrowTool; selectTool(); setArrowTool(next); return true; }
       case "d": hold("todo"); return true;
       case "l": hold("link"); return true;
@@ -2375,6 +2386,9 @@ export function Whiteboard({
           </button>
           <button type="button" title="Add a mind map (M)" className={placing?.type === "mindmap" ? "active" : ""} aria-pressed={placing?.type === "mindmap"} onClick={() => hold("mindmap")}>
             <Network size={18} /> <span className="tool-label">Mind map</span>
+          </button>
+          <button type="button" title="Add a flowchart (C)" className={placing?.type === "flowchart" ? "active" : ""} aria-pressed={placing?.type === "flowchart"} onClick={() => hold("flowchart")}>
+            <Workflow size={18} /> <span className="tool-label">Flowchart</span>
           </button>
           <button type="button" title="Add a to-do list (D)" className={placing?.type === "todo" ? "active" : ""} aria-pressed={placing?.type === "todo"} onClick={() => hold("todo")}>
             <ListChecks size={18} /> <span className="tool-label">To-do</span>
@@ -2920,7 +2934,7 @@ export function Whiteboard({
               const isRenamableWindow =
                 (item.type === "text" && !subject) || item.type === "todo" || item.type === "link";
               const defaultWindowTitle =
-                item.type === "todo" ? "To-do" : item.type === "link" ? "Links" : map ? "Mind map" : "Text";
+                item.type === "todo" ? "To-do" : item.type === "link" ? "Links" : map ? (drawingOf(item) === "flowchart" ? "Flowchart" : "Mind map") : "Text";
               const titleAriaLabel =
                 item.type === "todo"
                   ? "To-do card title"
@@ -2930,7 +2944,7 @@ export function Whiteboard({
 
               return (
                 <article
-                  className={`whiteboard-item whiteboard-${item.type}${item.type === "shape" && item.filled ? " is-filled" : ""}${item.type === "file" ? (item.view === "preview" ? " is-file-preview" : ` is-file-icon${itemSize.width < FILE_LABEL_ROOM ? " is-narrow" : ""}`) : ""}${subject ? " is-subject" : ""}${grows ? " grows" : ""}${map ? " is-mindmap" : ""}${!isRenamableWindow && (itemSize.width < 170 || itemSize.height < 70) ? " is-small" : ""}${drawing && drawing.over === item.id && drawing.from !== item.id ? " is-target" : ""}${isPicked ? " is-picked" : ""}${alone ? " is-alone" : ""}${isEditing ? " is-editing" : ""}`}
+                  className={`whiteboard-item whiteboard-${item.type}${item.type === "shape" && item.filled ? " is-filled" : ""}${item.type === "file" ? (item.view === "preview" ? " is-file-preview" : ` is-file-icon${itemSize.width < FILE_LABEL_ROOM ? " is-narrow" : ""}`) : ""}${subject ? " is-subject" : ""}${grows ? " grows" : ""}${map ? ` is-mindmap${drawingOf(item) === "flowchart" ? " is-flowchart" : ""}` : ""}${!isRenamableWindow && (itemSize.width < 170 || itemSize.height < 70) ? " is-small" : ""}${drawing && drawing.over === item.id && drawing.from !== item.id ? " is-target" : ""}${isPicked ? " is-picked" : ""}${alone ? " is-alone" : ""}${isEditing ? " is-editing" : ""}`}
                   data-whiteboard-id={item.id}
                   data-bar-for={item.id}
                   key={item.id}

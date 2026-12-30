@@ -246,7 +246,7 @@ console.log('\na phone: making, renaming, marking and removing');
   await app.into('Notes');
   await app.systemBack();
   await app.tap('New');
-  check('a note, an edgeless, a to-do board or a folder can be made', app.all('.new-kind').map((kind) => kind.getAttribute('aria-label')).join() === "New note,New edgeless,New to-do board,New mind map,New folder,New from a template,Today's note,Bring in files");
+  check('a note, an edgeless, a to-do board or a folder can be made', app.all('.new-kind').map((kind) => kind.getAttribute('aria-label')).join() === "New note,New edgeless,New to-do board,New mind map,New flowchart,New folder,New from a template,Today's note,Bring in files");
   await app.tap('New note', '.new-kind');
   check('a new note is a Markdown file, opened for writing at once, with its name ready to be written over', await device.read('Notes', 'Untitled.md') === '' && app.title().join() === 'Untitled' && app.all('.note-rich')[0]?.getAttribute('contenteditable') === 'true' && document.activeElement === named());
   await app.type(named(), 'Groceries');
@@ -949,6 +949,8 @@ console.log('\na phone: mind maps');
   await app.tap('New'); await app.tap('New mind map', '.new-kind'); await app.settle(80);
   check('a new mind map is made as the desktop app makes one', app.title().join() === 'Mind map' && (await app.device.read('Notes', 'Mind map.mindmap'))?.startsWith('```mindmap'));
   check('and has buttons for what a keyboard would do', !!app.find('Rename the chosen card') && !!app.find('Remove the chosen branch'));
+  await app.tap('New'); await app.tap('New flowchart', '.new-kind'); await app.settle(80);
+  check('and so is a flowchart, with its steps and answers', app.title().join() === 'Flowchart' && cards().includes('Does it work?') && cards().includes('Yes') && (await app.device.read('Notes', 'Flowchart.flowchart'))?.startsWith('```mermaid\nflowchart TD'));
   await app.close();
 }
 

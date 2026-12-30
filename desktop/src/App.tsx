@@ -29,12 +29,13 @@ import {
   ListChecks, LoaderCircle, Maximize2, Minimize2,
   MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Rss,
   Search, Settings2, Sparkles, Shapes, Square, Star, Tag, Upload, WalletCards, Wrench, Trash2, Undo2, Redo2, X,
-  GitBranch, MessageSquareQuote, Network,
+  GitBranch, MessageSquareQuote, Network, Workflow,
 } from "lucide-react";
 import type { EditorProps } from "@tiptap/pm/view";
 import { fromLineView, toLineView } from "./utils/lineView";
+import { flowchartFence, FLOWCHART_START, readFlowchartFile } from "../../shared/ts/flowchart";
 import { mindMapFence, MIND_MAP_START } from "../../shared/ts/mindMap";
-import { SAVE_MIND_MAP } from "./utils/mindMapExtension";
+import { SAVE_MIND_MAP } from "../../shared/ts/mapBlock";
 import { APP_VERSION, BUILT } from "virtual:comet-version";
 import {
   checkUpdates,
@@ -137,14 +138,14 @@ import {
 } from "./utils/vaultBridge";
 
 type ViewMode = "write" | "source" | "read";
-type WorkspaceView = "note" | "file" | "todo" | "whiteboard" | "mindmap" | "all" | "folders" | "folder" | "favorites" | "tree" | "brain" | "calendar" | "subscriptions" | "rss" | "tools" | "trash" | "settings";
-const FILE_VIEWS: readonly WorkspaceView[] = ["note", "file", "todo", "whiteboard", "mindmap"];
+type WorkspaceView = "note" | "file" | "todo" | "whiteboard" | "mindmap" | "flowchart" | "all" | "folders" | "folder" | "favorites" | "tree" | "brain" | "calendar" | "subscriptions" | "rss" | "tools" | "trash" | "settings";
+const FILE_VIEWS: readonly WorkspaceView[] = ["note", "file", "todo", "whiteboard", "mindmap", "flowchart"];
 type NavigationPoint = { vault: string; view: WorkspaceView; path: string; tool?: ToolId | null };
 type NavigationHistory = { items: NavigationPoint[]; index: number };
 /** A tab is a place and the way back from it. The one on screen keeps its history in `history`; here is what the others left. */
 type Tab = { id: number; history: NavigationHistory; scroll: number };
 type CaptureType = "text" | "link" | "image" | "file";
-type CreateDialog = { kind: "note" | "folder" | "todo" | "whiteboard" | "mindmap"; folder: string };
+type CreateDialog = { kind: "note" | "folder" | "todo" | "whiteboard" | "mindmap" | "flowchart"; folder: string };
 type PathCreateDialog = Extract<PathPlan, { kind: "create" }> & { vault: string };
 type DropIndicator = { path: string; position: "before" | "after" | "into"; surface: "sidebar" | "workspace" | "map"; source?: string };
 /** Something that is moved: where from, where to, and once a file made room for it, what that one is in the trash. */
@@ -152,11 +153,11 @@ type MovedItem = { from: string; folder: string; place: DuplicatePlace; trashed?
 type ContextMenu = { x: number; y: number; node?: TreeNode; folder: string };
 
 /** The files that are made with a name: what they are called, and their ending. */
-const BOARDS = { todo: ["to-do board", ".comet-todo"], whiteboard: ["edgeless", ".edgeless"], mindmap: ["mind map", ".mindmap"] } as const;
+const BOARDS = { todo: ["to-do board", ".comet-todo"], whiteboard: ["edgeless", ".edgeless"], mindmap: ["mind map", ".mindmap"], flowchart: ["flowchart", ".flowchart"] } as const;
 /** What a new file holds before anything is written in it. */
-const blankFile = (path: string) => { const kind = fileKind(path); return kind === "todo" ? serializeTodo(newTodoDocument()) : kind === "whiteboard" ? serializeWhiteboard(newWhiteboard()) : kind === "mindmap" ? mindMapFence("", MIND_MAP_START) : ""; };
+const blankFile = (path: string) => { const kind = fileKind(path); return kind === "todo" ? serializeTodo(newTodoDocument()) : kind === "whiteboard" ? serializeWhiteboard(newWhiteboard()) : kind === "mindmap" ? mindMapFence("", MIND_MAP_START) : kind === "flowchart" ? flowchartFence("", FLOWCHART_START) : ""; };
 
-const viewOfFile = (path: string): WorkspaceView => { const kind = fileKind(path); return kind === "todo" || kind === "whiteboard" || kind === "mindmap" ? kind : isTextFile(path) ? "note" : "file"; };
+const viewOfFile = (path: string): WorkspaceView => { const kind = fileKind(path); return kind === "todo" || kind === "whiteboard" || kind === "mindmap" || kind === "flowchart" ? kind : isTextFile(path) ? "note" : "file"; };
 
 function initialSample() {
   const entries = sampleVault.list();
@@ -168,7 +169,7 @@ function initialSample() {
   const raw = path ? sampleVault.read(path) : "";
   const editable = Boolean(path && isTextFile(path) && !isSampleDataUrl(raw) && !raw.includes("\0"));
   const specialText = path && isPageFile(path) && !isSampleDataUrl(raw) && !raw.includes("\0");
-  const view: WorkspaceView = path ? (fileKind(path) === "todo" && specialText && parseTodo(raw) ? "todo" : fileKind(path) === "whiteboard" && specialText && parseWhiteboard(raw) ? "whiteboard" : fileKind(path) === "mindmap" ? "mindmap" : editable ? "note" : "file") : "all";
+  const view: WorkspaceView = path ? (fileKind(path) === "todo" && specialText && parseTodo(raw) ? "todo" : fileKind(path) === "whiteboard" && specialText && parseWhiteboard(raw) ? "whiteboard" : fileKind(path) === "mindmap" ? "mindmap" : fileKind(path) === "flowchart" && specialText && readFlowchartFile(raw) ? "flowchart" : editable ? "note" : "file") : "all";
   return { entries, path, editable, view, content: editable || specialText ? raw : "", mediaUrl: isSampleDataUrl(raw) ? raw : "" };
 }
 
@@ -529,13 +530,13 @@ function App() {
   // where it is, it says the note.
   const surfaceNote = workspaceView === "whiteboard" && selectedPath ? surfaceNotePath(vaultPath, selectedPath) : null;
   const shownPath = surfaceNote ?? selectedPath;
-  const currentLocation = workspaceView === "note" || workspaceView === "file" || workspaceView === "todo" || workspaceView === "whiteboard" || workspaceView === "mindmap" ? shownPath : workspaceView === "folder" ? folderPath : vaultPath;
+  const currentLocation = workspaceView === "note" || workspaceView === "file" || workspaceView === "todo" || workspaceView === "whiteboard" || workspaceView === "mindmap" || workspaceView === "flowchart" ? shownPath : workspaceView === "folder" ? folderPath : vaultPath;
   const displayedPath = displayWorkspacePath(currentLocation, vaultPath);
   const pathPlan = useMemo(() => planWorkspacePath(pathDraft, vaultPath, entries), [pathDraft, vaultPath, entries]);
   const folderEntries = useMemo(() => orderItems(listedEntries.filter((entry) => parentPath(entry.path) === folderPath), folderPath), [listedEntries, folderPath, orderItems]);
   const folderParent = parentPath(folderPath);
   const folderParentIsRoot = normalizePath(folderParent) === normalizePath(vaultPath);
-  const workspaceDestination = workspaceView === "folder" ? folderPath : (workspaceView === "note" || workspaceView === "file" || workspaceView === "todo" || workspaceView === "whiteboard" || workspaceView === "mindmap") && selectedPath ? parentPath(shownPath) || vaultPath : vaultPath;
+  const workspaceDestination = workspaceView === "folder" ? folderPath : (workspaceView === "note" || workspaceView === "file" || workspaceView === "todo" || workspaceView === "whiteboard" || workspaceView === "mindmap" || workspaceView === "flowchart") && selectedPath ? parentPath(shownPath) || vaultPath : vaultPath;
   const placeEntries =
     workspaceView === "folder"
       ? folderEntries
@@ -958,7 +959,7 @@ function App() {
       setSelectedPath(path);
       setContent(next);
       setMediaUrl(asset);
-      const nextView: WorkspaceView = fileKind(path) === "todo" && parseTodo(next) ? "todo" : fileKind(path) === "whiteboard" && parseWhiteboard(next) ? "whiteboard" : fileKind(path) === "mindmap" ? "mindmap" : text ? "note" : "file";
+      const nextView: WorkspaceView = fileKind(path) === "todo" && parseTodo(next) ? "todo" : fileKind(path) === "whiteboard" && parseWhiteboard(next) ? "whiteboard" : fileKind(path) === "mindmap" ? "mindmap" : fileKind(path) === "flowchart" && readFlowchartFile(next) ? "flowchart" : text ? "note" : "file";
       setWorkspaceView(nextView);
       if (text) {
         const mode: ViewMode = isMarkdown(path) ? (previousWasMarkdown ? modeRef.current : "write") : "source";
@@ -1008,7 +1009,7 @@ function App() {
         setSelectedPath(nextPath);
         setContent(nextContent);
         setMediaUrl(nextPath && !isTextFile(nextPath) && !isPageFile(nextPath) ? convertFileSrc(nextPath) : "");
-        const restoredView: WorkspaceView = nextPath ? (fileKind(nextPath) === "todo" && parseTodo(nextContent) ? "todo" : fileKind(nextPath) === "whiteboard" && parseWhiteboard(nextContent) ? "whiteboard" : fileKind(nextPath) === "mindmap" ? "mindmap" : isTextFile(nextPath) ? "note" : "file") : "all";
+        const restoredView: WorkspaceView = nextPath ? (fileKind(nextPath) === "todo" && parseTodo(nextContent) ? "todo" : fileKind(nextPath) === "whiteboard" && parseWhiteboard(nextContent) ? "whiteboard" : fileKind(nextPath) === "mindmap" ? "mindmap" : fileKind(nextPath) === "flowchart" && readFlowchartFile(nextContent) ? "flowchart" : isTextFile(nextPath) ? "note" : "file") : "all";
         setWorkspaceView(restoredView);
         modeRef.current = nextPath && !isMarkdown(nextPath) ? "source" : "write";
         setViewMode(modeRef.current);
@@ -1177,7 +1178,7 @@ function App() {
       // removed on another computer (the file itself was put aside, not destroyed)
       selectedRef.current = ""; contentRef.current = "";
       setSelectedPath(""); setContent("");
-      setWorkspaceView((view) => (view === "note" || view === "file" || view === "todo" || view === "whiteboard" || view === "mindmap" ? "all" : view));
+      setWorkspaceView((view) => (view === "note" || view === "file" || view === "todo" || view === "whiteboard" || view === "mindmap" || view === "flowchart" ? "all" : view));
       loadMarkdownNote(editorRef.current, "");
       persistSession(vault, "");
       setNotice(`"${fileName(open)}" was removed on another computer.`);
@@ -1187,7 +1188,7 @@ function App() {
     try {
       const disk = await readNote(vault, open);
       if (selectedRef.current !== open || saveQueue.current!.unsaved || disk === contentRef.current) return;
-      if ((kind === "todo" && !parseTodo(disk)) || (kind === "whiteboard" && !parseWhiteboard(disk))) { selectNoteRef.current(open); return; }
+      if ((kind === "todo" && !parseTodo(disk)) || (kind === "whiteboard" && !parseWhiteboard(disk)) || (kind === "flowchart" && !readFlowchartFile(disk))) { selectNoteRef.current(open); return; }
       contentRef.current = disk;
       setContent(disk);
       if (isMarkdown(open)) loadMarkdownNote(editorRef.current, disk);
@@ -1252,7 +1253,7 @@ function App() {
       const taken = new Set(entriesRef.current.map((entry) => normalizePath(entry.path)));
       const named = (suffix: string) => {
         const stem = `${displayEntryName(node.name)}${suffix}`;
-        const special = /\.(?:comet-todo|comet-whiteboard|canva|edgeless|mindmap|url)$/i.exec(node.name);
+        const special = /\.(?:comet-todo|comet-whiteboard|canva|edgeless|mindmap|flowchart|url)$/i.exec(node.name);
         if (special) return stem + (/\.(?:comet-whiteboard|canva)$/i.test(special[0]) ? ".edgeless" : special[0]);
         return stem + (/\.[^./\\]+$/.test(node.name) ? node.name.match(/\.[^./\\]+$/)![0] : "");
       };
@@ -1268,7 +1269,7 @@ function App() {
     }
   }, [refresh, selectNote]);
 
-  const openCreate = useCallback((kind: "note" | "folder" | "todo" | "whiteboard" | "mindmap", folder: string) => {
+  const openCreate = useCallback((kind: "note" | "folder" | "todo" | "whiteboard" | "mindmap" | "flowchart", folder: string) => {
     setEntryName("");
     setDialogError("");
     setDialogBusy(false);
@@ -1278,7 +1279,7 @@ function App() {
 
   const creatingNote = useRef(false);
   /** Make a note, an edgeless or a mind map at once and open it. Without a name it is "Untitled" until its first line is written. */
-  const createNow = async (folder: string, kind: "note" | "whiteboard" | "mindmap" = "note", text = "") => {
+  const createNow = async (folder: string, kind: "note" | "whiteboard" | "mindmap" | "flowchart" = "note", text = "") => {
     setContextMenu(null);
     if (creatingNote.current) return;
     // Already on a fresh one: a second is not needed.
@@ -1419,7 +1420,7 @@ function App() {
   useEffect(() => { onCalloutStudio(openCallouts, () => dataBus.touched("callouts")); return () => onCalloutStudio(null); }, [openCallouts]);
 
   const visit = useCallback((point: NavigationPoint): Promise<boolean> =>
-    point.view === "note" || point.view === "file" || point.view === "todo" || point.view === "whiteboard" || point.view === "mindmap" ? selectNote(point.path, false)
+    point.view === "note" || point.view === "file" || point.view === "todo" || point.view === "whiteboard" || point.view === "mindmap" || point.view === "flowchart" ? selectNote(point.path, false)
       : point.view === "folder" ? showFolder(point.path, false)
       : point.view === "settings" ? showSettings(false)
       : showOverview(point.view, false, point.tool ?? null), [selectNote, showFolder, showOverview, showSettings]);
@@ -1467,7 +1468,7 @@ function App() {
   };
   const openBeside = async (path: string) => {
     setContextMenu(null);
-    const here = ["note", "file", "todo", "whiteboard", "mindmap"].includes(workspaceView) ? shownPath : "";
+    const here = ["note", "file", "todo", "whiteboard", "mindmap", "flowchart"].includes(workspaceView) ? shownPath : "";
     // A board only works in the main pane, so there the two change places.
     if (!fitsBeside(path)) {
       if (here === path) { setNotice("A board stays in the main pane. Open a note or another file to the side of it."); return; }
@@ -1519,7 +1520,7 @@ function App() {
     let index = current.index + direction;
     while (index >= 0 && index < current.items.length) {
       const point = current.items[index];
-      const exists = !["note", "file", "todo", "whiteboard", "mindmap", "folder"].includes(point.view) || entries.some((item) => item.path === (surfaceNotePath(point.vault, point.path) ?? point.path) && (point.view === "folder" ? item.kind === "folder" : item.kind === "file"));
+      const exists = !["note", "file", "todo", "whiteboard", "mindmap", "flowchart", "folder"].includes(point.view) || entries.some((item) => item.path === (surfaceNotePath(point.vault, point.path) ?? point.path) && (point.view === "folder" ? item.kind === "folder" : item.kind === "file"));
       if (point.vault === vaultRef.current && exists) break;
       index += direction;
     }
@@ -1623,7 +1624,7 @@ function App() {
     if (selectedRef.current && nextPath !== selectedRef.current) {
       selectedRef.current = nextPath;
       setSelectedPath(nextPath);
-      if (workspaceView === "note" || workspaceView === "file" || workspaceView === "todo" || workspaceView === "whiteboard" || workspaceView === "mindmap") {
+      if (workspaceView === "note" || workspaceView === "file" || workspaceView === "todo" || workspaceView === "whiteboard" || workspaceView === "mindmap" || workspaceView === "flowchart") {
         selectedToReload = nextPath;
         loadingRef.current = true;
         setLoading(true);
@@ -3098,28 +3099,28 @@ function App() {
   };
 
   const updateMindMap = (next: string) => {
-    if (workspaceView !== "mindmap" || selectedRef.current !== selectedPath || fileKind(selectedPath) !== "mindmap") return;
+    if ((workspaceView !== "mindmap" && workspaceView !== "flowchart") || selectedRef.current !== selectedPath || fileKind(selectedPath) !== workspaceView) return;
     const textError = editableTextError(next);
     if (textError) { setNotice(textError); return; }
     contentRef.current = next; setContent(next); queueSave(selectedPath, next);
   };
 
-  /** A mind map of a note or an edgeless, copied into a file of its own beside it. */
-  const saveMindMap = async ({ text, name }: { text: string; name: string }) => {
+  /** A mind map or a flowchart of a note or an edgeless, copied into a file of its own beside it. */
+  const saveMindMap = async ({ text, name, ending }: { text: string; name: string; ending: string }) => {
     const vault = vaultRef.current;
     try {
-      const path = freePath(workspaceDestination, nameFromText(name) || "Mind map", ".mindmap", entriesRef.current);
+      const path = freePath(workspaceDestination, nameFromText(name) || "Untitled", ending, entriesRef.current);
       await createNote(vault, path, text);
       await refresh(vault);
-      setNotice(`Saved a copy as ${fileName(path)}. The map also stays where it is.`);
+      setNotice(`Saved a copy as ${fileName(path)}. The one here stays where it is.`);
     } catch (error) {
-      setNotice(`Couldn't save the mind map as a file: ${errorMessage(error)}`);
+      setNotice(`Couldn't save it as a file: ${errorMessage(error)}`);
     }
   };
   const saveMindMapRef = useRef(saveMindMap);
   saveMindMapRef.current = saveMindMap;
   useEffect(() => {
-    const save = (event: Event) => void saveMindMapRef.current((event as CustomEvent<{ text: string; name: string }>).detail);
+    const save = (event: Event) => void saveMindMapRef.current((event as CustomEvent<{ text: string; name: string; ending: string }>).detail);
     window.addEventListener(SAVE_MIND_MAP, save);
     return () => window.removeEventListener(SAVE_MIND_MAP, save);
   }, []);
@@ -3139,6 +3140,7 @@ function App() {
       { label: "New note", icon: FilePlus2, keywords: "create page", shortcut: keys("newFile"), run: () => void createNow(workspaceDestination) },
       { label: "New edgeless", icon: Shapes, keywords: "create whiteboard canvas", run: () => void createNow(workspaceDestination, "whiteboard") },
       { label: "New mind map", icon: Network, keywords: "create mindmap branches ideas", run: () => void createNow(workspaceDestination, "mindmap") },
+      { label: "New flowchart", icon: Workflow, keywords: "create diagram steps decision yes no process mermaid", run: () => void createNow(workspaceDestination, "flowchart") },
       { label: "New to-do board", icon: ListChecks, keywords: "create todo tasks", run: () => openCreate("todo", workspaceDestination) },
       { label: "New folder", icon: FolderPlus, keywords: "create", shortcut: keys("newFolder"), run: () => openCreate("folder", workspaceDestination) },
       { label: "New tab", icon: SquarePlus, keywords: "open", shortcut: keys("newTab"), run: () => void openInTab("all") },
@@ -3245,7 +3247,7 @@ function App() {
           </div>
           <div className={`tree-scroll${dropIndicator?.surface === "sidebar" && dropGroup === vaultPath ? " drop-target" : ""}`} data-drop-folder={vaultPath} onClick={(event) => { if (event.target === event.currentTarget || (event.target as Element).classList.contains("tree-list") || (event.target as Element).classList.contains("tree-message")) clearSelection(); }} onContextMenu={(event) => { if (event.target === event.currentTarget || (event.target as Element).classList.contains("tree-list")) openNewMenu(event, vaultPath); }} onDragEnter={acceptOwnDrag} onDragOver={dragOverTreeBlank} onDrop={dropOnTreeBlank}>
             {tree.length === 0 && <div className="tree-message">Nothing here yet.<br /><span>Create a file to get started.</span></div>}
-            <div className="tree-list">{tree.map((node) => <TreeNodeView key={node.path} node={node} depth={0} selectedPath={workspaceView === "note" || workspaceView === "file" || workspaceView === "todo" || workspaceView === "whiteboard" || workspaceView === "mindmap" ? shownPath : workspaceView === "folder" ? folderPath : ""} expanded={expanded} metadata={metadata} onToggle={toggleFolder} onActivate={(event, item) => activateSelection(event, item, visibleTreePaths)} selectedPaths={selection} onContext={handleTreeContext} onDragStart={dragStart} onDragOver={dragOverTree} onDrop={dropOnTree} onPointerDrag={startPointerDrag} dropIndicator={dropIndicator} dropGroup={dropIndicator?.surface === "sidebar" ? dropGroup : ""} />)}</div>
+            <div className="tree-list">{tree.map((node) => <TreeNodeView key={node.path} node={node} depth={0} selectedPath={workspaceView === "note" || workspaceView === "file" || workspaceView === "todo" || workspaceView === "whiteboard" || workspaceView === "mindmap" || workspaceView === "flowchart" ? shownPath : workspaceView === "folder" ? folderPath : ""} expanded={expanded} metadata={metadata} onToggle={toggleFolder} onActivate={(event, item) => activateSelection(event, item, visibleTreePaths)} selectedPaths={selection} onContext={handleTreeContext} onDragStart={dragStart} onDragOver={dragOverTree} onDrop={dropOnTree} onPointerDrag={startPointerDrag} dropIndicator={dropIndicator} dropGroup={dropIndicator?.surface === "sidebar" ? dropGroup : ""} />)}</div>
           </div>
           <div className="sidebar-bottom">
             {navItem("Trash", Trash2, workspaceView === "trash", () => void showOverview("trash"))}
@@ -3291,8 +3293,8 @@ function App() {
 
           <TabBar hidden={tabItems.length < 2 || focusMode} tabs={tabItems} active={tabs.active} onSelect={(id) => void goToTab(id)} onClose={closeTab} onNew={() => void openInTab("all")} onMove={moveTab} />
           <div className="workspace-row">
-          <div ref={workspaceScrollRef} className={`workspace-scroll without-cover${workspaceView === "rss" ? " rss-viewport" : ""}${workspaceView === "whiteboard" || workspaceView === "mindmap" ? " has-edgeless" : ""}${dropIndicator?.surface === "workspace" && dropIndicator.path === workspaceDestination && dropIndicator.position === "into" ? " drop-target" : ""}`} data-drop-folder={workspaceDestination} onScroll={() => { if (linkContextMenu) setLinkContextMenu(null); }} onClick={(event) => { const target = event.target as Element; if (!target.closest("button, a, input, select, textarea, [contenteditable=true], .workspace-entry, .brain-node, .todo-card, .todo-link-hit, .note-card, .media-card")) clearSelection(); }} onDragOver={(event) => { event.preventDefault(); showDropIndicator({ path: workspaceDestination, position: "into", surface: "workspace" }); }} onDrop={(event) => dropToFolder(event, workspaceDestination)} onContextMenu={(event) => { if (event.target === event.currentTarget) openNewMenu(event, workspaceDestination); }}>
-            {workspaceView === "tree" ? <TreeExplore viewSwitch={<FilesViewSwitch view={"tree"} onView={(view) => void showFiles(view)} whole />} key={vaultPath} vault={vaultPath} name={vaultName} tree={tree} onOpen={openEntry} onContext={entryContext} selectedPaths={selection} onActivate={activateSelection} onClearSelection={clearSelection} dropIndicator={dropIndicator?.surface === "map" ? dropIndicator : null} dropGroup={dropIndicator?.surface === "map" ? dropGroup : ""} onDragStart={dragStart} onDragOverNode={(event, item) => dragOverTree(event, item, "map")} onDropNode={(event, item) => dropOnTree(event, item, "map")} onDragOverRoot={(event) => { event.preventDefault(); event.stopPropagation(); const root = (event.target as Element).closest<HTMLElement>("[data-map-path]"); if (root?.dataset.mapPath === vaultPath && (!dragSourceRef.current || normalizePath(parentPath(dragSourceRef.current)) !== normalizePath(vaultPath))) showDropIndicator({ path: vaultPath, position: "into", surface: "map", source: dragSourceRef.current }); else showDropIndicator(null); }} onDropRoot={(event) => { const root = (event.target as Element).closest<HTMLElement>("[data-map-path]"); if (root?.dataset.mapPath === vaultPath) dropToFolder(event, vaultPath); else { event.preventDefault(); event.stopPropagation(); showDropIndicator(null); } }} /> : workspaceView === "brain" ? <BrainExplore viewSwitch={<FilesViewSwitch view={"brain"} onView={(view) => void showFiles(view)} whole />} key={vaultPath} vault={vaultPath} name={vaultName} entries={entries} onOpen={openEntry} onContext={entryContext} selectedPaths={selection} onActivate={activateSelection} onClearSelection={clearSelection} /> : workspaceView === "calendar" ? <CalendarView key={vaultPath} vault={vaultPath} name={vaultName} showSubscriptions={settings.subscriptionsOnCalendar} /> : workspaceView === "subscriptions" ? <SubscriptionsView key={vaultPath} vault={vaultPath} iconsOnline={settings.subscriptionIconsOnline} onCalendar={settings.subscriptionsOnCalendar} /> : workspaceView === "rss" ? <RssView key={vaultPath} vault={vaultPath} name={vaultName} /> : workspaceView === "tools" ? <ToolsView active={activeTool} onToolChange={(tool) => { setActiveTool(tool); recordNavigation("tools", "", tool); }} /> : workspaceView === "trash" ? <TrashView key={vaultPath} vault={vaultPath} entries={entries} onRestore={async (item) => { const [place] = await restoreTrashed(vaultPath, [item]); setNotice(`“${displayEntryName(fileName(place))}” is back in ${normalizePath(parentPath(place)) === normalizePath(vaultPath) ? "the workspace" : relativePath(parentPath(place), vaultPath)}.`); }} /> : workspaceView === "settings" ? <SettingsPage settings={settings} persisted={settingsPersisted} isSample={isSample} workspace={vaultPath} workspaceName={vaultName} onOpenWorkspace={(path) => { void activateVault(path, false); }} modifier={modifier} desktop={desktopAvailable} trayAvailable={trayAvailable} section={settingsSection} onSection={(section) => { setCalloutShown(""); setSettingsSection(section); }} vault={vaultPath} callout={calloutShown} onOpenNote={(path) => void selectNote(path)} version={APP_VERSION} built={BUILT} update={availableUpdate} updateStatus={updateStatus} updateInstallStep={updateInstallStep} updateChecking={updateChecking} updatePreferences={updatePreferences} onUpdatePreferencesChange={(next) => { changeUpdatePreferences(next); if (next.includePrereleases !== updatePreferences.includePrereleases) void runUpdateCheck(false, next); }} onCheckUpdate={() => void runUpdateCheck()} onInstallUpdate={() => void installUpdate()} onUpdatePage={openUpdatePage} onChange={updateSettings} onBack={() => history.index > 0 ? void navigateHistory(-1) : void showOverview("all")} onOpenVault={() => void openVault()} /> : workspaceView === "whiteboard" && selectedPath && parseWhiteboard(content) ? <div className="edgeless-workspace"><Whiteboard key={selectedPath} path={selectedPath} vault={vaultPath} entries={entries} note={surfaceNote && isMarkdown(surfaceNote) ? surfaceNote : ""} onSaveNote={queueSave} lead={surfaceNote && <ViewSwitch edgeless onChange={() => void selectNote(surfaceNote)} />} actions={<button className="icon-button" type="button" aria-label={`More options for ${fileName(shownPath)}`} onClick={(event) => handleTreeContext(event, { name: fileName(shownPath), path: shownPath, kind: "file", children: [] })}><MoreHorizontal size={18} /></button>} onOpenFile={(file) => void selectNote(file)} board={parseWhiteboard(content)!} name={surfaceNote ? noteTitle(fileName(surfaceNote)) : selectedName.replace(/\.(?:comet-whiteboard|canva|edgeless)$/i, "")} saveState={saveState} onChange={updateWhiteboard} onRename={() => openRename({ name: fileName(shownPath), path: shownPath, kind: "file", children: [] })} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} /></div> : workspaceView === "mindmap" && selectedPath ? <div className="edgeless-workspace"><MindMapPage key={selectedPath} text={content} name={displayEntryName(selectedName)} saveState={saveState} onChange={updateMindMap} onRename={() => openRename({ name: selectedName, path: selectedPath, kind: "file", children: [] })} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} actions={<button className="icon-button" type="button" aria-label={`More options for ${selectedName}`} onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={18} /></button>} /></div> : workspaceView === "todo" && selectedPath && parseTodo(content) ? <div className="todo-workspace"><div className="media-top-actions"><button className={`icon-button ${isFavorite(metadata, selectedPath) ? "active" : ""}`} type="button" aria-label={isFavorite(metadata, selectedPath) ? "Remove board from favorites" : "Add board to favorites"} onClick={() => toggleFavorite(selectedPath)}><Star size={17} /></button><button className="icon-button" type="button" aria-label="Edit board tags" onClick={() => openTags(selectedPath)}><Tag size={17} /></button><button className="icon-button" type="button" aria-label={`More options for ${selectedName}`} onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={19} /></button></div><TodoBoard key={selectedPath} board={parseTodo(content)!} arrowheads={settings.todoArrowheads} name={selectedName.replace(/\.comet-todo$/i, "")} onRename={() => openRename({ name: selectedName, path: selectedPath, kind: "file", children: [] })} saveState={saveState} onChange={updateTodo} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} /></div> : workspaceView === "note" && selectedPath ? <section className="note-card" aria-label={`File: ${selectedName}`}>
+          <div ref={workspaceScrollRef} className={`workspace-scroll without-cover${workspaceView === "rss" ? " rss-viewport" : ""}${workspaceView === "whiteboard" || workspaceView === "mindmap" || workspaceView === "flowchart" ? " has-edgeless" : ""}${dropIndicator?.surface === "workspace" && dropIndicator.path === workspaceDestination && dropIndicator.position === "into" ? " drop-target" : ""}`} data-drop-folder={workspaceDestination} onScroll={() => { if (linkContextMenu) setLinkContextMenu(null); }} onClick={(event) => { const target = event.target as Element; if (!target.closest("button, a, input, select, textarea, [contenteditable=true], .workspace-entry, .brain-node, .todo-card, .todo-link-hit, .note-card, .media-card")) clearSelection(); }} onDragOver={(event) => { event.preventDefault(); showDropIndicator({ path: workspaceDestination, position: "into", surface: "workspace" }); }} onDrop={(event) => dropToFolder(event, workspaceDestination)} onContextMenu={(event) => { if (event.target === event.currentTarget) openNewMenu(event, workspaceDestination); }}>
+            {workspaceView === "tree" ? <TreeExplore viewSwitch={<FilesViewSwitch view={"tree"} onView={(view) => void showFiles(view)} whole />} key={vaultPath} vault={vaultPath} name={vaultName} tree={tree} onOpen={openEntry} onContext={entryContext} selectedPaths={selection} onActivate={activateSelection} onClearSelection={clearSelection} dropIndicator={dropIndicator?.surface === "map" ? dropIndicator : null} dropGroup={dropIndicator?.surface === "map" ? dropGroup : ""} onDragStart={dragStart} onDragOverNode={(event, item) => dragOverTree(event, item, "map")} onDropNode={(event, item) => dropOnTree(event, item, "map")} onDragOverRoot={(event) => { event.preventDefault(); event.stopPropagation(); const root = (event.target as Element).closest<HTMLElement>("[data-map-path]"); if (root?.dataset.mapPath === vaultPath && (!dragSourceRef.current || normalizePath(parentPath(dragSourceRef.current)) !== normalizePath(vaultPath))) showDropIndicator({ path: vaultPath, position: "into", surface: "map", source: dragSourceRef.current }); else showDropIndicator(null); }} onDropRoot={(event) => { const root = (event.target as Element).closest<HTMLElement>("[data-map-path]"); if (root?.dataset.mapPath === vaultPath) dropToFolder(event, vaultPath); else { event.preventDefault(); event.stopPropagation(); showDropIndicator(null); } }} /> : workspaceView === "brain" ? <BrainExplore viewSwitch={<FilesViewSwitch view={"brain"} onView={(view) => void showFiles(view)} whole />} key={vaultPath} vault={vaultPath} name={vaultName} entries={entries} onOpen={openEntry} onContext={entryContext} selectedPaths={selection} onActivate={activateSelection} onClearSelection={clearSelection} /> : workspaceView === "calendar" ? <CalendarView key={vaultPath} vault={vaultPath} name={vaultName} showSubscriptions={settings.subscriptionsOnCalendar} /> : workspaceView === "subscriptions" ? <SubscriptionsView key={vaultPath} vault={vaultPath} iconsOnline={settings.subscriptionIconsOnline} onCalendar={settings.subscriptionsOnCalendar} /> : workspaceView === "rss" ? <RssView key={vaultPath} vault={vaultPath} name={vaultName} /> : workspaceView === "tools" ? <ToolsView active={activeTool} onToolChange={(tool) => { setActiveTool(tool); recordNavigation("tools", "", tool); }} /> : workspaceView === "trash" ? <TrashView key={vaultPath} vault={vaultPath} entries={entries} onRestore={async (item) => { const [place] = await restoreTrashed(vaultPath, [item]); setNotice(`“${displayEntryName(fileName(place))}” is back in ${normalizePath(parentPath(place)) === normalizePath(vaultPath) ? "the workspace" : relativePath(parentPath(place), vaultPath)}.`); }} /> : workspaceView === "settings" ? <SettingsPage settings={settings} persisted={settingsPersisted} isSample={isSample} workspace={vaultPath} workspaceName={vaultName} onOpenWorkspace={(path) => { void activateVault(path, false); }} modifier={modifier} desktop={desktopAvailable} trayAvailable={trayAvailable} section={settingsSection} onSection={(section) => { setCalloutShown(""); setSettingsSection(section); }} vault={vaultPath} callout={calloutShown} onOpenNote={(path) => void selectNote(path)} version={APP_VERSION} built={BUILT} update={availableUpdate} updateStatus={updateStatus} updateInstallStep={updateInstallStep} updateChecking={updateChecking} updatePreferences={updatePreferences} onUpdatePreferencesChange={(next) => { changeUpdatePreferences(next); if (next.includePrereleases !== updatePreferences.includePrereleases) void runUpdateCheck(false, next); }} onCheckUpdate={() => void runUpdateCheck()} onInstallUpdate={() => void installUpdate()} onUpdatePage={openUpdatePage} onChange={updateSettings} onBack={() => history.index > 0 ? void navigateHistory(-1) : void showOverview("all")} onOpenVault={() => void openVault()} /> : workspaceView === "whiteboard" && selectedPath && parseWhiteboard(content) ? <div className="edgeless-workspace"><Whiteboard key={selectedPath} path={selectedPath} vault={vaultPath} entries={entries} note={surfaceNote && isMarkdown(surfaceNote) ? surfaceNote : ""} onSaveNote={queueSave} lead={surfaceNote && <ViewSwitch edgeless onChange={() => void selectNote(surfaceNote)} />} actions={<button className="icon-button" type="button" aria-label={`More options for ${fileName(shownPath)}`} onClick={(event) => handleTreeContext(event, { name: fileName(shownPath), path: shownPath, kind: "file", children: [] })}><MoreHorizontal size={18} /></button>} onOpenFile={(file) => void selectNote(file)} board={parseWhiteboard(content)!} name={surfaceNote ? noteTitle(fileName(surfaceNote)) : selectedName.replace(/\.(?:comet-whiteboard|canva|edgeless)$/i, "")} saveState={saveState} onChange={updateWhiteboard} onRename={() => openRename({ name: fileName(shownPath), path: shownPath, kind: "file", children: [] })} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} /></div> : (workspaceView === "mindmap" || workspaceView === "flowchart") && selectedPath ? <div className="edgeless-workspace"><MindMapPage key={selectedPath} kind={workspaceView} text={content} name={displayEntryName(selectedName)} saveState={saveState} onChange={updateMindMap} onRename={() => openRename({ name: selectedName, path: selectedPath, kind: "file", children: [] })} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} actions={<button className="icon-button" type="button" aria-label={`More options for ${selectedName}`} onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={18} /></button>} /></div> : workspaceView === "todo" && selectedPath && parseTodo(content) ? <div className="todo-workspace"><div className="media-top-actions"><button className={`icon-button ${isFavorite(metadata, selectedPath) ? "active" : ""}`} type="button" aria-label={isFavorite(metadata, selectedPath) ? "Remove board from favorites" : "Add board to favorites"} onClick={() => toggleFavorite(selectedPath)}><Star size={17} /></button><button className="icon-button" type="button" aria-label="Edit board tags" onClick={() => openTags(selectedPath)}><Tag size={17} /></button><button className="icon-button" type="button" aria-label={`More options for ${selectedName}`} onClick={(event) => handleTreeContext(event, { name: selectedName, path: selectedPath, kind: "file", children: [] })}><MoreHorizontal size={19} /></button></div><TodoBoard key={selectedPath} board={parseTodo(content)!} arrowheads={settings.todoArrowheads} name={selectedName.replace(/\.comet-todo$/i, "")} onRename={() => openRename({ name: selectedName, path: selectedPath, kind: "file", children: [] })} saveState={saveState} onChange={updateTodo} onRetry={() => void flushAll().catch(() => setNotice("Still couldn't save. Please check the folder and try again."))} /></div> : workspaceView === "note" && selectedPath ? <section className="note-card" aria-label={`File: ${selectedName}`}>
               <div className="document-header note-topbar">
                 <div className="note-topbar-left">
                   {isMarkdown(selectedPath) && <ViewSwitch edgeless={false} onChange={() => void openEdgeless(selectedPath)} />}
@@ -3405,6 +3407,7 @@ function App() {
         <button role="menuitem" type="button" onClick={() => openCreate("todo", contextMenu.folder)}><ListChecks size={16} /> New to-do board</button>
         <button role="menuitem" type="button" onClick={() => openCreate("whiteboard", contextMenu.folder)}><Square size={16} /> New edgeless</button>
         <button role="menuitem" type="button" onClick={() => openCreate("mindmap", contextMenu.folder)}><Network size={16} /> New mind map</button>
+        <button role="menuitem" type="button" onClick={() => openCreate("flowchart", contextMenu.folder)}><Workflow size={16} /> New flowchart</button>
         <button role="menuitem" type="button" onClick={() => void upload(contextMenu.folder)}><Upload size={16} /> Upload files</button>
         </>}
         {contextMenu.node && <>
@@ -3670,7 +3673,7 @@ function App() {
           <input id="entry-name" autoFocus value={entryName} onChange={(event) => { setEntryName(event.target.value); setDialogError(""); }} placeholder={createDialog.kind === "note" ? "e.g. ideas.md or list.txt" : createDialog.kind === "folder" ? "Give your folder a name" : "e.g. My ideas"} autoComplete="off" />
           {createDialog.kind === "note" && <span className="input-hint">Use any extension. Names without one are saved as .md.</span>}{createDialog.kind in BOARDS && <span className="input-hint">Saved as a dedicated {BOARDS[createDialog.kind as keyof typeof BOARDS][1]} file.</span>}
           {dialogError && <div className="dialog-error" role="alert"><AlertCircle size={15} /> {dialogError}</div>}
-          <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setCreateDialog(null)} disabled={dialogBusy}>Cancel</button><button type="submit" className="primary-button" disabled={dialogBusy}>{dialogBusy ? "Creating…" : `Create ${createDialog.kind === "note" ? "file" : createDialog.kind === "folder" ? "folder" : createDialog.kind === "mindmap" ? "mind map" : "board"}`}</button></div>
+          <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setCreateDialog(null)} disabled={dialogBusy}>Cancel</button><button type="submit" className="primary-button" disabled={dialogBusy}>{dialogBusy ? "Creating…" : `Create ${createDialog.kind === "note" ? "file" : createDialog.kind === "folder" ? "folder" : createDialog.kind === "mindmap" || createDialog.kind === "flowchart" ? BOARDS[createDialog.kind][0] : "board"}`}</button></div>
         </form>
       </div>}
 
@@ -3679,7 +3682,7 @@ function App() {
           <div className="modal-icon"><Pencil size={20} /></div><button className="modal-close icon-button" type="button" onClick={() => setRenameNode(null)} aria-label="Close dialog" disabled={dialogBusy}><X size={18} /></button>
           <h2 id="rename-title">Rename {renameNode.kind === "folder" ? "folder" : "file"}</h2><p>Choose a new name for <strong>{renameNode.name}</strong>. Links in other notes won't be updated automatically.</p>
           <label className="modal-label" htmlFor="rename-name">Name</label><input id="rename-name" autoFocus value={entryName} onChange={(event) => { setEntryName(event.target.value); setDialogError(""); }} autoComplete="off" />
-          {renameNode.kind === "file" && <span className="input-hint">{/\.(?:url|comet-todo|comet-whiteboard|canva|edgeless|mindmap)$/i.test(renameNode.name) ? "The shortcut or board format is kept automatically." : "Your file extension is kept automatically unless you include a new one."}</span>}
+          {renameNode.kind === "file" && <span className="input-hint">{/\.(?:url|comet-todo|comet-whiteboard|canva|edgeless|mindmap|flowchart)$/i.test(renameNode.name) ? "The shortcut or board format is kept automatically." : "Your file extension is kept automatically unless you include a new one."}</span>}
           {dialogError && <div className="dialog-error" role="alert"><AlertCircle size={15} /> {dialogError}</div>}
           <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setRenameNode(null)} disabled={dialogBusy}>Cancel</button><button type="submit" className="primary-button" disabled={dialogBusy}>{dialogBusy ? "Renaming…" : "Rename"}</button></div>
         </form>

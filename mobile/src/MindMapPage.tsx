@@ -1,21 +1,16 @@
 /**
- * A mind map file: the map the desktop app draws, alone on a surface that a finger moves and two fingers zoom. The
+ * A mind map file, or a flowchart: the map the desktop app draws, alone on a surface that a finger moves and two fingers zoom. The
  * editor under it holds that one block and nothing else, so a map is written and saved the same way inside a note.
  */
 import { useEffect, useRef } from "react";
-import { Editor, Node } from "@tiptap/core";
+import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
-import { mindMapFence, readMindMapFile } from "../../shared/ts/mindMap";
-import { CometMindMap, MIND_MAP_ARRANGED } from "../../shared/ts/mindMapView";
+import { DRAWINGS, drawingContent, drawingDocument, type DrawingKind } from "../../shared/ts/drawingFile";
+import { MIND_MAP_ARRANGED } from "../../shared/ts/mapBlock";
 
-const MapDocument = Node.create({ name: "doc", topNode: true, content: "mindMap" });
-const mapDocument = (text: string) => {
-  const { options, outline } = readMindMapFile(text);
-  return { type: "doc", content: [{ type: "mindMap", attrs: { options }, ...(outline ? { content: [{ type: "text", text: outline }] } : {}) }] };
-};
 const SMALLEST = 0.3, LARGEST = 2;
 
-export function MindMapPage({ text, revision, onChange }: { text: string; revision: number; onChange: (text: string) => void }) {
+export function MindMapPage({ kind, text, revision, onChange }: { kind: DrawingKind; text: string; revision: number; onChange: (text: string) => void }) {
   const stage = useRef<HTMLDivElement>(null), made = useRef<Editor | null>(null), written = useRef(text), change = useRef(onChange);
   change.current = onChange;
 
@@ -23,7 +18,7 @@ export function MindMapPage({ text, revision, onChange }: { text: string; revisi
     const el = stage.current!;
     let x = 0, y = 0, zoom = 1, stood: { x: number; y: number; side?: string } | null = null;
     const show = () => { el.style.setProperty("--pan-x", `${x}px`); el.style.setProperty("--pan-y", `${y}px`); el.style.setProperty("--map-scale", String(zoom)); };
-    const centre = () => el.querySelector<HTMLElement>('[data-mindmap-card="0"]');
+    const centre = () => el.querySelector<HTMLElement>('[data-mindmap-card]');
     // The first time the centre comes to the middle; after that it stays where it is while the map grows round it.
     const arranged = () => {
       const card = centre(), canvas = el.querySelector<HTMLElement>(".comet-mindmap-canvas");
@@ -33,6 +28,8 @@ export function MindMapPage({ text, revision, onChange }: { text: string; revisi
         zoom = Math.max(0.8, Math.min(1, (el.clientWidth - 24) / canvas.offsetWidth, (el.clientHeight - 140) / canvas.offsetHeight));
         x = canvas.offsetWidth * zoom <= el.clientWidth ? (el.clientWidth - canvas.offsetWidth * zoom) / 2 : el.clientWidth / 2 - (now.x + card.offsetWidth / 2) * zoom;
         y = el.clientHeight / 2 - (now.y + card.offsetHeight / 2) * zoom;
+        // A flowchart is read from its top: all of it in the middle when there is room, else its first step first.
+        if (kind === "flowchart") y = Math.max(76, (el.clientHeight - canvas.offsetHeight * zoom) / 2);
       } else { x += (stood.x - now.x) * zoom; y += (stood.y - now.y) * zoom; }
       stood = now; show(); reveal();
     };
@@ -49,10 +46,10 @@ export function MindMapPage({ text, revision, onChange }: { text: string; revisi
     el.addEventListener("focusin", reveal);
     const editor = new Editor({
       element: el,
-      content: mapDocument(written.current),
-      extensions: [MapDocument, StarterKit.configure({ document: false, trailingNode: false }), CometMindMap.configure({ usual: "both", touch: true })],
+      content: drawingContent(kind, written.current),
+      extensions: [drawingDocument(kind), StarterKit.configure({ document: false, trailingNode: false }), DRAWINGS[kind].block(true)],
       editorProps: {
-        attributes: { "aria-label": "Mind map", inputmode: "none" },
+        attributes: { "aria-label": DRAWINGS[kind].name, inputmode: "none" },
         // The block is the whole file: nothing typed beside it may replace it.
         handleTextInput: () => true, handlePaste: () => true, handleDrop: () => true,
         handleKeyDown: (_view, event) => !(event.ctrlKey || event.metaKey),
@@ -60,7 +57,7 @@ export function MindMapPage({ text, revision, onChange }: { text: string; revisi
       onUpdate: ({ editor: now }) => {
         const map = now.state.doc.firstChild;
         if (!map) return;
-        written.current = mindMapFence(String(map.attrs.options ?? ""), map.textContent);
+        written.current = DRAWINGS[kind].fence(String(map.attrs.options ?? ""), map.textContent);
         change.current(written.current);
       },
     });
@@ -94,13 +91,13 @@ export function MindMapPage({ text, revision, onChange }: { text: string; revisi
       el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); el.removeEventListener("pointerleave", up);
       made.current = null; editor.destroy();
     };
-  }, []);
+  }, [kind]);
   // Changed on another device.
   useEffect(() => {
     if (!made.current || text === written.current) return;
     written.current = text;
-    made.current.commands.setContent(mapDocument(text), { emitUpdate: false });
-  }, [text, revision]);
+    made.current.commands.setContent(drawingContent(kind, text), { emitUpdate: false });
+  }, [kind, text, revision]);
 
   return <div ref={stage} className="map-stage is-mindmap" data-own-swipe />;
 }

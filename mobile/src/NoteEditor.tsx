@@ -21,6 +21,7 @@ import { cleanNoteMarkdown } from "../../shared/ts/markdown";
 import { cometLinkExtension, noteBlockExtensions } from "../../shared/ts/noteExtensions";
 import { CometTriggerMenus, type MentionItem } from "../../shared/ts/triggerMenus";
 import { PhoneEmbeds, type EmbedHost } from "./embeds";
+import { CometFlowchart } from "../../shared/ts/flowchartView";
 import { CometMindMap } from "../../shared/ts/mindMapView";
 import { richTextExtensions } from "../../shared/ts/richText";
 import { isMedia, pictureInWorkspace, pictureWords } from "./NoteView";
@@ -145,7 +146,7 @@ function extensions(props: { current: NoteEditorProps }, held: { current: Editor
     }) : extension)),
     CometTriggerMenus.configure({ flat: true, getMentions: () => props.current.mentions ?? [], getTemplates: () => props.current.templates ?? [] }),
     ...richTextExtensions,
-    CometMindMap.configure({ touch: true }),
+    CometMindMap.configure({ touch: true }), CometFlowchart.configure({ touch: true }),
     ...(props.current.embeds ? [PhoneEmbeds.configure({ host: {
       scope: () => props.current.path,
       page: (url) => props.current.embeds!.page(url),

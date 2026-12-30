@@ -291,6 +291,7 @@ export function NewSheet({ folder, onClose }: { folder?: string; onClose: () => 
           {made("whiteboard", "Edgeless", "New edgeless", More.pen(), () => make("whiteboard"))}
           {made("todo", "To-do board", "New to-do board", More.todo(), () => make("todo"))}
           {made("mindmap", "Mind map", "New mind map", More.tree(), () => make("mindmap"))}
+          {made("flowchart", "Flowchart", "New flowchart", More.flow(), () => make("flowchart"))}
           {made("folder", "Folder", "New folder", Icon.folder(), () => (app.workspace ? setNaming(true) : make("note")))}
           {made("note", "Template", "New from a template", More.template(), () => (app.workspace ? setTemplates(true) : make("note")))}
           {made("image", "Today's note", "Today's note", More.today(), () => { onClose(); void openToday(app); })}

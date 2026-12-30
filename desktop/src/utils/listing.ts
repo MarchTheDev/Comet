@@ -9,7 +9,7 @@ export const LIST_SORTS: [ListSort, string][] = [["manual", "My order"], ["name"
 export type EntryType = FileKind | "folder";
 /** In the order they are offered. */
 export const ENTRY_TYPES: [EntryType, string][] = [
-  ["folder", "Folders"], ["markdown", "Notes"], ["whiteboard", "Edgeless"], ["mindmap", "Mind maps"], ["todo", "To-do boards"], ["image", "Images"], ["audio", "Audio"], ["video", "Videos"],
+  ["folder", "Folders"], ["markdown", "Notes"], ["whiteboard", "Edgeless"], ["mindmap", "Mind maps"], ["flowchart", "Flowcharts"], ["todo", "To-do boards"], ["image", "Images"], ["audio", "Audio"], ["video", "Videos"],
   ["pdf", "PDFs"], ["ebook", "Books"], ["spreadsheet", "Spreadsheets"], ["text", "Text files"], ["link", "Web links"], ["archive", "Compressed folders"], ["other", "Other files"],
 ];
 export const entryType = (entry: Entry): EntryType => (entry.kind === "folder" ? "folder" : fileKind(entry.path));

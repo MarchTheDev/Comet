@@ -1,0 +1,57 @@
+/* Flowcharts, in both apps. The box, the head and what a card is come from the
+   mind map's rules; here is what only a flowchart has (ts/flowchartView.ts). */
+.comet-mindmap.is-flow .comet-mindmap-links path { stroke: color-mix(in srgb, var(--text-secondary) 72%, var(--panel)); stroke-width: 1.75; stroke-linejoin: round; }
+.comet-mindmap.is-flow .comet-mindmap-links .is-new { animation: comet-flow-in .24s ease-out; }
+@keyframes comet-flow-in { from { opacity: 0; } }
+.comet-mindmap.is-flow .comet-mindmap-links .comet-flow-pull { stroke: var(--accent); stroke-dasharray: 5 5; }
+.comet-mindmap-press:disabled { opacity: .4; pointer-events: none; }
+
+/* The arrows are pressed by a wider line over each. */
+.comet-flow-hits { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.comet-flow-hits path { fill: none; stroke: var(--accent); stroke-width: 14; stroke-linecap: round; stroke-linejoin: round; opacity: 0; pointer-events: stroke; cursor: pointer; }
+.comet-flow-hits path:hover { opacity: .14; }
+.comet-flow-hits path.is-chosen { opacity: .26; }
+.comet-mindmap.is-read-only .comet-flow-hits { display: none; }
+@media (pointer: coarse) { .comet-flow-hits path { stroke-width: 24; } }
+
+/* The four kinds of step. */
+.comet-mindmap.is-flow .comet-mindmap-card { min-width: 84px; padding: 9px 16px; text-align: center; }
+.comet-mindmap.is-flow .comet-mindmap-card[data-kind="end"] { padding-inline: 20px; border-radius: 999px; }
+.comet-mindmap.is-flow[data-look="color"] .comet-mindmap-card[data-kind="end"] { color: var(--panel); background: var(--accent-ink); }
+.comet-mindmap.is-flow .comet-mindmap-card:is([data-kind="question"], [data-kind="input"]) { isolation: isolate; border-color: transparent; background: none; }
+.comet-mindmap.is-flow .comet-mindmap-card[data-kind="question"] { max-width: none; }
+.comet-mindmap.is-flow [data-kind="question"] .comet-mindmap-text { max-width: 150px; }
+/* A diamond inside a slightly larger one is a diamond with an edge. */
+.comet-mindmap.is-flow [data-kind="question"]::before,
+.comet-mindmap.is-flow [data-kind="question"]::after { position: absolute; z-index: -1; inset: -1.5px; content: ""; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); background: color-mix(in srgb, var(--tone) 60%, var(--panel)); }
+.comet-mindmap.is-flow [data-kind="question"]::after { inset: 0; margin: 1px 2px; background: var(--panel); }
+.comet-mindmap.is-flow[data-look="color"] [data-kind="question"]::before { background: none; }
+.comet-mindmap.is-flow[data-look="color"] [data-kind="question"]::after { inset: -1.5px; margin: 0; background: color-mix(in srgb, var(--tone) 26%, var(--panel)); }
+.comet-mindmap.is-flow .comet-mindmap-card[data-kind="input"] { padding-inline: 24px; }
+.comet-mindmap.is-flow [data-kind="input"]::before { position: absolute; z-index: -1; inset: -1.5px 6px; border: 1.5px solid color-mix(in srgb, var(--tone) 60%, var(--panel)); border-radius: 6px; content: ""; background: var(--panel); transform: skewX(-14deg); }
+.comet-mindmap.is-flow[data-look="color"] [data-kind="input"]::before { border-color: transparent; background: color-mix(in srgb, var(--tone) 20%, var(--panel)); }
+/* A chosen one is lit along its own edge, not along a box round it. */
+.comet-mindmap.is-flow [data-kind="question"]:is(:focus, :focus-within, .is-drop) { outline: 0; }
+.comet-mindmap.is-flow [data-kind="question"]:is(:focus, :focus-within, .is-drop)::before { inset: -6px -9px; background: var(--accent); }
+.comet-mindmap.is-flow [data-kind="question"]:is(:focus, :focus-within, .is-drop)::after { inset: 0; margin: -2.5px -4.5px; }
+.comet-mindmap.is-flow [data-kind="input"]:is(:focus, :focus-within, .is-drop) { outline: 0; }
+.comet-mindmap.is-flow [data-kind="input"]:is(:focus, :focus-within, .is-drop)::before { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Where the next step grows: under a step, or beside it in a chart that runs to the right. */
+.comet-mindmap.is-flow .comet-mindmap-grow { z-index: 4; }
+.comet-mindmap.is-flow[data-side="down"] .comet-mindmap-grow { top: 100%; left: 50%; padding: 5px 5px 0; transform: translateX(-50%); }
+.comet-mindmap.is-flow .comet-mindmap-more { touch-action: none; }
+
+/* The words on an arrow. Without any they are only there while the arrow is chosen. */
+.comet-flow-word { position: absolute; box-sizing: border-box; min-width: 26px; max-width: 150px; min-height: 18px; padding: 1px 6px; color: var(--text-secondary); border-radius: 6px; background: color-mix(in srgb, var(--panel) 92%, var(--panel-soft)); font-size: calc(12px * var(--interface-text-scale, 1)); font-weight: 600; line-height: 1.4; text-align: center; cursor: pointer; }
+.comet-flow-word { width: max-content; }
+.comet-flow-word:hover { color: var(--text); }
+.comet-flow-word:is(:focus, :focus-within) { z-index: 3; color: var(--text); outline: 2px solid var(--accent); }
+.comet-flow-word.is-empty:not(:focus, .is-writing) { opacity: 0; pointer-events: none; }
+.comet-flow-word.is-writing .comet-mindmap-text { color: transparent; }
+.mindmap-page .comet-flow-word { background: var(--panel-soft); }
+.whiteboard .comet-flow-word { background: color-mix(in srgb, var(--item-color) 7%, var(--panel-raised)); }
+/* On an edgeless the chart waits until its card is written in, as every card does. */
+.whiteboard-item:not(.is-editing) .comet-flow-hits path { pointer-events: none; }
+/* The step itself shows that it is being written. */
+.comet-mindmap.is-flow .comet-mindmap-field, .comet-flow-word .comet-mindmap-field { outline: 0; }

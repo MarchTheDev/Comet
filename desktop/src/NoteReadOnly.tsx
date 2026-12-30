@@ -3,7 +3,7 @@ import { Editor } from "@tiptap/core";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
 import { cleanNoteMarkdown } from "../../shared/ts/markdown";
-import { CometMindMap, cometLinkExtension, noteBlockExtensions } from "./utils/noteExtensions";
+import { CometFlowchart, CometMindMap, cometLinkExtension, noteBlockExtensions } from "./utils/noteExtensions";
 import { richTextExtensions } from "./utils/richText";
 import { SystemPaths } from "./utils/linkEmbeds";
 import { noteMedia } from "./utils/noteMedia";
@@ -22,7 +22,7 @@ export function NoteReadOnly({ markdown, className = "", vault = "", path = "" }
       editable: false,
       content: cleanNoteMarkdown(markdown),
       contentType: "markdown",
-      extensions: [StarterKit.configure({ paragraph: false, heading: false, codeBlock: false, bulletList: false, orderedList: false, link: false }), cometLinkExtension, ...noteBlockExtensions, CometMindMap, ...richTextExtensions, SystemPaths, noteMedia(() => ({ vault, note: path })), Markdown],
+      extensions: [StarterKit.configure({ paragraph: false, heading: false, codeBlock: false, bulletList: false, orderedList: false, link: false }), cometLinkExtension, ...noteBlockExtensions, CometMindMap, CometFlowchart, ...richTextExtensions, SystemPaths, noteMedia(() => ({ vault, note: path })), Markdown],
       editorProps: { attributes: { class: "comet-editor-prose note-read-only-prose" } },
     });
     return () => editor.destroy();
@@ -54,7 +54,7 @@ export function NoteQuickEdit({ markdown, editable, label, onChange, onBlur, cla
       editable: first.current.editable,
       content: cleanNoteMarkdown(first.current.markdown),
       contentType: "markdown",
-      extensions: [StarterKit.configure({ paragraph: false, heading: false, codeBlock: false, bulletList: false, orderedList: false, link: false }), cometLinkExtension, ...noteBlockExtensions, CometMindMap, ...richTextExtensions, SystemPaths, noteMedia(() => ({ vault, note: path })), Markdown],
+      extensions: [StarterKit.configure({ paragraph: false, heading: false, codeBlock: false, bulletList: false, orderedList: false, link: false }), cometLinkExtension, ...noteBlockExtensions, CometMindMap, CometFlowchart, ...richTextExtensions, SystemPaths, noteMedia(() => ({ vault, note: path })), Markdown],
       editorProps: { attributes: { class: "comet-editor-prose note-read-only-prose", role: "textbox", "aria-multiline": "true", "aria-label": label, "data-placeholder": "Start writing…" } },
       onUpdate: ({ editor: current }) => {
         // The editor tidies its own copy as soon as it is clicked into (a

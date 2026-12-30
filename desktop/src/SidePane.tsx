@@ -19,7 +19,7 @@ import { displayEntryName, fileName, isMarkdown, noteTitle, type Entry } from ".
 import { isSamplePath, onNoteWritten, readNote } from "./utils/vaultBridge";
 
 /** Boards listen to the whole window's keys, so there is one at a time and it is in the main pane. */
-export const fitsBeside = (path: string) => !["todo", "whiteboard", "mindmap"].includes(fileKind(path));
+export const fitsBeside = (path: string) => !["todo", "whiteboard", "mindmap", "flowchart"].includes(fileKind(path));
 
 /** What the rest of the app may ask of the file beside: what it holds now, and to take what is on disk. */
 export interface SideFile { path: string; content: string; load: (content: string) => void }

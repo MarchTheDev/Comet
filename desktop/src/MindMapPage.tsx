@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckCircle2, LoaderCircle, Maximize2, Minimize2, Minus, Plus, Scan } from "lucide-react";
-import { Editor, Node } from "@tiptap/core";
+import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
-import { mindMapFence, readMindMapFile } from "../../shared/ts/mindMap";
-import { CometMindMap, MIND_MAP_ARRANGED } from "./utils/mindMapExtension";
+import { DRAWINGS, drawingContent, drawingDocument, type DrawingKind } from "../../shared/ts/drawingFile";
+import { MIND_MAP_ARRANGED } from "../../shared/ts/mapBlock";
 import { undoRedoKey } from "./utils/undoHistory";
 import { useFullScreen } from "./utils/useFullScreen";
 
@@ -11,19 +11,15 @@ const SMALLEST = 0.2, LARGEST = 2;
 /** Room kept free round the map: the name above it, the tools below it. */
 const EDGE = { top: 76, right: 48, bottom: 90, left: 48 };
 
-const MapDocument = Node.create({ name: "doc", topNode: true, content: "mindMap" });
-const mapDocument = (text: string) => {
-  const { options, outline } = readMindMapFile(text);
-  return { type: "doc", content: [{ type: "mindMap", attrs: { options }, ...(outline ? { content: [{ type: "text", text: outline }] } : {}) }] };
-};
 
 /**
- * A mind map file: the map of a note (`utils/mindMapExtension.ts`), alone on a
+ * A mind map file, or a flowchart: the map of a note (`utils/mindMapExtension.ts`), alone on a
  * plane that is moved by dragging or the wheel and zoomed with Ctrl and the
  * wheel. The editor under it holds that one block and nothing else, so the
  * map is written, undone and saved by the same code in both places.
  */
-export function MindMapPage({ text, name, saveState, actions, onChange, onRename, onRetry }: {
+export function MindMapPage({ kind, text, name, saveState, actions, onChange, onRename, onRetry }: {
+  kind: DrawingKind;
   text: string;
   name: string;
   saveState: "saved" | "saving" | "unsaved" | "error";
@@ -61,7 +57,7 @@ export function MindMapPage({ text, name, saveState, actions, onChange, onRename
   }, [show]);
   /** The whole map in view, but no smaller than `least`: a map too large for that begins at its centre. */
   const fit = useCallback((least = SMALLEST) => {
-    const el = stage.current, canvas = el?.querySelector<HTMLElement>(".comet-mindmap-canvas"), centre = canvas?.querySelector<HTMLElement>('[data-mindmap-card="0"]');
+    const el = stage.current, canvas = el?.querySelector<HTMLElement>(".comet-mindmap-canvas"), centre = canvas?.querySelector<HTMLElement>('[data-mindmap-card]');
     if (!el?.clientWidth || !canvas || !centre) return;
     const wide = el.clientWidth - EDGE.left - EDGE.right, high = el.clientHeight - EDGE.top - EDGE.bottom;
     const scale = Math.max(least, Math.min(1, wide / canvas.offsetWidth, high / canvas.offsetHeight));
@@ -97,7 +93,7 @@ export function MindMapPage({ text, name, saveState, actions, onChange, onRename
     // A branch added above the centre makes the map taller on that side. The
     // centre stays where it is on the screen, and the map grows round it.
     const arranged = () => {
-      const centre = el.querySelector<HTMLElement>('[data-mindmap-card="0"]');
+      const centre = el.querySelector<HTMLElement>('[data-mindmap-card]');
       if (!centre?.offsetWidth) return;
       const now = { x: centre.offsetLeft, y: centre.offsetTop, side: centre.closest<HTMLElement>(".comet-mindmap")?.dataset.side };
       const before = stood;
@@ -112,16 +108,16 @@ export function MindMapPage({ text, name, saveState, actions, onChange, onRename
 
     const editor = new Editor({
       element: el,
-      content: mapDocument(first.current),
-      extensions: [MapDocument, StarterKit.configure({ document: false, trailingNode: false }), CometMindMap.configure({ usual: "both" })],
+      content: drawingContent(kind, first.current),
+      extensions: [drawingDocument(kind), StarterKit.configure({ document: false, trailingNode: false }), DRAWINGS[kind].block(false)],
       editorProps: {
-        attributes: { class: "mindmap-page-editor", "aria-label": "Mind map" },
+        attributes: { class: "mindmap-page-editor", "aria-label": DRAWINGS[kind].name },
         // With no card chosen the block itself has the keyboard. It is the
         // whole file, so nothing typed may replace it: a key goes to the centre.
         handleKeyDown: (_view, event) => {
           if (undoRedoKey(event)) return false;
           if (event.ctrlKey || event.metaKey || event.altKey) return !["c", "a"].includes(event.key.toLowerCase());
-          if (/^(?:Enter|Tab| |Arrow.*)$/.test(event.key)) { event.preventDefault(); el.querySelector<HTMLElement>('[data-mindmap-card="0"]')?.focus({ preventScroll: true }); }
+          if (/^(?:Enter|Tab| |Arrow.*)$/.test(event.key)) { event.preventDefault(); el.querySelector<HTMLElement>('[data-mindmap-card]')?.focus({ preventScroll: true }); }
           return event.key !== "Escape";
         },
         handleTextInput: () => true,
@@ -132,12 +128,12 @@ export function MindMapPage({ text, name, saveState, actions, onChange, onRename
       onUpdate: ({ editor: current }) => {
         const map = current.state.doc.firstChild;
         if (!map) return;
-        written.current = mindMapFence(String(map.attrs.options ?? ""), map.textContent);
+        written.current = DRAWINGS[kind].fence(String(map.attrs.options ?? ""), map.textContent);
         onChangeRef.current(written.current);
       },
     });
     editorRef.current = editor;
-    el.querySelector<HTMLElement>('[data-mindmap-card="0"]')?.focus({ preventScroll: true });
+    el.querySelector<HTMLElement>('[data-mindmap-card]')?.focus({ preventScroll: true });
 
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
@@ -157,7 +153,7 @@ export function MindMapPage({ text, name, saveState, actions, onChange, onRename
     let endDrag = () => {};
     const down = (event: PointerEvent) => {
       const target = event.target as Element;
-      if (target.closest(".comet-mindmap-head") || (event.button === 0 && target.closest('button, textarea, [data-mindmap-card]:not([data-mindmap-card="0"])')) || event.button > 2) return;
+      if (target.closest(".comet-mindmap-head") || (event.button === 0 && target.closest('button, textarea, [data-mindmap-card]:not([data-mindmap-card="0"]), .comet-flow-hits')) || event.button > 2) return;
       endDrag();
       const start = at(event.clientX, event.clientY), from = view.current;
       dragged = false;
@@ -205,15 +201,15 @@ export function MindMapPage({ text, name, saveState, actions, onChange, onRename
       editorRef.current = null;
       editor.destroy();
     };
-  }, [fit, show, zoomAt]);
+  }, [fit, kind, show, zoomAt]);
 
   // Changed on another computer.
   useEffect(() => {
     const editor = editorRef.current;
     if (!editor || text === written.current) return;
     written.current = text;
-    editor.commands.setContent(mapDocument(text), { emitUpdate: false });
-  }, [text]);
+    editor.commands.setContent(drawingContent(kind, text), { emitUpdate: false });
+  }, [kind, text]);
 
   const saveText = saveState === "error" ? "Save failed" : saveState === "saving" ? "Saving…" : saveState === "unsaved" ? "Unsaved changes" : "Saved";
   return (

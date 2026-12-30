@@ -112,14 +112,15 @@ function cardTarget(card: HTMLElement, event: MouseEvent): Target {
   const words = card.querySelector(".comet-mindmap-text");
   const caret = caretAt(event.clientX, event.clientY);
   const found = words && caret && words.contains(caret.node) ? wordAt(words.textContent ?? "", caret.offset) : null;
+  const flow = Boolean(card.closest(".is-flow"));
   const more = card.querySelector<HTMLButtonElement>(".comet-mindmap-more");
   return {
     word: found?.word,
     replace: found ? (word) => { const open = field(); if (open) { writeIn(open, found.start, found.end, word); open.blur(); card.focus({ preventScroll: true }); } } : undefined,
     groups: [
-      [...(more ? [{ label: "Add branch", icon: <Plus size={SIZE} />, run: () => more.click() }] : []), { label: "Rename", icon: <Pencil size={SIZE} />, run: () => void field() }],
+      [...(more ? [{ label: flow ? "Add next step" : "Add branch", icon: <Plus size={SIZE} />, run: () => more.click() }] : []), { label: "Rename", icon: <Pencil size={SIZE} />, run: () => void field() }],
       [copyItem(card), pasteItem(card)],
-      card.classList.contains("is-root") ? [] : [{ label: "Delete branch", icon: <Trash2 size={SIZE} />, keys: "Del", danger: true, run: () => { card.focus({ preventScroll: true }); press("Delete"); } }],
+      card.classList.contains("is-root") ? [] : [{ label: flow ? "Delete step" : "Delete branch", icon: <Trash2 size={SIZE} />, keys: "Del", danger: true, run: () => { card.focus({ preventScroll: true }); press("Delete"); } }],
     ],
   };
 }

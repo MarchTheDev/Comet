@@ -5,6 +5,7 @@ import { loadDevice } from "./device";
 import { followSystem } from "./settings";
 import "../../shared/callouts.css";
 import "../../shared/codeBlocks.css";
+import "../../shared/flowchart.css";
 import "./styles.css";
 
 followSystem();

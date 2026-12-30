@@ -64,6 +64,7 @@ const checks = [
   'tests/noteMedia.test.mjs',
   'tests/callouts.test.mjs',
   'tests/codeBlocks.test.mjs',
+  'tests/flowchart.test.mjs',
 ];
 // `ONLY=tests/x.test.mjs npm test` runs one file.
 const only = process.env.ONLY;

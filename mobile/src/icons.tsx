@@ -75,6 +75,7 @@ export const More = {
   updown: () => svg(<path d="M8 9.500L12 5.500l4 4M8 14.500l4 4 4-4" />, 18),
   today: () => svg(<><rect x="3.500" y="5" width="17" height="15.500" rx="2.500" /><path d="M3.500 10h17M8 3v4M16 3v4M9 15l2 2 4-4" /></>),
   workspaces: () => svg(<><path d="M3.5 8a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v7.3a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" /><path d="M3.5 11.5h17" /></>),
+  flow: () => svg(<><rect x="8" y="3" width="8" height="4.4" rx="2.2" /><path d="M12 7.4v2.2M12 9.6l4.6 3.9-4.6 3.9-4.6-3.9z" /><path d="M7.4 13.5H4.2V20M16.6 13.5h3.2V20" /></>),
   tree: () => svg(<><rect x="4" y="3.5" width="7" height="5" rx="1.4" /><rect x="13" y="10" width="7" height="5" rx="1.4" /><rect x="13" y="16.5" width="7" height="4" rx="1.4" /><path d="M7.5 8.5v10h5.5M7.5 12.5h5.5" /></>),
   brain: () => svg(<><circle cx="12" cy="12" r="2.6" /><circle cx="5" cy="6" r="1.8" /><circle cx="19" cy="6.5" r="1.8" /><circle cx="6" cy="18.5" r="1.8" /><circle cx="18.5" cy="18" r="1.8" /><path d="M10 10.2L6.3 7.3M14.2 10.4l3.4-2.8M10.2 14l-3 3.2M14 14l3.2 2.8" /></>),
   list: () => svg(<path d="M8.5 7h11M8.5 12h11M8.5 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01" />),

@@ -4,4 +4,5 @@ export * from "../../../shared/ts/noteExtensions";
 
 // A mind map is a note block whose picture is drawn with the page's own
 // elements, so it lives here rather than in the shared editor.
+export { CometFlowchart } from "../../../shared/ts/flowchartView";
 export { CometMindMap } from "./mindMapExtension";

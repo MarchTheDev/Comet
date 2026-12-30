@@ -102,6 +102,7 @@ type TurnRow =
 
 /** The selected words go into the table or the map; what cannot (a picture, another table) stays, and an empty one is put beside it. */
 const intoTable = (editor: Editor) => { if (!editor.chain().focus().turnIntoTable().run()) editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); };
+const intoFlowchart = (editor: Editor) => { if (!editor.chain().focus().turnIntoFlowchart().run()) editor.chain().focus().insertFlowchart().run(); };
 const intoMindMap = (editor: Editor) => { if (!editor.chain().focus().turnIntoMindMap().run()) editor.chain().focus().insertMindMap().run(); };
 
 const headingRun = (level: 1 | 2 | 3 | 4 | 5 | 6) => (editor: Editor) => void editor.chain().focus().setHeading({ level }).run();
@@ -129,6 +130,7 @@ const TURN_INTO: TurnRow[] = [
   // The table was only in the `/` menu; a selection can become one too.
   { label: "Table", run: (editor) => intoTable(editor) },
   { label: "Mind map", run: (editor) => intoMindMap(editor) },
+  { label: "Flowchart", run: (editor) => intoFlowchart(editor) },
 ];
 
 /** A press in the bar: drawn as an icon, named for the pointer and for a

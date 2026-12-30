@@ -1,0 +1,61 @@
+/* Code blocks in notes (shared/ts/codeBlocks.ts), the same in both apps. The colours of the code lean on the
+   theme's own text, so they stay readable on every theme's ground. */
+:root { --code-keyword: #a3195b; --code-string: #1f6b35; --code-number: #944600; --code-title: #1a5794; --code-type: #6440a8; --code-attr: #0f656c; }
+:root[data-theme="dark"] { --code-keyword: #ff9dbd; --code-string: #a5dcab; --code-number: #f6bd85; --code-title: #93cbf8; --code-type: #cabbfa; --code-attr: #8bd8d6; }
+.code-keyword { color: color-mix(in srgb, var(--code-keyword) 88%, var(--text)); }
+.code-string { color: color-mix(in srgb, var(--code-string) 88%, var(--text)); }
+.code-number { color: color-mix(in srgb, var(--code-number) 88%, var(--text)); }
+.code-title { color: color-mix(in srgb, var(--code-title) 88%, var(--text)); }
+.code-type { color: color-mix(in srgb, var(--code-type) 88%, var(--text)); }
+.code-attr { color: color-mix(in srgb, var(--code-attr) 88%, var(--text)); }
+.code-deletion { color: var(--danger); }
+.code-comment { color: var(--text-secondary); }
+
+.comet-code { --code-font: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; margin: 14px 0; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-l, 12px); background: var(--panel-soft); }
+.comet-code.ProseMirror-selectednode { outline: 2px solid var(--accent); }
+.comet-code-bar { display: flex; align-items: center; gap: 2px; height: 32px; color: var(--text-secondary); font-family: inherit; font-size: 13px; line-height: 1; user-select: none; -webkit-user-select: none; }
+.comet-code-bar button { display: grid; flex: 0 0 auto; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius, 8px); background: none; color: inherit; font: inherit; cursor: pointer; }
+.comet-code-bar button:hover { background: var(--accent-soft); color: var(--accent-ink); }
+.comet-code-bar button.is-done { color: var(--accent-ink); }
+.comet-code-bar svg { width: 18px; height: 18px; }
+.comet-code-bar .comet-code-language { display: flex; flex: 0 1 auto; align-items: center; gap: 4px; width: auto; min-width: 0; padding: 0 4px 0 8px; overflow: hidden; color: var(--text); font-weight: 600; white-space: nowrap; }
+.comet-code-language svg { flex: 0 0 auto; width: 16px; height: 16px; }
+.comet-code-count { display: none; padding-left: 8px; white-space: nowrap; }
+.comet-code-gap { flex: 1; }
+[contenteditable="false"] .comet-code-bar .is-writing, [contenteditable="false"] .comet-code-bar .comet-code-language svg { display: none; }
+[contenteditable="false"] .comet-code-bar .comet-code-language { background: none; color: var(--text); cursor: default; }
+
+.comet-code-body { display: flex; padding: 4px 0 8px; font-family: var(--code-font); font-size: .88em; line-height: 1.6; }
+/* The editor sets white-space on whatever is not written in, so this says more than its class. */
+.comet-code .comet-code-body > .comet-code-numbers { display: none; flex: 0 0 auto; min-width: 32px; padding: 0 12px 0 8px; color: var(--text-secondary); font: inherit; text-align: right; white-space: pre; user-select: none; -webkit-user-select: none; }
+.comet-code.has-numbers > .comet-code-body > .comet-code-numbers { display: block; }
+.comet-code .comet-code-body > .comet-code-text { flex: 1; min-width: 0; margin: 0; padding: 0 12px; overflow-x: auto; border: 0; border-radius: 0; background: none; color: var(--text); font: inherit; }
+.comet-code .comet-code-text > code { display: block; padding: 0; border: 0; background: none; color: inherit; font: inherit; white-space: pre; tab-size: 4; }
+.comet-code textarea.comet-code-caption { display: block; box-sizing: border-box; width: 100%; margin: 0; padding: 4px 12px 8px; overflow: hidden; border: 0; outline: 0; background: none; color: var(--text-secondary); font: inherit; font-size: 13px; line-height: 20px; text-align: center; resize: none; }
+.comet-code textarea.comet-code-caption::placeholder { color: var(--text-secondary); opacity: .7; }
+.comet-code textarea.comet-code-caption[hidden] { display: none; }
+.comet-code.has-numbers .comet-code-body > .comet-code-text { padding-left: 0; }
+.is-closed > .comet-code-body { display: none; }
+/* Find looks in closed code too, and shows where it is. */
+.is-closed:has(.find-match.is-current) > .comet-code-body { display: flex; }
+.is-closed > .comet-code-bar > .comet-code-count { display: block; }
+/* On a board long lines wrap, so numbers beside them would not match. */
+.whiteboard-prose .comet-code.has-numbers > .comet-code-body > .comet-code-numbers { display: none; }
+
+.comet-code-menu { position: fixed; z-index: 3200; display: flex; flex-direction: column; box-sizing: border-box; width: 200px; max-height: min(360px, 60vh); padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-l, 12px); background: var(--panel); color: var(--text); box-shadow: 0 2px 8px #0002, 0 12px 32px #0003; font-size: 13px; }
+.comet-code-menu.is-languages { width: 220px; }
+.comet-code-menu input { flex: 0 0 auto; box-sizing: border-box; width: 100%; height: 32px; margin-bottom: 6px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius, 8px); outline: 0; background: var(--panel-soft); color: inherit; font: inherit; }
+.comet-code-menu input:focus-visible { outline: 0; }
+.comet-code-menu input:focus { border-color: var(--accent); }
+.comet-code-menu input::placeholder { color: var(--text-secondary); }
+.comet-code-languages { min-height: 0; overflow-y: auto; overscroll-behavior: contain; color: var(--text-secondary); }
+.comet-code-menu button { display: flex; flex: 0 0 auto; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 4px 8px; border: 0; border-radius: var(--radius, 8px); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.comet-code-menu button:is(:hover, :focus-visible) { background: var(--accent-soft); outline: 0; }
+.comet-code-menu button.is-danger { color: var(--danger); }
+.comet-code-menu button svg { flex: 0 0 auto; width: 18px; height: 18px; }
+.comet-code-menu button[aria-checked]::after { content: ""; width: 12px; height: 6px; margin: -3px 3px 0 auto; border: 2px solid var(--accent-ink); border-width: 0 0 2px 2px; opacity: 0; transform: rotate(-45deg); }
+.comet-code-menu button[aria-checked="true"]::after { opacity: 1; }
+@media (pointer: coarse) {
+  .comet-code-bar { height: 40px; } .comet-code-bar button { width: 40px; height: 40px; }
+  .comet-code-menu { font-size: 15px; } .comet-code-menu button { min-height: 44px; } .comet-code-menu input { height: 40px; font-size: 16px; }
+}

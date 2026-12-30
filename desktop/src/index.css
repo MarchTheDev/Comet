@@ -1,5 +1,6 @@
 @import "@fontsource-variable/manrope";
 @import "../../shared/callouts.css";
+@import "../../shared/codeBlocks.css";
 
 :root {
   font-family: "Manrope Variable", Manrope, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -576,7 +577,7 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 :root[data-theme="dark"] .comet-editor-prose li::marker { color: var(--text-secondary); }
 :root[data-theme="dark"] .comet-editor-prose blockquote { color: var(--text-secondary); border-color: #759ead; background: var(--accent-soft); }
 :root[data-theme="dark"] .comet-editor-prose code { color: var(--accent-ink); background: var(--accent-soft); }
-:root[data-theme="dark"] .comet-editor-prose pre { border-color: var(--border-strong); background: var(--panel); }
+:root[data-theme="dark"] .comet-editor-prose pre:not(.comet-code-text) { border-color: var(--border-strong); background: var(--panel); }
 :root[data-theme="dark"] .comet-editor-prose pre code { background: none; }
 :root[data-theme="dark"] .comet-editor-prose a { color: var(--accent-ink); }
 :root[data-theme="dark"] .editor-placeholder, :root[data-theme="dark"] .source-editor::placeholder, :root[data-theme="dark"] .empty-note { color: var(--text-muted); }
@@ -1821,8 +1822,8 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
 .comet-editor-prose em, .comet-editor-prose i, .whiteboard-markdown em, .whiteboard-markdown i { font-style: italic; }
 .comet-editor-prose li > ul, .comet-editor-prose li > ol { margin: 4px 0 0; }
 .comet-editor-prose :is(ul, ol) + :is(ul, ol) { margin-top: -12px; }
-.comet-editor-prose p:has(+ ul), .comet-editor-prose p:has(+ ol), .comet-editor-prose p:has(+ pre) { margin-bottom: 8px; }
-.comet-editor-prose li pre { margin: 6px 0 4px; }
+.comet-editor-prose p:has(+ ul), .comet-editor-prose p:has(+ ol), .comet-editor-prose p:has(+ .comet-code) { margin-bottom: 8px; }
+.comet-editor-prose li .comet-code { margin: 6px 0 4px; }
 .comet-editor-prose ul[data-type="taskList"] li { align-items: flex-start; }
 .comet-editor-prose ul[data-type="taskList"] label { display: inline-flex; align-items: center; margin-top: .36em; }
 
@@ -1949,7 +1950,7 @@ input[type="checkbox"]:not(.setting-toggle):disabled {
   color: var(--accent-ink);
   background: var(--panel-soft);
 }
-.comet-editor-prose.whiteboard-prose pre {
+.comet-editor-prose.whiteboard-prose pre:not(.comet-code-text) {
   margin: 6px 0;
   padding: 8px 10px;
   border-color: var(--border);

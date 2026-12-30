@@ -1,5 +1,4 @@
 import { Extension, InputRule, wrappingInputRule, type Editor, type ExtendedRegExpMatchArray, type JSONContent, type MarkdownParseHelpers, type MarkdownParseResult, type MarkdownToken } from "@tiptap/core";
-import CodeBlock from "@tiptap/extension-code-block";
 import Link from "@tiptap/extension-link";
 import { BulletList, OrderedList, TaskItem, TaskList } from "@tiptap/extension-list";
 import { Table, TableKit } from "@tiptap/extension-table";
@@ -12,6 +11,7 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { canJoin } from "@tiptap/pm/transform";
 import { CometBlockHandle } from "./blockHandle";
 import { calloutAttributes, calloutExtensions } from "./calloutBlocks";
+import { CodeBlockPlugins, CodeBlockTools } from "./codeBlocks";
 import { CometIndent, guardLines, readIndent, writeIndent } from "./noteIndent";
 import { CometNoteLines, isolateLines, lineMarker } from "./noteLines";
 
@@ -395,11 +395,7 @@ function tryConvertFenceOnEnter(editor: { state: EditorState; view: { dispatch: 
   return true;
 }
 
-const CometCodeBlock = CodeBlock.extend({
-  // A fence may stand up to three spaces in. The base took one that did for something else and left it out of the note.
-  parseMarkdown(token, helpers) {
-    return this.parent!(token.codeBlockStyle === "indented" ? token : { ...token, raw: token.raw?.trimStart() }, helpers);
-  },
+const CometCodeBlock = CodeBlockTools.extend({
   addKeyboardShortcuts() {
     const parentShortcuts = this.parent?.() ?? {};
     return {
@@ -1550,6 +1546,7 @@ export const noteBlockExtensions = [
   CometParagraph,
   CometHeading,
   CometCodeBlock,
+  CodeBlockPlugins,
   CometBulletList,
   CometOrderedList,
   TaskList,

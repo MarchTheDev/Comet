@@ -16,7 +16,7 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "types": ["vite/client"],
-    "paths": { "@tiptap/*": ["./node_modules/@tiptap/*"], "simple-icons": ["./node_modules/simple-icons"] }
+    "paths": { "@tiptap/*": ["./node_modules/@tiptap/*"], "simple-icons": ["./node_modules/simple-icons"], "highlight.js": ["./node_modules/highlight.js"], "highlight.js/*": ["./node_modules/highlight.js/*"] }
   },
   "include": ["src", "../shared/ts"]
 }

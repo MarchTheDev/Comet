@@ -4,6 +4,7 @@ import { App } from "./App";
 import { loadDevice } from "./device";
 import { followSystem } from "./settings";
 import "../../shared/callouts.css";
+import "../../shared/codeBlocks.css";
 import "./styles.css";
 
 followSystem();

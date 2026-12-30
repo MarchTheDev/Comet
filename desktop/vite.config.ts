@@ -61,6 +61,8 @@ const pdfResources = {
     });
   },
   generateBundle(this: import("rollup").PluginContext) {
+    // What colours code (shared/ts/codeHighlight.ts) asks for its licence to come with it.
+    this.emitFile({ type: "asset", fileName: "licenses/highlight.js.txt", source: readFileSync(path.join(__dirname, "node_modules/highlight.js/LICENSE")) });
     for (const directory of pdfDirectories) for (const file of readdirSync(path.join(pdfBase, directory), { withFileTypes: true })) {
       if (file.isFile() && !pdfUnused.test(file.name)) this.emitFile({ type: "asset", fileName: `pdfjs/${directory}/${file.name}`, source: readFileSync(path.join(pdfBase, directory, file.name)) });
     }

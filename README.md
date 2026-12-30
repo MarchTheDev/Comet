@@ -67,6 +67,12 @@ Change the ones Comet comes with or make your own, with a name, a color, an icon
 and other words that mean the same, and see which notes use each one. Notes keep
 the ordinary `> [!type] Title` form, which Obsidian and GitHub read as well.
 
+**Code blocks:** Type three backticks, with a language after them if you like, and
+`Enter`. The bar over the code picks the language, copies, collapses and adds a
+caption; its ⋮ menu turns line numbers off, copies the block as Markdown,
+duplicates or deletes it. These choices are kept after the language in the
+block's first line, so other apps still read it as ordinary code.
+
 **Moving lines in and out:** `Tab` puts a line, a list or a code block one
 step under what stands above it, and `Shift + Tab` or `Backspace` at its start
 brings it back. In a code block `Tab` moves the code, unless the caret is at

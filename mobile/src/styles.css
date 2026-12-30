@@ -674,7 +674,7 @@ small { font-size: 13px; color: var(--text-secondary); }
 .note-rich ul[data-type="taskList"] li > div { flex: 1 1 auto; min-width: 0; }
 .note-rich ul[data-type="taskList"] li[data-checked="true"] > div { color: var(--text-secondary); text-decoration: line-through; }
 .note-rich input[type="checkbox"] { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
-.note-rich blockquote, .note-rich pre, .note-rich hr { margin: .7em 0; }
+.note-rich blockquote, .note-rich pre:not(.comet-code-text), .note-rich hr { margin: .7em 0; }
 .note-rich a { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; }
 .note-rich mark { padding: 0 2px; border-radius: 3px; background: #f2df8d; color: #263f43; }
 .note-rich img { display: block; max-width: 100%; height: auto; margin: .6em 0; border-radius: 12px; }

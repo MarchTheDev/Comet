@@ -18,7 +18,7 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     /* The editor's code in ../shared/ts is used by both apps; each finds the editor's packages in its own node_modules. */
-    "paths": { "@tiptap/*": ["./node_modules/@tiptap/*"], "simple-icons": ["./node_modules/simple-icons"] }
+    "paths": { "@tiptap/*": ["./node_modules/@tiptap/*"], "simple-icons": ["./node_modules/simple-icons"], "highlight.js": ["./node_modules/highlight.js"], "highlight.js/*": ["./node_modules/highlight.js/*"] }
   },
   "include": ["src", "tests", "../shared/ts"],
   "references": [{ "path": "./tsconfig.node.json" }]

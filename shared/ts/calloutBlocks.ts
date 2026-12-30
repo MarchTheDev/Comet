@@ -13,6 +13,7 @@ import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState, type
 import type { EditorView } from "@tiptap/pm/view";
 import { calloutIcon, calloutName, calloutOf, calloutStudio, calloutTypes, calloutWord, cssText, styleCallouts } from "./callouts";
 import { isolateLines } from "./noteLines";
+import { closePopMenu, popMenu } from "./popMenu";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -157,17 +158,15 @@ function remove(state: EditorState): Transaction | null {
 }
 
 // --- the list of types --------------------------------------------------------------------------------------------------------------
-let closeMenu: (() => void) | null = null;
 interface MenuActions { kind: string; choose: (id: string) => void; fold?: { on: boolean; toggle: () => void }; remove: () => void }
 
 function openMenu(view: EditorView, x: number, top: number, bottom: number, { kind, choose, fold, remove }: MenuActions): void {
-  closeMenu?.();
   const page = view.dom.ownerDocument, menu = page.createElement("div"), now = calloutOf(kind), open = calloutStudio();
   menu.className = "comet-callout-menu"; menu.setAttribute("role", "menu"); menu.setAttribute("aria-label", "Callout");
   const row = (parent: HTMLElement, label: string, run: () => void, role = "menuitem") => {
     const button = page.createElement("button"), words = page.createElement("span");
     button.type = "button"; button.setAttribute("role", role); words.textContent = label; button.append(words);
-    button.addEventListener("click", (event) => { event.stopPropagation(); closeMenu?.(); run(); });
+    button.addEventListener("click", (event) => { event.stopPropagation(); closePopMenu(); run(); });
     parent.append(button);
     return button;
   };
@@ -182,28 +181,7 @@ function openMenu(view: EditorView, x: number, top: number, bottom: number, { ki
   row(more, "Turn into text", remove);
   if (open) row(more, now ? `Edit “${now.name}”` : `Add “${calloutWord(kind)}” to your types`, () => open(now?.id ?? calloutWord(kind)));
   menu.append(list, more);
-  // The words keep the caret, and a phone its keyboard.
-  menu.addEventListener("mousedown", (event) => event.preventDefault());
-  page.body.append(menu);
-  const win = page.defaultView, scale = Number(page.documentElement.style.zoom) || 1, box = menu.getBoundingClientRect();
-  const width = win?.innerWidth ?? 1024, height = win?.visualViewport?.height ?? win?.innerHeight ?? 768;
-  menu.style.left = `${Math.max(8, Math.min(x, width - box.width - 8)) / scale}px`;
-  menu.style.top = `${(bottom + 6 + box.height > height - 8 ? Math.max(8, top - box.height - 6) : bottom + 6) / scale}px`;
-  menu.querySelector("[aria-checked=true]")?.scrollIntoView?.({ block: "nearest" });
-  const outside = (event: Event) => { if (!menu.contains(event.target as globalThis.Node)) closeMenu?.(); };
-  const key = (event: KeyboardEvent) => {
-    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeMenu?.(); view.focus(); return; }
-    const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
-    if (!step) { if (!menu.contains(page.activeElement)) closeMenu?.(); return; }
-    event.preventDefault(); event.stopPropagation();
-    const buttons = [...menu.querySelectorAll("button")], at = buttons.indexOf(page.activeElement as HTMLButtonElement);
-    buttons[at < 0 ? Math.max(0, buttons.findIndex((button) => button.getAttribute("aria-checked") === "true")) : (at + step + buttons.length) % buttons.length].focus();
-  };
-  page.addEventListener("pointerdown", outside, true); page.addEventListener("scroll", outside, true); page.addEventListener("keydown", key, true);
-  closeMenu = () => {
-    closeMenu = null; menu.remove();
-    page.removeEventListener("pointerdown", outside, true); page.removeEventListener("scroll", outside, true); page.removeEventListener("keydown", key, true);
-  };
+  popMenu(view, menu, { x, top, bottom });
 }
 
 function blockMenu(view: EditorView, icon: HTMLElement, getPos: () => number | undefined): void {
@@ -375,7 +353,7 @@ const CalloutKeys = Extension.create({
   addProseMirrorPlugins() {
     return [new Plugin({
       key: new PluginKey("cometCallouts"),
-      view: (view) => { styleCallouts(view.dom.ownerDocument); return { destroy: () => closeMenu?.() }; },
+      view: (view) => { styleCallouts(view.dom.ownerDocument); return { destroy: () => closePopMenu() }; },
       // The caret is never somewhere that can't be seen: a closed callout opens when it gets in.
       appendTransaction: (_done, _before, state) => {
         const $head = state.selection.empty ? state.selection.$head : null;

@@ -64,23 +64,4 @@ export function fileKindLabel(path: string): string {
   return extension ? `${extension.toUpperCase()} file` : "File";
 }
 
-/** Extract only well-formed YouTube IDs; no user-provided URL is placed into an iframe. */
-export function youtubeIds(text: string): string[] {
-  const matches = text.match(/https?:\/\/[^\s<>()\]]+/gi) ?? [];
-  const ids = new Set<string>();
-  for (const value of matches) {
-    try {
-      const url = new URL(value.replace(/[.,!?]+$/, ""));
-      const host = url.hostname.toLowerCase().replace(/^www\./, "");
-      let id = "";
-      if (host === "youtu.be") id = url.pathname.split("/")[1] ?? "";
-      else if (host === "youtube.com" || host === "m.youtube.com" || host === "youtube-nocookie.com") {
-        id = url.pathname === "/watch" ? (url.searchParams.get("v") ?? "") : (/^\/(?:embed|shorts)\/([^/]+)/.exec(url.pathname)?.[1] ?? "");
-      }
-      if (/^[A-Za-z0-9_-]{11}$/.test(id)) ids.add(id);
-    } catch {
-      // Ignore incomplete URLs while the user is typing.
-    }
-  }
-  return [...ids];
-}
+export { youtubeIds } from "../../../shared/ts/webAddress";

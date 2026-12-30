@@ -7,6 +7,7 @@
 mod files;
 #[cfg(target_os = "ios")]
 mod keychain;
+mod player;
 mod sync;
 mod web;
 
@@ -99,7 +100,8 @@ pub fn run() {
             sync::lan_sync_set_replaced,
             sync::lan_sync_clear_replaced,
             web::mobile_fetch_text,
-            web::mobile_fetch_image
+            web::mobile_fetch_image,
+            player::mobile_player
         ])
         .run(tauri::generate_context!())
         .expect("error while running Comet Mobile");

@@ -968,4 +968,30 @@ console.log('\na phone: making a file in a folder');
   await app.close();
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+console.log('\na phone: embeds, and what @ can link to');
+{
+  const app = await start();
+  const { device } = app;
+  device.fetchText = async (url) => ({ finalUrl: url, contentType: 'text/html', body: '<title>ignored</title><meta property="og:title" content="A page about comets"><meta property="og:image" content="/c.png">' });
+  await device.write('Notes', 'Links.md', 'Watch https://youtu.be/dQw4w9WgXcQ\n\n[read](https://example.com/comets)\n');
+  await act(async () => { document.dispatchEvent(new app.window.Event('visibilitychange')); });
+  await app.into('Notes');
+  await app.line('Links');
+  await app.settle(120);
+  const all = (selector) => [...document.querySelectorAll(selector)];
+  check('a video link has its player under it', all('.note-embed iframe').map((frame) => frame.src).join() === 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?playsinline=1');
+  check('and a page a card of its title and picture', all('.note-embed-card strong').map((title) => title.textContent).join() === 'A page about comets' && all('.note-embed-card img').map((image) => image.src).join() === 'https://example.com/c.png');
+  check('the note itself is as it was', (await device.read('Notes', 'Links.md')).includes('[read](https://example.com/comets)'));
+  await app.edit();
+  const paragraphs = () => { const found = []; app.note().state.doc.forEach((node) => found.push(node.textContent)); return found; };
+  await act(async () => { document.querySelector('.note-embed .embed-spot.is-below').dispatchEvent(new app.window.MouseEvent('click', { bubbles: true })); });
+  await app.settle(40);
+  check('a tap under a box writes there', app.note().state.selection.$head.parent.content.size === 0 && paragraphs()[1] === '');
+  await app.tap('Link a note');
+  const offered = document.querySelector('.comet-trigger-menu')?.textContent ?? '';
+  check('@ offers every file, not only notes and not only the first few', ['Welcome', 'Rome', 'Kitchen plan', 'Before the trip', 'Shopping.txt'].every((name) => offered.includes(name)));
+  await app.close();
+}
+
 globalThis.__cometFailures = (globalThis.__cometFailures ?? 0) + failures;

@@ -58,6 +58,8 @@ export interface Device {
   fetchText(url: string): Promise<{ finalUrl: string; contentType: string; body: string }>;
   /** A picture from the web as a `data:` address. `referer`: the article it is in. */
   fetchImage(url: string, referer?: string): Promise<string>;
+  /** Where YouTube's player is asked from, or null when the window may ask it itself. */
+  player(): Promise<string | null>;
 
   syncStatus(): Promise<SyncStatus | null>;
   syncEnable(on: boolean): Promise<void>;
@@ -169,6 +171,7 @@ async function tauriDevice(): Promise<Device> {
     clearReplaced: async () => parseReplaced(await ask<unknown>("lan_sync_clear_replaced")),
     fetchText: (url) => ask("mobile_fetch_text", { url }),
     fetchImage: (url, referer) => ask("mobile_fetch_image", { url, referer: referer ?? null }),
+    player: () => ask("mobile_player"),
     poke: (workspace) => { void invoke("lan_sync_poke", { path: full(workspace) }).catch(() => undefined); },
     flushed: (id) => { void invoke("lan_sync_flushed", { id }).catch(() => undefined); },
     wake: () => { void invoke("lan_sync_wake").catch(() => undefined); },

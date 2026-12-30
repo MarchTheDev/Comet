@@ -51,7 +51,9 @@ check('both apps are built from the one sync engine in shared/sync', /comet-sync
 check('the mobile app is not built from the desktop app, nor the other way round', !/path\s*=\s*"[^"]*desktop/.test(mobileCargo) && !/path\s*=\s*"[^"]*mobile/.test(desktopCargo));
 check('the sync engine is built from neither app and without Tauri', !/path\s*=/.test(syncCargo) && !/^tauri/m.test(syncCargo));
 const mobileRust = files('mobile/src-tauri/src', ['.rs']);
-check('the mobile app has no sync code of its own: it asks the shared engine', mobileRust.length >= 3 && !mobileRust.some((file) => /TcpListener|UdpSocket|TcpStream/.test(read(file))) && read('mobile/src-tauri/src/sync.rs').includes('comet_sync::Engine'));
+// player.rs serves YouTube's player to the app itself: it may listen, but to this device only.
+check('the mobile app has no sync code of its own: it asks the shared engine', mobileRust.length >= 3 && !mobileRust.some((file) => !file.endsWith('player.rs') && /TcpListener|UdpSocket|TcpStream/.test(read(file))) && read('mobile/src-tauri/src/sync.rs').includes('comet_sync::Engine'));
+check('and what listens on the phone listens to the phone only', [...read('mobile/src-tauri/src/player.rs').matchAll(/TcpListener::bind\(([^;]*);/g)].map((match) => match[1].includes('LOCALHOST')).join() === 'true');
 
 console.log('\ntwo apps, two identities, two versions');
 const mobileConf = JSON.parse(read('mobile/src-tauri/tauri.conf.json')), desktopConf = JSON.parse(read('desktop/src-tauri/tauri.conf.json'));

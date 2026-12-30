@@ -165,6 +165,7 @@ export function standInDevice(store: Pick<Storage, "getItem" | "setItem"> | unde
       if (!/feed|rss|atom|xml/i.test(site.pathname)) return { finalUrl: url, contentType: "text/html", body: `<!doctype html><html><head><title>${site.hostname}</title><link rel="alternate" type="application/rss+xml" href="/feed.xml"></head><body>A page.</body></html>` };
       return { finalUrl: url, contentType: "application/rss+xml", body: sampleFeed(site.hostname, clock()) };
     },
+    player: async () => null,
     fetchImage: async () => fail("The preview shows no pictures from the web."),
 
     syncStatus: async () => structuredClone(status),

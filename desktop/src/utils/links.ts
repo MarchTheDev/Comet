@@ -1,4 +1,4 @@
-import { youtubeIds } from "./fileTypes";
+import { youtubeIds } from "../../../shared/ts/webAddress";
 
 import { safeWebUrl } from "../../../shared/ts/webAddress";
 export { safeWebUrl };

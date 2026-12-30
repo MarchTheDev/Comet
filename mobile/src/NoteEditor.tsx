@@ -20,6 +20,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { cleanNoteMarkdown } from "../../shared/ts/markdown";
 import { cometLinkExtension, noteBlockExtensions } from "../../shared/ts/noteExtensions";
 import { CometTriggerMenus, type MentionItem } from "../../shared/ts/triggerMenus";
+import { PhoneEmbeds, type EmbedHost } from "./embeds";
 import { CometMindMap } from "../../shared/ts/mindMapView";
 import { richTextExtensions } from "../../shared/ts/richText";
 import { isMedia, pictureInWorkspace, pictureWords } from "./NoteView";
@@ -42,6 +43,8 @@ export interface NoteEditorProps {
   /** A link was tapped: an address on the web, or the place of a file of the workspace. */
   onLink(address: string): void;
   loadPicture(path: string): Promise<Uint8Array>;
+  /** What draws a link's video or card under it; without it links stay links. */
+  embeds?: Omit<EmbedHost, "scope" | "open">;
   /** Where a film or music of the workspace can be played from. */
   loadAddress(path: string): Promise<string>;
   /** Notes of the workspace `@` may link to; the dates every Comet offers are added by the menu itself. */
@@ -141,6 +144,12 @@ function extensions(props: { current: NoteEditorProps }, held: { current: Editor
     CometTriggerMenus.configure({ flat: true, getMentions: () => props.current.mentions ?? [], getTemplates: () => props.current.templates ?? [] }),
     ...richTextExtensions,
     CometMindMap.configure({ touch: true }),
+    ...(props.current.embeds ? [PhoneEmbeds.configure({ host: {
+      scope: () => props.current.path,
+      page: (url) => props.current.embeds!.page(url),
+      player: () => props.current.embeds!.player(),
+      open: (url) => props.current.onLink(url),
+    } })] : []),
     picture,
     Markdown,
   ];

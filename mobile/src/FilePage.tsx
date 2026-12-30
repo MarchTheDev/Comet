@@ -1,5 +1,5 @@
 /** One file, opened: a note to read and write, a to-do board, a whiteboard, a picture to look at, or a word about a file the app can't open. */
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 import { useApp } from "./App";
 import { FindBar } from "./FindBar";
 import { Icon, More as Art } from "./icons";
@@ -120,7 +120,7 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
   }, [device, workspace, path, kind, writable, board]);
   const problem = fileProblem || otherProblem;
 
-  // The notes `@` may link to from this one. Loaded once per note; a note
+  // The files `@` may link to from this one. Loaded once per note; a note
   // made in the meantime joins the list next time this page is opened.
   useEffect(() => {
     if (kind !== "note") { setMentions([]); return; }
@@ -129,11 +129,13 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
       if (!alive) return;
       setTemplates(entries.filter((entry) => !entry.dir && entry.path !== path && isTemplate(entry.path) && fileKind(entry.path) === "note").map((entry) => ({ label: titleOf(entry.path), load: () => device.read(workspace, entry.path).then((words) => words ?? "") })));
       setMentions(entries
-        .filter((entry) => !entry.dir && entry.path !== path && fileKind(entry.path) === "note" && !isTemplate(entry.path))
-        .slice(0, 500)
+        .filter((entry) => !entry.dir && entry.path !== path && !isTemplate(entry.path))
+        // Notes first: they are what is linked most.
+        .sort((a, b) => Number(fileKind(b.path) === "note") - Number(fileKind(a.path) === "note"))
+        .slice(0, 5000)
         .map((entry) => ({
           id: `doc:${entry.path}`,
-          label: titleOf(entry.path),
+          label: shownTitle(entry.path),
           hint: parentOf(entry.path) || workspace,
           href: noteRelativeHref(path, entry.path),
         })));
@@ -141,6 +143,7 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
     return () => { alive = false; };
   }, [device, workspace, path, kind]);
 
+  const embeds = useMemo(() => ({ page: (url: string) => device.fetchText(url), player: () => device.player() }), [device]);
   const loadPicture = useCallback((place: string) => device.bytes(workspace, place), [device, workspace]);
   const loadAddress = useCallback((place: string) => device.address(workspace, place), [device, workspace]);
   const copy = (what: string, done = "Address copied.", failed = "Couldn't copy it. Press and hold the address to copy it yourself.") => { void (navigator.clipboard?.writeText(what) ?? Promise.reject(new Error("no clipboard"))).then(() => app.say(done), () => app.say(failed)); };
@@ -185,7 +188,7 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
           text === null ? <div className="scroll note-scroll" /> : (
             <>
               {kind === "note"
-                ? <NoteEditor text={text} revision={file.revision} path={path} writing={writing} onWriting={write} head={head} label={`Text of ${title}`} onChange={file.change} onLink={follow} loadPicture={loadPicture} loadAddress={loadAddress} mentions={mentions} templates={templates} />
+                ? <NoteEditor text={text} revision={file.revision} path={path} writing={writing} onWriting={write} head={head} label={`Text of ${title}`} onChange={file.change} onLink={follow} loadPicture={loadPicture} loadAddress={loadAddress} mentions={mentions} templates={templates} embeds={embeds} />
                 : (
                   <div className="scroll note-scroll">
                     {head}

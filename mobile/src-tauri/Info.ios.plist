@@ -12,6 +12,12 @@
 	<string>Comet puts the photos you take and the pages you scan into your notes.</string>
 	<!-- The workspaces are ordinary files: these two show them in the Files
 	     app under Comet, where they can be copied in and out. -->
+	<!-- The page that holds YouTube's player is served by the app to itself (player.rs). -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

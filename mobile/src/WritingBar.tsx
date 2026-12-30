@@ -61,6 +61,32 @@ function Pad({ kind, label, names, icons, act }: { kind: "drops" | "cross"; labe
   );
 }
 
+/**
+ * A finger dragged on the writing bar moves only what of the bar can still move that way. Without this an
+ * iPhone takes the drag for the page's and pushes the whole app about under the keyboard.
+ */
+function useHeld(bar: { current: HTMLElement | null }) {
+  useEffect(() => {
+    const element = bar.current;
+    if (!element) return;
+    let x = 0, y = 0;
+    const start = (event: TouchEvent) => { x = event.touches[0].clientX; y = event.touches[0].clientY; };
+    const move = (event: TouchEvent) => {
+      const dx = event.touches[0].clientX - x, dy = event.touches[0].clientY - y;
+      x += dx; y += dy;
+      const sideways = Math.abs(dx) > Math.abs(dy), by = sideways ? dx : dy;
+      for (let node = event.target as Element | null; node && element.contains(node); node = node.parentElement) {
+        const size = sideways ? node.clientWidth : node.clientHeight, all = sideways ? node.scrollWidth : node.scrollHeight, at = sideways ? node.scrollLeft : node.scrollTop;
+        if (all > size + 1 && (by > 0 ? at > 0 : at + size < all - 1)) return;
+      }
+      if (event.cancelable) event.preventDefault();
+    };
+    element.addEventListener("touchstart", start, { passive: true });
+    element.addEventListener("touchmove", move, { passive: false });
+    return () => { element.removeEventListener("touchstart", start); element.removeEventListener("touchmove", move); };
+  }, [bar]);
+}
+
 export function WritingBar({ editor, path, onDone }: { editor: Editor; /** The note, which can hold pictures and link to files; a card on a board has no room for them. */ path?: string; onDone: () => void }) {
   const app = useApp();
   const [keys, setKeys] = useState<"format" | "pad" | "insert" | null>(null);
@@ -171,6 +197,7 @@ export function WritingBar({ editor, path, onDone }: { editor: Editor; /** The n
   const enter = () => { view.focus(); editor.commands.keyboardShortcut("Enter"); };
   const commands = keys === "insert" ? slashCommands(editor).filter((item) => !/^(text|heading\d|headings46|bullets|numbered|task|image)$/.test(item.id)) : [];
   const insert = (run: () => void) => () => { show(null); run(); };
+  useHeld(whole);
   const colour = String(editor.getAttributes("textStyle").color ?? ""), size = String(editor.getAttributes("textStyle").fontSize ?? "");
 
   return (

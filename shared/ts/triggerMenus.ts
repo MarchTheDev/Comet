@@ -170,7 +170,7 @@ export function mentionDates(now = new Date()): MentionItem[] {
   ];
 }
 
-function mentionsFor(query: string, supplied: MentionItem[]): MenuItem[] {
+function mentionsFor(query: string, supplied: MentionItem[], most = 8): MenuItem[] {
   const dates = mentionDates();
   const needle = query.trim().toLowerCase();
   const matches = (item: MentionItem) =>
@@ -182,7 +182,7 @@ function mentionsFor(query: string, supplied: MentionItem[]): MenuItem[] {
   const docs = supplied.filter(matches).sort(byRelevance);
   const when = dates.filter(matches);
   // With nothing typed yet, the dates come first: they are what `@` is usually for.
-  return (needle ? [...docs, ...when] : [...when, ...docs]).slice(0, 8);
+  return (needle ? [...docs, ...when] : [...when, ...docs]).slice(0, most);
 }
 
 function slashFor(query: string, hasTable: boolean, extra: MenuItem[]): MenuItem[] {
@@ -201,7 +201,7 @@ const MENTION = /(?:^|[\s\ufffc([{])(@)([^\n\ufffc@]{0,80})$/u;
 const flattened = (active: ActiveTrigger | null, flat?: boolean): ActiveTrigger | null =>
   (active && flat ? { ...active, items: active.items.flatMap((item) => item.submenu ?? [item]) } : active);
 
-function findTrigger(state: EditorState, getMentions?: () => MentionItem[], getTemplates?: () => MenuItem[]): ActiveTrigger | null {
+function findTrigger(state: EditorState, getMentions?: () => MentionItem[], getTemplates?: () => MenuItem[], most?: number): ActiveTrigger | null {
   const { selection } = state;
   if (!selection.empty) return null;
   const $head = selection.$head;
@@ -220,7 +220,7 @@ function findTrigger(state: EditorState, getMentions?: () => MentionItem[], getT
     if (!items.length) return null;
     return { kind: "slash", from, to, query, items, index: 0 };
   }
-  const items = mentionsFor(query, getMentions?.() ?? []);
+  const items = mentionsFor(query, getMentions?.() ?? [], most);
   if (!items.length) return null;
   return { kind: "mention", from, to, query, items, index: 0 };
 }
@@ -233,7 +233,7 @@ function findTrigger(state: EditorState, getMentions?: () => MentionItem[], getT
  * same as one summoned by typing, without leaving a `/` in the note. Moving
  * away, writing a line break, or choosing closes it.
  */
-function openedTrigger(state: EditorState, opened: Opened, getTemplates?: () => MenuItem[], getMentions?: () => MentionItem[]): ActiveTrigger | null {
+function openedTrigger(state: EditorState, opened: Opened, getTemplates?: () => MenuItem[], getMentions?: () => MentionItem[], most?: number): ActiveTrigger | null {
   const { selection } = state;
   if (!selection.empty) return null;
   const $head = selection.$head;
@@ -246,7 +246,7 @@ function openedTrigger(state: EditorState, opened: Opened, getTemplates?: () => 
   // A line break ends the invitation: the writer has moved on.
   if (/\n/.test(typed) || typed.length > 60) return null;
   const query = typed.trim();
-  const items = opened.kind === "mention" ? mentionsFor(query, getMentions?.() ?? []) : slashFor(query, Boolean(state.schema.nodes.table), getTemplates?.() ?? []);
+  const items = opened.kind === "mention" ? mentionsFor(query, getMentions?.() ?? [], most) : slashFor(query, Boolean(state.schema.nodes.table), getTemplates?.() ?? []);
   if (!items.length) return null;
   return { kind: opened.kind, from, to: $head.pos, query, items, index: 0 };
 }
@@ -899,8 +899,10 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
     const listTemplates = this.options.getTemplates, listMedia = this.options.getMedia;
     const getTemplates = (): MenuItem[] => [...(listMedia?.(editor) ?? []), ...templateItems(editor, listTemplates)];
     const flat = this.options.flat;
-    const find = (state: EditorState) => flattened(findTrigger(state, getMentions, getTemplates), flat);
-    const openedAt = (state: EditorState, opened: Opened) => flattened(openedTrigger(state, opened, getTemplates, getMentions), flat);
+    // A list that a finger scrolls holds far more than one that is stepped through with the arrow keys.
+    const most = flat ? 100 : 8;
+    const find = (state: EditorState) => flattened(findTrigger(state, getMentions, getTemplates, most), flat);
+    const openedAt = (state: EditorState, opened: Opened) => flattened(openedTrigger(state, opened, getTemplates, getMentions, most), flat);
     return [
       new Plugin<TriggerState>({
         key: pluginKey,

@@ -12,8 +12,9 @@
  *   duplicate it, delete it — and it drags the block to another place.
  *
  * Blocks here are the editor's ordinary top-level blocks — a paragraph, a
- * heading, a whole list, a quote, a table — so pressing Enter still just
- * writes a new line of the note, as it always has. On a canvas (whiteboard
+ * heading, a whole list, a quote, a table. Enter writes a line of the same
+ * paragraph, and each such line has the controls to itself: they stand beside
+ * it, and what they do gives that line a block of its own first. On a canvas (whiteboard
  * text), where the editor sits inside a scaled, transformed surface, the
  * controls stay away: their place could not be found honestly.
  *
@@ -28,11 +29,12 @@
  */
 import { Extension } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { NodeSelection, Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
+import { type EditorState, NodeSelection, Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { blockIcon, iconForLabel } from "./blockIcons";
 import { makeCallout, removeCallout } from "./calloutBlocks";
 import { indentLines } from "./noteIndent";
+import { isolateLines } from "./noteLines";
 
 const blockHandleKey = new PluginKey("cometBlockHandle");
 
@@ -40,6 +42,19 @@ interface TopBlock {
   from: number;
   to: number;
   node: ProseMirrorNode;
+}
+
+/** The line `pos` is on, when its block holds more than one (Enter writes a line break): a writer takes it for a block of its own. */
+function lineAt(block: TopBlock, pos: number): { from: number; to: number } | null {
+  if (block.node.type.name !== "paragraph") return null;
+  const start = block.from + 1, end = block.to - 1;
+  let from = start, to = end;
+  block.node.forEach((child, offset) => {
+    if (child.type.name !== "hardBreak") return;
+    if (start + offset < pos) from = start + offset + 1;
+    else if (to === end) to = start + offset;
+  });
+  return from === start && to === end ? null : { from, to };
 }
 
 /** The top-level block (child of the document) holding `pos`. */
@@ -102,10 +117,11 @@ function addBlockBelow(view: EditorView, block: TopBlock): void {
  * what "select the whole block" means here — the words of the block are
  * selected, so the same bar that follows a hand-made selection follows this.
  */
-function selectWholeBlock(view: EditorView, block: TopBlock): void {
+function selectWholeBlock(view: EditorView, block: TopBlock, line: { from: number; to: number } | null): void {
   const { state } = view;
   const tr = state.tr;
-  if (block.node.isTextblock && block.node.content.size > 0) {
+  if (line) tr.setSelection(TextSelection.create(tr.doc, line.from, line.to));
+  else if (block.node.isTextblock && block.node.content.size > 0) {
     tr.setSelection(TextSelection.create(tr.doc, block.from + 1, block.to - 1));
   } else {
     tr.setSelection(NodeSelection.create(tr.doc, block.from));
@@ -116,8 +132,10 @@ function selectWholeBlock(view: EditorView, block: TopBlock): void {
 
 /** Whether the block is already selected — a second press on the line then
  * means the block's own menu, where "Turn into" and "Delete" live. */
-function blockIsSelected(view: EditorView, block: TopBlock): boolean {
+function blockIsSelected(view: EditorView, block: TopBlock, line: { from: number; to: number } | null): boolean {
   const { selection } = view.state;
+  // An empty line has nothing to select: the caret in it is all there is.
+  if (line) return selection.from <= line.from && selection.to >= line.to;
   if (selection instanceof NodeSelection) return selection.from === block.from;
   if (selection.empty) return false;
   return selection.from <= block.from + 1 && selection.to >= block.to - 1;
@@ -190,7 +208,7 @@ const turnIntoList = (listName: string, itemName: string): BlockAction => (view,
   } catch {
     return;
   }
-  tr.setSelection(TextSelection.create(tr.doc, clampPos(tr.doc, block.from + 2)));
+  tr.setSelection(TextSelection.create(tr.doc, clampPos(tr.doc, block.from + 3)));
   view.dispatch(tr);
   view.focus();
 };
@@ -421,7 +439,7 @@ class BlockHandleView {
     plus.setAttribute("aria-label", "Insert a block below");
     plus.addEventListener("mousedown", (event) => event.preventDefault());
     plus.addEventListener("click", () => {
-      const block = this.currentBlock();
+      const block = this.ownBlock();
       if (!block) return;
       this.closeMenu();
       addBlockBelow(this.view, block);
@@ -438,7 +456,7 @@ class BlockHandleView {
     grip.draggable = true;
     let dragged = false;
     grip.addEventListener("dragstart", (event) => {
-      const block = this.currentBlock();
+      const block = event.dataTransfer && this.ownBlock("all");
       if (!block || !event.dataTransfer) return;
       dragged = true;
       this.closeMenu();
@@ -461,8 +479,9 @@ class BlockHandleView {
       // An open menu closes, and the block is let go with it: pressing the
       // line twice used to open the same menu again, over and over.
       if (this.menu) { this.closeMenu(); letGoOfBlock(this.view, block); return; }
-      if (blockIsSelected(this.view, block)) this.openMenu(grip);
-      else { this.closeMenu(); selectWholeBlock(this.view, block); }
+      const line = lineAt(block, this.currentPos());
+      if (blockIsSelected(this.view, block, line)) this.openMenu(grip);
+      else { this.closeMenu(); selectWholeBlock(this.view, block, line); }
       this.hoverPos = null;
       this.queuePlace();
     });
@@ -516,12 +535,42 @@ class BlockHandleView {
       const away = Math.max(box.top - y, y - box.bottom, 0);
       if (away < nearest) { nearest = away; found = offset; }
     });
-    return found;
+    const block = found === null ? null : topBlock(this.view, found);
+    if (!block || !lineAt(block, block.from + 1)) return found;
+    // Of a paragraph with more lines, the line at that height.
+    let line = block.from + 1;
+    block.node.forEach((child, offset) => {
+      const start = block.from + 2 + offset;
+      if (child.type.name === "hardBreak" && this.heightOf(start) <= y) line = start;
+    });
+    return line;
+  }
+
+  /** Where the line starting at `pos` begins on screen. */
+  private heightOf(pos: number): number {
+    try { return this.view.coordsAtPos(pos, 1).top; } catch { return 0; }
+  }
+
+  private currentPos(): number {
+    const { selection } = this.view.state;
+    return this.hoverPos ?? (selection instanceof NodeSelection ? selection.from : selection.head);
   }
 
   private currentBlock(): TopBlock | null {
-    const { selection } = this.view.state;
-    return topBlock(this.view, this.hoverPos ?? (selection instanceof NodeSelection ? selection.from : selection.head));
+    return topBlock(this.view, this.currentPos());
+  }
+
+  /** The current block, or its line made into one; the lines `beside` it too, which it can then change places with, or `all` of them, to be dropped between. */
+  private ownBlock(others?: "beside" | "all"): TopBlock | null {
+    const pos = this.currentPos(), block = topBlock(this.view, pos), line = block && lineAt(block, pos);
+    if (!block || !line) return block;
+    const { tr } = this.view.state;
+    const start = block.from + 1, end = block.to - 1;
+    const above = others === "all" ? start : others && line.from > start ? lineAt(block, line.from - 1)!.from : line.from;
+    const below = others === "all" ? end : others && line.to < end ? lineAt(block, line.to + 1)!.to : line.to;
+    isolateLines(tr, above, below, true);
+    this.view.dispatch(tr);
+    return topBlock(this.view, tr.mapping.map(line.from, 1));
   }
 
   private queuePlace(): void {
@@ -574,11 +623,14 @@ class BlockHandleView {
     // finger's width of air between the two: measured, so the pair never
     // creeps over the first letter however wide the presses are drawn.
     const width = widget.offsetWidth || 52;
+    // Down to the line meant, in the page's own pixels: a zoomed page is measured larger than it is.
+    const line = lineAt(block, this.currentPos());
+    if (line) top += (this.heightOf(line.from) - this.heightOf(block.from + 1)) / (element.getBoundingClientRect().height / element.offsetHeight || 1);
     widget.style.transform = `translate(${Math.max(2, left - width - 6)}px, ${top + 2}px)`;
   }
 
   private openMenu(anchor: HTMLElement): void {
-    const block = this.currentBlock();
+    const block = this.currentBlock(), pos = this.currentPos();
     if (!block) return;
     this.closeMenu();
     const doc = this.view.dom.ownerDocument;
@@ -608,7 +660,11 @@ class BlockHandleView {
       button.addEventListener("mousedown", (event) => event.preventDefault());
       button.addEventListener("click", () => {
         this.closeMenu();
-        const fresh = topBlock(this.view, block.from) ?? block;
+        this.hoverPos = pos;
+        // Copying leaves the note as it is.
+        const line = entry.run === copyBlock ? lineAt(block, pos) : null;
+        const fresh = line ? { ...block, node: block.node.cut(line.from - block.from - 1, line.to - block.from - 1) } : this.ownBlock(/^Move /.test(entry.label) ? "beside" : undefined) ?? block;
+        this.hoverPos = null;
         entry.run?.(this.view, fresh);
         this.place();
       });
@@ -632,7 +688,9 @@ class BlockHandleView {
     this.menu = null;
   }
 
-  update(): void {
+  update(view: EditorView, before: EditorState): void {
+    // Writing, or moving the caret, brings the controls to the caret: a pointer left lying over the note no longer holds them.
+    if (view.state.doc !== before.doc || !view.state.selection.eq(before.selection)) this.hoverPos = null;
     if (!this.ready) {
       this.ready = this.tryStart();
       if (!this.ready) return;

@@ -33,6 +33,10 @@ const open = (content, contentType = 'markdown') => new Editor({
 function write(...pieces) {
   const editor = open('');
   editor.commands.focus('end');
+  return type(editor, ...pieces);
+}
+/** The same where the caret is. */
+function type(editor, ...pieces) {
   // Two presses this close together are one press delivered twice, so each gets a time of its own.
   for (const text of pieces.join('')) {
     const { view } = editor;
@@ -60,6 +64,11 @@ console.log('\nMarkdown typed on a line made with Enter');
   check('a heading, with the line above left as text', saved(write('one\n# Two')) === 'one\n\n# Two');
   const spaced = write('one\n\n## Two');
   check('the empty line above it stays, on screen and in the file', spaced.state.doc.child(1).content.size === 0 && open(spaced.getMarkdown()).state.doc.child(2).type.name === 'heading');
+  for (const [sign, after] of [['# ', '# X\n\nthree'], ['> ', '> X\n\nthree'], ['- ', '- X\n\nthree']]) {
+    const between = write('one\n\nthree');
+    between.commands.setTextSelection(5);
+    check(`${sign}on an empty line with text under it keeps the caret on that line`, saved(type(between, sign, 'X')) === `one\n\n${after}`);
+  }
   const middle = write('one\ntwo\nthree');
   select(middle, 'two').commands.setHeading({ level: 1 });
   check('a heading made of one line leaves the lines around it', saved(middle) === 'one\n\n# two\n\nthree');
@@ -146,6 +155,25 @@ console.log('\nselected words, turned into a table or a mind map');
   kept.commands.selectAll();
   const before = kept.getMarkdown();
   check('a map or a picture among the words is never thrown away', !kept.commands.turnIntoTable() && kept.getMarkdown() === before);
+}
+
+console.log('\nthe controls beside one line of a paragraph');
+{
+  const click = (element) => element.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  const at = (words) => { const editor = write('one\ntwo\nthree'); editor.commands.focus(); select(editor, words).commands.setTextSelection(editor.state.selection.from); return editor; };
+  const button = (editor, name) => editor.view.dom.parentElement.querySelector(`.comet-block-${name}`);
+  const choose = (editor, label) => { click(button(editor, 'grip')); click(button(editor, 'grip')); click([...document.querySelectorAll('.comet-block-menu-item')].find((item) => item.textContent.includes(label))); return saved(editor); };
+  const taken = at('two');
+  click(button(taken, 'grip'));
+  check('the handle takes that line, and the file stays as it is', taken.state.selection.from === 5 && taken.state.selection.to === 8 && saved(taken) === 'one  \ntwo  \nthree');
+  const added = at('two');
+  click(button(added, 'plus'));
+  check('the plus makes a line under it', saved(type(added, 'new')) === 'one\n\ntwo\n\nnew\n\nthree');
+  check('only that line becomes a heading', choose(at('two'), 'Heading 2') === 'one\n\n## two\n\nthree');
+  check('it moves past one line, not past all of them', choose(at('three'), 'Move up') === 'one\n\nthree\n\ntwo');
+  const listed = at('two');
+  choose(listed, 'Bulleted list');
+  check('as a list it has its words on the first line, and the caret there', saved(type(listed, 'X')) === 'one\n\n- Xtwo\n\nthree');
 }
 
 performance.now = realNow;

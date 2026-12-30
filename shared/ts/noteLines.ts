@@ -36,6 +36,7 @@ const isList = (node: ProseMirrorNode | null | undefined) => isItem(node?.firstC
  */
 export function isolateLines(tr: Transaction, from: number, to: number, each = false): { from: number; to: number } {
   const cuts: { pos: number; side: 1 | -1 }[] = [];
+  let caret = tr.selection instanceof TextSelection && tr.selection.empty && tr.selection.head >= from && tr.selection.head <= to ? tr.selection.head : null;
   tr.doc.nodesBetween(from, to, (node, pos, parent, index) => {
     if (!node.isTextblock) return true;
     if (node.type.spec.code || (isItem(parent) && !index)) return false;
@@ -56,7 +57,10 @@ export function isolateLines(tr: Transaction, from: number, to: number, each = f
     const moved = tr.mapping.slice(done);
     from = moved.map(from, side);
     to = moved.map(to, side);
+    if (caret !== null) caret = moved.map(caret, side);
   }
+  // In an empty line the start of the next one is as near: left to itself, the caret went there.
+  if (caret !== null && cuts.length) tr.setSelection(TextSelection.create(tr.doc, caret));
   return { from, to };
 }
 

@@ -88,7 +88,7 @@ function useHeld(bar: { current: HTMLElement | null }) {
   }, [bar]);
 }
 
-export function WritingBar({ editor, path, onDone }: { editor: Editor; /** The note, which can hold pictures and link to files; a card on a board has no room for them. */ path?: string; onDone: () => void }) {
+export function WritingBar({ editor, path, editLink, onDone }: { editor: Editor; /** The note, which can hold pictures and link to files; a card on a board has no room for them. */ path?: string; /** Goes up when the link the caret is in is to be changed. */ editLink?: number; onDone: () => void }) {
   const app = useApp();
   const [keys, setKeys] = useState<"format" | "pad" | "insert" | null>(null);
   const [selecting, setSelecting] = useState(false);
@@ -167,6 +167,8 @@ export function WritingBar({ editor, path, onDone }: { editor: Editor; /** The n
     linkFrom.current = { words: chosen ?? "", address: href };
     setWords(chosen); setAddress(href); setSheet("link");
   };
+  const asked = useRef(editLink);
+  useEffect(() => { if (asked.current !== editLink) { asked.current = editLink; link(); } });
   const setLink = () => {
     setSheet(null);
     // A bare "example.org" is a web address; "Rome.md" and what was there before stay as they are.

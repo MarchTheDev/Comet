@@ -1003,6 +1003,13 @@ console.log('\na phone: embeds, and what @ can link to');
   await app.tap('Save');
   await app.settle(80);
   check('a link is made from its words and a bare address', (await device.read('Notes', 'Links.md')).includes('[The page](https://example.net/page)') || (app.note().getMarkdown()).includes('[The page](https://example.net/page)'));
+  const made = [...document.querySelectorAll('.note-rich a')].find((link) => link.textContent === 'The page');
+  await act(async () => { made.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true, cancelable: true })); });
+  await app.settle(40);
+  check('a link tapped while writing asks what to do with it', ['Open in browser', 'Copy the address', 'Edit the link'].every((label) => app.find(label)));
+  await app.tap('Edit the link');
+  await app.settle(40);
+  check('and it can be changed from there', app.all('.sheet input').map((input) => input.value).join() === 'The page,https://example.net/page');
   await app.close();
 }
 {

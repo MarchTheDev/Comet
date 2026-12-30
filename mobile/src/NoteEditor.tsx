@@ -25,6 +25,8 @@ import { CometMindMap } from "../../shared/ts/mindMapView";
 import { richTextExtensions } from "../../shared/ts/richText";
 import { isMedia, pictureInWorkspace, pictureWords } from "./NoteView";
 import { fileKind, mediaType, nameOf } from "./paths";
+import { useApp } from "./App";
+import { LinkSheet, openable } from "./LinkSheet";
 import { WritingBar } from "./WritingBar";
 
 export interface NoteEditorProps {
@@ -162,6 +164,8 @@ export function NoteEditor(props: NoteEditorProps) {
   const editorRef = useRef<Editor | null>(null);
   /** The bar shows what is on where the caret is, so it is drawn again whenever that may have changed. */
   const [made, setMade] = useState<{ editor: Editor } | null>(null);
+  const app = useApp();
+  const [tapped, setTapped] = useState<{ href: string; at: number } | null>(null), [editLink, setEditLink] = useState(0);
   const loaded = useRef(props.revision);
 
   useEffect(() => {
@@ -204,7 +208,17 @@ export function NoteEditor(props: NoteEditorProps) {
   // A link is never followed by the page itself: the app is told, and decides.
   const onClick = (event: React.MouseEvent<HTMLDivElement>) => {
     const target = event.target instanceof Element ? event.target : null, link = target?.closest("a"), editor = editorRef.current;
-    if (link) { event.preventDefault(); if (!props.writing) props.onLink(link.getAttribute("href") ?? ""); return; }
+    if (link) {
+      // A tapped link asks what to do with it, also while the note is being written.
+      event.preventDefault();
+      const href = link.getAttribute("href") ?? "";
+      if (!props.writing || !editor || !openable(href)) { props.onLink(href); return; }
+      const inside = editor.view.posAtDOM(link, 0) + 1;
+      editor.commands.setTextSelection(inside);
+      editor.view.dom.blur();
+      setTapped({ href, at: inside });
+      return;
+    }
     if (props.writing || !editor || target?.closest("label, input, img, .note-media, .comet-mindmap") || !(window.getSelection()?.isCollapsed ?? true)) return;
     // The keyboard of an iPhone only comes up when the note takes the caret during the tap itself.
     const at = editor.view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? editor.state.doc.content.size;
@@ -222,7 +236,9 @@ export function NoteEditor(props: NoteEditorProps) {
         {props.head}
         <div className={props.writing ? "note-host is-writing" : "note-host"} ref={host} onClick={onClick} />
       </div>
-      {props.writing && made && !made.editor.isDestroyed ? (props.bar ? createPortal(<WritingBar editor={made.editor} onDone={() => props.onWriting(false)} />, props.bar) : <WritingBar editor={made.editor} path={props.path} onDone={() => props.onWriting(false)} />) : null}
+      {tapped ? <LinkSheet address={tapped.href} onClose={() => setTapped(null)} copy={(address) => void navigator.clipboard?.writeText(address).then(() => app.say("Address copied."), () => app.say("Couldn't copy it."))}
+        edit={() => { editorRef.current?.chain().focus().setTextSelection(tapped.at).run(); setEditLink((turn) => turn + 1); }} /> : null}
+      {props.writing && made && !made.editor.isDestroyed ? (props.bar ? createPortal(<WritingBar editor={made.editor} editLink={editLink} onDone={() => props.onWriting(false)} />, props.bar) : <WritingBar editor={made.editor} path={props.path} editLink={editLink} onDone={() => props.onWriting(false)} />) : null}
     </>
   );
 }

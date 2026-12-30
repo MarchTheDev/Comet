@@ -1394,7 +1394,7 @@ function App() {
 
   const openCallouts = useCallback((word: string) => { setCalloutShown(word); setSettingsSection("callouts"); void showSettings(); }, [showSettings]);
   // The menu of a callout in a note leads to the page where its type is changed.
-  useEffect(() => { onCalloutStudio(openCallouts); return () => onCalloutStudio(null); }, [openCallouts]);
+  useEffect(() => { onCalloutStudio(openCallouts, () => dataBus.touched("callouts")); return () => onCalloutStudio(null); }, [openCallouts]);
 
   const visit = useCallback((point: NavigationPoint): Promise<boolean> =>
     point.view === "note" || point.view === "file" || point.view === "todo" || point.view === "whiteboard" || point.view === "mindmap" ? selectNote(point.path, false)

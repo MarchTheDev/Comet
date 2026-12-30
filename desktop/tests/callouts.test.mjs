@@ -5,7 +5,8 @@ import { Markdown } from '@tiptap/markdown';
 import { cometLinkExtension, CometMindMap, noteBlockExtensions } from '../src/utils/noteExtensions.ts';
 import { richTextExtensions } from '../src/utils/richText.ts';
 import { CometTriggerMenus } from '../../shared/ts/triggerMenus.ts';
-import { calloutOf, calloutsKind, calloutStyles, calloutTypes, findCallouts, readCallouts, saveCallouts } from '../../shared/ts/callouts.ts';
+import { openCalloutMenu } from '../../shared/ts/calloutBlocks.ts';
+import { calloutGuess, calloutIconList, calloutOf, calloutsKind, calloutStyles, calloutTypes, findCallouts, readCallouts, saveCallouts } from '../../shared/ts/callouts.ts';
 import { countWords } from '../../shared/ts/markdown.ts';
 
 let failures = 0;
@@ -101,7 +102,7 @@ console.log('\nwriting one');
   is('Enter twice leaves it', saved(write('[!note] T\none\n\nafter')), '> [!note] T\n> one\n\nafter');
   is('Enter on an empty text leaves it', saved(write('[!note] T\n\nafter')), '> [!note] T\n\nafter');
   let editor = write('[!wa');
-  check('`[!` offers the types', document.querySelectorAll('.comet-trigger-item').length === 1 && document.querySelector('.comet-trigger-item').textContent.includes('Warning'));
+  check('`[!` offers the types', [...[...document.querySelectorAll('.comet-trigger-menu')].at(-1).querySelectorAll('.comet-trigger-label')].map((item) => item.textContent).join() === 'Warning,Create “wa”');
   key(editor, 'Enter');
   is('and puts the chosen one there, ready for a title', saved(editor) + caretIn(editor), '> [!warning]calloutTitle');
   editor = write('a [!wa'); key(editor, 'Enter');
@@ -109,7 +110,9 @@ console.log('\nwriting one');
   editor = write('# [!wa'); key(editor, 'Enter');
   is('in a heading it is the heading', saved(editor), '# [!warning]');
   editor = write('/callout'); key(editor, 'Enter');
-  is('/callout makes a note', saved(editor) + caretIn(editor), '> [!note]calloutTitle');
+  check('/callout asks which one, and in which form', saved(editor) === '' && [...document.querySelectorAll('.comet-callout-forms [aria-pressed=true]')].at(-1).textContent === 'Block');
+  key(editor, 'Enter');
+  is('and makes a note first', saved(editor) + caretIn(editor), '> [!note]calloutTitle');
   editor = write('/warning'); key(editor, 'Enter');
   is('/warning makes that one', saved(editor), '> [!warning]');
   editor = open('words'); editor.commands.selectAll(); editor.commands.toggleCallout();
@@ -119,6 +122,35 @@ console.log('\nwriting one');
   editor = open('- a\n- b'); editor.commands.selectAll(); editor.commands.toggleCallout();
   is('a list goes in whole', saved(editor), '> [!note]\n> - a\n> - b');
 }
+
+console.log('\nthe three forms');
+{
+  let editor = write('[!tip'); key(editor, 'Tab'); key(editor, 'Tab');
+  check('Tab goes through them', [...document.querySelectorAll('.comet-callout-forms [aria-pressed=true]')].at(-1).textContent === 'In the text');
+  key(editor, 'Enter');
+  is('a word can start a line', saved(editor), '[!tip]{Tip}');
+  editor = open('[!tip]{mine}'); editor.commands.setTextSelection(5); key(editor, 'Enter'); editor.commands.insertContent('on');
+  is('Enter at its end goes on behind it', saved(editor), '[!tip]{mine} on');
+  editor = write('[!tip'); key(editor, 'Tab'); key(editor, 'Enter');
+  is('a heading is made from the list too', saved(editor), '## [!tip]');
+  editor = write('some [!tip'); key(editor, 'Tab'); key(editor, 'Enter');
+  is('in a sentence, a block takes the line', saved(editor), '> [!tip]\n> some');
+  editor = write('[!recipe'); key(editor, 'Enter');
+  is('a new name makes a type', saved(editor), '> [!recipe]');
+  check('with an icon that fits it', calloutOf('recipe').icon === 'chef-hat' && calloutOf('recipe').name === 'Recipe');
+  saveCallouts({ types: [], look: 'filled' });
+  const turn = (text, form, icon = '.comet-callout-icon') => { const made = open(text); made.view.dom.querySelector(icon).click(); [...document.querySelectorAll('.comet-callout-menu .comet-callout-forms button')].find((button) => button.textContent === form).click(); return saved(made); };
+  is('a block becomes a heading, its text under it', turn('> [!tip] Hi\n> there', 'Heading'), '## [!tip] Hi\n\nthere');
+  is('or a word', turn('> [!tip] Hi', 'In the text'), '[!tip]{Hi}');
+  is('one without a title gives its line', turn('> [!tip]\n> all of it', 'In the text'), '[!tip]{all of it}');
+  editor = open('one two'); select(editor, 'two'); editor.view.coordsAtPos = () => ({ left: 0, top: 0, bottom: 0, right: 0 }); openCalloutMenu(editor);
+  [...document.querySelectorAll('.comet-callout-types button')].find((button) => button.textContent === 'Bug').click();
+  is('selected words are marked', saved(editor), 'one [!bug]{two}');
+}
+
+console.log('\nicons by name');
+for (const [name, icon] of Object.entries({ Recipes: 'chef-hat', 'Book notes': 'book-open', 'Meeting': 'users', 'Workout': 'dumbbell', 'Key takeaway': 'key', 'Shopping list': 'shopping-cart', 'Definition': 'book-a', 'Movie': 'clapperboard', 'Travel': 'plane', 'Health': 'stethoscope', 'Cooking': 'chef-hat', 'Money': 'wallet', 'Joke': 'laugh', 'Prayer': 'church', 'Zzz': 'message-circle' })) is(name, calloutGuess(name).icon, icon);
+check('every icon a colour is for is there', calloutIconList('', '').length === calloutIconList('', 'recipe').length && calloutIconList('food', '').includes('utensils'));
 
 console.log('\nkeys in one');
 {

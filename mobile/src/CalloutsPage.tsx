@@ -1,7 +1,6 @@
 /** Callouts: the list of their types, and the page where one is made or changed. The desktop app has both side by side. */
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { CALLOUT_ICONS } from "../../shared/ts/calloutIcons";
-import { BUILT_IN_CALLOUTS, CALLOUT_COLORS, CALLOUT_LOOKS, MAX_CALLOUTS, calloutDraft, calloutIcon, calloutMask, calloutTypes, calloutUses, isBuiltIn, notesWith, onCalloutsChanged, readCallouts, saveCallouts, unknownWords, wordOf, type CalloutLook, type CalloutType, type CalloutUses } from "../../shared/ts/callouts";
+import { BUILT_IN_CALLOUTS, CALLOUT_COLORS, CALLOUT_LOOKS, MAX_CALLOUTS, calloutDraft, calloutGuess, calloutIcon, calloutIconList, calloutMask, calloutTypes, calloutUses, calloutWays, isBuiltIn, notesWith, onCalloutsChanged, readCallouts, saveCallouts, unknownWords, wordOf, type CalloutLook, type CalloutType, type CalloutUses } from "../../shared/ts/callouts";
 import { useApp } from "./App";
 import { Icon } from "./icons";
 import { fileKind, nameOf } from "./paths";
@@ -32,12 +31,13 @@ function useCallouts() {
   return { app, kept, types, uses, save };
 }
 
-/** How a type looks in a note: as a block, and as a word. */
-function Sample({ type, words }: { type: Pick<CalloutType, "color" | "icon">; words: string }) {
-  const look = { "--callout": type.color, "--callout-icon": calloutMask(type.icon) } as CSSProperties;
-  return <div className="callout-sample" aria-hidden="true">
-    <div className="comet-callout" data-callout="" style={look}><span className="comet-callout-icon" /><div className="comet-callout-content"><p className="comet-callout-title">{words}</p><p>A block, for what should stand apart.</p></div></div>
-    <p>And a <span className="comet-callout-word" data-callout="" style={look}>{words.toLowerCase()}</span> inside a sentence.</p>
+/** How a type looks in each of its forms, and how that is written. */
+function Sample({ type, words, word }: { type: Pick<CalloutType, "color" | "icon">; words: string; word: string }) {
+  const look = { "--callout": type.color, "--callout-icon": calloutMask(type.icon) } as CSSProperties, ways = calloutWays(word);
+  return <div className="callout-sample">
+    <div className="comet-callout" data-callout="" style={look}><span className="comet-callout-icon" /><div className="comet-callout-content"><p className="comet-callout-title">{words}</p><p>Text that stands apart.</p></div></div><small>Block <code>{ways.block}</code></small>
+    <p className="comet-callout-heading" data-callout="" style={look}>{words}</p><small>Heading <code>{ways.heading}</code></small>
+    <p>Some <span className="comet-callout-word" data-callout="" style={look}>{words.toLowerCase()}</span> here</p><small>In the text <code>{ways.word}</code></small>
   </div>;
 }
 
@@ -58,9 +58,9 @@ export function CalloutsPage() {
       <Header title="Callouts"><IconButton label="New type" onClick={() => app.open({ kind: "callout", word: "" })}>{Icon.plus()}</IconButton></Header>
       <div className="scroll">
         <div className="card">
-          <Sample type={types.find((type) => type.id === "tip")!} words="Tip" />
+          <Sample type={types.find((type) => type.id === "tip")!} words="Tip" word="tip" />
           <Segments label="Style of all callouts" value={kept.look} onChange={(look) => save(kept.types, look)} options={LOOKS} />
-          <p className="hint">Type [! in a note to use one. The types follow you to every workspace and synced device.</p>
+          <p className="hint">Type [! in a note, or press Callout in the writing panel, and choose between a block, a heading and a word in the text. A name you don't have yet makes a new type.</p>
         </div>
         {unknown.length ? <><h2 className="section">In your notes, without a type</h2><ul className="rows">{unknown.map(([word, places]) => row(word, `[!${word}]`, places.size))}</ul></> : null}
         <h2 className="section">Yours</h2>
@@ -76,6 +76,7 @@ export function CalloutPage({ word: asked }: { word: string }) {
   const { app, kept, types, uses, save } = useCallouts();
   const [{ draft, fresh }, setHeld] = useState(() => calloutDraft(asked, types));
   const [words, setWords] = useState(() => draft.also.join(", ")), [problem, setProblem] = useState("");
+  const [search, setSearch] = useState(""), [byName, setByName] = useState(true);
   const word = fresh ? draft.id || wordOf(draft.name) : draft.id, others = kept.types.filter((type) => type.id !== draft.id);
   const taken = (one: string) => types.find((type) => (type.id !== word || fresh) && (type.id === one || type.also.includes(one)));
   const wordsIn = (text: string) => [...new Set(text.split(",").map(wordOf).filter((one) => one && one !== word))], clash = wordsIn(words).find(taken);
@@ -92,24 +93,27 @@ export function CalloutPage({ word: asked }: { word: string }) {
     if (save([...kept.types, { ...draft, id: word, name: draft.name.trim() || word }])) app.goUp();
   };
   const original = BUILT_IN_CALLOUTS.find((type) => type.id === draft.id), changed = !!original && kept.types.some((type) => type.id === draft.id);
+  const icons = calloutIconList(search, draft.name);
   const places = fresh ? [...(uses?.get(word) ?? [])] : notesWith(draft, uses, types);
   return (
     <>
       <Header title={fresh ? "New callout type" : draft.name.trim() || word} />
       <div className="scroll">
         <form className="card" onSubmit={(event) => { event.preventDefault(); if (fresh) add(); else (document.activeElement as HTMLElement | null)?.blur(); }}>
-          <Sample type={draft} words={draft.name.trim() || "New type"} />
-          <TextField label="Name" value={draft.name} placeholder="Idea" onChange={(name) => change({ name: name.slice(0, 60) })} />
+          <Sample type={draft} words={draft.name.trim() || "New type"} word={word || "type"} />
+          <TextField label="Name" value={draft.name} placeholder="Idea" onChange={(name) => change({ name: name.slice(0, 60), ...(fresh && byName ? calloutGuess(name) : {}) })} />
           <TextField label="Other words for it" value={words} placeholder="spark, thought" onChange={(text) => { setWords(text); change({ also: wordsIn(text).filter((one) => !taken(one)) }); }} />
           {clash ? <p className="problem" role="alert">“{clash}” already means {taken(clash)!.name}.</p> : null}
           {word ? <p className="hint">Written [!{word}] in your notes{fresh ? "" : ", also after you rename it"}.</p> : null}
           <div className="field"><span>Colour</span><div className="swatches callout-colours">
-            {CALLOUT_COLORS.map((color) => <button key={color} type="button" className={draft.color === color ? "swatch is-on" : "swatch"} style={{ background: color }} aria-label={`Colour ${color}`} aria-pressed={draft.color === color} onClick={() => change({ color })} />)}
-            <label className={CALLOUT_COLORS.includes(draft.color) ? "swatch is-any" : "swatch is-any is-on"} style={CALLOUT_COLORS.includes(draft.color) ? undefined : { background: draft.color }}><input type="color" aria-label="Any colour" value={draft.color} onChange={(event) => change({ color: event.target.value.toLowerCase() })} /></label>
+            {CALLOUT_COLORS.map((color) => <button key={color} type="button" className={draft.color === color ? "swatch is-on" : "swatch"} style={{ background: color }} aria-label={`Colour ${color}`} aria-pressed={draft.color === color} onClick={() => { setByName(false); change({ color }); }} />)}
+            <label className={CALLOUT_COLORS.includes(draft.color) ? "swatch is-any" : "swatch is-any is-on"} style={CALLOUT_COLORS.includes(draft.color) ? undefined : { background: draft.color }}><input type="color" aria-label="Any colour" value={draft.color} onChange={(event) => { setByName(false); change({ color: event.target.value.toLowerCase() }); }} /></label>
           </div></div>
-          <div className="field"><span>Icon</span><div className="callout-icons">
-            {Object.keys(CALLOUT_ICONS).map((icon) => <button key={icon} type="button" aria-label={icon.replace(/-/g, " ")} aria-pressed={draft.icon === icon} className={draft.icon === icon ? "is-on" : undefined} onClick={() => change({ icon })}><Glyph name={icon} color={draft.icon === icon ? draft.color : undefined} /></button>)}
-          </div></div>
+          <TextField label="Icon" value={search} placeholder="Search, like food or travel" onChange={setSearch} />
+          <div className="callout-icons" role="group" aria-label="Icon">
+            {icons.map((icon) => <button key={icon} type="button" aria-label={icon.replace(/-/g, " ")} aria-pressed={draft.icon === icon} className={draft.icon === icon ? "is-on" : undefined} onClick={() => { setByName(false); change({ icon }); }}><Glyph name={icon} color={draft.icon === icon ? draft.color : undefined} /></button>)}
+            {icons.length ? null : <p className="hint">No icon for that.</p>}
+          </div>
           {problem ? <p className="problem" role="alert">{problem}</p> : null}
           {fresh ? <div className="form-actions"><button type="submit" className="button is-main">Add type</button></div>
             : changed ? <div className="form-actions"><button type="button" className="button" onClick={() => { if (save(others)) { setHeld({ draft: original!, fresh: false }); setWords(original!.also.join(", ")); } }}>Back to Comet's own</button></div>

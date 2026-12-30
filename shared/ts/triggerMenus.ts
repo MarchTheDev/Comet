@@ -27,8 +27,8 @@ import { liftListItem } from "@tiptap/pm/schema-list";
 import { NodeSelection, Plugin, PluginKey, TextSelection, EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { blockIcon, iconForItemId } from "./blockIcons";
-import { calloutAt, makeCallout, placeCallout } from "./calloutBlocks";
-import { calloutIcon, calloutOf, calloutTypes } from "./callouts";
+import { CALLOUT_FORMS, formAt, formTabs, placeCallout, type CalloutForm } from "./calloutBlocks";
+import { calloutGuess, calloutIcon, calloutOf, calloutStudio, calloutTypes, createCallout, wordOf } from "./callouts";
 import { MIND_MAP_START } from "./mindMap";
 import { convertFenceRangeToCodeBlock } from "./noteExtensions";
 import { joinLists } from "./noteIndent";
@@ -85,9 +85,11 @@ interface ActiveTrigger {
    * keys just chose (scrolling the list under a resting pointer fires
    * mouseenter on whatever slides beneath it). */
   indexSource?: "keys" | "hover";
+  /** The list is of callout types, and the chosen one gets this form. */
+  form?: CalloutForm;
 }
 
-type Opened = { from: number; kind: ActiveTrigger["kind"] };
+type Opened = { from: number; kind: ActiveTrigger["kind"] | "callout"; form?: CalloutForm };
 
 interface TriggerState {
   active: ActiveTrigger | null;
@@ -143,7 +145,7 @@ const SLASH_ITEMS: MenuItem[] = [
   { id: "numbered", label: "Numbered list", hint: "A list in order", group: "Lists", keys: "1.", keywords: "numbered ordered ol numbers" },
   { id: "task", label: "To-do list", hint: "Tickable tasks", group: "Lists", keys: "[]", keywords: "task todo checkbox checklist check" },
   { id: "quote", label: "Quote", hint: "A block quote", group: "Blocks", keys: ">", keywords: "quote blockquote cite" },
-  { id: "callout", label: "Callout", hint: "A note set apart", group: "Blocks", keywords: "callout note alert info" },
+  { id: "callout", label: "Callout", hint: "Block, heading or word", group: "Blocks", keys: "[!", keywords: "callout note alert info inline" },
   { id: "code", label: "Code block", hint: "Lines of code", group: "Blocks", keys: "```", keywords: "code pre snippet" },
   { id: "equation", label: "Equation", hint: "A maths block, kept as a math code block", group: "Blocks", keywords: "equation math latex formula" },
   { id: "table", label: "Table", hint: "Rows and columns", group: "Blocks", keywords: "table grid rows columns spreadsheet" },
@@ -194,9 +196,18 @@ function mentionsFor(query: string, supplied: MentionItem[], most = 8): MenuItem
 
 /** The callout types, as rows: for `[!`, and in the `/` menu once something is typed. */
 const calloutItems = (): MenuItem[] => calloutTypes().map((type) => ({ id: `callout:${type.id}`, label: type.name, hint: "Callout", group: "Callouts", keywords: `${type.id} ${type.also.join(" ")}` }));
+/** The types a typed word finds, and at the end the way to a new one. */
+function calloutsFor(query: string): MenuItem[] {
+  const word = query.trim().toLowerCase(), id = wordOf(word);
+  const items: MenuItem[] = calloutItems().filter((item) => `${item.label} ${item.keywords}`.toLowerCase().includes(word)).map((item) => ({ ...item, group: undefined, hint: undefined }));
+  if (id && !calloutOf(id)) items.push({ id: `callout-new:${id}`, label: `Create “${id}”`, hint: "New type" });
+  else if (!word && calloutStudio()) items.push({ id: "callout-new:", label: "New type…" });
+  return items;
+}
 /** Drawn in the colour of the type; the colour comes from the store, where only a hex one can be. */
 const itemIcon = (id: string): string => {
   const type = id.startsWith("callout:") ? calloutOf(id.slice(8)) : undefined;
+  if (id.length > 12 && id.startsWith("callout-new:")) { const { icon, color } = calloutGuess(id.slice(12)); return `<span style="display:contents;color:${color}">${calloutIcon(icon)}</span>`; }
   return type ? `<span style="display:contents;color:${type.color}">${calloutIcon(type.icon)}</span>` : blockIcon(iconForItemId(id));
 };
 
@@ -228,9 +239,8 @@ function findTrigger(state: EditorState, getMentions?: () => MentionItem[], getT
   const before = $head.parent.textBetween(0, $head.parentOffset, "", "\ufffc");
   const callout = CALLOUT.exec(before);
   if (callout) {
-    const query = callout[2], word = query.toLowerCase();
-    const items = calloutItems().filter((item) => `${item.label} ${item.keywords}`.toLowerCase().includes(word)).map((item) => ({ ...item, group: undefined }));
-    return items.length ? { kind: "slash", from: $head.pos - query.length - 2, to: $head.pos, query, items, index: 0 } : null;
+    const query = callout[2], items = calloutsFor(query), from = $head.pos - query.length - 2;
+    return items.length ? { kind: "slash", from, to: $head.pos, query, items, index: 0, form: formAt(state.doc.resolve(from)) } : null;
   }
   const match = SLASH.exec(before) ?? MENTION.exec(before);
   if (!match) return null;
@@ -269,9 +279,9 @@ function openedTrigger(state: EditorState, opened: Opened, getTemplates?: () => 
   // A line break ends the invitation: the writer has moved on.
   if (/\n/.test(typed) || typed.length > 60) return null;
   const query = typed.trim();
-  const items = opened.kind === "mention" ? mentionsFor(query, getMentions?.() ?? [], most) : slashFor(query, Boolean(state.schema.nodes.table), getTemplates?.() ?? []);
+  const items = opened.kind === "callout" ? calloutsFor(query) : opened.kind === "mention" ? mentionsFor(query, getMentions?.() ?? [], most) : slashFor(query, Boolean(state.schema.nodes.table), getTemplates?.() ?? []);
   if (!items.length) return null;
-  return { kind: opened.kind, from, to: $head.pos, query, items, index: 0 };
+  return { kind: opened.kind === "mention" ? "mention" : "slash", form: opened.form, from, to: $head.pos, query, items, index: 0 };
 }
 
 /** The templates of the host, as rows of the `/` menu. */
@@ -389,8 +399,22 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
     return true;
   }
   if (item.id.startsWith("callout:")) {
-    placeCallout(tr, active.from, item.id.slice(8));
+    placeCallout(tr, active.from, item.id.slice(8), active.form);
     return done(null);
+  }
+  if (item.id.startsWith("callout-new:")) {
+    const id = item.id.slice(12);
+    if (!id) { done(active.from); calloutStudio()?.(""); return true; }
+    createCallout(id);
+    placeCallout(tr, active.from, id, active.form);
+    return done(null);
+  }
+  // `/callout` asks which one, in the same list as `[!`. A line with words becomes one, unless another form is chosen.
+  if (item.id === "callout") {
+    const line = tr.doc.resolve(active.from).parent.type.name;
+    view.dispatch(tr.setSelection(TextSelection.create(tr.doc, active.from)).setMeta(pluginKey, { openCallout: active.from, form: line === "heading" ? "heading" : line === "calloutTitle" ? "word" : "block" }));
+    view.focus();
+    return true;
   }
   // Only the line the menu was opened on changes, not the lines above and below it.
   let at = IN_THE_LINE.has(item.id) ? active.from : isolateLines(tr, active.from, active.from).from;
@@ -469,8 +493,6 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
         return done(active.from);
       }
     }
-    case "callout":
-      return done(calloutAt(tr.doc.resolve(at)) ? at : makeCallout(tr, at, "note"));
     case "code":
     case "equation": {
       const codeBlock = schema.nodes.codeBlock;
@@ -729,7 +751,7 @@ class TriggerPopup {
       this.keysPoint = { ...this.lastMouse };
       this.mouseTravelled = false;
     }
-    const signature = `${active.kind}:${active.from}:${active.query}:${active.index}:${active.items.map((i) => i.id).join(",")}`;
+    const signature = `${active.kind}:${active.from}:${active.query}:${active.index}:${active.form}:${active.items.map((i) => i.id).join(",")}`;
     this.dom.classList.toggle("is-slash", active.kind === "slash");
     if (signature !== this.signature) {
       this.signature = signature;
@@ -753,6 +775,10 @@ class TriggerPopup {
     // Typing filters; the arrows move; Enter (or Tab, or a click)
     // chooses. Nothing else competes with the words being written.
     let lastGroup = "";
+    if (active.form) {
+      dom.append(formTabs(this.ownerDocument(), active.form, (form) => { this.view.dispatch(this.view.state.tr.setMeta(pluginKey, { form })); }));
+      dom.lastElementChild!.setAttribute("title", "Tab goes to the next one");
+    }
     active.items.forEach((item, index) => {
       if (active.kind === "slash" && item.group && item.group !== lastGroup) {
         const group = this.ownerDocument().createElement("div");
@@ -978,20 +1004,22 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
         state: {
           init: (): TriggerState => ({ active: null, dismissedFrom: null, opened: null }),
           apply(tr: Transaction, prev: TriggerState, _oldState: EditorState, newState: EditorState) {
-            const meta = tr.getMeta(pluginKey) as { index?: number; source?: "keys" | "hover"; dismissedFrom?: number | null; openSlash?: number; openMention?: number } | undefined;
+            const meta = tr.getMeta(pluginKey) as { index?: number; source?: "keys" | "hover"; dismissedFrom?: number | null; openSlash?: number; openMention?: number; openCallout?: number; form?: CalloutForm } | undefined;
             if (meta && typeof meta === "object" && "dismissedFrom" in meta) {
               if (meta.dismissedFrom === null) return { active: find(newState), dismissedFrom: null, opened: null };
               return { active: null, dismissedFrom: meta.dismissedFrom ?? null, opened: null };
             }
-            const asked = meta?.openSlash ?? meta?.openMention;
+            const asked = meta?.openSlash ?? meta?.openMention ?? meta?.openCallout;
             if (typeof asked === "number") {
-              const opened: Opened = { from: asked, kind: meta?.openSlash === undefined ? "mention" : "slash" };
+              const opened: Opened = { from: asked, form: meta?.form, kind: meta?.openCallout !== undefined ? "callout" : meta?.openSlash === undefined ? "mention" : "slash" };
               return { active: openedAt(newState, opened), dismissedFrom: null, opened };
             }
             // A menu opened by a button stays while the caret stays with it.
             const kept = prev.opened ? openedAt(newState, prev.opened) : null;
             const opened = kept ? prev.opened : null;
             const active = kept ?? find(newState);
+            // The form that was chosen stays while the word is typed.
+            if (active?.form && prev.active?.form && prev.active.from === active.from) active.form = meta?.form ?? prev.active.form;
             if (prev.dismissedFrom !== null) {
               if (!active) return { active: null, dismissedFrom: null, opened: null };
               if (active.from === prev.dismissedFrom) return { active: null, dismissedFrom: prev.dismissedFrom, opened };
@@ -1016,6 +1044,12 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
                 ? (current.index + 1) % current.items.length
                 : (current.index - 1 + current.items.length) % current.items.length;
               view.dispatch(view.state.tr.setMeta(pluginKey, { index: next, source: "keys" as const }));
+              return true;
+            }
+            if (current.form && event.key === "Tab") {
+              event.preventDefault();
+              const forms = Object.keys(CALLOUT_FORMS) as CalloutForm[], step = event.shiftKey ? forms.length - 1 : 1;
+              view.dispatch(view.state.tr.setMeta(pluginKey, { form: forms[(forms.indexOf(current.form) + step) % forms.length] }));
               return true;
             }
             if (event.key === "ArrowRight" || event.key === "Enter" || event.key === "Tab") {

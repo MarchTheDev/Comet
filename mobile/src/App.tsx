@@ -221,8 +221,9 @@ export function App({ device }: { device: Device }) {
   const closed = useRef<Route[]>([]);
   const shut = useCallback((index: number) => { const gone = navRef.current.tabs[index]; if (gone) closed.current = [...closed.current.slice(-19), gone.route]; stepForward(closeTab(navRef.current, index)); }, [stepForward]);
   const showDrawer = useCallback(() => { if (wideRef.current) stand("left", true); else setPanel("left"); }, [stand, setPanel]);
+  const chosenRef = useRef("");
   // The menu of a callout in a note leads to the page of its type.
-  useEffect(() => { onCalloutStudio((word) => open({ kind: "callout", word })); return () => onCalloutStudio(null); }, [open]);
+  useEffect(() => { onCalloutStudio((word) => open({ kind: "callout", word }), () => data.touched(chosenRef.current, "callouts")); return () => onCalloutStudio(null); }, [open, data]);
   const goUp = useCallback(() => {
     const { trail, at } = navRef.current, to = backFrom(navRef.current);
     if (!to) return;
@@ -302,6 +303,7 @@ export function App({ device }: { device: Device }) {
   const seen = "workspace" in route ? route.workspace : "";
   useEffect(() => { if (seen) chooseWorkspace(seen); }, [seen, chooseWorkspace]);
   const current = names === null || names.includes(chosen) ? chosen : names[0] ?? "";
+  chosenRef.current = current;
   // Its marks, feeds and calendar are read from its files when it is chosen.
   useEffect(() => { if (current) void data.open(current).then(() => setMarksVersion((version) => version + 1), () => undefined); }, [current, data]);
 

@@ -19,6 +19,7 @@ import { useApp } from "./App";
 import { useAttach } from "./Attach";
 import { openable, openInBrowser } from "./LinkSheet";
 import { bringIn } from "./create";
+import { openCalloutMenu } from "../../shared/ts/calloutBlocks";
 import { isMedia } from "./NoteView";
 import { nameOf, noteRelativeHref, parentOf, titleOf } from "./paths";
 import { ChoiceSheet, Menu, Sheet } from "./ui";
@@ -205,7 +206,7 @@ export function WritingBar({ editor, path, editLink, onDone }: { editor: Editor;
   ] : [[
     key("List", Art.bullets(), list("bulletList"), on("bulletList")), key("Numbered list", Art.numbers(), list("orderedList"), on("orderedList")),
     key("To-do list", Art.todo(), list("taskList"), on("taskList"))], [
-    key("Quote", Art.quote(), () => chain().toggleBlockquote().run(), on("blockquote")), key("Callout", Art.callout(), () => chain().toggleCallout().run(), on("callout")),
+    key("Quote", Art.quote(), () => chain().toggleBlockquote().run(), on("blockquote")), key("Callout", Art.callout(), () => { if (on("callout")) chain().toggleCallout().run(); else openCalloutMenu(editor); }, on("callout")),
     key("Code block", Art.code(), () => chain().toggleCodeBlock().run(), on("codeBlock"))], [
     key("Equation", Art.math(), math, on("codeBlock", { language: "math" })),
     path === undefined ? key("Bold", Art.bold(), () => chain().toggleBold().run(), on("bold")) : key("Put in", Art.clip(), attach.open), key("Table", Art.table(), table),

@@ -1288,8 +1288,11 @@ body:has(.app:not(.is-wide)) > .comet-trigger-menu { left: 8px !important; right
 /* Callout types (CalloutsPage.tsx). */
 .callout-glyph svg { width: 22px; height: 22px; }
 .callout-sample { font-size: 16px; overflow-wrap: anywhere; }
-.callout-sample > .comet-callout { margin-top: 0; }
-.callout-sample > p { margin: 12px 0 4px; }
+.callout-sample > * { margin: 0; }
+.callout-sample > .comet-callout-heading { font-size: 21px; font-weight: 750; line-height: 1.3; }
+.callout-sample > small { display: block; margin: 6px 0 16px; color: var(--text-secondary); font-size: 13px; }
+.callout-sample > small:last-child { margin-bottom: 0; }
+.callout-sample code { font-family: ui-monospace, monospace; }
 .scroll > .settings-rows { margin-top: 12px; }
 .settings-rows .row { background: var(--panel); }
 .swatches.callout-colours { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); padding: 2px 0; }

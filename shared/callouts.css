@@ -3,6 +3,8 @@
 [data-callout] { --callout-ink: color-mix(in srgb, var(--callout) 50%, var(--text)); --callout-fill: color-mix(in srgb, var(--callout) 11%, transparent); }
 .comet-callout-icon::before, .comet-callout-heading::before, .comet-callout-word::before { content: ""; display: inline-block; width: 1.1em; height: 1.1em; background: var(--callout-ink); -webkit-mask: var(--callout-icon) center / contain no-repeat; mask: var(--callout-icon) center / contain no-repeat; }
 
+/* As wide as its words, and never wider than the text. */
+.comet-callout, .comet-callout-heading[data-callout] { width: fit-content; max-width: 100%; box-sizing: border-box; }
 .comet-callout { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; margin: 14px 0; padding: 10px 14px; border: 1px solid transparent; border-radius: var(--radius, 8px); background: var(--callout-fill); }
 .comet-callout-content { min-width: 0; }
 .comet-callout .comet-callout-title { margin: 0; color: var(--callout-ink); font-weight: 700; }
@@ -28,6 +30,13 @@
 
 [data-callout-look="line"] :is(.comet-callout, .comet-callout-heading[data-callout]) { border-left: 3px solid var(--callout); border-radius: 0; background: none; }
 [data-callout-look="outline"] :is(.comet-callout, .comet-callout-heading[data-callout], .comet-callout-word) { border-color: color-mix(in srgb, var(--callout) 55%, transparent); background: none; }
+
+/* Block, heading or in the text: above both lists of types. */
+.comet-callout-forms { display: grid; flex: 0 0 auto; grid-template-columns: repeat(3, 1fr); gap: 2px; margin: 6px 6px 2px; padding: 3px; border-radius: var(--radius, 8px); background: var(--panel-soft); }
+.comet-trigger-menu .comet-callout-forms { position: sticky; top: 0; z-index: 1; margin: 0 0 4px; }
+.comet-callout-menu .comet-callout-forms button, .comet-callout-forms button { display: block; min-height: 28px; padding: 0 4px; border: 0; border-radius: var(--radius-s, 6px); background: none; color: var(--text-secondary); font: inherit; font-size: 12px; text-align: center; white-space: nowrap; cursor: pointer; }
+.comet-callout-menu .comet-callout-forms button[aria-pressed="true"], .comet-callout-forms button[aria-pressed="true"] { background: var(--panel); color: var(--text); font-weight: 650; box-shadow: 0 1px 3px #0003; }
+@media (pointer: coarse) { .comet-callout-menu .comet-callout-forms button, .comet-callout-forms button { min-height: 38px; font-size: 14px; } }
 
 /* The list of types behind an icon. */
 .comet-callout-menu { position: fixed; z-index: 3200; display: flex; flex-direction: column; width: 316px; max-width: calc(100vw - 16px); max-height: min(420px, 70vh); border: 1px solid var(--border); border-radius: var(--radius-l, 12px); background: var(--panel); color: var(--text); box-shadow: 0 2px 8px #0002, 0 12px 32px #0003; font-size: 13px; }

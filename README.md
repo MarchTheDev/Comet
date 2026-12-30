@@ -61,11 +61,13 @@ second view rather than a second file, so it is kept in the workspace's own
 Its ⋯ menu saves a copy as an ordinary `.edgeless` file, and the note keeps
 its own.
 
-**Callouts:** Type `[!` for a callout: a block at the start of a line, a marked
-word inside a sentence, or a marked heading. Settings, Callouts holds the types.
-Change the ones Comet comes with or make your own, with a name, a color, an icon
-and other words that mean the same, and see which notes use each one. Notes keep
-the ordinary `> [!type] Title` form, which Obsidian and GitHub read as well.
+**Callouts:** Type `[!` and a name for a callout. `Tab` goes between its three
+forms: a block, a heading and a word in the text. A name without a type offers to
+make one at once, with an icon and color that fit it ("recipe" gets a chef's
+hat). Selected text becomes a callout from its toolbar, and pressing a callout's
+icon changes its form or type. Settings, Callouts holds the types, with their
+names, colors, icons and other words, and shows which notes use each one. Notes
+keep the ordinary `> [!type] Title` form, which Obsidian and GitHub read as well.
 
 **Code blocks:** Type three backticks, with a language after them if you like, and
 `Enter`. The bar over the code picks the language, copies, collapses and adds a

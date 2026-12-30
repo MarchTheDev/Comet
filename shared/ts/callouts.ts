@@ -16,7 +16,7 @@
  * The types belong to the person, not to one workspace. They travel the way
  * the keyboard shortcuts do, in `.comet/callouts.json` (see `workspaceData.ts`).
  */
-import { CALLOUT_ICONS } from "./calloutIcons";
+import { CALLOUT_ICONS, CALLOUT_ICON_WORDS } from "./calloutIcons";
 import type { Json, Records } from "./portable";
 import { DATA_FILE_NAMES, type DataKindSpec } from "./workspaceData";
 
@@ -161,9 +161,9 @@ export function styleCallouts(page: Document): void {
 }
 
 // --- the studio -------------------------------------------------------------------------------------------------------------------------
-let studio: ((id: string) => void) | null = null;
-/** The app that has a page for the types says how it is opened. */
-export function onCalloutStudio(open: ((id: string) => void) | null): void { studio = open; }
+let studio: ((id: string) => void) | null = null, kept: (() => void) | undefined;
+/** The app says how its page for the types is opened, and what to do when a type was made in a note. */
+export function onCalloutStudio(open: ((id: string) => void) | null, made?: () => void): void { studio = open; kept = made; }
 export const calloutStudio = () => studio;
 
 /** The callouts in a note's text, each with the line it is on, counted from 0. Code is left out. */
@@ -188,7 +188,47 @@ export const CALLOUT_COLORS = ["#3f7fd6", "#2b8fc4", "#1f9aa8", "#17977f", "#3a9
 /** The type of a word, to change; or a new one for it. */
 export function calloutDraft(word: string, types: CalloutType[]): { draft: CalloutType; fresh: boolean } {
   const known = calloutOf(word, types);
-  return known ? { draft: known, fresh: false } : { draft: { id: word, name: titled(word).replace(/-/g, " "), also: [], color: "#8461d1", icon: "lightbulb" }, fresh: true };
+  return known ? { draft: known, fresh: false } : { draft: { id: word, name: titled(word).replace(/-/g, " "), also: [], ...calloutGuess(word) }, fresh: true };
+}
+/** Words without accents, capitals and endings: "Recipes" is "recipe". */
+const stems = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((word) => (word.length > 3 ? word.replace(/(?<!s)s$/, "") : word));
+let known: Array<{ icon: string; own: string[]; more: string[] }> | null = null;
+/** The icons these words speak of, the closest first. */
+export function calloutIconsFor(text: string): string[] {
+  known ??= Object.keys(CALLOUT_ICONS).map((icon) => { const [own, more = ""] = (CALLOUT_ICON_WORDS[icon] ?? "").split(" | "); return { icon, own: [...stems(icon), ...stems(own)], more: stems(more) }; });
+  const words = stems(text).filter((word) => word.length > 1);
+  const worth = (word: string, list: string[]) => (list.includes(word) ? 4 + 1 / (list.indexOf(word) + 1) : word.length > 2 && list.some((other) => other.startsWith(word)) ? 2 : list.some((other) => other.length > 3 && word.startsWith(other)) ? 1 : 0);
+  return known.map(({ icon, own, more }, at) => ({ icon, at, score: words.reduce((sum, word, place) => sum + Math.max(worth(word, own) * 2, worth(word, more)) * (place ? 1 : 1.1), 0) }))
+    .filter(({ score }) => score).sort((a, b) => b.score - a.score || a.at - b.at).map(({ icon }) => icon);
+}
+/** Where a thing has a colour of its own. */
+const TINTS: Record<string, string> = {
+  "#3a9a51": "leaf tree-pine sprout check thumbs-up recycle banknote apple",
+  "#17977f": "wallet coins piggy-bank chart-line heart-pulse stethoscope hand-heart",
+  "#1f9aa8": "map globe compass plane map-pin tent mountain",
+  "#2b8fc4": "waves fish glass-water cloud snowflake umbrella ship",
+  "#c98a12": "lightbulb star sun trophy crown key medal bell cookie beer",
+  "#dd7a26": "chef-hat utensils soup pizza carrot flame triangle-alert",
+  "#96705a": "coffee dog paw-print briefcase hammer landmark",
+  "#d63b5c": "heart cake wine gift siren",
+  "#c2476f": "flower party-popper music",
+  "#d9534f": "octagon-alert circle-alert ban hand clapperboard",
+  "#8461d1": "sparkles wand-sparkles brain gamepad-2 dices moon ghost",
+  "#5b74d8": "book-open graduation-cap code terminal calendar",
+};
+/** An icon and a colour for a type by its name, for when nobody chose others. */
+export function calloutGuess(name: string): { icon: string; color: string } {
+  const icon = calloutIconsFor(name)[0] ?? "message-circle";
+  let sum = 0;
+  for (const char of name.toLowerCase()) sum = (sum * 31 + char.codePointAt(0)!) % 9973;
+  return { icon, color: Object.keys(TINTS).find((color) => TINTS[color].split(" ").includes(icon)) ?? CALLOUT_COLORS[sum % CALLOUT_COLORS.length] };
+}
+/** A type made from a word written in a note, kept at once. */
+export function createCallout(word: string): boolean {
+  const now = settings(), id = wordOf(word);
+  if (!id || calloutOf(id) || now.types.length >= MAX_CALLOUTS || !saveCallouts({ ...now, types: [...now.types, calloutDraft(id, []).draft] })) return false;
+  kept?.();
+  return true;
 }
 /** Where each word is used: how often in which notes. */
 export type CalloutUses = Map<string, Map<string, number>>;
@@ -213,3 +253,10 @@ export function notesWith(type: CalloutType, uses: CalloutUses | null, types: Ca
 }
 /** The words in the notes that no type has. */
 export const unknownWords = (uses: CalloutUses | null, types: CalloutType[]) => [...(uses ?? [])].filter(([word]) => !calloutOf(word, types) && wordOf(word) === word).sort(([a], [b]) => a.localeCompare(b));
+/** The icons for a picker: what was searched, or all of them with the ones that fit the name first. */
+export function calloutIconList(search: string, name: string): string[] {
+  if (search.trim()) return calloutIconsFor(search);
+  return [...new Set([...calloutIconsFor(name).slice(0, 6), ...Object.keys(CALLOUT_ICONS)])];
+}
+/** How each form is written in the file. */
+export const calloutWays = (word: string) => ({ block: `> [!${word}] Title`, heading: `## [!${word}] Heading`, word: `[!${word}]{words}` });

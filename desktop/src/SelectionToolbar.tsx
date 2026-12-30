@@ -13,6 +13,7 @@ import {
   Eraser,
   Highlighter,
   Italic,
+  Lightbulb,
   Link2,
   MoreHorizontal,
   Strikethrough,
@@ -23,6 +24,7 @@ import {
 import type { Editor } from "@tiptap/core";
 import { ColorMenu } from "./ColorMenu";
 import { blockIcon, iconForLabel } from "../../shared/ts/blockIcons";
+import { openCalloutMenu } from "../../shared/ts/calloutBlocks";
 
 /**
  * The bar that follows a selection, built the way AFFiNE's is: one calm row,
@@ -325,6 +327,10 @@ export function SelectionToolbar({ editor, formatting, disabled, onAddLink, onCo
           </span>
         }
       />
+
+      <BarButton label="Make a callout" disabled={blocked} onClick={() => { if (editor) openCalloutMenu(editor); }}>
+        <Lightbulb size={16} />
+      </BarButton>
 
       <span className="format-divider" />
       {/* Two blocks that are made, not switched to: a table and a mind map,

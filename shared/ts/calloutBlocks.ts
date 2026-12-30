@@ -117,6 +117,12 @@ function enter(state: EditorState): Transaction | null {
     if ($from.node(-1).attrs.fold === "-") tr.setNodeAttribute(pos, "fold", "+");
     return tr.setSelection(TextSelection.create(tr.doc, at + 1));
   }
+  // Enter at the end of a marked word is done with it, and goes on in the sentence.
+  const word = state.schema.marks.calloutWord, marked = $from.nodeBefore?.marks.find((mark) => mark.type === word);
+  if (marked && !(state.storedMarks && !word.isInSet(state.storedMarks)) && !$from.nodeAfter?.marks.some((mark) => mark.eq(marked))) {
+    if (!/^\s/.test($from.nodeAfter?.text ?? "")) tr.insert($from.pos, state.schema.text(" ", $from.marks().filter((mark) => mark.type !== word)));
+    return tr.setSelection(TextSelection.create(tr.doc, $from.pos + 1)).removeStoredMark(word);
+  }
   if ($from.parent.type !== paragraph) return null;
   const lines = $from.parent.textBetween(0, $from.parentOffset, "\n", "\n"), start = lines.lastIndexOf("\n") + 1, head = HEAD.exec(lines.slice(start));
   // `[!note]` written out, and Enter instead of a title.
@@ -157,11 +163,91 @@ function remove(state: EditorState): Transaction | null {
   return first.isTextblock && !first.content.size && $from.node(-1).childCount > 2 ? tr.delete($from.after(), $from.after() + first.nodeSize) : tr;
 }
 
-// --- the list of types --------------------------------------------------------------------------------------------------------------
-interface MenuActions { kind: string; choose: (id: string) => void; fold?: { on: boolean; toggle: () => void }; remove: () => void }
+// --- its three forms -----------------------------------------------------------------------------------------------------------------
+export type CalloutForm = "block" | "heading" | "word";
+export const CALLOUT_FORMS: Record<CalloutForm, string> = { block: "Block", heading: "Heading", word: "In the text" };
 
-function openMenu(view: EditorView, x: number, top: number, bottom: number, { kind, choose, fold, remove }: MenuActions): void {
-  const page = view.dom.ownerDocument, menu = page.createElement("div"), now = calloutOf(kind), open = calloutStudio();
+/** Make a heading of the line at `at`, with its callout. False where no heading can stand, as at the start of a list item. */
+function makeHeading(tr: Transaction, at: number, kind: string): boolean {
+  const $at = tr.doc.resolve(at), { heading } = tr.doc.type.schema.nodes;
+  if ($at.parent.type === heading) { tr.setNodeAttribute($at.before(), "callout", kind); return true; }
+  if (!$at.node(-1).canReplaceWith($at.index(-1), $at.indexAfter(-1), heading)) return false;
+  tr.setBlockType($at.start(), $at.end(), heading, { level: 2, callout: kind });
+  return true;
+}
+/** Give the words between two places the look of a type. */
+function makeWords(tr: Transaction, from: number, to: number, kind: string): void {
+  const { calloutWord } = tr.doc.type.schema.marks;
+  tr.addMark(from, to, calloutWord.create({ kind })).removeStoredMark(calloutWord);
+}
+
+/** What is selected, or the line or word the caret is in, as a callout of this form. */
+export function applyCallout(tr: Transaction, kind: string, form: CalloutForm): boolean {
+  const { selection } = tr, { $from } = selection;
+  if (form === "block") return wrapSelection(tr, kind);
+  if (form === "heading") {
+    if (!$from.parent.isTextblock) return false;
+    const { from } = isolateLines(tr, selection.from, selection.empty ? selection.from : $from.end() < selection.to ? $from.end() : selection.to);
+    return tr.doc.resolve(from).parent.type.name !== "calloutTitle" && makeHeading(tr, from, kind);
+  }
+  let { from, to } = selection;
+  if (selection.empty) {
+    if (!$from.parent.isTextblock || $from.parent.type.spec.code) return false;
+    const text = $from.parent.textBetween(0, $from.parent.content.size, "", "\ufffc"), before = /[\p{L}\p{N}_'’-]*$/u.exec(text.slice(0, $from.parentOffset))![0].length, after = /^[\p{L}\p{N}_'’-]*/u.exec(text.slice($from.parentOffset))![0].length;
+    from -= before; to += after;
+    if (from === to) { placeCallout(tr, from, kind, "word"); return true; }
+  }
+  makeWords(tr, from, to, kind);
+  // The caret is behind them, where writing goes on as before.
+  tr.setSelection(TextSelection.create(tr.doc, to)).removeStoredMark(tr.doc.type.schema.marks.calloutWord);
+  return true;
+}
+
+/** Give a block or a heading at `pos` another form, with the same words. */
+function reform(tr: Transaction, pos: number, form: CalloutForm): Transaction {
+  const node = tr.doc.nodeAt(pos)!, { schema } = tr.doc.type, { paragraph, heading } = schema.nodes;
+  const kind = String(node.type === heading ? node.attrs.callout : node.attrs.kind);
+  const marked = (words: Fragment) => paragraph.create(null, words.size ? words : schema.text(calloutName(kind)));
+  if (node.type === heading) {
+    if (form === "block") { const to = makeCallout(tr, pos + 1, kind, "", true); tr.setSelection(TextSelection.create(tr.doc, to)); }
+    else { const line = marked(node.content); tr.replaceWith(pos, pos + node.nodeSize, line); makeWords(tr, pos + 1, pos + 1 + line.content.size, kind); }
+    return tr;
+  }
+  const body: ProseMirrorNode[] = [];
+  let words = node.firstChild!.content;
+  node.forEach((child, _offset, index) => { if (index && (child.content.size || !child.isTextblock)) body.push(child); });
+  // Without a title its one line of text is what it says.
+  let one = !words.size && body.length === 1 && body[0].type === paragraph;
+  if (one) body[0].forEach((child) => { if (!child.isText) one = false; });
+  if (one) words = body.pop()!.content;
+  const line = form === "heading" ? heading.create({ level: 2, callout: kind }, words) : marked(words);
+  tr.replaceWith(pos, pos + node.nodeSize, [line, ...body]);
+  if (form === "word") makeWords(tr, pos + 1, pos + 1 + line.content.size, kind);
+  return tr.setSelection(TextSelection.create(tr.doc, pos + 1 + line.content.size));
+}
+
+// --- the list of types --------------------------------------------------------------------------------------------------------------
+interface MenuActions { /** Nothing yet, when one is to be made. */ kind: string; form: CalloutForm; /** Another form was pressed; when one is to be made the list stays for the type. */ reform?: (form: CalloutForm) => void; choose: (id: string, form: CalloutForm) => void; fold?: { on: boolean; toggle: () => void }; remove?: () => void }
+
+/** The three forms side by side. `pick` says which one is on after a press. */
+export function formTabs(page: Document, on: CalloutForm, pick: (form: CalloutForm) => CalloutForm | void): HTMLElement {
+  const tabs = page.createElement("div");
+  tabs.className = "comet-callout-forms"; tabs.setAttribute("role", "group"); tabs.setAttribute("aria-label", "Form");
+  for (const form of Object.keys(CALLOUT_FORMS) as CalloutForm[]) {
+    const button = page.createElement("button");
+    button.type = "button"; button.textContent = CALLOUT_FORMS[form]; button.dataset.form = form; button.setAttribute("aria-pressed", String(form === on));
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const now = pick(form);
+      if (now) for (const other of tabs.querySelectorAll<HTMLElement>("button")) other.setAttribute("aria-pressed", String(other.dataset.form === now));
+    });
+    tabs.append(button);
+  }
+  return tabs;
+}
+
+function openMenu(view: EditorView, x: number, top: number, bottom: number, { kind, form, reform, choose, fold, remove }: MenuActions): void {
+  const page = view.dom.ownerDocument, menu = page.createElement("div"), now = kind ? calloutOf(kind) : undefined, open = calloutStudio();
   menu.className = "comet-callout-menu"; menu.setAttribute("role", "menu"); menu.setAttribute("aria-label", "Callout");
   const row = (parent: HTMLElement, label: string, run: () => void, role = "menuitem") => {
     const button = page.createElement("button"), words = page.createElement("span");
@@ -170,16 +256,21 @@ function openMenu(view: EditorView, x: number, top: number, bottom: number, { ki
     parent.append(button);
     return button;
   };
+  menu.append(formTabs(page, form, (next) => {
+    if (reform) { closePopMenu(); reform(next); return; }
+    form = next;
+    return next;
+  }));
   const list = page.createElement("div"); list.className = "comet-callout-types";
   for (const item of calloutTypes()) {
-    const button = row(list, item.name, () => choose(item.id), "menuitemradio"), icon = page.createElement("i");
+    const button = row(list, item.name, () => choose(item.id, form), "menuitemradio"), icon = page.createElement("i");
     icon.innerHTML = calloutIcon(item.icon); icon.style.color = item.color;
     button.prepend(icon); button.setAttribute("aria-checked", String(item === now));
   }
   const more = page.createElement("div"); more.className = "comet-callout-more";
   if (fold) { const button = row(more, "Can be closed", fold.toggle, "menuitemcheckbox"); button.setAttribute("aria-checked", String(fold.on)); }
-  row(more, "Turn into text", remove);
-  if (open) row(more, now ? `Edit “${now.name}”` : `Add “${calloutWord(kind)}” to your types`, () => open(now?.id ?? calloutWord(kind)));
+  if (remove) row(more, "Turn into text", remove);
+  if (open) row(more, now ? `Edit “${now.name}”` : kind ? `Add “${calloutWord(kind)}” to your types` : "New type…", () => open(now?.id ?? calloutWord(kind)));
   menu.append(list, more);
   popMenu(view, menu, { x, top, bottom });
 }
@@ -190,7 +281,8 @@ function blockMenu(view: EditorView, icon: HTMLElement, getPos: () => number | u
   const change = (make: (tr: Transaction, at: number) => Transaction) => { const at = getPos(); if (at !== undefined) view.dispatch(closeHistory(make(view.state.tr, at))); view.focus(); };
   const box = icon.getBoundingClientRect(), fold = String(node.attrs.fold);
   openMenu(view, box.left, box.top, box.bottom, {
-    kind: String(node.attrs.kind),
+    kind: String(node.attrs.kind), form: "block",
+    reform: (form) => { if (form !== "block") change((tr, at) => reform(tr, at, form)); },
     choose: (kind) => change((tr, at) => tr.setNodeAttribute(at, "kind", kind)),
     fold: { on: !!fold, toggle: () => change((tr, at) => tr.setNodeAttribute(at, "fold", fold ? "" : "+")) },
     remove: () => change(removeCallout),
@@ -215,8 +307,32 @@ function pressIcon(view: EditorView, event: MouseEvent): boolean {
     });
     view.dispatch(closeHistory(tr)); view.focus();
   };
-  openMenu(view, box.left, box.top, box.bottom, { kind, choose: change, remove: () => change(null) });
+  const to = (form: CalloutForm) => {
+    if (form === (heading ? "heading" : "word") || $at.parent.type.name === "calloutTitle") return;
+    let tr = view.state.tr;
+    if (heading) tr = reform(tr, $at.before(), form);
+    else {
+      const end = inside + (on.textContent?.length ?? 0);
+      const { from } = isolateLines(tr.removeMark(inside, end, word), inside, end);
+      if (form === "heading") makeHeading(tr, from, kind);
+      else { const at = makeCallout(tr, from, kind, "", true); tr.setSelection(TextSelection.create(tr.doc, at)); }
+    }
+    view.dispatch(closeHistory(tr)); view.focus();
+  };
+  openMenu(view, box.left, box.top, box.bottom, { kind, form: heading ? "heading" : "word", reform: to, choose: change, remove: () => change(null) });
   return true;
+}
+
+/** The list for what is selected: a form and a type make a callout of it. */
+export function openCalloutMenu(editor: Editor): void {
+  const { view } = editor, { selection } = view.state, inside = calloutAt(selection.$from);
+  // Words within one line are most likely to stay in it.
+  const form: CalloutForm = inside || !selection.$from.sameParent(selection.$to) || selection.$from.parent.type.name === "calloutTitle" || (selection.empty && !selection.$from.parent.content.size) ? "block" : "word";
+  const start = view.coordsAtPos(selection.from), end = view.coordsAtPos(selection.to);
+  openMenu(view, start.left, start.top, end.bottom, {
+    kind: "", form: inside ? "word" : form,
+    choose: (kind, chosen) => { const { tr } = view.state; if (applyCallout(tr, kind, chosen)) view.dispatch(closeHistory(tr)); view.focus(); },
+  });
 }
 
 // --- the block --------------------------------------------------------------------------------------------------------------------------
@@ -399,14 +515,22 @@ const CalloutWord = Mark.create({
   },
 });
 
-/** Put a type where `[!` was typed: at the start of a line a block, in a heading its callout, in a sentence a word to write over. */
-export function placeCallout(tr: Transaction, from: number, kind: string): void {
-  const $at = tr.doc.resolve(from), { calloutWord } = tr.doc.type.schema.marks;
-  if ($at.parent.type.name === "heading" && !$at.parentOffset) { tr.setNodeAttribute($at.before(), "callout", kind); return; }
-  if ($at.parent.type.name === "paragraph" && (!$at.parentOffset || isBreak($at.nodeBefore))) {
-    const at = makeCallout(tr, isolateLines(tr, from, from).from, kind);
-    tr.setSelection(TextSelection.create(tr.doc, at));
-    return;
+/** The form a callout has where `[!` is typed: at the start of a line a block, in a heading its callout, in a sentence a word. */
+export function formAt($at: ResolvedPos): CalloutForm {
+  if ($at.parent.type.name === "heading" && !$at.parentOffset) return "heading";
+  return $at.parent.type.name === "paragraph" && (!$at.parentOffset || isBreak($at.nodeBefore)) ? "block" : "word";
+}
+/** Put a type at `from`; a word is there to write over. */
+export function placeCallout(tr: Transaction, from: number, kind: string, form: CalloutForm = formAt(tr.doc.resolve(from))): void {
+  const { calloutWord } = tr.doc.type.schema.marks, line = tr.doc.resolve(from).parent.type.name;
+  if (form !== "word" && line !== "calloutTitle") {
+    const at = isolateLines(tr, from, from).from;
+    if (form === "heading" ? makeHeading(tr, at, kind) : true) {
+      const to = form === "heading" ? at : makeCallout(tr, at, kind, "", line === "heading");
+      tr.setSelection(TextSelection.create(tr.doc, to));
+      return;
+    }
+    from = at;
   }
   const name = calloutName(kind);
   tr.insert(from, Fragment.from(tr.doc.type.schema.text(name, [calloutWord.create({ kind })])));

@@ -91,6 +91,39 @@ console.log('\nwhere the / menu opens');
   menu();
 }
 
+console.log('\nthe / menu acts on the line it is opened on');
+{
+  check('an empty line becomes the divider', saved(write('one\n/divider\nX')) === 'one\n\n---\n\nX');
+  check('a line with words keeps them above it', saved(write('one /divider\nX')).replace('one ', 'one') === 'one\n\n---\n\nX');
+  check('a heading, with its number apart', saved(write('one\n/heading 2\nX')) === 'one\n\n## X');
+  check('back to text', saved(write('# one /text\n')) === 'one');
+  check('a dot becomes the divider, and the list ends above it', saved(write('- a\n/divider\nX')) === '- a\n\n---\n\nX');
+  check('one dot becomes a to-do', saved(write('- a\n/task\nX')) === '- a\n\n- [ ] X');
+  menu();
+}
+
+console.log('\nsquare brackets make a to-do');
+for (const typed of ['[] a', '[ ] a', '- [] a']) check(typed, saved(write(typed)) === '- [ ] a');
+check('on a line of its own', saved(write('one\n[] a')) === 'one\n\n- [ ] a');
+
+console.log('\na sign changes its line only');
+{
+  for (const [sign, wanted] of [['- ', '- one\n\ntwo'], ['[] ', '- [ ] one\n\ntwo'], ['``` ', '```\none\n```\n\ntwo']]) {
+    const editor = open('one  \ntwo');
+    editor.commands.setTextSelection(1);
+    for (const text of sign) if (!editor.view.someProp('handleTextInput', (handle) => handle(editor.view, editor.state.selection.from, editor.state.selection.from, text, () => editor.state.tr.insertText(text)))) editor.view.dispatch(editor.state.tr.insertText(text));
+    check(JSON.stringify(sign), saved(editor) === wanted);
+  }
+}
+
+console.log('\nfaded words in empty blocks');
+{
+  const ghosts = (editor) => [...editor.view.dom.querySelectorAll('[data-ghost]')].map((block) => block.dataset.ghost).join();
+  check('a heading, anywhere in the note', ghosts(write('one\n## ')) === 'Heading 2');
+  check('a to-do with the caret in it', ghosts(write('[] one\n')) === 'To-do');
+  check('not an ordinary empty line', ghosts(write('one\n/divider\n')) === '');
+}
+
 console.log('\nselected words, turned into a table or a mind map');
 {
   const table = write('one **two**\nthree');

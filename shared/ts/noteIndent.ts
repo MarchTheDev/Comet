@@ -94,7 +94,7 @@ function select(tr: Transaction, anchor: number, head: number): Transaction {
 }
 
 /** Two lists of a kind left side by side by a move are one list again, and one count. */
-function joinLists(tr: Transaction, pos: number): void {
+export function joinLists(tr: Transaction, pos: number): void {
   if (pos <= 0 || pos >= tr.doc.content.size) return;
   const { nodeBefore, nodeAfter } = tr.doc.resolve(pos);
   if (isList(nodeBefore) && nodeBefore!.type === nodeAfter?.type && indentOf(nodeBefore!) === indentOf(nodeAfter) && canJoin(tr.doc, pos)) tr.join(pos);

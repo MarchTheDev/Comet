@@ -7,7 +7,7 @@ import Paragraph from "@tiptap/extension-paragraph";
 import Heading from "@tiptap/extension-heading";
 import { MarkdownManager } from "@tiptap/markdown";
 import { Fragment, type Mark, type Node as ProseMirrorNode, type NodeType } from "@tiptap/pm/model";
-import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
+import { Plugin, PluginKey, TextSelection, type EditorState, type Selection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { canJoin } from "@tiptap/pm/transform";
 import { CometBlockHandle } from "./blockHandle";
@@ -20,7 +20,7 @@ const CODE_FENCE_ENTER = /^(?:```|~~~)([a-z0-9_+-]*)?$/i;
 const BULLET_LINE = /^([-+*])\s$/;
 // Up to three digits: "1998. " at the start of a line is a year, not item 1998.
 const ORDERED_LINE = /^(\d{1,3})[.)]\s$/;
-const TASK_LINE = /^(?:[-+*]\s+)?\[([ xX])\]\s$/;
+const TASK_LINE = /^(?:[-+*]\s+)?\[([ xX]?)\]\s$/;
 const TYPED_ORDERED_SEQUENCE =
   /^\s*(?:[a-zA-Z]|[ivxlcdmIVXLCDM]{1,6})[.)]\s+\S[^\n]*\n\s*(?:[a-zA-Z]|[ivxlcdmIVXLCDM]{1,6})[.)]\s+/;
 
@@ -68,7 +68,7 @@ function joinAdjacentLists(state: EditorState, pos: number, listType: NodeType):
   return cursor;
 }
 
-function convertFenceRangeToCodeBlock(
+export function convertFenceRangeToCodeBlock(
   state: EditorState,
   tr: EditorState["tr"],
   fenceFrom: number,
@@ -84,30 +84,24 @@ function convertFenceRangeToCodeBlock(
   const codeContent = tailText ? state.schema.text(tailText) : undefined;
   const createCodeNode = (): ProseMirrorNode => codeBlockType.create({ language }, codeContent);
 
-  // Case 1: Directly on a new line after Shift+Enter (`hardBreak`).
-  if ($start.nodeBefore?.type.name === "hardBreak" && $start.depth >= 1) {
-    const parentDepth = $start.depth - 1;
-    const insertIndex = $start.index(parentDepth) + 1;
-    if (!$start.node(parentDepth).canReplaceWith(insertIndex, insertIndex, codeBlockType)) {
-      return false;
-    }
+  const onOwnLine = $start.nodeBefore?.type.name === "hardBreak";
+  if (!onOwnLine && $start.parentOffset !== 0) return false;
+
+  // Case 1: A line of its own. Only that line becomes code, not the ones under it.
+  if ($start.depth >= 1 && $start.node(-1).canReplaceWith($start.index(-1), $start.indexAfter(-1), codeBlockType)) {
+    const { from } = isolateLines(tr.delete(fenceFrom, fenceTo), fenceFrom, fenceFrom);
+    tr.setBlockType(from, from, codeBlockType, { language }).setSelection(TextSelection.create(tr.doc, from));
+    return true;
+  }
+
+  // Case 2: A second line of a list item's first paragraph, which itself has to stay one.
+  if (onOwnLine) {
+    const insertIndex = $start.index(-1) + 1;
+    if (!$start.node(-1).canReplaceWith(insertIndex, insertIndex, codeBlockType)) return false;
     tr.delete(fenceFrom - 1, $start.end());
     const insertPos = tr.mapping.map($start.after());
     tr.insert(insertPos, createCodeNode());
     tr.setSelection(TextSelection.create(tr.doc, insertPos + 1));
-    return true;
-  }
-
-  if ($start.parentOffset !== 0) return false;
-
-  // Case 2: Standard paragraph that can be directly converted to a codeBlock.
-  if (
-    $start.depth >= 1 &&
-    $start.node(-1).canReplaceWith($start.index(-1), $start.indexAfter(-1), codeBlockType)
-  ) {
-    tr.delete(fenceFrom, fenceTo).setBlockType(fenceFrom, fenceFrom, codeBlockType, {
-      language,
-    });
     return true;
   }
 
@@ -210,6 +204,18 @@ function createListLineInputRule(options: {
       const itemAttrs = getItemAttrs ? getItemAttrs(groups) : {};
       const tailContent =
         range.to < $start.end() ? state.doc.slice(range.to, $start.end()).content : Fragment.empty;
+
+      // One line among others: that line becomes the item, and the ones under it stay as they are.
+      const under = range.to < $start.end() && state.doc.textBetween(range.to, $start.end(), "\n", (node) => (node.type.name === "hardBreak" ? "\n" : " ")).includes("\n");
+      const around = $start.depth >= 1 ? $start.node(-1) : null;
+      if (($start.nodeBefore?.type.name === "hardBreak" || under) && around?.canReplaceWith($start.index(-1), $start.indexAfter(-1), listType)) {
+        const { tr } = state;
+        const { from } = isolateLines(tr.delete(range.from, range.to), range.from, range.from);
+        tr.setBlockType(from, from, paragraphType);
+        tr.wrap(tr.doc.resolve(from).blockRange()!, [{ type: listType, attrs: listAttrs }, { type: itemType, attrs: itemAttrs }]);
+        tr.setSelection(TextSelection.create(tr.doc, joinAdjacentLists(state, from + 2, listType)));
+        return;
+      }
 
       const createSingleList = (): ProseMirrorNode =>
         listType.create(listAttrs, itemType.create(itemAttrs, paragraphType.create(null, tailContent)));
@@ -1432,26 +1438,21 @@ const CometListSetup = Extension.create({
 });
 
 /**
- * Ghost text in empty blocks, the way AFFiNE shows it: an empty heading
- * says "Heading 1" in grey at its own size, the note's first empty
- * paragraph says "Start writing…", an empty to-do says "To-do". It is only ever drawn —
- * a widget decoration, never part of the document — and it is hidden
- * whenever the editor is not editable, so a note being read shows no ghosts.
+ * Ghost text in empty blocks, the way AFFiNE shows it: an empty heading says
+ * "Heading 1" in grey at its own size, wherever it stands. An empty dot,
+ * to-do or quote says what it is while the caret is in it, and a blank page
+ * says "Start writing…". It is only ever drawn — a decoration, never part of
+ * the document — and it is hidden whenever the editor is not editable, so a
+ * note being read shows no ghosts.
  */
 const ghostKey = new PluginKey<DecorationSet>("cometGhostText");
+const GHOSTS: Record<string, string> = { taskItem: "To-do", listItem: "List", blockquote: "Quote" };
 
-function ghostTextFor(node: ProseMirrorNode, parent: ProseMirrorNode | null, isFirstTextblock: boolean): string | null {
+function ghostTextFor(node: ProseMirrorNode, parent: ProseMirrorNode | null, index: number, written: boolean, blank: boolean): string | null {
   if (node.type.name === "heading") return `Heading ${typeof node.attrs.level === "number" ? node.attrs.level : 1}`;
   if (node.type.name !== "paragraph") return null;
-  const parentName = parent?.type.name;
-  if (parentName === "taskItem") return "To-do";
-  if (parentName === "listItem" || parentName === "blockquote" || parentName === "tableCell" || parentName === "tableHeader") return null;
-  // "Start writing…" is the blank page's invitation, drawn only on the
-  // first block: AFFiNE does the same, and an empty line the writer left
-  // behind in the middle of a note (a heading deleted, a block cleared)
-  // does not need to announce itself as a new line either.
-  if (!isFirstTextblock) return null;
-  return "Start writing…";
+  if (parent?.type.name === "doc") return blank ? "Start writing…" : null;
+  return written && !index ? GHOSTS[parent?.type.name ?? ""] ?? null : null;
 }
 
 /** A block holding only hard line breaks: Enter pressed on an empty line. */
@@ -1463,21 +1464,15 @@ function onlyLineBreaks(node: ProseMirrorNode): boolean {
   return only;
 }
 
-function ghostDecorations(doc: ProseMirrorNode): DecorationSet {
+function ghostDecorations({ doc, selection }: { doc: ProseMirrorNode; selection: Selection }): DecorationSet {
   const decorations: Decoration[] = [];
-  // An invitation belongs to a blank page. Once a second block exists the
-  // note has been started, and pressing Enter on a blank line must not leave
-  // the words sitting above the line being written in.
-  if (doc.childCount !== 1) return DecorationSet.create(doc, decorations);
-  let firstTextblockSeen = false;
-  doc.descendants((node, pos, parent) => {
+  doc.descendants((node, pos, parent, index) => {
     if (!node.isTextblock) return undefined;
-    const isFirstTextblock = !firstTextblockSeen;
-    firstTextblockSeen = true;
     // Enter starts a line inside the same block, and that is writing too: the
     // words go with the first press, and are back when the line is taken away.
     if (node.content.size || node.type.spec.code) return undefined;
-    const text = ghostTextFor(node, parent ?? null, isFirstTextblock);
+    // "Start writing…" belongs to a blank page: once a second block exists the note has been started.
+    const text = ghostTextFor(node, parent, index, selection.empty && selection.from === pos + 1, doc.childCount === 1);
     if (!text) return undefined;
     // The words are drawn by the block itself (`::before` in the app's
     // stylesheet), not put in the line: a widget in the line has to take up
@@ -1501,8 +1496,8 @@ const CometGhostText = Extension.create({
       new Plugin<DecorationSet>({
         key: ghostKey,
         state: {
-          init: (_config, state) => ghostDecorations(state.doc),
-          apply: (transaction, old) => (transaction.docChanged ? ghostDecorations(transaction.doc) : old),
+          init: (_config, state) => ghostDecorations(state),
+          apply: (transaction, old) => (transaction.docChanged || transaction.selectionSet ? ghostDecorations(transaction) : old),
         },
         props: {
           decorations: (state) => ghostKey.getState(state),

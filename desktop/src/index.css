@@ -4481,6 +4481,8 @@ button.whiteboard-file-head { touch-action: none; }
 .comet-block-handle-btn:hover { background: var(--accent-soft); color: var(--accent-ink); opacity: 1; }
 .comet-block-handle-btn:active { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .comet-block-grip { cursor: grab; }
+.comet-block-grip:not([data-level=""])[data-level]::before { content: attr(data-level); font-size: calc(11px * var(--interface-text-scale, 1)); font-weight: 600; }
+.comet-block-grip:not([data-level=""])[data-level] svg { display: none; }
 .comet-block-grip:active { cursor: grabbing; }
 .comet-block-menu { position: fixed; z-index: 3100; min-width: 224px; max-height: 70vh; overflow-y: auto; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--panel); box-shadow: 0 2px 8px #0002, 0 18px 44px #0004; animation: comet-trigger-in .12s ease-out; }
 .comet-block-menu-heading { padding: 8px 9px 3px; color: var(--text-muted); font-size: calc(9.5px * var(--interface-text-scale, 1)); font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }

@@ -564,6 +564,10 @@ class BlockHandleView {
       const parent = node.offsetParent as HTMLElement | null;
       node = parent && parent !== node ? parent : node.parentElement;
     }
+    // A heading's line is its size, as AFFiNE writes it: H1, H2, H3.
+    const level = block.node.type.name === "heading" ? `H${block.node.attrs.level}` : "";
+    const grip = widget.querySelector<HTMLElement>(".comet-block-grip");
+    if (grip && grip.dataset.level !== level) grip.dataset.level = level;
     widget.style.opacity = "1";
     widget.style.pointerEvents = "auto";
     // Right-aligned to the words of the block, on its first line, with a

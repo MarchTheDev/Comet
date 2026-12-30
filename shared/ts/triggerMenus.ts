@@ -22,13 +22,16 @@
  * same everywhere a note is edited.
  */
 import { Extension, type Editor } from "@tiptap/core";
-import { Fragment } from "@tiptap/pm/model";
-import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
+import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { liftListItem } from "@tiptap/pm/schema-list";
+import { NodeSelection, Plugin, PluginKey, TextSelection, EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { blockIcon, iconForItemId } from "./blockIcons";
 import { calloutAt, makeCallout, placeCallout } from "./calloutBlocks";
 import { calloutIcon, calloutOf, calloutTypes } from "./callouts";
 import { MIND_MAP_START } from "./mindMap";
+import { convertFenceRangeToCodeBlock } from "./noteExtensions";
+import { joinLists } from "./noteIndent";
 import { isolateLines } from "./noteLines";
 
 export interface MentionItem {
@@ -204,7 +207,7 @@ function slashFor(query: string, hasTable: boolean, extra: MenuItem[]): MenuItem
 /** A marker opens its menu at the start of a line, or after a space or a sign
  * — not inside a word, a date or an address (`and/or`, `12/25`, `https://`).
  * `\ufffc` stands for whatever is not text, a line break among them. */
-const SLASH = /(?:^|[\s\ufffc([{}\])"'“”‘’«»,;!?–—-])(\/)([\p{L}\p{N}_-]*)$/u;
+const SLASH = /(?:^|[\s\ufffc([{}\])"'“”‘’«»,;!?–—-])(\/)([\p{L}\p{N}_-]*(?: \d)?)$/u;
 /** `[!` asks for a callout type, as it is written in the file. */
 const CALLOUT = /(?:^|[\s\ufffc([{"'“‘«–—-])(\[!)([\p{L}\p{N}_-]*)$/u;
 const MENTION = /(?:^|[\s\ufffc([{])(@)([^\n\ufffc@]{0,80})$/u;
@@ -313,7 +316,37 @@ function insideList({ doc }: { doc: EditorState["doc"] }, pos: number, listName:
 }
 
 /** Items that write into the line instead of changing what it is. */
-const IN_THE_LINE = new Set(["text", "headings46", "link", "image", "embed", "audio", "file", "notelink", "date"]);
+const IN_THE_LINE = new Set(["headings46", "link", "image", "embed", "audio", "file", "notelink", "date"]);
+
+/** The line at `at` out of the list it is an item of, so that it can be something else. Says where the place is then. */
+function outOfList(tr: Transaction, at: number): number {
+  for (;;) {
+    const $at = tr.doc.resolve(at), item = $at.depth > 1 ? $at.node(-1) : null;
+    if ((item?.type.name !== "listItem" && item?.type.name !== "taskItem") || $at.index(-1)) return at;
+    // The command counts on a transaction with nothing in it yet, so it gets one of its own.
+    let lifted: Transaction | null = null;
+    liftListItem(item.type)(EditorState.create({ doc: tr.doc, selection: TextSelection.create(tr.doc, at) }), (made) => { lifted = made; });
+    const { steps, mapping } = (lifted ?? { steps: [], mapping: null }) as Pick<Transaction, "steps"> & { mapping: Transaction["mapping"] | null };
+    if (!steps.length || !mapping) return at;
+    for (const step of steps) tr.step(step);
+    at = mapping.map(at);
+  }
+}
+
+/**
+ * Put a block where the line at `at` is: in its place when the line is empty,
+ * under it when it has words. Something to write in always stands below: the
+ * text that is there already, or a new line. Says where the block starts.
+ */
+function putBlock(tr: Transaction, at: number, block: ProseMirrorNode): number {
+  if (!tr.doc.resolve(at).parent.content.size) at = outOfList(tr, at);
+  const $at = tr.doc.resolve(at), around = $at.node(-1);
+  const instead = !$at.parent.content.size && around.canReplaceWith($at.index(-1), $at.indexAfter(-1), block.type);
+  const from = instead ? $at.before() : $at.after(), next = around.maybeChild($at.indexAfter(-1));
+  const below = next?.isTextblock && !next.type.spec.code ? [] : [tr.doc.type.schema.nodes.paragraph.create()];
+  tr.replaceWith(from, $at.after(), [block, ...below]);
+  return from;
+}
 
 function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): boolean {
   const { state } = view;
@@ -345,6 +378,7 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
     return done(active.from + text.length);
   }
 
+  const typed = active;
   // A block item: take the typed `/word` away, then turn what is left of the line.
   tr.delete(active.from, active.to);
   if (item.run) {
@@ -357,7 +391,8 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
     return done(null);
   }
   // Only the line the menu was opened on changes, not the lines above and below it.
-  const at = IN_THE_LINE.has(item.id) ? active.from : isolateLines(tr, active.from, active.from).from;
+  let at = IN_THE_LINE.has(item.id) ? active.from : isolateLines(tr, active.from, active.from).from;
+  if (/^(?:text|quote|code|equation|heading\d)$/.test(item.id)) at = outOfList(tr, at);
   active = { ...active, from: at, to: at };
   const $at = tr.doc.resolve(at);
   const blockStart = $at.start();
@@ -365,20 +400,42 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
   const paragraphType = schema.nodes.paragraph;
   const afterBlock = blockEnd + 1;
 
+  /** Lists of a kind that now stand side by side are one. */
+  const joined = (caret: number) => {
+    const steps = tr.steps.length, $in = tr.doc.resolve(caret);
+    joinLists(tr, $in.after(-2));
+    joinLists(tr, $in.before(-2));
+    return tr.mapping.slice(steps).map(caret);
+  };
   const wrapIn = (listName: string, itemName: string) => {
     const listType = schema.nodes[listName];
     const itemType = schema.nodes[itemName];
-    if (!listType || !itemType || insideList(tr, active.from, listName)) return active.from;
-    try {
-      tr.wrap(tr.doc.resolve(blockStart).blockRange(tr.doc.resolve(blockEnd))!, [{ type: listType }, { type: itemType }]);
-    } catch {
-      return active.from;
+    if (!listType || !itemType) return at;
+    if ($at.depth > 2 && !$at.index(-1) && /^(?:list|task)Item$/.test($at.node(-1).type.name)) {
+      // A line of another kind of list: only this item changes, and the list goes on around it.
+      const list = $at.node(-2), index = $at.index(-2);
+      if (list.type === listType) return at;
+      const some = (from: number, to: number, attrs = list.attrs) => (from < to ? [list.type.create(attrs, Array.from({ length: to - from }, (_, item) => list.child(from + item)))] : []);
+      const above = some(0, index), item = listType.create(null, itemType.create(null, $at.node(-1).content));
+      const below = some(index + 1, list.childCount, "start" in list.attrs ? { ...list.attrs, start: (Number(list.attrs.start) || 1) + index } : list.attrs);
+      const start = $at.before(-2) + (above[0]?.nodeSize ?? 0);
+      tr.replaceWith($at.before(-2), $at.after(-2), [...above, item, ...below]);
+      return joined(start + 3 + $at.parentOffset);
     }
-    return active.from + 2;
+    const from = at;
+    try {
+      // An item holds text, so a heading becomes that first.
+      if (tr.doc.resolve(from).parent.type !== paragraphType) tr.setBlockType(from, from, paragraphType);
+      tr.wrap(tr.doc.resolve(from).blockRange()!, [{ type: listType }, { type: itemType }]);
+    } catch {
+      return from;
+    }
+    return joined(from + 2);
   };
 
   switch (item.id) {
     case "text":
+      if (paragraphType && !$at.parent.type.spec.code) tr.setBlockType(blockStart, blockEnd, paragraphType);
       return done(active.from);
     // A row that only opens the smaller headings: nothing to apply.
     case "headings46":
@@ -416,10 +473,21 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
     case "equation": {
       const codeBlock = schema.nodes.codeBlock;
       if (!codeBlock) return done(active.from);
-      if (item.id === "equation" && blockEnd === blockStart) tr.insertText("E = mc^2", active.from);
-      tr.setBlockType(blockStart, item.id === "equation" && blockEnd === blockStart ? active.from + "E = mc^2".length : blockEnd, codeBlock, item.id === "equation" ? { language: "math" } : { language: null });
-      const end = item.id === "equation" && blockEnd === blockStart ? active.from + "E = mc^2".length : blockEnd;
-      tr.setSelection(TextSelection.create(tr.doc, blockStart, end));
+      // On an empty line it is what three backticks make of it, in a list too.
+      if (item.id === "code" && blockEnd === blockStart) {
+        const fresh = state.tr;
+        if (convertFenceRangeToCodeBlock(state, fresh, typed.from, typed.to, null, codeBlock)) {
+          view.dispatch(fresh.setMeta(pluginKey, { dismissedFrom: null }).scrollIntoView());
+          view.focus();
+          return true;
+        }
+      }
+      const sample = item.id === "equation" && blockEnd === blockStart ? "E = mc^2" : "";
+      if (sample) tr.insertText(sample, blockStart);
+      const end = blockEnd + sample.length;
+      tr.setBlockType(blockStart, end, codeBlock, { language: item.id === "equation" ? "math" : null });
+      // The sample is there to be typed over; words of one's own are not.
+      tr.setSelection(TextSelection.create(tr.doc, sample ? blockStart : end, end));
       tr.setMeta(pluginKey, { dismissedFrom: null });
       view.dispatch(tr);
       view.focus();
@@ -428,21 +496,17 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
     case "divider": {
       const rule = schema.nodes.horizontalRule;
       if (!rule || !paragraphType) return done(active.from);
-      tr.insert(afterBlock, Fragment.fromArray([rule.create(), paragraphType.create()]));
-      return done(afterBlock + 2);
+      return done(putBlock(tr, at, rule.create()) + 2);
     }
     case "mindmap": {
       const map = schema.nodes.mindMap;
       if (!map || !paragraphType) return done(active.from);
-      const blocks = Fragment.fromArray([map.create(null, schema.text(MIND_MAP_START)), paragraphType.create()]);
-      const at = blockEnd === blockStart ? blockStart - 1 : afterBlock;
-      if (blockEnd === blockStart) tr.replaceWith(at, blockEnd + 1, blocks);
-      else tr.insert(at, blocks);
-      tr.setSelection(NodeSelection.create(tr.doc, at));
+      const placed = putBlock(tr, at, map.create(null, schema.text(MIND_MAP_START)));
+      tr.setSelection(NodeSelection.create(tr.doc, placed));
       tr.setMeta(pluginKey, { dismissedFrom: null });
       view.dispatch(tr);
       // The new map is ready to be written: its centre is the first thing typed.
-      (view.nodeDOM(at) as HTMLElement | null)?.querySelector<HTMLElement>("[data-mindmap-card]")?.focus();
+      (view.nodeDOM(placed) as HTMLElement | null)?.querySelector<HTMLElement>("[data-mindmap-card]")?.focus();
       return true;
     }
     case "table": {
@@ -453,13 +517,7 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
       if (!table || !row || !header || !cell || !paragraphType) return done(active.from);
       const makeCell = (type: typeof header | typeof cell) => type.create(null, paragraphType.create());
       const makeRow = (type: typeof header | typeof cell) => row.create(null, [makeCell(type), makeCell(type), makeCell(type)]);
-      const tableNode = table.create(null, [makeRow(header), makeRow(cell), makeRow(cell)]);
-      if (blockEnd === blockStart) {
-        tr.replaceWith(blockStart - 1, blockEnd + 1, Fragment.fromArray([tableNode, paragraphType.create()]));
-        return done(blockStart + 2);
-      }
-      tr.insert(afterBlock, Fragment.fromArray([tableNode, paragraphType.create()]));
-      return done(afterBlock + 3);
+      return done(putBlock(tr, at, table.create(null, [makeRow(header), makeRow(cell), makeRow(cell)])) + 3);
     }
     case "link": {
       const label = "link text";
@@ -493,10 +551,10 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
         reader.onload = () => {
           const src = typeof reader.result === "string" ? reader.result : "";
           if (!src || view.isDestroyed) return;
-          const at = Math.min(view.state.selection.from, view.state.doc.content.size);
-          const insert = view.state.tr;
-          insert.insert(at, Fragment.fromArray([image.create({ src, alt: file.name.replace(/\.[^.]+$/, "") }), paragraphType.create()]));
-          insert.setSelection(TextSelection.create(insert.doc, Math.min(at + 2, insert.doc.content.size)));
+          const insert = view.state.tr, caret = insert.selection.from;
+          if (!insert.doc.resolve(caret).parent.isTextblock) return;
+          const placed = putBlock(insert, isolateLines(insert, caret, caret).from, image.create({ src, alt: file.name.replace(/\.[^.]+$/, "") }));
+          insert.setSelection(TextSelection.near(insert.doc.resolve(placed + 2)));
           view.dispatch(insert);
           view.focus();
         };

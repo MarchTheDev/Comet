@@ -6,6 +6,7 @@ import { Plugin, TextSelection, type EditorState } from "@tiptap/pm/state";
 import { dropPoint } from "@tiptap/pm/transform";
 import { createRoot } from "react-dom/client";
 import { mediaKind, noteFilePlace, readMedia, writeMedia, type NoteMedia, type NoteMediaKind } from "../../../shared/ts/noteMedia";
+import { isolateLines } from "../../../shared/ts/noteLines";
 import type { MediaMenuItem } from "../../../shared/ts/triggerMenus";
 import { NoteMediaBlock } from "../NoteMediaBlock";
 import { pathToFileUrl, systemPath } from "./systemPaths";
@@ -260,12 +261,14 @@ function blocksFor(state: EditorState, note: string, paths: string[]): ProseMirr
 export function insertFiles(editor: Editor, note: string, paths: string[], at?: number): void {
   if (!paths.length || editor.isDestroyed) return;
   const { state } = editor, blocks = Fragment.from(blocksFor(state, note, paths)), tr = state.tr;
-  const $at = state.doc.resolve(Math.max(0, Math.min(at ?? state.selection.to, state.doc.content.size)));
+  // From the `/` menu it is the caret's own line that gives up its place, not the text around it.
+  const line = at === undefined && state.selection.empty && state.selection.$from.depth === 1 ? isolateLines(tr, state.selection.from, state.selection.from).from : null;
+  const $at = tr.doc.resolve(line ?? Math.max(0, Math.min(at ?? state.selection.to, state.doc.content.size)));
   let from: number, to: number;
   if ($at.depth === 1 && $at.parent.isTextblock && !$at.parent.content.size) { from = $at.before(); to = $at.after(); }
   else {
     const near = at === undefined && $at.depth ? $at.after() : $at.pos;
-    from = to = dropPoint(state.doc, near, new Slice(blocks, 0, 0)) ?? state.doc.content.size;
+    from = to = dropPoint(tr.doc, near, new Slice(blocks, 0, 0)) ?? tr.doc.content.size;
   }
   tr.replaceWith(from, to, blocks);
   const end = from + blocks.size;

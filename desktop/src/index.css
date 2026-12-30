@@ -169,11 +169,16 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .rich-editor .ProseMirror { padding-left: 64px; }
 .comet-editor-prose { min-height: 250px; color: var(--text); outline: 0; font-size: calc(14px * var(--interface-text-scale, 1)); font-weight: 450; line-height: 1.9; overflow-wrap: anywhere; }
 .comet-editor-prose:focus-visible { outline: 0; }
-.comet-editor-prose h1, .comet-editor-prose h2, .comet-editor-prose h3, .comet-editor-prose h4 { color: var(--text); font-weight: 750; letter-spacing: -.04em; line-height: 1.3; }
-.comet-editor-prose h1 { margin: 0 0 22px; font-size: clamp(25px, 2.2vw, 31px); }
-.comet-editor-prose h2 { margin: 35px 0 13px; font-size: calc(19px * var(--interface-text-scale, 1)); }
-.comet-editor-prose h3 { margin: 27px 0 11px; font-size: calc(16px * var(--interface-text-scale, 1)); }
-.comet-editor-prose h4 { margin: 22px 0 9px; font-size: calc(14px * var(--interface-text-scale, 1)); }
+/* Every heading keeps the same small space around it, less than a line, so none looks as if an empty line stood above it.
+   Only its size says how big it is; at the top of a note it starts where any line does. */
+.comet-editor-prose :is(h1, h2, h3, h4, h5, h6) { margin: 12px 0 4px; color: var(--text); font-weight: 750; letter-spacing: -.02em; line-height: 1.3; }
+.comet-editor-prose > :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
+.comet-editor-prose h1 { font-size: calc(28px * var(--interface-text-scale, 1)); }
+.comet-editor-prose h2 { font-size: calc(22px * var(--interface-text-scale, 1)); }
+.comet-editor-prose h3 { font-size: calc(18px * var(--interface-text-scale, 1)); }
+.comet-editor-prose h4 { font-size: calc(16px * var(--interface-text-scale, 1)); }
+.comet-editor-prose :is(h5, h6) { font-size: calc(14px * var(--interface-text-scale, 1)); }
+.comet-editor-prose h6 { color: var(--text-secondary); }
 /* Enter starts the next line, not a line and a gap: the gap after a paragraph is small
    enough to read as line spacing. A blank line is still one more Enter away. */
 .comet-editor-prose p { margin: 0 0 4px; }
@@ -318,7 +323,6 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
   .format-toolbar { padding-right: 12px; padding-left: 12px; }
   .document-body { min-height: 330px; padding: 33px 24px 48px; }
   .comet-editor-prose { font-size: calc(13.5px * var(--interface-text-scale, 1)); line-height: 1.85; }
-  .comet-editor-prose h1 { font-size: calc(26px * var(--interface-text-scale, 1)); }
   .document-footer { padding: 0 15px; font-size: calc(9px * var(--interface-text-scale, 1)); }
   .overview-card { min-height: 370px; padding: 26px 21px 32px; }
   .overview-heading { align-items: flex-start; margin-bottom: 25px; }
@@ -1971,7 +1975,7 @@ input[type="checkbox"]:not(.setting-toggle):disabled {
 .comet-editor-prose.whiteboard-prose h1 { margin: 4px 0 6px; font-size: calc(16px * var(--interface-text-scale, 1)); }
 .comet-editor-prose.whiteboard-prose h2 { margin: 6px 0 5px; font-size: calc(14.5px * var(--interface-text-scale, 1)); }
 .comet-editor-prose.whiteboard-prose h3 { margin: 5px 0 4px; font-size: calc(13px * var(--interface-text-scale, 1)); }
-.comet-editor-prose.whiteboard-prose h4 { margin: 4px 0 4px; font-size: calc(12px * var(--interface-text-scale, 1)); }
+.comet-editor-prose.whiteboard-prose :is(h4, h5, h6) { margin: 4px 0 4px; font-size: calc(12px * var(--interface-text-scale, 1)); }
 .comet-editor-prose.whiteboard-prose p { margin: 0 0 6px; }
 .comet-editor-prose.whiteboard-prose li > p { margin: 0; }
 .comet-editor-prose.whiteboard-prose ul:not([data-type="taskList"]) {
@@ -3958,6 +3962,7 @@ button.whiteboard-file-head { touch-action: none; }
 .whiteboard-file-read .comet-editor-prose h1 { margin: 0 0 6px; font-size: 1.3em; }
 .whiteboard-file-read .comet-editor-prose h2 { margin: 8px 0 4px; font-size: 1.15em; }
 .whiteboard-file-read .comet-editor-prose h3 { margin: 8px 0 4px; font-size: 1.05em; }
+.whiteboard-file-read .comet-editor-prose :is(h4, h5, h6) { margin: 8px 0 4px; font-size: 1em; }
 .whiteboard-file-read .comet-editor-prose > :first-child { margin-top: 0; }
 /* A picture on a board fills its card; the frame stays out of its way. */
 .whiteboard-item.whiteboard-image > img { padding: 4px; border-radius: 0 0 var(--radius-l) var(--radius-l); }

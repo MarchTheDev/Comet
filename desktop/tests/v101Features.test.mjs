@@ -283,6 +283,23 @@ function typeTextWithInputRules(editor, text) {
   );
   embedEditor.destroy();
 
+  // The box of a link stands under the link's line and the lines right below it; Enter writes under the box.
+  const inOrder = (editor) => [...editor.view.dom.querySelectorAll('p, .comet-link-embed-widget')].map((el) => (el.matches('p') ? [...el.childNodes].filter((n) => !n.matches?.('.comet-link-embed-widget, .ProseMirror-trailingBreak')).map((n) => (n.nodeName === 'BR' ? '/' : n.textContent)).join('') : '[box]')).join(' ');
+  const press = (editor, key, shiftKey = false) => editor.view.someProp('handleKeyDown', (fn) => fn(editor.view, new dom.window.KeyboardEvent('keydown', { key, keyCode: 13, shiftKey, bubbles: true, cancelable: true })));
+  const link = '[a](https://example.com/a)';
+  const under = makeNoteEditor(link, 'note-embed-2');
+  under.commands.focus('end'); press(under, 'Enter'); typeTextWithInputRules(under, 'under');
+  const between = makeNoteEditor(`${link}  \nbetween`, 'note-embed-2');
+  const placed = inOrder(between);
+  between.commands.focus('end'); between.commands.setHardBreak(); press(between, 'Enter'); typeTextWithInputRules(between, 'under');
+  const read = makeNoteEditor(`${link}\nbetween\n[b](https://example.com/b)`, 'note-embed-2');
+  const boxes = [...read.view.dom.querySelectorAll('.comet-link-embed-widget')].map((el) => el.previousSibling.textContent);
+  const ordinary = makeNoteEditor('no link', 'note-embed-2');
+  ordinary.commands.focus('end'); press(ordinary, 'Enter'); typeTextWithInputRules(ordinary, 'next');
+  check('Enter after a link writes under its box, and a line right below the link stays above it',
+    inOrder(under) === 'a [box] under' && under.getMarkdown() === `${link}\n\nunder` && placed === 'a/between [box]' && inOrder(between) === 'a/between [box] under' && inOrder(ordinary) === 'no link/next' && boxes.length === 2 && boxes[0].endsWith('between\n'));
+  for (const editor of [under, between, read, ordinary]) editor.destroy();
+
   const italicEditor = makeNoteEditor('Plain *italic* and _also italic_');
   const emCount = italicEditor.view.dom.querySelectorAll('em').length;
   italicEditor.commands.setTextSelection({ from: 1, to: 6 });

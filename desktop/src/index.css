@@ -2184,11 +2184,35 @@ input[type="checkbox"]:not(.setting-toggle):disabled {
 }
 
 /* Discord-style dismissible link embed previews in Notes & Whiteboards. */
-.comet-link-embed-widget {
+.comet-link-embed-widget,
+.inline-video-widget {
+  position: relative;
   display: block;
-  margin: 6px 0 14px;
+  padding: 8px 0 14px;
   user-select: none;
 }
+.inline-video-widget .inline-video { margin: 0; }
+/* The edges of a box: the line that shows is where a press begins to write. */
+.embed-spot {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 8px;
+  cursor: text;
+}
+.embed-spot.is-below { inset: auto 0 0; height: 14px; }
+.embed-spot::after {
+  content: "";
+  position: absolute;
+  inset: 3px 0 auto;
+  height: 2px;
+  max-width: 520px;
+  border-radius: var(--radius-xs);
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity .12s ease;
+}
+.embed-spot.is-below::after { top: 6px; }
+.ProseMirror[contenteditable="true"] .embed-spot:hover::after { opacity: .7; }
 .comet-link-embed {
   position: relative;
   display: flex;

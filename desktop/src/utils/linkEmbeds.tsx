@@ -2,10 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { Extension } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
-import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { ExternalLink, Globe, X } from "lucide-react";
 import { useEffect, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { boxPlace, embedGroups, EmbedLines, writeByBox } from "../../../shared/ts/embedLines";
 import { safeWebUrl, videoLink } from "./links";
 import { fileUrlToPath, findSystemPaths, findWorkspacePathCandidates, pathToFileUrl, systemPath, type FoundPath } from "./systemPaths";
 import { faviconUrl } from "./siteIcons";
@@ -470,14 +471,12 @@ export function LinkEmbedCard({
 
 const linkEmbedPluginKey = new PluginKey<DecorationSet>("cometLinkEmbeds");
 
-function collectBlockUrls(node: ProseMirrorNode): string[] {
+function collectUrls(node: ProseMirrorNode): string[] {
   const found: string[] = [];
   const seen = new Set<string>();
   const add = (candidate: string) => {
     const normalized = normalizeEmbedUrl(candidate);
     if (!normalized || seen.has(normalized)) return;
-    // Video links are rendered by VideoEmbeds instead so they don't duplicate.
-    if (videoLink(normalized)) return;
     seen.add(normalized);
     found.push(normalized);
   };
@@ -501,6 +500,28 @@ function collectBlockUrls(node: ProseMirrorNode): string[] {
   return found;
 }
 
+/** Whether a line has a link that is shown as a box, a card or a video. */
+export const lineHasBox = (scope: string) => (line: ProseMirrorNode): boolean => collectUrls(line).some((url) => !isEmbedDismissed(scope, url));
+
+/** The edges of a box, right under and right above it: a press on one writes there. */
+export function addWritingSpots(box: HTMLElement, view: EditorView, getPos: () => number | undefined): void {
+  for (const [where, title] of [["above", "Write between the link and the box"], ["below", "Write under the box"]] as const) {
+    const spot = document.createElement("div");
+    spot.className = `embed-spot is-${where}`;
+    spot.title = title;
+    spot.addEventListener("mousedown", (event) => {
+      if (event.button !== 0 || !view.editable) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const at = getPos(), tr = at === undefined ? null : writeByBox(view.state, view.state.tr, at, where);
+      if (!tr) return;
+      view.dispatch(tr);
+      view.focus();
+    });
+    box.append(spot);
+  }
+}
+
 function buildLinkEmbedDecorations(
   doc: ProseMirrorNode,
   getScope: () => string,
@@ -513,16 +534,23 @@ function buildLinkEmbedDecorations(
   doc.descendants((node, pos) => {
     if (node.type.name === "codeBlock") return false;
     if (!node.isTextblock) return true;
-    const urls = collectBlockUrls(node).filter((url) => !isEmbedDismissed(scope, url));
-    for (const url of urls.slice(0, 4)) {
+    // Video links are rendered by VideoEmbeds instead so they don't duplicate.
+    const seen = new Set<string>();
+    const boxes = embedGroups(node, lineHasBox(scope)).flatMap(({ line, end }) => collectUrls(line)
+      .filter((url) => !videoLink(url) && !isEmbedDismissed(scope, url) && !seen.has(url) && seen.add(url))
+      .map((url) => ({ url, ...boxPlace(node, pos, end) })));
+    for (const { url, at, side } of boxes.slice(0, 4)) {
       decorations.push(
         Decoration.widget(
-          pos + node.nodeSize,
-          () => {
+          at,
+          (view, getPos) => {
             const host = document.createElement("div");
             host.className = "comet-link-embed-widget";
             host.contentEditable = "false";
-            const root: Root = createRoot(host);
+            const card = document.createElement("div");
+            host.append(card);
+            addWritingSpots(host, view, getPos);
+            const root: Root = createRoot(card);
             root.render(
               <LinkEmbedCard
                 url={url}
@@ -538,7 +566,7 @@ function buildLinkEmbedDecorations(
           },
           {
             key: `link-embed:${scope}:${url}`,
-            side: 1,
+            side,
             ignoreSelection: true,
             destroy: (element) => {
               const root = (element as unknown as { __root?: Root }).__root;
@@ -566,6 +594,9 @@ export const LinkEmbeds = Extension.create<LinkEmbedsOptions>({
       getScope: () => "__note__",
       onOpenUrl: undefined,
     };
+  },
+  addExtensions() {
+    return [EmbedLines.configure({ hasBox: (line) => lineHasBox(this.options.getScope?.() ?? "__note__")(line) })];
   },
   addProseMirrorPlugins() {
     const getScope = () => this.options.getScope?.() ?? "__note__";

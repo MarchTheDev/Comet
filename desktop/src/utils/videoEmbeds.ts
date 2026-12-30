@@ -5,7 +5,8 @@ import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { isEmbedDismissed, setEmbedDismissed, subscribeDismissedEmbeds } from "./linkEmbeds";
+import { boxPlace, embedGroups } from "../../../shared/ts/embedLines";
+import { addWritingSpots, isEmbedDismissed, lineHasBox, setEmbedDismissed, subscribeDismissedEmbeds } from "./linkEmbeds";
 import { videoLink, type VideoLink } from "./links";
 
 const roots = new WeakMap<Node, Root>();
@@ -48,7 +49,7 @@ function decorations(doc: ProseMirrorNode, getScope: () => string, refresh: () =
   const widgets: Decoration[] = [];
   const counts = new Map<string, number>();
   const scope = getScope();
-  const add = (pos: number, url: string) => {
+  const add = ({ at, side }: { at: number; side: 1 | -1 }, url: string) => {
     if (widgets.length >= 50) return;
     if (isEmbedDismissed(scope, url)) return;
     const link = videoLink(url);
@@ -58,21 +59,27 @@ function decorations(doc: ProseMirrorNode, getScope: () => string, refresh: () =
     counts.set(identity, occurrence + 1);
     widgets.push(
       Decoration.widget(
-        pos,
-        () =>
-          player(link, () => {
+        at,
+        (view, getPos) => {
+          const host = document.createElement("div");
+          host.className = "inline-video-widget";
+          host.contentEditable = "false";
+          host.append(player(link, () => {
             setEmbedDismissed(getScope(), url, true);
             refresh();
-          }),
+          }));
+          addWritingSpots(host, view, getPos);
+          return host;
+        },
         {
           key: `${scope}:${identity}:${occurrence}`,
-          side: 1,
+          side,
           marks: [],
           ignoreSelection: true,
           destroy: (node) => {
-            const root = roots.get(node);
+            const wrap = node.firstChild!, root = roots.get(wrap);
             if (root) {
-              roots.delete(node);
+              roots.delete(wrap);
               queueMicrotask(() => root.unmount());
             }
           },
@@ -83,29 +90,25 @@ function decorations(doc: ProseMirrorNode, getScope: () => string, refresh: () =
   doc.descendants((node, pos) => {
     if (node.type.name === "codeBlock") return false;
     if (!node.isTextblock) return;
-    let pendingUrl = "";
-    let pendingEnd = 0;
-    const flush = () => {
-      if (pendingUrl) add(pendingEnd, pendingUrl);
-      pendingUrl = "";
-    };
-    node.forEach((child, offset) => {
-      const href = child.marks.find((mark) => mark.type.name === "link")?.attrs.href;
-      if (typeof href === "string") {
-        if (pendingUrl && pendingUrl !== href) flush();
-        pendingUrl = href;
-        pendingEnd = pos + 1 + offset + child.nodeSize;
-      } else {
-        flush();
-        if (!child.isText || !child.text) return;
-        const matcher = /(?<!<)https?:\/\/[^\s<>()\]]+/gi;
-        for (const match of child.text.matchAll(matcher)) {
-          const url = match[0].replace(/[.,!?]+$/, "");
-          add(pos + 1 + offset + (match.index ?? 0) + url.length, url);
+    for (const { line, end } of embedGroups(node, lineHasBox(scope))) {
+      const place = boxPlace(node, pos, end);
+      let pendingUrl = "";
+      const flush = () => {
+        if (pendingUrl) add(place, pendingUrl);
+        pendingUrl = "";
+      };
+      line.forEach((child) => {
+        const href = child.marks.find((mark) => mark.type.name === "link")?.attrs.href;
+        if (typeof href === "string") {
+          if (pendingUrl && pendingUrl !== href) flush();
+          pendingUrl = href;
+          return;
         }
-      }
-    });
-    flush();
+        flush();
+        for (const match of (child.text ?? "").matchAll(/(?<!<)https?:\/\/[^\s<>()\]]+/gi)) add(place, match[0].replace(/[.,!?]+$/, ""));
+      });
+      flush();
+    }
     return false;
   });
   return DecorationSet.create(doc, widgets);

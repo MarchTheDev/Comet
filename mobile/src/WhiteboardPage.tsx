@@ -22,7 +22,7 @@ import { BoardTodos, Words } from "./BoardTodos";
 import { Icon, More as Art } from "./icons";
 import { NoteEditor } from "./NoteEditor";
 import { TEXT_COLOURS } from "./WritingBar";
-import { NoteView } from "./NoteView";
+import { Boxes, NoteView } from "./NoteView";
 import { fileKind, shownTitle } from "./paths";
 import type { BoardProps } from "./TodoPage";
 import { ChoiceSheet, Empty, Menu } from "./ui";
@@ -66,6 +66,9 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
   const [below, setBelow] = useState<HTMLDivElement | null>(null);
   const dragged = useRef(false), tapped = useRef({ x: 0, y: 0, t: 0 });
   const loadPicture = useCallback((place: string) => device.bytes(workspace, place), [device, workspace]);
+  const embeds = useMemo(() => ({ page: (url: string) => device.fetchText(url), player: () => device.player() }), [device]);
+  const icons = useRef(false); icons.current = app.settings.iconsOnline;
+  const cardEmbeds = useMemo(() => ({ ...embeds, icons: () => icons.current, scope: () => path, open: onLink }), [embeds, path, onLink]);
 
   const bounds = useMemo(() => (board ? boardBounds(board) : null), [board]);
   const { view, zoom, now: zoomNow, room, zoomTo, fit, show: lookAt, place, least } = useZoomView(bounds, board !== null, 0.2, `${workspace}/${path}`);
@@ -248,10 +251,10 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
 
   const body = (found: WhiteboardItem): ReactNode => {
     if (editing?.id === found.id) {
-      if (found.type === "text") return <div className="card-text card-grow"><NoteEditor text={found.text} revision={revision} path={path} writing begin={editing.at} bar={below} onWriting={(on) => { if (!on) finish(); }} label="Text of the card" onChange={(markdown) => put(withItem(board, found.id, { text: markdown.slice(0, 10_000) }))} onLink={onLink} loadPicture={loadPicture} loadAddress={(place) => device.address(workspace, place)} /></div>;
+      if (found.type === "text") return <div className="card-text card-grow"><NoteEditor text={found.text} revision={revision} path={path} writing begin={editing.at} bar={below} onWriting={(on) => { if (!on) finish(); }} label="Text of the card" onChange={(markdown) => put(withItem(board, found.id, { text: markdown.slice(0, 10_000) }))} onLink={onLink} embeds={cardEmbeds} loadPicture={loadPicture} loadAddress={(place) => device.address(workspace, place)} /></div>;
       if (found.type === "todo") return <BoardTodos item={found} change={(todos) => put(withCardTodos(board, found.id, todos))} />;
     }
-    if (found.type === "text") return <div className="card-text"><NoteView text={found.text} path={path} onLink={onLink} loadPicture={loadPicture} /></div>;
+    if (found.type === "text") return <div className="card-text"><NoteView text={found.text} path={path} onLink={onLink} embeds={cardEmbeds} loadPicture={loadPicture} /></div>;
     if (found.type === "todo") {
       const todos = cardTodos(found);
       return (
@@ -266,7 +269,7 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
       );
     }
     if (found.type === "image") return found.image ? <img className="card-picture" src={found.image} alt={found.text || "Picture"} draggable={false} /> : null;
-    if (found.type === "link") return <ul className="card-links">{(found.links ?? []).map((link) => <li key={link.id}><button type="button" onClick={(event) => { event.stopPropagation(); onLink(link.url); }}>{link.url.replace(/^https?:\/\/(www\.)?/, "")}</button></li>)}</ul>;
+    if (found.type === "link") return <><ul className="card-links">{(found.links ?? []).map((link) => <li key={link.id}><button type="button" onClick={(event) => { event.stopPropagation(); onLink(link.url); }}>{link.url.replace(/^https?:\/\/(www\.)?/, "")}</button></li>)}</ul><div className="card-embeds"><Boxes urls={(found.links ?? []).map((link) => link.url)} host={cardEmbeds} /></div></>;
     if (found.type === "file") return <div className="card-file">{fileKind(found.text) === "todo" ? Art.todo() : fileKind(found.text) === "whiteboard" ? Icon.board() : Icon.note()}<span>{shownTitle(found.text) || "File"}</span></div>;
     return (
       <>
@@ -275,6 +278,9 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
       </>
     );
   };
+  // A card with boxes under its links is as tall as they need. Shown so only: the file keeps the card's own size.
+  // ponytail: the lines between cards and the bar of a card still go by that size.
+  const heightOf = (found: WhiteboardItem, high: number) => (found.type === "link" || found.type === "text" && /https?:\/\//.test(found.text) ? { minHeight: high } : { height: high });
   const nameOf = (found: WhiteboardItem) => found.title || (found.type === "todo" ? "To-do" : found.type === "link" ? "Links" : found.type === "file" ? "File" : found.type === "image" ? "Picture" : found.type === "shape" ? "Shape" : "Text");
 
   /** The bar of a chosen card lies above it, or under it where there is no room above; never out of sight. */
@@ -298,7 +304,7 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
               return (
                 <div key={found.id} role="button" tabIndex={0} aria-label={`${nameOf(found)}${chosen === found.id ? ", chosen" : ""}`} aria-pressed={chosen === found.id}
                   className={`card-on-board is-${found.type}${chosen === found.id ? " is-chosen" : ""}${editing?.id === found.id ? " is-editing" : ""}${moved?.id === found.id ? " is-moving" : ""}`}
-                  style={{ left: at.x, top: at.y, width: at.width, height: at.height, "--card": found.color } as React.CSSProperties}
+                  style={{ left: at.x, top: at.y, width: at.width, ...heightOf(found, at.height), "--card": found.color } as unknown as React.CSSProperties}
                   onClick={(event) => onCard(event, found)} onKeyDown={(event) => { if (event.key === "Enter" && event.target === event.currentTarget) { event.preventDefault(); if (chosen === found.id) write(found, null); else setChosen(found.id); } }} onPointerDown={(event) => drag(event, found)}>
                   {editing?.id === found.id && found.type !== "shape" ? <input className="card-title" aria-label="Title" placeholder="Title" value={found.title ?? ""} maxLength={80} autoComplete="off" onChange={(event) => put(withItem(board, found.id, { title: event.target.value }))} /> : found.type === "text" || found.type === "todo" || found.type === "link" ? (found.title || found.type !== "text" ? <div className="card-title">{nameOf(found)}</div> : null) : null}
                   {body(found)}

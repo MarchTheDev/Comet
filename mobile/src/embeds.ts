@@ -8,6 +8,7 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { boxPlace, embedGroups, EmbedLines, writeByBox } from "../../shared/ts/embedLines";
+import { faviconUrl } from "../../shared/ts/siteIcons";
 import { safeWebUrl, youtubeIds } from "../../shared/ts/webAddress";
 
 export interface EmbedHost {
@@ -17,10 +18,13 @@ export interface EmbedHost {
   /** Where YouTube's player is asked from, or null when the window itself may ask. */
   player: () => Promise<string | null>;
   open: (url: string) => void;
+  /** Whether the icons of websites may be asked for (a setting). */
+  icons?: () => boolean;
 }
 
 const CLOSED = "comet-mobile:closed-embeds";
-const closed = (): string[] => { try { return JSON.parse(globalThis.localStorage.getItem(CLOSED) ?? "[]") as string[]; } catch { return []; } };
+export const closed = (): string[] => { try { return JSON.parse(globalThis.localStorage.getItem(CLOSED) ?? "[]") as string[]; } catch { return []; } };
+export const close = (mark: string) => { try { globalThis.localStorage.setItem(CLOSED, JSON.stringify([...closed(), mark].slice(-500))); } catch { /* it is back next time */ } };
 const VIDEO = /\.(?:mp4|webm|m4v|mov|ogv)$/i;
 const ADDRESS = /(?<!<)https?:\/\/[^\s<>()"\]]+/gi;
 /** More than this in one note is a list of links, not things to look at. */
@@ -41,7 +45,7 @@ export function cardOf(url: string, html: string, Parser: typeof DOMParser): Car
 
 const cards = new Map<string, Promise<Card>>();
 
-function box(url: string, host: EmbedHost, doc: Document, away: () => void): HTMLElement {
+export function box(url: string, host: EmbedHost, doc: Document, away: () => void): HTMLElement {
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, name = "", words = "") => { const element = doc.createElement(tag); if (name) element.className = name; if (words) element.textContent = words; return element; };
   const wrap = make("div", "note-embed");
   wrap.contentEditable = "false";
@@ -61,8 +65,15 @@ function box(url: string, host: EmbedHost, doc: Document, away: () => void): HTM
   } else {
     const card = make("button", "note-embed-card"), words = make("span", "note-embed-words"), name = new URL(url).hostname.replace(/^www\./, "");
     card.type = "button";
-    const site = make("small", "", name), title = make("strong", "", url), text = make("span");
-    words.append(site, title, text); card.append(words);
+    const small = make("small"), site = make("span", "", name), mark = host.icons?.() ? faviconUrl(url) : null, title = make("strong", "", url), text = make("span");
+    if (mark) {
+      const icon = make("img");
+      icon.alt = ""; icon.referrerPolicy = "no-referrer"; icon.src = mark;
+      icon.addEventListener("error", () => icon.remove());
+      small.append(icon);
+    }
+    small.append(site);
+    words.append(small, title, text); card.append(words);
     card.addEventListener("click", () => host.open(url));
     wrap.append(card);
     let found = cards.get(url);
@@ -76,11 +87,11 @@ function box(url: string, host: EmbedHost, doc: Document, away: () => void): HTM
       card.append(picture);
     }, () => undefined);
   }
-  const close = make("button", "note-embed-close", "×");
-  close.type = "button";
-  close.setAttribute("aria-label", "Remove embed");
-  close.addEventListener("click", away);
-  wrap.append(close);
+  const shut = make("button", "note-embed-close", "×");
+  shut.type = "button";
+  shut.setAttribute("aria-label", "Remove embed");
+  shut.addEventListener("click", (event) => { event.stopPropagation(); away(); });
+  wrap.append(shut);
   return wrap;
 }
 
@@ -121,7 +132,7 @@ export const PhoneEmbeds = Extension.create<{ host: EmbedHost }>({
             seen.set(url, nth + 1);
             widgets.push(Decoration.widget(at, (view, getPos) => {
               const drawn = box(url, host, view.dom.ownerDocument, () => {
-                try { globalThis.localStorage.setItem(CLOSED, JSON.stringify([...closed(), mark].slice(-500))); } catch { /* it is back next time */ }
+                close(mark);
                 editor.view.dispatch(editor.state.tr.setMeta(key, true).setMeta("addToHistory", false));
               });
               // A phone's keyboard has no Shift+Enter: its edges are where one writes above the box and under it.

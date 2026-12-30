@@ -443,6 +443,8 @@ small { font-size: 13px; color: var(--text-secondary); }
 .form { display: flex; flex-direction: column; gap: 14px; padding: 4px; }
 .form-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .form-actions .button { flex: 1 1 120px; }
+.form-actions.is-stack { flex-direction: column; }
+.form-actions.is-stack .button { flex: none; }
 
 .toast { position: absolute; left: 50%; bottom: calc(18px + var(--bottom) + 72px); transform: translateX(-50%); z-index: 30; width: max-content; max-width: min(92%, 480px); padding: 11px 18px; border-radius: 999px; background: var(--text); color: var(--canvas); font-size: 14px; box-shadow: 0 6px 20px #0004; }
 
@@ -687,7 +689,7 @@ small { font-size: 13px; color: var(--text-secondary); }
 .formats-row, .format.is-round { border: 1px solid var(--border); border-radius: 999px; background: var(--panel); box-shadow: var(--lift); }
 .formats-row { flex: 1 1 auto; min-width: 0; display: flex; justify-content: space-between; padding: 2px 4px; overflow-x: auto; scrollbar-width: none; }
 .formats-row::-webkit-scrollbar { display: none; }
-.format { flex: 0 0 auto; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 999px; color: var(--text); }
+.format { flex: 0 1 auto; min-width: 34px; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 999px; color: var(--text); }
 .format.is-round { width: 46px; height: 46px; }
 .format:disabled { opacity: .32; }
 .format svg { width: 22px; height: 22px; }
@@ -987,7 +989,7 @@ small { font-size: 13px; color: var(--text-secondary); }
 .comet-trigger-item.is-active .comet-trigger-icon { background: var(--panel); }
 .comet-trigger-icon svg { width: 19px; height: 19px; display: block; }
 .comet-trigger-label { flex: 1 1 auto; }
-.comet-trigger-hint { flex: 0 1 auto; margin-left: auto; text-align: right; }
+.comet-trigger-hint { flex: 0 1000 auto; margin-left: auto; text-align: right; }
 .comet-trigger-hint.is-keys { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 11px; background: var(--panel-soft); border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px; }
 .comet-trigger-group { padding: 9px 10px 3px; color: var(--text-secondary); font-size: 10px; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; }
 .comet-trigger-foot { display: flex; gap: 12px; padding: 8px 10px 3px; margin-top: 5px; border-top: 1px solid var(--border); color: var(--text-secondary); font-size: 10.5px; }
@@ -1263,13 +1265,20 @@ body:has(.app:not(.is-wide)) > .comet-trigger-menu { left: 8px !important; right
 .folder-file { min-height: 36px; font-size: 15px; color: var(--text-muted); }
 
 /* what a link shows under it */
-.note-rich .note-embed { position: relative; margin: 0; padding: 14px 0; -webkit-user-select: none; user-select: none; }
+.note-rich .note-embed, .card-on-board .note-embed { position: relative; margin: 0; padding: 14px 0; -webkit-user-select: none; user-select: none; }
 .note-embed iframe, .note-embed video { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 12px; background: #000; }
 .note-embed-card { display: flex; gap: 12px; align-items: center; width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); text-align: left; font-size: 13px; line-height: 1.4; color: var(--text-secondary); }
 .note-embed-words { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .note-embed-words > * { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.note-embed-words small { display: flex; gap: 6px; align-items: center; }
+.note-embed-words small img { flex: 0 0 auto; width: 14px; height: 14px; margin: 0; border-radius: 3px; }
+.card-on-board .note-embed { padding: 6px 0; }
+.card-on-board .note-embed-card { gap: 8px; padding: 8px; }
+.card-on-board .note-embed-card > img { width: 48px; height: 48px; }
+.card-on-board .note-embed-close { top: 8px; width: 26px; height: 26px; }
+.card-embeds { padding: 0 10px; }
 .note-embed-words strong { font-size: 15px; font-weight: 650; color: var(--text); padding-right: 24px; }
-.note-embed-card img { flex: 0 0 auto; width: 76px; height: 76px; object-fit: cover; border-radius: 8px; }
+.note-embed-card > img { flex: 0 0 auto; width: 76px; height: 76px; object-fit: cover; border-radius: 8px; }
 .embed-spot { position: absolute; left: 0; right: 0; height: 16px; }
 .embed-spot.is-above { top: 0; }
 .embed-spot.is-below { bottom: 0; }

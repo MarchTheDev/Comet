@@ -120,7 +120,7 @@ console.log('\na phone: reading, ticking and writing a note');
   check('and nothing else in the file is', (await device.read('Notes', 'Welcome.md')).replace('- [x] Tick this box', '- [ ] Tick this box').trim() === before.trim());
 
   await app.edit();
-  check('the pencil opens the note for writing, with a row of buttons for the shape of the text', page().getAttribute('contenteditable') === 'true' && app.all('.formats .format').map((button) => button.getAttribute('aria-label')).join() === 'Put in,Gamepad,Link a note,Undo,Redo,Shape of the text,Insert,Done');
+  check('the pencil opens the note for writing, with a row of buttons for the shape of the text', page().getAttribute('contenteditable') === 'true' && app.all('.formats .format').map((button) => button.getAttribute('aria-label')).join() === 'Put in,Gamepad,Link,Link a note,Undo,Redo,Shape of the text,Insert,Done');
   await app.write((note) => note.commands.insertContentAt(note.state.doc.content.size, { type: 'paragraph', content: [{ type: 'text', text: 'A line typed on the phone.' }] }));
   check('what is typed is not lost while it waits to be saved', app.text().includes('Saving…'));
   await app.send({ kind: 'flush', id: 7 });
@@ -991,6 +991,34 @@ console.log('\na phone: embeds, and what @ can link to');
   await app.tap('Link a note');
   const offered = document.querySelector('.comet-trigger-menu')?.textContent ?? '';
   check('@ offers every file, not only notes and not only the first few', ['Welcome', 'Rome', 'Kitchen plan', 'Before the trip', 'Shopping.txt'].every((name) => offered.includes(name)));
+  await app.tap('Link a note');
+  await act(async () => { app.note().commands.insertContent(' @trip béfore'); });
+  await app.settle(40);
+  check('a file is found by its words in any order, whatever their accents', document.querySelector('.comet-trigger-label')?.textContent === 'Before the trip');
+  await act(async () => { app.note().commands.undo(); });
+
+  await app.tap('Link');
+  const [words, address] = app.all('.sheet input');
+  await app.type(words, 'The page'); await app.type(address, 'example.net/page');
+  await app.tap('Save');
+  await app.settle(80);
+  check('a link is made from its words and a bare address', (await device.read('Notes', 'Links.md')).includes('[The page](https://example.net/page)') || (app.note().getMarkdown()).includes('[The page](https://example.net/page)'));
+  await app.close();
+}
+{
+  const app = await start();
+  const { device } = app, opened = [];
+  device.openUrl = async (url) => { opened.push(url); };
+  await device.write('Notes', 'Cards.edgeless', JSON.stringify({ format: 'comet-whiteboard', version: 1, items: [{ id: 'a', type: 'text', x: 40, y: 40, done: false, color: '#78b5cf', image: '', text: 'See [the page](https://example.org/a) and [Rome](../Trips/Rome.md)' }], connections: [] }));
+  await act(async () => { document.dispatchEvent(new app.window.Event('visibilitychange')); });
+  await app.into('Notes');
+  await app.line('Cards');
+  await app.settle(120);
+  const links = app.all('.card-on-board .note-link');
+  check('a card has its links, and a box under them', links.map((link) => link.textContent).join() === 'the page,Rome' && app.all('.card-on-board .note-embed-card').length === 1);
+  await act(async () => { links[0].dispatchEvent(new app.window.MouseEvent('click', { bubbles: true })); });
+  await app.tap('Open in browser');
+  check('a tapped link can be opened in the browser', opened.join() === 'https://example.org/a');
   await app.close();
 }
 

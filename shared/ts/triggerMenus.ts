@@ -177,11 +177,13 @@ export function mentionDates(now = new Date()): MentionItem[] {
 
 function mentionsFor(query: string, supplied: MentionItem[], most = 8): MenuItem[] {
   const dates = mentionDates();
-  const needle = query.trim().toLowerCase();
-  const matches = (item: MentionItem) =>
-    !needle || `${item.label} ${item.hint ?? ""} ${item.id}`.toLowerCase().includes(needle);
+  // Accents, the two ways a Mac and a phone spell them, and curly apostrophes don't hide a file.
+  const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").replace(/[‘’]/g, "'").toLowerCase();
+  const needle = plain(query.trim()), words = needle.split(/\s+/);
+  // Every word typed, in any order.
+  const matches = (item: MentionItem) => { const all = plain(`${item.label} ${item.hint ?? ""} ${item.id}`); return words.every((word) => all.includes(word)); };
   const byRelevance = (a: MentionItem, b: MentionItem) => {
-    const rank = (item: MentionItem) => (item.label.toLowerCase().startsWith(needle) ? 0 : 1);
+    const rank = (item: MentionItem) => (plain(item.label).startsWith(needle) ? 0 : plain(item.label).includes(needle) ? 1 : 2);
     return rank(a) - rank(b);
   };
   const docs = supplied.filter(matches).sort(byRelevance);

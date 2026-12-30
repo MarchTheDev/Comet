@@ -33,6 +33,7 @@ fn workspaces_folder(app: &tauri::App) -> std::path::PathBuf {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_haptics::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let home = workspaces_folder(app);
             let _ = std::fs::create_dir_all(&home);

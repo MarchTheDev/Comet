@@ -60,6 +60,8 @@ export interface Device {
   fetchImage(url: string, referer?: string): Promise<string>;
   /** Where YouTube's player is asked from, or null when the window may ask it itself. */
   player(): Promise<string | null>;
+  /** Hands a web or mail address to the phone, which opens it in its own browser or mail. */
+  openUrl(url: string): Promise<void>;
 
   syncStatus(): Promise<SyncStatus | null>;
   syncEnable(on: boolean): Promise<void>;
@@ -172,6 +174,7 @@ async function tauriDevice(): Promise<Device> {
     fetchText: (url) => ask("mobile_fetch_text", { url }),
     fetchImage: (url, referer) => ask("mobile_fetch_image", { url, referer: referer ?? null }),
     player: () => ask("mobile_player"),
+    openUrl: (url) => ask("plugin:opener|open_url", { url }),
     poke: (workspace) => { void invoke("lan_sync_poke", { path: full(workspace) }).catch(() => undefined); },
     flushed: (id) => { void invoke("lan_sync_flushed", { id }).catch(() => undefined); },
     wake: () => { void invoke("lan_sync_wake").catch(() => undefined); },

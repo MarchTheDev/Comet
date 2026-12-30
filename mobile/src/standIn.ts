@@ -166,6 +166,7 @@ export function standInDevice(store: Pick<Storage, "getItem" | "setItem"> | unde
       return { finalUrl: url, contentType: "application/rss+xml", body: sampleFeed(site.hostname, clock()) };
     },
     player: async () => null,
+    openUrl: async (url) => { globalThis.open?.(url, "_blank", "noopener"); },
     fetchImage: async () => fail("The preview shows no pictures from the web."),
 
     syncStatus: async () => structuredClone(status),

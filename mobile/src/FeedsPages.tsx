@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { normalizeFeedUrl } from "../../shared/ts/feedAddress";
 import { useApp, type AppState } from "./App";
+import { LinkSheet, openable, openInBrowser } from "./LinkSheet";
 import { SiteIcon } from "./SiteIcon";
 import { NOTHING_KEPT, articleBlocks, fetchFeed, marked, readKept, saveKept, withFetched, withoutOthers, type Block, type Kept, type Run } from "./feedReader";
 import { Icon, More as Art } from "./icons";
@@ -271,6 +272,7 @@ export function ArticlePage({ id }: { id: string }) {
           {article.link ? (
             <div className="reading-end">
               <p className="hint">{blocks.length ? "Feeds often carry only part of an article." : "The feed carries only the beginning."} The whole article is on the site.</p>
+              {openable(article.link) ? <button type="button" className="button is-main" onClick={() => openInBrowser(app, article.link)}>Open in browser</button> : null}
               <button type="button" className="button" onClick={() => copy(article.link)}>{Art.link()} Copy the address</button>
             </div>
           ) : null}
@@ -278,18 +280,12 @@ export function ArticlePage({ id }: { id: string }) {
       </div>
       {sheet?.kind === "more" ? (
         <ChoiceSheet title={article.title} onClose={() => setSheet(null)} choices={[
+          ...(openable(article.link) ? [{ label: "Open in browser", icon: Art.link(), run: () => openInBrowser(app, article.link) }] : []),
           ...(article.link ? [{ label: "Copy the address", icon: Art.link(), run: () => copy(article.link) }] : []),
           { label: "Mark as not read", icon: Art.inbox(), run: () => { keep(workspace, (held) => ({ ...held, read: marked(held.read, id, false) })); app.goUp(); } },
         ]} />
       ) : null}
-      {sheet?.kind === "link" ? (
-        <Sheet title="Link" onClose={() => setSheet(null)}>
-          <div className="form">
-            <p className="link-address">{sheet.address}</p>
-            <div className="form-actions"><button type="button" className="button is-main" onClick={() => { copy(sheet.address); setSheet(null); }}>Copy the address</button></div>
-          </div>
-        </Sheet>
-      ) : null}
+      {sheet?.kind === "link" ? <LinkSheet address={sheet.address} onClose={() => setSheet(null)} copy={copy} /> : null}
     </>
   );
 }

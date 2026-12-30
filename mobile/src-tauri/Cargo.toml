@@ -31,6 +31,7 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 url = "2"
 # The small taps that are felt when something snaps into place: a web page cannot give them on an iPhone.
 tauri-plugin-haptics = "2"
+tauri-plugin-opener = "2"
 
 # The iPhone's keychain, which keeps the sync's pairing when the app is removed.
 [target.'cfg(target_os = "ios")'.dependencies]

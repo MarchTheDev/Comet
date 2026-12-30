@@ -11,10 +11,11 @@ import { NoteEditor } from "./NoteEditor";
 import { noteFilePlace } from "../../shared/ts/noteMedia";
 import { pictureInWorkspace } from "./NoteView";
 import { fileKind, isTemplate, mediaType, kindLabel, nameOf, nameProblem, noteRelativeHref, parentOf, shownTitle, sizeText, titleOf } from "./paths";
+import { LinkSheet } from "./LinkSheet";
 import { SpreadsheetPage } from "./SpreadsheetPage";
 import type { MentionItem } from "../../shared/ts/triggerMenus";
 import { TodoPage } from "./TodoPage";
-import { Empty, Header, IconButton, NameSheet, Sheet } from "./ui";
+import { Empty, Header, IconButton, NameSheet } from "./ui";
 import { useFile } from "./useFile";
 import { WhiteboardPage } from "./WhiteboardPage";
 
@@ -143,7 +144,8 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
     return () => { alive = false; };
   }, [device, workspace, path, kind]);
 
-  const embeds = useMemo(() => ({ page: (url: string) => device.fetchText(url), player: () => device.player() }), [device]);
+  const icons = useRef(false); icons.current = app.settings.iconsOnline;
+  const embeds = useMemo(() => ({ page: (url: string) => device.fetchText(url), player: () => device.player(), icons: () => icons.current }), [device]);
   const loadPicture = useCallback((place: string) => device.bytes(workspace, place), [device, workspace]);
   const loadAddress = useCallback((place: string) => device.address(workspace, place), [device, workspace]);
   const copy = (what: string, done = "Address copied.", failed = "Couldn't copy it. Press and hold the address to copy it yourself.") => { void (navigator.clipboard?.writeText(what) ?? Promise.reject(new Error("no clipboard"))).then(() => app.say(done), () => app.say(failed)); };
@@ -202,7 +204,7 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
             </>
           )
         ) : kind === "todo" ? (text === null ? <div className="scroll" /> : <TodoPage text={text} revision={file.revision} onChange={file.change} state={state} failed={file.saving === "failed"} />)
-        : kind === "whiteboard" ? (text === null ? <div className="scroll" /> : <WhiteboardPage text={text} revision={file.revision} onChange={file.change} state={state} failed={file.saving === "failed"} workspace={workspace} path={path} onLink={(address) => setSheet({ kind: "link", address })} />)
+        : kind === "whiteboard" ? (text === null ? <div className="scroll" /> : <WhiteboardPage text={text} revision={file.revision} onChange={file.change} state={state} failed={file.saving === "failed"} workspace={workspace} path={path} onLink={follow} />)
         : kind === "mindmap" ? (text === null ? <div className="scroll" /> : <MindMapPage text={text} revision={file.revision} onChange={file.change} />)
         : kind === "image" ? (
           <div className="scroll picture-scroll">{picture ? <img className="picture" src={picture} alt={title} onError={() => setOtherProblem("This device can't show this kind of picture.")} /> : null}</div>
@@ -230,15 +232,7 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
         ]} /> : null}
       {sheet?.kind === "page" ? <NameSheet title="Go to page" label={`Page, 1 to ${leaf.of}`} action="Go" initial={String(leaf.page)} onClose={() => setSheet(null)}
         check={(page) => (/^\d+$/.test(page) && +page >= 1 && +page <= leaf.of ? "" : `This PDF has ${leaf.of} pages.`)} submit={async (page) => setWanted({ page: +page })} /> : null}
-      {sheet?.kind === "link" ? (
-        <Sheet title="Link" onClose={() => setSheet(null)}>
-          <div className="form">
-            <p className="sheet-text link-address">{sheet.address}</p>
-            <p className="hint">Comet doesn't open web pages itself. Copy the address and paste it in your browser.</p>
-            <div className="form-actions"><button type="button" className="button is-main" onClick={() => { copy(sheet.address); setSheet(null); }}>Copy the address</button></div>
-          </div>
-        </Sheet>
-      ) : null}
+      {sheet?.kind === "link" ? <LinkSheet address={sheet.address} onClose={() => setSheet(null)} copy={copy} /> : null}
     </>
   );
 }

@@ -17,6 +17,7 @@ import { slide, useLeaving } from "./motion";
 import { copy, directionOf, indent, moveUnit, paste, removeUnit, selectUnit, step, type Direction } from "./padActions";
 import { useApp } from "./App";
 import { useAttach } from "./Attach";
+import { openable, openInBrowser } from "./LinkSheet";
 import { bringIn } from "./create";
 import { isMedia } from "./NoteView";
 import { nameOf, noteRelativeHref, parentOf, titleOf } from "./paths";
@@ -93,6 +94,9 @@ export function WritingBar({ editor, path, onDone }: { editor: Editor; /** The n
   const [selecting, setSelecting] = useState(false);
   const [sheet, setSheet] = useState<"size" | "colour" | "link" | null>(null);
   const [address, setAddress] = useState("");
+  /** The words that carry the link, and as they were; null where they can't be typed here (more than one line is chosen). */
+  const [words, setWords] = useState<string | null>("");
+  const linkFrom = useRef({ words: "", address: "" });
   const pages = useRef<HTMLDivElement>(null), whole = useRef<HTMLDivElement>(null);
   useLeaving(whole, (copy) => slide(copy, { transform: "translateY(100%)" }));
   const { view, state } = editor;
@@ -155,7 +159,23 @@ export function WritingBar({ editor, path, onDone }: { editor: Editor; /** The n
     },
   });
   const table = () => under().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
-  const link = () => { setAddress(String(editor.getAttributes("link").href ?? "")); setSheet("link"); };
+  const link = () => {
+    // With the caret in a link, the whole of it is what is changed.
+    if (on("link")) editor.commands.extendMarkRange("link");
+    const { $from, $to, from, to } = editor.state.selection, href = String(editor.getAttributes("link").href ?? "");
+    const chosen = $from.sameParent($to) && $from.parent.isTextblock ? editor.state.doc.textBetween(from, to) : null;
+    linkFrom.current = { words: chosen ?? "", address: href };
+    setWords(chosen); setAddress(href); setSheet("link");
+  };
+  const setLink = () => {
+    setSheet(null);
+    // A bare "example.org" is a web address; "Rome.md" and what was there before stay as they are.
+    const to = address.trim(), bare = to !== linkFrom.current.address && /^[^\s/:]+\.[a-z]{2,}(?:[/?#:]|$)/i.test(to) && !/\.(?:md|markdown|txt|pdf|png|jpe?g|edgeless|todo)$/i.test(to);
+    const href = bare ? `https://${to}` : to, text = words?.trim() ? words : "";
+    if (!href) chain().unsetLink().run();
+    else if (words !== null && (text !== linkFrom.current.words || !text)) chain().insertContent({ type: "text", text: text || to, marks: [{ type: "link", attrs: { href } }] }).run();
+    else chain().setLink({ href }).run();
+  };
 
   const spot = selecting ? null : caretSpot(editor), grid = spot && tableAt(editor, spot.pos);
   const rows = grid?.childCount ?? 0, cols = grid?.firstChild?.childCount ?? 0, align = spot && grid ? columnAlign(grid, spot.col) : "left";
@@ -205,6 +225,7 @@ export function WritingBar({ editor, path, onDone }: { editor: Editor; /** The n
         <div className="formats-row">
           {path === undefined ? null : bar("Put in", Art.clip(), attach.open)}
           {bar("Gamepad", Art.gamepad(), () => show(keys === "pad" ? null : "pad"), keys === "pad")}
+          {bar("Link", Art.link(), link, on("link"))}
           {bar("Link a note", <b className="key-text">[[ ]]</b>, () => { show(null); chain().run(); toggleMentionMenu(editor); })}
           {bar("Undo", Art.undo(), () => chain().undo().run(), false, !editor.can().undo())}
           {bar("Redo", Art.redo(), () => chain().redo().run(), false, !editor.can().redo())}
@@ -282,16 +303,15 @@ export function WritingBar({ editor, path, onDone }: { editor: Editor; /** The n
         </Menu>
       ) : null}
       {sheet === "link" ? (
-        <Sheet title="Link" onClose={() => setSheet(null)}>
-          <form className="form" onSubmit={(event) => {
-            event.preventDefault(); setSheet(null);
-            const to = address.trim(), href = !to || /^[a-z][a-z\d+.-]*:/i.test(to) ? to : `https://${to}`;
-            if (!href) chain().extendMarkRange("link").unsetLink().run();
-            else if (state.selection.empty && !on("link")) chain().insertContent({ type: "text", text: to, marks: [{ type: "link", attrs: { href } }] }).run();
-            else chain().extendMarkRange("link").setLink({ href }).run();
-          }}>
-            <label className="field"><span>Address</span><input autoFocus value={address} onChange={(event) => setAddress(event.target.value)} inputMode="url" autoCapitalize="none" autoComplete="off" autoCorrect="off" spellCheck={false} /></label>
-            <div className="form-actions"><button type="submit" className="button is-main">{on("link") && !address.trim() ? "Remove the link" : "Set the link"}</button></div>
+        <Sheet title={linkFrom.current.address ? "Edit link" : "Add link"} onClose={() => setSheet(null)}>
+          <form className="form" onSubmit={(event) => { event.preventDefault(); setLink(); }}>
+            {words === null ? null : <label className="field"><span>Text</span><input value={words} onChange={(event) => setWords(event.target.value)} placeholder="The address itself" autoComplete="off" /></label>}
+            <label className="field"><span>Address</span><input autoFocus value={address} onChange={(event) => setAddress(event.target.value)} inputMode="url" autoCapitalize="none" autoComplete="off" autoCorrect="off" spellCheck={false} placeholder="example.org" /></label>
+            <div className="form-actions is-stack">
+              <button type="submit" className="button is-main" disabled={!address.trim()}>Save</button>
+              {openable(linkFrom.current.address) ? <button type="button" className="button" onClick={() => { setSheet(null); openInBrowser(app, linkFrom.current.address); }}>Open in browser</button> : null}
+              {linkFrom.current.address ? <button type="button" className="button" onClick={() => { setSheet(null); chain().unsetLink().run(); }}>Remove the link</button> : null}
+            </div>
           </form>
         </Sheet>
       ) : null}

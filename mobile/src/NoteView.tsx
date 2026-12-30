@@ -5,10 +5,12 @@
  * on the page as text, and a picture is shown only when it is a file of the
  * workspace.
  */
-import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { parseBlocks, type Block, type Inline, type ListItem } from "../../shared/ts/markdown";
 import { calloutAttributes } from "../../shared/ts/calloutBlocks";
 import { calloutName, styleCallouts } from "../../shared/ts/callouts";
+import { safeWebUrl } from "../../shared/ts/webAddress";
+import { box, close, closed, type EmbedHost } from "./embeds";
 import { noteFilePlace } from "../../shared/ts/noteMedia";
 import { fileKind, mediaType, nameOf, parentOf } from "./paths";
 
@@ -52,7 +54,38 @@ export interface NoteViewProps {
   onToggleTask?: (index: number) => void;
   onLink: (address: string) => void;
   loadPicture: (path: string) => Promise<Uint8Array>;
+  /** Draws a link's video or card under its block, as in a note. */
+  embeds?: EmbedHost;
 }
+
+/** The boxes of some links, the same ones a note has. */
+export function Boxes({ urls, host }: { urls: string[]; host: EmbedHost }) {
+  const into = useRef<HTMLDivElement>(null);
+  const [turn, setTurn] = useState(0);
+  const all = urls.join("\n");
+  useEffect(() => {
+    const element = into.current!, gone = new Set(closed());
+    element.replaceChildren(...[...new Set(all.split("\n"))].flatMap((address) => {
+      const url = safeWebUrl(address), mark = `${host.scope()} ${url}`;
+      return url && !gone.has(mark) ? [box(url, host, element.ownerDocument, () => { close(mark); setTurn((n) => n + 1); })] : [];
+    }));
+  }, [all, host, turn]);
+  return <div ref={into} />;
+}
+
+/** `[words](place)` for a place of the workspace or a mail address, which the shared parser leaves as typed. */
+function linked(list: Inline[]): Inline[] {
+  return list.flatMap((item): Inline[] => {
+    if (item.kind !== "text" || !item.text.includes("](")) return [item];
+    const parts = item.text.split(/\[([^\]\n]+)\]\(([^)\s]+)\)/);
+    return parts.flatMap((part, at): Inline[] => (at % 3 === 0 ? (part ? [{ kind: "text", text: part }] : []) : at % 3 === 1 ? [{ kind: "link", text: part, href: parts[at + 1] }] : []));
+  });
+}
+
+const webLinks = (entry: Block): string[] => {
+  const lists: Inline[][] = "items" in entry ? (entry.items as ListItem[]).map((item) => item.inlines) : "inlines" in entry ? [entry.inlines as Inline[]] : [];
+  return lists.flatMap((list) => linked(list).flatMap((item) => (item.kind === "link" && /^https?:/i.test(item.href) ? [item.href] : [])));
+};
 
 function Picture({ path, label, load }: { path: string; label: string; load: (path: string) => Promise<Uint8Array> }) {
   const [address, setAddress] = useState<string | null>(null);
@@ -76,8 +109,10 @@ function Spoiler({ text }: { text: string }) {
   return <span className={shown ? "note-spoiler is-shown" : "note-spoiler"} role="button" tabIndex={0} aria-label={shown ? undefined : "Hidden text, tap to show"} onClick={() => setShown(true)}>{text}</span>;
 }
 
-function inlines(list: Inline[], props: NoteViewProps): ReactNode[] {
-  const out: ReactNode[] = [];
+function inlines(written: Inline[], props: NoteViewProps): ReactNode[] {
+  const out: ReactNode[] = [], list = linked(written);
+  // A tap on a link is for the link, not for what it stands in (a card of a board).
+  const follow = (href: string) => (event: { stopPropagation(): void }) => { event.stopPropagation(); props.onLink(href); };
   list.forEach((item, index) => {
     const next = list[index + 1];
     // "![label](place)" is a picture: the parser reads it as a "!" and a link.
@@ -88,10 +123,10 @@ function inlines(list: Inline[], props: NoteViewProps): ReactNode[] {
     const before = list[index - 1];
     if (item.kind === "link" && before?.kind === "text" && before.text.endsWith("!")) {
       const place = pictureInWorkspace(props.path, item.href);
-      if (place && isMedia(place)) { out.push(<button key={index} type="button" className="note-link" onClick={() => props.onLink(item.href)}>{nameOf(place)}</button>); return; }
+      if (place && isMedia(place)) { out.push(<button key={index} type="button" className="note-link" onClick={follow(item.href)}>{nameOf(place)}</button>); return; }
       out.push(place
         ? <Picture key={index} path={place} label={pictureWords(item.text).words} load={props.loadPicture} />
-        : <button key={index} type="button" className="note-link" onClick={() => props.onLink(item.href)}>{item.text || "Picture on the web"}</button>);
+        : <button key={index} type="button" className="note-link" onClick={follow(item.href)}>{item.text || "Picture on the web"}</button>);
       return;
     }
     switch (item.kind) {
@@ -104,7 +139,7 @@ function inlines(list: Inline[], props: NoteViewProps): ReactNode[] {
       case "strike": out.push(<s key={index}>{item.text}</s>); break;
       case "spoiler": out.push(<Spoiler key={index} text={item.text} />); break;
       case "code": out.push(<code key={index}>{item.text}</code>); break;
-      case "link": out.push(<button key={index} type="button" className="note-link" onClick={() => props.onLink(item.href)}>{item.text}</button>); break;
+      case "link": out.push(<button key={index} type="button" className="note-link" onClick={follow(item.href)}>{item.text}</button>); break;
     }
   });
   return out;
@@ -151,5 +186,9 @@ export function NoteView(props: NoteViewProps) {
       case "rule": return <hr key={index} />;
     }
   };
-  return <div className="note-reading">{blocks.map(block)}</div>;
+  const boxed = (entry: Block, index: number) => {
+    const urls = props.embeds ? webLinks(entry) : [];
+    return urls.length ? <Fragment key={index}>{block(entry, index)}<Boxes urls={urls} host={props.embeds!} /></Fragment> : block(entry, index);
+  };
+  return <div className="note-reading">{blocks.map(boxed)}</div>;
 }

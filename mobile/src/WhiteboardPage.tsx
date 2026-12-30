@@ -22,7 +22,7 @@ import { BoardTodos, Words } from "./BoardTodos";
 import { Icon, More as Art } from "./icons";
 import { NoteEditor } from "./NoteEditor";
 import { TEXT_COLOURS } from "./WritingBar";
-import { Boxes, NoteView } from "./NoteView";
+import { Boxes, Line, NoteView } from "./NoteView";
 import { fileKind, shownTitle } from "./paths";
 import type { BoardProps } from "./TodoPage";
 import { ChoiceSheet, Empty, Menu } from "./ui";
@@ -262,7 +262,7 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
           {todos.map((entry, index) => (
             <li key={entry.id || index} className={entry.done ? "is-done" : undefined}>
               <button type="button" role="checkbox" aria-checked={entry.done} aria-label={entry.done ? `Not done: ${entry.text}` : `Done: ${entry.text}`} className={entry.done ? "tick is-done" : "tick"} onClick={(event) => { event.stopPropagation(); put(withCardTodos(board, found.id, todos.map((other, at) => (at === index ? { ...other, done: !other.done } : other))), true); }}>{entry.done ? Icon.check() : null}</button>
-              <span>{entry.text}</span>
+              <span><Line text={entry.text} path={path} onLink={onLink} loadPicture={loadPicture} /></span>
             </li>
           ))}
         </ul>
@@ -274,7 +274,7 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
     return (
       <>
         <svg className="card-shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style={{ color: found.color }} data-filled={found.filled || undefined}><Outline shape={found.shape} /></svg>
-        {editing?.id === found.id ? <Words className="card-shape-text" label="Words in the shape" begin value={found.text} onChange={(value) => put(withItem(board, found.id, { text: value.slice(0, 2000) }))} /> : found.text ? <span className="card-shape-text">{found.text}</span> : null}
+        {editing?.id === found.id ? <Words className="card-shape-text" label="Words in the shape" begin value={found.text} onChange={(value) => put(withItem(board, found.id, { text: value.slice(0, 2000) }))} /> : found.text ? <span className="card-shape-text"><Line text={found.text} path={path} onLink={onLink} loadPicture={loadPicture} /></span> : null}
       </>
     );
   };

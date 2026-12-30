@@ -6,7 +6,7 @@
  * workspace.
  */
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { parseBlocks, type Block, type Inline, type ListItem } from "../../shared/ts/markdown";
+import { parseBlocks, parseInline, type Block, type Inline, type ListItem } from "../../shared/ts/markdown";
 import { calloutAttributes } from "../../shared/ts/calloutBlocks";
 import { calloutName, styleCallouts } from "../../shared/ts/callouts";
 import { safeWebUrl } from "../../shared/ts/webAddress";
@@ -73,12 +73,17 @@ export function Boxes({ urls, host }: { urls: string[]; host: EmbedHost }) {
   return <div ref={into} />;
 }
 
-/** `[words](place)` for a place of the workspace or a mail address, which the shared parser leaves as typed. */
+/** `[words](place)` for a place of the workspace or a mail address, and a bare `www.` address, which the shared parser leaves as typed. */
 function linked(list: Inline[]): Inline[] {
   return list.flatMap((item): Inline[] => {
-    if (item.kind !== "text" || !item.text.includes("](")) return [item];
-    const parts = item.text.split(/\[([^\]\n]+)\]\(([^)\s]+)\)/);
-    return parts.flatMap((part, at): Inline[] => (at % 3 === 0 ? (part ? [{ kind: "text", text: part }] : []) : at % 3 === 1 ? [{ kind: "link", text: part, href: parts[at + 1] }] : []));
+    if (item.kind !== "text" || !/\]\(|www\./i.test(item.text)) return [item];
+    const parts = item.text.split(/\[([^\]\n]+)\]\(([^)\s]+)\)|\b(www\.[^\s<>"]+[^\s<>".,;:!?)])/i);
+    return parts.flatMap((part, at): Inline[] => {
+      if (!part) return [];
+      if (at % 4 === 0) return [{ kind: "text", text: part }];
+      if (at % 4 === 1) return [{ kind: "link", text: part, href: parts[at + 1] }];
+      return at % 4 === 3 ? [{ kind: "link", text: part, href: `https://${part}` }] : [];
+    });
   });
 }
 
@@ -129,20 +134,26 @@ function inlines(written: Inline[], props: NoteViewProps): ReactNode[] {
         : <button key={index} type="button" className="note-link" onClick={follow(item.href)}>{item.text || "Picture on the web"}</button>);
       return;
     }
+    const within = (words: string) => (/\]\(|https?:\/\/|www\./i.test(words) ? inlines(parseInline(words), props) : words);
     switch (item.kind) {
       case "text": out.push(plain(item.text, index)); break;
       case "br": out.push(<br key={index} />); break;
-      case "strong": out.push(<strong key={index}>{item.text}</strong>); break;
-      case "strongEm": out.push(<strong key={index}><em>{item.text}</em></strong>); break;
-      case "em": out.push(<em key={index}>{item.text}</em>); break;
-      case "underline": out.push(<u key={index}>{item.text}</u>); break;
-      case "strike": out.push(<s key={index}>{item.text}</s>); break;
+      case "strong": out.push(<strong key={index}>{within(item.text)}</strong>); break;
+      case "strongEm": out.push(<strong key={index}><em>{within(item.text)}</em></strong>); break;
+      case "em": out.push(<em key={index}>{within(item.text)}</em>); break;
+      case "underline": out.push(<u key={index}>{within(item.text)}</u>); break;
+      case "strike": out.push(<s key={index}>{within(item.text)}</s>); break;
       case "spoiler": out.push(<Spoiler key={index} text={item.text} />); break;
       case "code": out.push(<code key={index}>{item.text}</code>); break;
       case "link": out.push(<button key={index} type="button" className="note-link" onClick={follow(item.href)}>{item.text}</button>); break;
     }
   });
   return out;
+}
+
+/** One line of words with its links, for what is no note: a row of a to-do list, the words in a shape. */
+export function Line(props: Pick<NoteViewProps, "text" | "path" | "onLink" | "loadPicture">) {
+  return <>{inlines(parseInline(props.text), props)}</>;
 }
 
 export function NoteView(props: NoteViewProps) {

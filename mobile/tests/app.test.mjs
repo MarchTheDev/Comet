@@ -1026,6 +1026,14 @@ console.log('\na phone: embeds, and what @ can link to');
   await act(async () => { links[0].dispatchEvent(new app.window.MouseEvent('click', { bubbles: true })); });
   await app.tap('Open in browser');
   check('a tapped link can be opened in the browser', opened.join() === 'https://example.org/a');
+  await device.write('Notes', 'Lists.edgeless', JSON.stringify({ format: 'comet-whiteboard', version: 1, items: [
+    { id: 't', type: 'todo', x: 40, y: 40, done: false, color: '#78b5cf', image: '', text: 'Read [Site](https://site.link)' },
+    { id: 'b', type: 'text', x: 40, y: 240, done: false, color: '#78b5cf', image: '', text: '**[Bold](https://site.link/b)** and www.example.org.' }], connections: [] }));
+  await act(async () => { document.dispatchEvent(new app.window.Event('visibilitychange')); });
+  await app.into('Notes');
+  await app.line('Lists');
+  await app.settle(120);
+  check('links are links in to-do rows and inside bold words too', app.all('.card-on-board .note-link').map((link) => link.textContent).join() === 'Site,Bold,www.example.org');
   await app.close();
 }
 

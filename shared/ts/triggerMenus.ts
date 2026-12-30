@@ -722,9 +722,10 @@ class TriggerPopup {
       dom.setAttribute("role", "listbox");
       dom.setAttribute("aria-label", active.kind === "slash" ? "Insert a block" : "Insert a link, mention or date");
       dom.addEventListener("mousedown", (event) => {
+        // The words keep the focus whatever is pressed here: losing it closes the menu.
+        event.preventDefault();
         const button = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-index]") : null;
         if (!button) return;
-        event.preventDefault();
         const state = triggerState(this.view.state);
         const current = state?.active;
         const index = Number(button.dataset.index);
@@ -751,12 +752,12 @@ class TriggerPopup {
       this.keysPoint = { ...this.lastMouse };
       this.mouseTravelled = false;
     }
-    const signature = `${active.kind}:${active.from}:${active.query}:${active.index}:${active.form}:${active.items.map((i) => i.id).join(",")}`;
+    const signature = `${active.kind}:${active.from}:${active.query}:${active.form}:${active.items.map((i) => i.id).join(",")}`;
     this.dom.classList.toggle("is-slash", active.kind === "slash");
     if (signature !== this.signature) {
       this.signature = signature;
       this.render(active);
-    }
+    } else this.highlight(active);
     this.place(active);
   }
 
@@ -838,9 +839,19 @@ class TriggerPopup {
       }
       dom.appendChild(button);
     });
-    // Guarded: a list that is not laid out (a document without a screen) has
-    // nothing to scroll.
-    dom.querySelector<HTMLElement>(".comet-trigger-item.is-active")?.scrollIntoView?.({ block: "nearest" });
+    this.highlight(active);
+  }
+
+  /** Only the highlight moves: drawing the rows again would take them from under the pointer. */
+  private highlight(active: ActiveTrigger) {
+    if (this.flyout && this.flyoutIndex !== active.index) this.closeFlyout();
+    this.dom?.querySelectorAll<HTMLElement>("[data-index]").forEach((row) => {
+      const on = Number(row.dataset.index) === active.index;
+      row.classList.toggle("is-active", on);
+      row.setAttribute("aria-selected", String(on));
+      // Guarded: a list that is not laid out (a document without a screen) has nothing to scroll.
+      if (on && active.indexSource !== "hover") row.scrollIntoView?.({ block: "nearest" });
+    });
   }
 
   /**
@@ -1017,7 +1028,9 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
             // A menu opened by a button stays while the caret stays with it.
             const kept = prev.opened ? openedAt(newState, prev.opened) : null;
             const opened = kept ? prev.opened : null;
-            const active = kept ?? find(newState);
+            let active = kept ?? find(newState);
+            // Only writing opens a menu. Text that arrives from another device, or a caret put beside a sign, doesn't.
+            if (active && !kept && active.from !== prev.active?.from && active.from !== prev.dismissedFrom && (!tr.docChanged || tr.getMeta("preventUpdate"))) active = null;
             // The form that was chosen stays while the word is typed.
             if (active?.form && prev.active?.form && prev.active.from === active.from) active.form = meta?.form ?? prev.active.form;
             if (prev.dismissedFrom !== null) {

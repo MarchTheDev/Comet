@@ -16,6 +16,7 @@
 .comet-callout-arrow { width: 1.8em; margin-right: -.3em; }
 .comet-callout-arrow[hidden] { display: none; }
 .comet-callout-arrow svg { width: 1.15em; height: 1.15em; transition: transform .15s; }
+.comet-callout .comet-callout-content > .comet-callout-unwritten { display: none; }
 .comet-callout-icon:hover, .comet-callout-arrow:hover { background: color-mix(in srgb, var(--callout) 20%, transparent); }
 [contenteditable="false"] .comet-callout-icon { background: none; cursor: default; }
 .comet-callout[data-fold="-"] > .comet-callout-arrow svg { transform: rotate(-90deg); }
@@ -23,9 +24,16 @@
 
 .comet-callout-heading[data-callout] { padding: .3em .55em; border: 1px solid transparent; border-radius: var(--radius, 8px); background: var(--callout-fill); color: var(--callout-ink) !important; /* over the themes' own heading colours */ }
 .comet-callout-heading::before { margin-right: .4em; vertical-align: -.17em; }
+/* An empty line is a line break, which would push the name under the icon. */
+.comet-callout-heading:has(> br:only-child) { display: flex; }
+.comet-callout-heading:has(> br:only-child)::before { flex: 0 0 auto; margin-top: .1em; }
 .comet-callout-heading:has(> br:only-child)::after { content: var(--callout-name, var(--callout-word)); }
 .comet-callout-word { padding: .1em .45em .1em .3em; border: 1px solid transparent; border-radius: var(--radius-s, 6px); background: var(--callout-fill); color: var(--callout-ink); font-weight: 600; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .comet-callout-word::before { width: 1em; height: 1em; margin-right: .25em; vertical-align: -.14em; }
+/* The caret beside a marked word: the browser would draw it in the word (wordCaret in calloutBlocks.ts). */
+.comet-word-caret { position: absolute; z-index: 1; width: 2px; background: var(--text); pointer-events: none; animation: comet-word-caret 1.06s steps(1) infinite; }
+.ProseMirror:not(.ProseMirror-focused) ~ .comet-word-caret { visibility: hidden; }
+@keyframes comet-word-caret { 50% { opacity: 0; } }
 [contenteditable="true"] :is(.comet-callout-heading, .comet-callout-word)::before { cursor: pointer; }
 
 [data-callout-look="line"] :is(.comet-callout, .comet-callout-heading[data-callout]) { border-left: 3px solid var(--callout); border-radius: 0; background: none; }
@@ -34,6 +42,7 @@
 /* Block, heading or in the text: above both lists of types. */
 .comet-callout-forms { display: grid; flex: 0 0 auto; grid-template-columns: repeat(3, 1fr); gap: 2px; margin: 6px 6px 2px; padding: 3px; border-radius: var(--radius, 8px); background: var(--panel-soft); }
 .comet-trigger-menu .comet-callout-forms { position: sticky; top: 0; z-index: 1; margin: 0 0 4px; }
+.comet-callout-forms ~ .comet-trigger-item { scroll-margin-top: 52px; }
 .comet-callout-menu .comet-callout-forms button, .comet-callout-forms button { display: block; min-height: 28px; padding: 0 4px; border: 0; border-radius: var(--radius-s, 6px); background: none; color: var(--text-secondary); font: inherit; font-size: 12px; text-align: center; white-space: nowrap; cursor: pointer; }
 .comet-callout-menu .comet-callout-forms button[aria-pressed="true"], .comet-callout-forms button[aria-pressed="true"] { background: var(--panel); color: var(--text); font-weight: 650; box-shadow: 0 1px 3px #0003; }
 @media (pointer: coarse) { .comet-callout-menu .comet-callout-forms button, .comet-callout-forms button { min-height: 38px; font-size: 14px; } }
@@ -51,4 +60,4 @@
 .comet-callout-more button[aria-checked]::after { content: ""; width: 12px; height: 6px; margin: -3px 3px 0 auto; border: 2px solid var(--accent-ink); border-width: 0 0 2px 2px; opacity: 0; transform: rotate(-45deg); }
 .comet-callout-more button[aria-checked="true"]::after { opacity: 1; }
 @media (pointer: coarse) { .comet-callout-menu { font-size: 15px; } .comet-callout-menu button { min-height: 44px; } }
-@media (prefers-reduced-motion: reduce) { .comet-callout-arrow svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .comet-callout-arrow svg { transition: none; } .comet-word-caret { animation: none; } }

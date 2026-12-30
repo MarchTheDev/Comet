@@ -8,9 +8,9 @@
  */
 import { Extension, InputRule, Mark, mergeAttributes, Node, type Editor, type JSONContent } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
-import { Fragment, type Node as ProseMirrorNode, type ResolvedPos } from "@tiptap/pm/model";
+import { Fragment, type Mark as Mark$, type Node as ProseMirrorNode, type ResolvedPos } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
-import type { EditorView } from "@tiptap/pm/view";
+import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { calloutIcon, calloutName, calloutOf, calloutStudio, calloutTypes, calloutWord, cssText, styleCallouts } from "./callouts";
 import { isolateLines } from "./noteLines";
 import { closePopMenu, popMenu } from "./popMenu";
@@ -147,7 +147,7 @@ function backspace(state: EditorState): Transaction | null {
   const $from = caret(state), { tr } = state;
   if (!$from || $from.parentOffset) return null;
   // A heading gives up its callout first, then being a heading.
-  if ($from.parent.type.name === "heading" && $from.parent.attrs.callout) return tr.setNodeAttribute($from.before(), "callout", null);
+  if ($from.parent.type.name === "heading" && $from.parent.attrs.callout) return $from.parent.content.size ? tr.setNodeAttribute($from.before(), "callout", null) : tr.setBlockType($from.pos, $from.pos, state.schema.nodes.paragraph);
   if ($from.parent.type.name === "calloutTitle") return removeCallout(tr, $from.before(-1));
   if ($from.depth < 2 || $from.node(-1).type.name !== "callout" || $from.index(-1) !== 1 || $from.parent.attrs.indent || $from.parent.type.name === "heading" || $from.parent.type.spec.code) return null;
   // The title and the text under it never run together.
@@ -161,6 +161,85 @@ function remove(state: EditorState): Transaction | null {
   if (!$from || $from.parent.type.name !== "calloutTitle" || $from.parentOffset !== $from.parent.content.size) return null;
   const first = $from.node(-1).child(1);
   return first.isTextblock && !first.content.size && $from.node(-1).childCount > 2 ? tr.delete($from.after(), $from.after() + first.nodeSize) : tr;
+}
+
+// --- beside a marked word ---------------------------------------------------------------------------------------------------------------
+/*
+ * One place in the text is both the end of a marked word and the place behind
+ * it. Which of the two the caret is at is told by its marks: a caret that comes
+ * from elsewhere is beside the word, one that was writing in it stays in it.
+ */
+const wordMark = (node: ProseMirrorNode | null | undefined) => node?.marks.find((mark) => mark.type.name === "calloutWord");
+/** The word the caret touches, unless it is within one. */
+function wordEdge(state: EditorState): { mark: Mark$; end: boolean } | null {
+  const $at = caret(state), before = wordMark($at?.nodeBefore), after = wordMark($at?.nodeAfter);
+  if (before && after?.eq(before)) return null;
+  return before ? { mark: before, end: true } : after ? { mark: after, end: false } : null;
+}
+const inWord = (state: EditorState) => (state.storedMarks ?? state.selection.$from.marks()).some((mark) => mark.type.name === "calloutWord");
+function besideWord(state: EditorState, mark: Mark$, inside: boolean): Transaction {
+  const plain = mark.type.removeFromSet(state.storedMarks ?? state.selection.$from.marks());
+  return state.tr.setStoredMarks(inside ? mark.addToSet(plain) : plain);
+}
+/** Left or right at the end of a marked word goes into it or out of it, without passing a letter. */
+export function crossWordEdge(state: EditorState, way: "left" | "right"): Transaction | null {
+  const edge = wordEdge(state), inside = inWord(state);
+  return edge?.end && inside === (way === "right") ? besideWord(state, edge.mark, !inside) : null;
+}
+/** While a keyboard composes a word nothing may be set, or it starts over and its letters come twice: `on` says so, `inside` waits for the end. */
+interface Composing { on: boolean; inside: boolean | null }
+function settleWord(done: readonly Transaction[], before: EditorState, state: EditorState, composing: Composing): Transaction | null {
+  const changed = done.some((tr) => tr.docChanged);
+  if (!changed && !done.some((tr) => tr.selectionSet)) return null;
+  const $at = caret(state), edge = wordEdge(state), started = composing.inside ?? inWord(before);
+  composing.inside = null;
+  if (!$at) return null;
+  // With its last letter the word is gone, and what is typed next is plain.
+  if (!edge) return state.storedMarks && inWord(state) && !wordMark($at.nodeBefore) ? besideWord(state, state.storedMarks.find((mark) => mark.type.name === "calloutWord")!, false) : null;
+  if (state.storedMarks) return null;
+  const was = before.selection, back = $at.pos - was.head;
+  const inside = changed ? (was.empty ? started : !!wordMark(was.$from.nodeAfter)) || (was.empty && back < 0 && !!wordMark(was.$head.nodeBefore)) : edge.end && was.empty && back === 1 && inWord(before);
+  if (inWord(state) === inside) return null;
+  if (composing.on) { composing.inside = inside; return null; }
+  return besideWord(state, edge.mark, inside);
+}
+/** The mark at the caret, on the page. */
+const wordAt = (view: EditorView, end: boolean) => { const at = view.state.selection.from; return [...view.dom.querySelectorAll<HTMLElement>(".comet-callout-word")].find((word) => view.posAtDOM(word, end ? word.childNodes.length : 0) === at); };
+/**
+ * The browser draws both places as one, so the caret beside a word is drawn here.
+ * It lies over the note and not in it: anything put in the line while a phone's
+ * keyboard composes a word there makes the letters come twice.
+ */
+function wordCaret(view: EditorView): { update: () => void; destroy: () => void } {
+  const line = view.dom.ownerDocument.createElement("span"), Watch = view.dom.ownerDocument.defaultView?.ResizeObserver;
+  line.className = "comet-word-caret"; line.setAttribute("aria-hidden", "true");
+  const update = () => {
+    const edge = view.editable ? wordEdge(view.state) : null, page = view.dom.parentElement;
+    const word = edge && page && !inWord(view.state) && (edge.end || !view.state.selection.$from.nodeBefore) ? wordAt(view, edge.end) : undefined;
+    if (!word || !page) { if (line.parentNode) { line.remove(); view.dom.style.caretColor = ""; } return; }
+    const boxes = word.getClientRects(), box = boxes[edge!.end ? boxes.length - 1 : 0];
+    if (!box) return;
+    if (line.parentNode !== page) page.append(line);
+    line.style.cssText = "left:0;top:0;height:10px";
+    const own = line.getBoundingClientRect(), scale = own.height / 10 || 1;
+    line.style.cssText = `left:${((edge!.end ? box.right + 1 : box.left - 2) - own.left) / scale}px;top:${(box.top - own.top) / scale}px;height:${box.height / scale}px`;
+    // It starts to blink anew where it has moved to.
+    line.getAnimations?.().forEach((blink) => { blink.currentTime = 0; });
+    view.dom.style.caretColor = "transparent";
+  };
+  const watch = Watch ? new Watch(update) : null;
+  watch?.observe(view.dom); update();
+  return { update, destroy: () => { watch?.disconnect(); line.remove(); } };
+}
+/** A press on the last letter is in the word; one to its right is beside it. */
+function pressBesideWord(view: EditorView, event: MouseEvent): void {
+  view.dom.ownerDocument.defaultView?.setTimeout(() => {
+    const edge = view.isDestroyed || !view.editable ? null : wordEdge(view.state);
+    if (!edge?.end) return;
+    const box = wordAt(view, true)?.getClientRects();
+    const last = box?.[box.length - 1], inside = !!last && event.clientX >= last.left && event.clientX <= last.right && event.clientY >= last.top && event.clientY <= last.bottom;
+    if (inWord(view.state) !== inside) view.dispatch(besideWord(view.state, edge.mark, inside));
+  });
 }
 
 // --- its three forms -----------------------------------------------------------------------------------------------------------------
@@ -447,7 +526,8 @@ const CalloutKeys = Extension.create({
       editor.view.dispatch(tr.scrollIntoView());
       return true;
     };
-    return { Enter: run(enter), Backspace: run(backspace, true), "Mod-Backspace": run(backspace, true), "Shift-Backspace": run(backspace, true), Delete: run(remove) };
+    return { Enter: run(enter), Backspace: run(backspace, true), "Mod-Backspace": run(backspace, true), "Shift-Backspace": run(backspace, true), Delete: run(remove),
+      ArrowRight: run((state) => crossWordEdge(state, "right")), ArrowLeft: run((state) => crossWordEdge(state, "left")) };
   },
   addInputRules() {
     return [new InputRule({
@@ -467,20 +547,46 @@ const CalloutKeys = Extension.create({
     })];
   },
   addProseMirrorPlugins() {
+    const composing: Composing = { on: false, inside: null };
     return [new Plugin({
       key: new PluginKey("cometCallouts"),
-      view: (view) => { styleCallouts(view.dom.ownerDocument); return { destroy: () => closePopMenu() }; },
+      view: (view) => { styleCallouts(view.dom.ownerDocument); const beside = wordCaret(view); return { update: beside.update, destroy: () => { beside.destroy(); closePopMenu(); } }; },
       // The caret is never somewhere that can't be seen: a closed callout opens when it gets in.
-      appendTransaction: (_done, _before, state) => {
+      appendTransaction: (done, before, state) => {
         const $head = state.selection.empty ? state.selection.$head : null;
         let tr: Transaction | null = null;
         for (let depth = $head?.depth ?? 0; depth > 0; depth -= 1) {
           const node = $head!.node(depth);
           if (node.type.name === "callout" && node.attrs.fold === "-" && $head!.index(depth)) tr = (tr ?? state.tr).setNodeAttribute($head!.before(depth), "fold", "+").setMeta("addToHistory", false);
         }
-        return tr;
+        return tr ?? settleWord(done, before, state, composing);
       },
-      props: { handleDOMEvents: { mousedown: (view, event) => pressIcon(view, event) } },
+      props: {
+        handleDOMEvents: { mousedown: (view, event) => pressIcon(view, event), click: (view, event) => { pressBesideWord(view, event); return false; },
+          compositionstart: () => { composing.on = true; return false; },
+          compositionend: (view) => {
+            composing.on = false;
+            // ProseMirror takes the last letters in a moment later.
+            view.dom.ownerDocument.defaultView?.setTimeout(() => {
+              const { inside } = composing, edge = view.isDestroyed || composing.on ? null : wordEdge(view.state);
+              if (inside !== null && edge && inWord(view.state) !== inside) view.dispatch(besideWord(view.state, edge.mark, inside));
+              if (!composing.on) composing.inside = null;
+            }, 40);
+            return false;
+          } },
+        decorations: (state) => {
+          const { doc, selection: { head } } = state, found: Decoration[] = [];
+          // The line under a title takes no room until something is written there: Enter goes to it.
+          doc.descendants((node, pos) => {
+            if (node.type.name === "callout" && node.childCount === 2 && node.child(1).type.name === "paragraph" && !node.child(1).content.size) {
+              const under = pos + 1 + node.child(0).nodeSize;
+              if (head <= under || head >= pos + node.nodeSize) found.push(Decoration.node(under, under + 2, { class: "comet-callout-unwritten" }));
+            }
+            return !node.isTextblock;
+          });
+          return found.length ? DecorationSet.create(doc, found) : null;
+        },
+      },
     })];
   },
 });

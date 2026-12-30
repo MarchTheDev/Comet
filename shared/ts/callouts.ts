@@ -258,5 +258,5 @@ export function calloutIconList(search: string, name: string): string[] {
   if (search.trim()) return calloutIconsFor(search);
   return [...new Set([...calloutIconsFor(name).slice(0, 6), ...Object.keys(CALLOUT_ICONS)])];
 }
-/** How each form is written in the file. */
-export const calloutWays = (word: string) => ({ block: `> [!${word}] Title`, heading: `## [!${word}] Heading`, word: `[!${word}]{words}` });
+/** How each form is typed in a note. */
+export const calloutWays = (word: string) => ({ block: `[!${word}] Title`, heading: `## [!${word}] Heading`, word: `[!${word}]{words}` });

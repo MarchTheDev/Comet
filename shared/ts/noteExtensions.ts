@@ -1445,7 +1445,8 @@ const ghostKey = new PluginKey<DecorationSet>("cometGhostText");
 const GHOSTS: Record<string, string> = { taskItem: "To-do", listItem: "List", blockquote: "Quote" };
 
 function ghostTextFor(node: ProseMirrorNode, parent: ProseMirrorNode | null, index: number, written: boolean, blank: boolean): string | null {
-  if (node.type.name === "heading") return `Heading ${typeof node.attrs.level === "number" ? node.attrs.level : 1}`;
+  // A callout says its own name, where the ghost would draw over its icon.
+  if (node.type.name === "heading") return node.attrs.callout ? null : `Heading ${typeof node.attrs.level === "number" ? node.attrs.level : 1}`;
   if (node.type.name !== "paragraph") return null;
   if (parent?.type.name === "doc") return blank ? "Start writing…" : null;
   return written && !index ? GHOSTS[parent?.type.name ?? ""] ?? null : null;

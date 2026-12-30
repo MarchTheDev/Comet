@@ -129,7 +129,7 @@ console.log('\nthe three forms');
   check('Tab goes through them', [...document.querySelectorAll('.comet-callout-forms [aria-pressed=true]')].at(-1).textContent === 'In the text');
   key(editor, 'Enter');
   is('a word can start a line', saved(editor), '[!tip]{Tip}');
-  editor = open('[!tip]{mine}'); editor.commands.setTextSelection(5); key(editor, 'Enter'); editor.commands.insertContent('on');
+  editor = open('[!tip]{mine}'); editor.commands.setTextSelection(4); editor.commands.setTextSelection(5); key(editor, 'Enter'); editor.commands.insertContent('on');
   is('Enter at its end goes on behind it', saved(editor), '[!tip]{mine} on');
   editor = write('[!tip'); key(editor, 'Tab'); key(editor, 'Enter');
   is('a heading is made from the list too', saved(editor), '## [!tip]');
@@ -146,6 +146,32 @@ console.log('\nthe three forms');
   editor = open('one two'); select(editor, 'two'); editor.view.coordsAtPos = () => ({ left: 0, top: 0, bottom: 0, right: 0 }); openCalloutMenu(editor);
   [...document.querySelectorAll('.comet-callout-types button')].find((button) => button.textContent === 'Bug').click();
   is('selected words are marked', saved(editor), 'one [!bug]{two}');
+}
+
+console.log('\nbeside a marked word');
+{
+  const type = (editor, text) => editor.view.dispatch(editor.state.tr.insertText(text));
+  let editor = open('a [!tip]{mine}'); editor.commands.setTextSelection(4); editor.commands.setTextSelection(7); type(editor, 'x');
+  is('a caret put at its end writes beside it', saved(editor), 'a [!tip]{mine}x');
+  editor = open('a [!tip]{mine}'); editor.commands.setTextSelection(6); editor.commands.setTextSelection(7); type(editor, 'x');
+  is('one that walked there writes in it', saved(editor), 'a [!tip]{minex}');
+  key(editor, 'ArrowRight'); type(editor, ' y');
+  is('and the right arrow leaves it', saved(editor), 'a [!tip]{minex} y');
+  editor.commands.setTextSelection(8); key(editor, 'ArrowLeft'); type(editor, 'z');
+  is('the left arrow goes back in', saved(editor), 'a [!tip]{minexz} y');
+  editor = write('a [!tip'); key(editor, 'Enter'); type(editor, 'h'); type(editor, 'ot');
+  is('a new one is written over its name', saved(editor), 'a [!tip]{hot}');
+  editor = open('a [!tip]{b}'); editor.commands.setTextSelection(3); editor.commands.setTextSelection(4);
+  editor.view.dispatch(editor.state.tr.delete(3, 4).ensureMarks(editor.state.selection.$from.marks())); type(editor, 'plain');
+  is('once it is deleted, what is typed is plain', saved(editor), 'a plain');
+  editor = open('## [!tip]'); editor.commands.setTextSelection(1); key(editor, 'Backspace');
+  check('an empty heading callout is a plain line after Backspace', caretIn(editor) === 'paragraph');
+  editor = open('> [!tip] Only a title'); editor.commands.setTextSelection(3);
+  check('no empty line under a title', !!editor.view.dom.querySelector('.comet-callout-unwritten'));
+  key(editor, 'Enter'); editor.commands.setTextSelection(editor.state.selection.head);
+  check('until Enter goes there', !editor.view.dom.querySelector('.comet-callout-unwritten'));
+  menu(); editor = open(''); editor.commands.setContent('[!', { contentType: 'markdown', emitUpdate: false }); editor.commands.focus('end');
+  check('text from another device opens no menu', !menu());
 }
 
 console.log('\nicons by name');

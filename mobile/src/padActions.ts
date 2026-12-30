@@ -7,6 +7,7 @@ import type { Editor } from "@tiptap/core";
 import { Fragment, type Node as DocNode, type ResolvedPos } from "@tiptap/pm/model";
 import { Selection, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
+import { crossWordEdge } from "../../shared/ts/calloutBlocks";
 import { indentSelection } from "../../shared/ts/noteIndent";
 
 export type Direction = "up" | "down" | "left" | "right";
@@ -22,6 +23,8 @@ export const directionOf = (x: number, y: number): Direction => (Math.abs(x) > M
  */
 export function step(view: EditorView, direction: Direction, end: "both" | "anchor" | "head" = "both"): void {
   if (!view.hasFocus()) view.focus();
+  const across = end === "both" && (direction === "left" || direction === "right") ? crossWordEdge(view.state, direction) : null;
+  if (across) { view.dispatch(across); return; }
   const { selection, doc } = view.state;
   const back = direction === "up" || direction === "left", line = direction === "up" || direction === "down";
   let anchor = selection.anchor, head = selection.head;

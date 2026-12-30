@@ -445,6 +445,9 @@ small { font-size: 13px; color: var(--text-secondary); }
 .form-actions .button { flex: 1 1 120px; }
 .form-actions.is-stack { flex-direction: column; }
 .form-actions.is-stack .button { flex: none; }
+.form-actions.is-stack .button { overflow-wrap: anywhere; }
+.is-alert .sheet-head h2 { overflow-wrap: anywhere; }
+.duplicate-all { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 4px; font-size: 14.5px; }
 
 .toast { position: absolute; left: 50%; bottom: calc(18px + var(--bottom) + 72px); transform: translateX(-50%); z-index: 30; width: max-content; max-width: min(92%, 480px); padding: 11px 18px; border-radius: 999px; background: var(--text); color: var(--canvas); font-size: 14px; box-shadow: 0 6px 20px #0004; }
 

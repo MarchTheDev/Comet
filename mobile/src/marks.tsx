@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { ItemMarks } from "../../shared/ts/organization";
 import type { Records } from "../../shared/ts/portable";
 import { useApp } from "./App";
+import { moveInto } from "./create";
 import type { Entry } from "./device";
 import { Icon, More as Art } from "./icons";
 import { treeRows } from "./graph";
@@ -150,7 +151,10 @@ export function MoveSheet({ workspace, entry, onClose, through = (change) => cha
   const app = useApp();
   const to = async (folder: string) => {
     onClose();
-    try { app.renamed(workspace, entry.path, await through(() => app.device.move(workspace, entry.path, folder))); } catch (error) { app.say(error instanceof Error ? error.message : "That couldn't be moved just now."); }
+    try {
+      const move = await moveInto(app, workspace, entry.path, folder, entry.dir);
+      if (move) app.renamed(workspace, entry.path, await through(move));
+    } catch (error) { app.say(error instanceof Error ? error.message : "That couldn't be moved just now."); }
   };
   // A folder can't go into itself, and where it is already is no place to move it to.
   return <FolderPicker workspace={workspace} title={`Move "${nameOf(entry.path)}"`} action="Move here" initial={parentOf(entry.path)}

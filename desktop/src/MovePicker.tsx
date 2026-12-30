@@ -42,7 +42,7 @@ export function MovePicker({ item, tree, vault, name, destination, onDestination
   const current = parentPath(item.path);
   return <div className="modal-backdrop" onMouseDown={onClose}><form className="modal move-modal" role="dialog" aria-modal="true" aria-labelledby="move-title" onSubmit={(event) => { event.preventDefault(); onMove(); }} onMouseDown={(event) => event.stopPropagation()}>
     <div className="modal-icon"><FolderOpen size={20} /></div><button className="modal-close icon-button" type="button" aria-label="Close move dialog" onClick={onClose}><X size={18} /></button>
-    <h2 id="move-title">Move “{item.name}”</h2><p>Choose a folder in {name}. Existing files won’t be overwritten.</p>
+    <h2 id="move-title">Move “{item.name}”</h2><p>Choose a folder in {name}. If the name is taken there, Comet asks what to do.</p>
     <FolderTreePicker item={item} tree={tree} vault={vault} name={name} destination={destination} onDestination={onDestination} showFiles />
     <div className="move-destination"><span>Moving to</span><strong title={displayWorkspacePath(destination, vault)}>{normalizePath(destination) === normalizePath(vault) ? name : displayWorkspacePath(destination, vault)}</strong></div><p className="move-warning">Links in other notes won’t be updated automatically.</p>
     <div className="modal-actions"><button className="secondary-button" type="button" onClick={onClose}>Cancel</button><button className="primary-button" type="submit" disabled={normalizePath(destination) === normalizePath(current)}>Move here</button></div>

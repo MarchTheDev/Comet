@@ -4,6 +4,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useApp } from "./App";
+import { moveInto } from "./create";
 import { readKept } from "./feedReader";
 import { treeRows } from "./graph";
 import { Icon, More as Art } from "./icons";
@@ -127,8 +128,12 @@ export function Sidebar() {
       const folder = where === "into" ? target : parentOf(target);
       let to = path;
       if (folder !== parentOf(path)) {
-        // What is being typed is written first, or it would go to the old place.
-        try { await app.saveAll(); to = await app.device.move(workspace, path, folder); } catch (error) { app.say(error instanceof Error ? error.message : "That couldn't be moved just now."); return; }
+        // What is being typed is written first (moveInto sees to it), or it would go to the old place.
+        try {
+          const move = await moveInto(app, workspace, path, folder, !!known.get(path)?.dir);
+          if (!move) return;
+          to = await move();
+        } catch (error) { app.say(error instanceof Error ? error.message : "That couldn't be moved just now."); return; }
         app.renamed(workspace, path, to);
         if (folder) setOpen((before) => new Set(before).add(folder));
       }

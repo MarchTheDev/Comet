@@ -151,7 +151,7 @@ export function WritingBar({ editor, path, editLink, onDone }: { editor: Editor;
     // A film, music or a PDF stands in the note as a picture does; any other file is linked to. What is shown is kept with the files of notes, which no list shows; what is linked to is kept beside the note.
     file: (file) => {
       const shown = isMedia(file.name);
-      void bringIn(app, [file], shown ? newNoteFileFolder() : parentOf(path ?? "")).then(([place]) => {
+      void bringIn(app, [file], shown ? newNoteFileFolder() : parentOf(path ?? ""), path).then(([place]) => {
         if (!place || editor.isDestroyed) return;
         const name = nameOf(place), address = noteRelativeHref(path ?? "", place);
         if (shown) under().insertContent([{ type: "image", attrs: { src: address, alt: titleOf(place).replace(/[[\]|]/g, " ") } }, { type: "paragraph" }]).run();

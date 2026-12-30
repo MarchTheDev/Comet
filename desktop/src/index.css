@@ -4053,6 +4053,14 @@ button.whiteboard-file-head { touch-action: none; }
 .rss-feed-row[data-arranging="source"], .whiteboard-link-entry[data-arranging="source"] { border-radius: var(--radius); }
 
 /* A folder path shown in a dialog. */
+.duplicate-dialog h2 { overflow-wrap: anywhere; }
+.duplicate-choices { display: grid; gap: 8px; }
+.duplicate-choices button { display: grid; gap: 4px; padding: 12px 16px; text-align: left; color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.duplicate-choices button:hover, .duplicate-choices button:focus-visible { border-color: var(--accent); background: var(--accent-soft); outline: 0; }
+.duplicate-choices strong { font-size: calc(12.5px * var(--interface-text-scale, 1)); }
+.duplicate-choices small { overflow-wrap: anywhere; color: var(--text-muted); font-size: calc(11.5px * var(--interface-text-scale, 1)); }
+.duplicate-all { display: flex; align-items: center; gap: 8px; margin-top: 16px; color: var(--text-secondary); font-size: calc(12px * var(--interface-text-scale, 1)); cursor: pointer; }
+.modal .duplicate-all input { padding: 0; }
 .modal-path { padding: 8px 10px; overflow-wrap: anywhere; color: var(--text-secondary); border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-soft); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: calc(11.5px * var(--interface-text-scale, 1)); }
 .whiteboard-file-tile strong, .whiteboard-file-tile small { flex: none; }
 .whiteboard-file-body.is-missing .whiteboard-file-tile { gap: 5px; color: var(--text-muted); }

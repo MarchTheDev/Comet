@@ -59,6 +59,8 @@ import { useAutosizeTextarea } from "./utils/useAutosizeTextarea";
 import { deleteShortcutPaths } from "./utils/deleteShortcut";
 import { BrainExplore, TreeExplore } from "./ExploreViews";
 import { SettingsPage, type SettingsSection } from "./SettingsPage";
+import { settleDuplicates, type Coming, type DuplicateAnswer, type DuplicatePlace, type DuplicateQuestion } from "../../shared/ts/duplicates";
+import { DuplicateDialog, type DuplicateAsked } from "./DuplicateDialog";
 import { conflictCopyPath, sameSyncPath, timeZoneMinutes, touchedBy } from "../../shared/ts/lanSync";
 import { FilesViewSwitch, viewEntries, WorkspacePanel, workspacePlacement as placementInList, type FilesView, type ListView, type WorkspaceDropIndicator, type WorkspaceLayout } from "./WorkspacePanel";
 import { FileIcon } from "./FileIcon";
@@ -104,7 +106,6 @@ import { clearSession, readOpenTabs, readSampleSelection, readSession, saveOpenT
 import {
   buildTree,
   fileName,
-  freeFilePath,
   freePath,
   isMarkdown,
   isPathInside,
@@ -137,6 +138,7 @@ import {
 
 type ViewMode = "write" | "source" | "read";
 type WorkspaceView = "note" | "file" | "todo" | "whiteboard" | "mindmap" | "all" | "folders" | "folder" | "favorites" | "tree" | "brain" | "calendar" | "subscriptions" | "rss" | "tools" | "trash" | "settings";
+const FILE_VIEWS: readonly WorkspaceView[] = ["note", "file", "todo", "whiteboard", "mindmap"];
 type NavigationPoint = { vault: string; view: WorkspaceView; path: string; tool?: ToolId | null };
 type NavigationHistory = { items: NavigationPoint[]; index: number };
 /** A tab is a place and the way back from it. The one on screen keeps its history in `history`; here is what the others left. */
@@ -145,6 +147,8 @@ type CaptureType = "text" | "link" | "image" | "file";
 type CreateDialog = { kind: "note" | "folder" | "todo" | "whiteboard" | "mindmap"; folder: string };
 type PathCreateDialog = Extract<PathPlan, { kind: "create" }> & { vault: string };
 type DropIndicator = { path: string; position: "before" | "after" | "into"; surface: "sidebar" | "workspace" | "map"; source?: string };
+/** Something that is moved: where from, where to, and once a file made room for it, what that one is in the trash. */
+type MovedItem = { from: string; folder: string; place: DuplicatePlace; trashed?: string };
 type ContextMenu = { x: number; y: number; node?: TreeNode; folder: string };
 
 /** The files that are made with a name: what they are called, and their ending. */
@@ -317,6 +321,24 @@ function App() {
     activeUploads.current = Math.max(0, activeUploads.current - 1);
     updateUpload(id, { completed, errors, phase: errors.length ? "failed" : "done", current: "" });
   }, [updateUpload]);
+  const [duplicate, setDuplicate] = useState<DuplicateAsked | null>(null);
+  /** One question at a time, also when files are added in two places at once. */
+  const duplicateTurn = useRef<Promise<unknown>>(Promise.resolve());
+  /** Where each of `coming` goes in a folder that may have its name already: the person is asked. */
+  const settleIn = useCallback(async (vault: string, folder: string, coming: readonly Coming[], from?: string[]) => {
+    const entries = await listVault(vault), inside = (place: string) => entries.filter((entry) => normalizePath(parentPath(entry.path)) === normalizePath(place)).map((entry) => ({ name: entry.name, dir: entry.kind === "folder" }));
+    const ask = (question: DuplicateQuestion) => {
+      const asked = duplicateTurn.current.then(() => new Promise<DuplicateAnswer>((resolve) => setDuplicate({
+        ...question, moving: from !== undefined, folder: normalizePath(folder) === normalizePath(vault) ? "This workspace" : fileName(folder),
+        answer: (answer) => { setDuplicate(null); resolve(answer); },
+      })));
+      duplicateTurn.current = asked;
+      return asked;
+    };
+    return settleDuplicates(inside(folder), coming, ask, (from ?? []).flatMap(inside).map((item) => item.name));
+  }, []);
+  /** Puts the file at `path` in the trash while `put` brings another to its place, and says it. If that fails the old one comes back. Gives its id in the trash. */
+  const replaceEntryRef = useRef<(vault: string, path: string, put: () => Promise<string>, moved?: string) => Promise<string>>(async () => "");
   const [desktopInfoOpen, setDesktopInfoOpen] = useState(false);
   const [contextMenu, setContextMenu] = useState<ContextMenu | null>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
@@ -1704,16 +1726,17 @@ function App() {
     setDialogBusy(false); setDialogError(""); setBulkDelete(selected);
   };
   /** What is open, selected or listed as open stops being so once it is in the trash. */
-  const leaveRemoved = (vault: string, removed: readonly string[]) => {
+  const leaveRemoved = (vault: string, removed: readonly string[], comesBack = false) => {
     const isRemoved = (path: string) => removed.some((place) => isPathInside(path, place));
     const remaining = new Set([...selectionRef.current].filter((path) => !isRemoved(path)));
     selectionRef.current = remaining; setSelection(remaining);
     setExpanded((previous) => new Set([...previous].filter((path) => !isRemoved(path))));
     if (selectedRef.current && isRemoved(surfaceNotePath(vault, selectedRef.current) ?? selectedRef.current)) {
       selectedRef.current = ""; contentRef.current = ""; setSelectedPath(""); setContent(""); setMediaUrl("");
-      setWorkspaceView("all"); loadMarkdownNote(editorRef.current, "");
+      if (!comesBack || FILE_VIEWS.includes(workspaceViewRef.current)) setWorkspaceView("all");
+      loadMarkdownNote(editorRef.current, "");
       if (isSamplePath(vault)) saveSampleSelection(""); else persistSession(vault, "");
-      recordNavigation("all");
+      if (!comesBack) recordNavigation("all");
     }
     if (folderPath && isRemoved(folderPath)) {
       setFolderPath("");
@@ -1747,6 +1770,27 @@ function App() {
     }
     await refresh(vault);
     return places;
+  };
+  replaceEntryRef.current = async (vault, path, put, moved) => {
+    await flushAll();
+    const open = (surfaceNotePath(vault, selectedRef.current) ?? selectedRef.current) === path && FILE_VIEWS.includes(workspaceViewRef.current), beside = sideRef.current === path;
+    const id = await moveToTrash(vault, path, metaRef.current);
+    // Closed meanwhile: what is typed in the old file must not end up in the new one.
+    if (vaultRef.current === vault) { leaveRemoved(vault, [path], true); if (beside) setSide(""); }
+    let now = path;
+    try { now = await put(); }
+    catch (error) {
+      const item = (await listTrash(vault)).find((trashed) => trashed.id === id);
+      if (item) await restoreFromTrash(vault, item);
+      throw error;
+    } finally {
+      if (vaultRef.current === vault && open && await selectNote(now, false) && !isSamplePath(vault)) {
+        // The same address as before: without this the window would show the old picture it still remembers.
+        setMediaUrl((url) => url && `${url}?v=${Date.now()}`);
+      }
+      if (vaultRef.current === vault && beside && selectedRef.current !== moved) setSide(now);
+    }
+    return id;
   };
   const confirmBulkDelete = async () => {
     if (!bulkDelete || dialogBusy) return;
@@ -2240,16 +2284,42 @@ function App() {
     return updateItem(current, path, { tags: tags.includes(id) ? tags.filter((tag) => tag !== id) : [...tags, id] });
   });
 
-  const moveItem = useCallback(async (source: string, folder: string, reportError?: (message: string) => void, recordUndo = true) => {
+  /** Moves it to the place that was settled for it, which can mean another name, or another file making room. */
+  const moveToPlace = async (vault: string, move: MovedItem): Promise<string> => {
+    const { from, folder, place } = move;
+    const put = async () => {
+      if (place.name === fileName(from)) return moveEntry(vault, from, folder);
+      const named = joinPath(parentPath(from), place.name);
+      await renameEntry(vault, from, named);
+      try { return await moveEntry(vault, named, folder); }
+      catch (error) { await renameEntry(vault, named, from).catch(() => undefined); throw error; }
+    };
+    let to = "";
+    if (place.replaces) move.trashed = await replaceEntryRef.current(vault, joinPath(folder, place.replaces), async () => (to = await put()), from);
+    else to = await put();
+    return to;
+  };
+  const moveBack = async (vault: string, to: string, { from, trashed }: MovedItem): Promise<string> => {
+    const moved = await moveEntry(vault, to, parentPath(from) || vault);
+    if (moved !== from) await renameEntry(vault, moved, from);
+    const item = trashed && (await listTrash(vault)).find((old) => old.id === trashed);
+    if (item) await restoreFromTrash(vault, item);
+    return from;
+  };
+  const moveItem = useCallback(async (source: string, folder: string, reportError?: (message: string) => void, recordUndo = true, settled?: MovedItem) => {
     if (!isPathInside(source, vaultRef.current) || !isPathInside(folder, vaultRef.current)) return null;
     const request = ++loadRequest.current;
     const vault = vaultRef.current;
-    const originalParent = parentPath(source) || vault;
     const prevMeta = metaRef.current;
     try {
       await flushAll();
       if (request !== loadRequest.current || vaultRef.current !== vault) return null;
-      const next = await moveEntry(vault, source, folder);
+      const place = settled?.place ?? (normalizePath(parentPath(source)) === normalizePath(folder) ? { name: fileName(source), replaces: null }
+        : await (await settleIn(vault, folder, [{ name: fileName(source), dir: entriesRef.current.some((entry) => entry.path === source && entry.kind === "folder") }], [parentPath(source)]))(0));
+      if (!place) { setMoveDialog(null); return null; }
+      if (vaultRef.current !== vault) return null;
+      const move: MovedItem = settled ?? { from: source, folder, place };
+      const next = await moveToPlace(vault, move);
       if (vaultRef.current !== vault) {
         const updated = renameMeta(metaCache.current[vault] ?? readWorkspaceMeta(vault), source, next);
         metaCache.current[vault] = updated;
@@ -2258,7 +2328,8 @@ function App() {
       }
       skipMetaUndoRef.current += 1;
       try {
-        commitMeta((current) => renameMeta(current, source, next));
+        // The tags of the file that made room are not those of the one that came.
+        commitMeta((current) => renameMeta(place.replaces ? removeMeta(current, next) : current, source, next));
       } finally {
         skipMetaUndoRef.current -= 1;
       }
@@ -2268,13 +2339,13 @@ function App() {
           undo: async () => {
             if (vaultRef.current !== vault) return;
             await flushAll();
-            const restored = await moveEntry(vault, next, originalParent);
+            const restored = await moveBack(vault, next, move);
             await remapOpenPaths(next, restored, prevMeta);
           },
           redo: async () => {
             if (vaultRef.current !== vault) return;
             await flushAll();
-            const movedAgain = await moveEntry(vault, source, folder);
+            const movedAgain = await moveToPlace(vault, move);
             await remapOpenPaths(source, movedAgain, afterMeta);
           },
         });
@@ -2300,19 +2371,27 @@ function App() {
       setNotice(`Moved to ${folder === vaultRef.current ? "workspace" : fileName(folder)}. Links in other notes are unchanged.`);
       return next;
     } catch (error) { const message = errorMessage(error); if (reportError) reportError(message); else setNotice(`Couldn't move: ${message}`); return null; }
-  }, [commitMeta, flushAll, persistSession, recordAppAction, refresh, remapNavigation, remapOpenPaths, selectNote]);
+  }, [commitMeta, flushAll, persistSession, recordAppAction, refresh, remapNavigation, remapOpenPaths, selectNote, settleIn]);
 
   const importPaths = useCallback(async (paths: string[], folder: string) => {
     const vault = vaultRef.current;
     if (!paths.length || !isPathInside(folder, vault)) return;
-    const id = beginUpload(paths.length); if (!id) return; let imported = 0;
+    const id = beginUpload(paths.length); if (!id) return; let imported = 0, skipped = 0;
     const errors: string[] = [];
     try {
       await flushAll();
-      for (const path of paths) {
+      const settle = await settleIn(vault, folder, paths.map((path) => ({ name: fileName(path), keep: normalizePath(parentPath(path)) === normalizePath(folder) })));
+      for (const [index, path] of paths.entries()) {
         if (vaultRef.current !== vault) { errors.push("The workspace changed; remaining files were left in place."); break; }
         updateUpload(id, { current: fileName(path), phase: "copying", loaded: undefined, bytes: undefined });
-        try { await importFile(vault, path, folder); imported++; updateUpload(id, { completed: imported }); }
+        try {
+          const place = await settle(index);
+          if (!place) { skipped++; updateUpload(id, { total: paths.length - skipped }); continue; }
+          if (vaultRef.current !== vault) throw new Error("The workspace changed; the file was not added.");
+          const put = async () => { await importFile(vault, path, folder, place.name); return joinPath(folder, place.name); };
+          if (place.replaces) await replaceEntryRef.current(vault, joinPath(folder, place.replaces), put); else await put();
+          imported++; updateUpload(id, { completed: imported });
+        }
         catch (error) { errors.push(`${fileName(path)}: ${errorMessage(error)}`); }
       }
       if (vaultRef.current === vault) {
@@ -2321,14 +2400,15 @@ function App() {
       }
     } catch (error) { errors.push(`Couldn't import: ${errorMessage(error)}`); }
     finishUpload(id, imported, errors);
-  }, [flushAll, refresh, beginUpload, updateUpload, finishUpload]);
+    if (skipped === paths.length) setUploads((previous) => previous.filter((item) => item.id !== id));
+  }, [flushAll, refresh, beginUpload, updateUpload, finishUpload, settleIn]);
 
   const noteFileFolder = (vault: string) => newNoteFileFolder().split("/").reduce(joinPath, vault);
-  /** `forNote`: a name that is taken gets a number, the workspace stays folded as it is, and without a folder each file goes to where the files of notes are kept. Gives the paths the files got. */
+  /** `forNote`: the workspace stays folded as it is, and without a folder each file goes to where the files of notes are kept. Gives the paths the files got. */
   const importBrowserFiles = async (files: File[], into: string | null, forNote = false): Promise<string[]> => {
     const vault = vaultRef.current, saved: string[] = [];
     if (!files.length || (into && !isPathInside(into, vault))) return saved;
-    const id = beginUpload(files.length); if (!id) return saved; let imported = 0;
+    const id = beginUpload(files.length); if (!id) return saved; let imported = 0, skipped = 0;
     const errors: string[] = [];
     const readFile = (file: File, asDataUrl: boolean): Promise<ArrayBuffer | string> => new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -2340,7 +2420,9 @@ function App() {
     });
     try {
       await flushAll();
-      for (const file of files) {
+      const note = forNote ? surfaceNotePath(vault, selectedRef.current) ?? selectedRef.current : "";
+      const settle = into ? await settleIn(vault, into, files.map((file) => ({ name: file.name.trim(), keep: note === joinPath(into, file.name.trim()) }))) : null;
+      for (const [index, file] of files.entries()) {
         if (vaultRef.current !== vault) { errors.push("The workspace changed; remaining files were left in place."); break; }
         updateUpload(id, { current: file.name, phase: "reading", loaded: undefined, bytes: undefined });
         const folder = into ?? noteFileFolder(vault);
@@ -2367,8 +2449,11 @@ function App() {
           }
           const checked = validEntryName(file.name, "file");
           if (checked.error) throw new Error(checked.error);
-          const path = forNote ? into ? freeFilePath(folder, checked.name, await listVault(vault)) : joinPath(folder, checked.name) : joinPath(folder, checked.name);
-          if (isSamplePath(vault)) {
+          const place: DuplicatePlace | null = settle ? await settle(index) : { name: checked.name, replaces: null };
+          if (!place) { skipped++; updateUpload(id, { total: files.length - skipped }); continue; }
+          if (vaultRef.current !== vault) throw new Error("The workspace changed; the file was not added.");
+          const path = joinPath(folder, place.name);
+          const put = async () => { if (isSamplePath(vault)) {
             const text = isTextFile(file.name) || isPageFile(file.name);
             ensureSampleStorageCapacity(file.size, text, localStorage);
             const result = await readFile(file, !text);
@@ -2386,7 +2471,8 @@ function App() {
             sampleVault.createNote(path, value);
           } else {
             await streamDroppedFile(file, vault, path, invoke, (loaded, bytes) => updateUpload(id, { phase: "copying", loaded, bytes }), () => vaultRef.current === vault);
-          }
+          } return path; };
+          if (place.replaces) await replaceEntryRef.current(vault, joinPath(folder, place.replaces), put); else await put();
           saved.push(path); imported++; updateUpload(id, { completed: imported });
         } catch (error) { errors.push(`${file.name}: ${errorMessage(error)}`); }
       }
@@ -2397,7 +2483,7 @@ function App() {
     } catch (error) { errors.push(`Couldn't import: ${errorMessage(error)}`); }
     finishUpload(id, imported, errors);
     // In the note the file itself shows that it is there.
-    if (forNote && !errors.length) setUploads((previous) => previous.filter((item) => item.id !== id));
+    if ((forNote && !errors.length) || skipped === files.length) setUploads((previous) => previous.filter((item) => item.id !== id));
     return vaultRef.current === vault ? saved : [];
   };
 
@@ -2468,15 +2554,21 @@ function App() {
     const roots = selectionRoots(paths), vault = vaultRef.current;
     if (roots.some((path) => isPathInside(folder, path))) { setNotice("A folder cannot be moved into itself or its descendants."); return null; }
     const prevMeta = metaRef.current;
-    const movedPairs: Array<{ from: string; to: string; origParent: string }> = [];
+    const movedPairs: Array<{ to: string; move: MovedItem }> = [];
     let moved = 0; const destinations: string[] = [];
+    const known = (path: string) => entriesRef.current.find((entry) => entry.path === path);
+    const movers = roots.filter((path) => normalizePath(parentPath(path)) !== normalizePath(folder));
+    const settle = await settleIn(vault, folder, movers.map((path) => ({ name: fileName(path), dir: known(path)?.kind === "folder" })), [...new Set(movers.map(parentPath))]).catch(() => null);
+    if (!settle || vaultRef.current !== vault) { setNotice("Couldn't move: the workspace can't be read just now."); return null; }
     for (const path of roots) {
       if (normalizePath(parentPath(path)) === normalizePath(folder)) { destinations.push(path); continue; }
-      const origParent = parentPath(path) || vault;
+      const place = await settle(movers.indexOf(path));
+      if (!place) continue;
+      const move: MovedItem = { from: path, folder, place };
       let reason = "The workspace changed or the operation was interrupted.";
-      const destination = await moveItem(path, folder, (message) => { reason = message; }, false);
+      const destination = await moveItem(path, folder, (message) => { reason = message; }, false, move);
       if (!destination || vaultRef.current !== vault) { setNotice(`${moved} item${moved === 1 ? "" : "s"} moved. Couldn't move ${displayEntryName(fileName(path))}: ${reason} Remaining items were left in place.`); return null; }
-      movedPairs.push({ from: path, to: destination, origParent });
+      movedPairs.push({ to: destination, move });
       destinations.push(destination); moved++;
     }
     if (movedPairs.length > 0) {
@@ -2486,7 +2578,7 @@ function App() {
           if (vaultRef.current !== vault) return;
           await flushAll();
           for (const pair of [...movedPairs].reverse()) {
-            const restored = await moveEntry(vault, pair.to, pair.origParent);
+            const restored = await moveBack(vault, pair.to, pair.move);
             await remapOpenPaths(pair.to, restored);
           }
           applyMetaSnapshot(vault, prevMeta);
@@ -2495,8 +2587,8 @@ function App() {
           if (vaultRef.current !== vault) return;
           await flushAll();
           for (const pair of movedPairs) {
-            const movedAgain = await moveEntry(vault, pair.from, folder);
-            await remapOpenPaths(pair.from, movedAgain);
+            const movedAgain = await moveToPlace(vault, pair.move);
+            await remapOpenPaths(pair.move.from, movedAgain);
           }
           applyMetaSnapshot(vault, afterMeta);
         },
@@ -3536,6 +3628,7 @@ function App() {
       {searchOpen && <SearchDialog query={searchQuery} results={searchResults} searching={searching} entries={entries} recent={recentFiles()} commands={searchCommands()} onCreate={(kind, name) => { setSearchOpen(false); void createNow(workspaceDestination, kind, name); }} tags={metadata.tags} onQuery={setSearchQuery} onOpen={(entry) => { setSearchOpen(false); openEntry(entry); }} onClose={() => setSearchOpen(false)} />}
       {tagDialogOpen && <TagDialog metadata={metadata} target={tagTarget} onClose={() => setTagDialogOpen(false)} onCreate={createTag} onToggle={toggleTag} onDelete={deleteTag} onSearch={(name) => { setTagDialogOpen(false); setSearchQuery(`#${name}`); setSearchOpen(true); }} />}
       {moveDialog && <MovePicker item={moveDialog} tree={tree} vault={vaultPath} name={vaultName} destination={moveFolder} onDestination={setMoveFolder} onClose={() => setMoveDialog(null)} onMove={() => void moveItem(moveDialog.path, moveFolder)} />}
+      {duplicate && <DuplicateDialog key={duplicate.name} asked={duplicate} />}
       <input ref={uploadInputRef} type="file" multiple hidden onChange={(event) => { const files = [...(event.currentTarget.files ?? [])]; event.currentTarget.value = ""; void importBrowserFiles(files, uploadFolder); }} />
 
       {workspaceCustomize && <div className="modal-backdrop" onMouseDown={() => setWorkspaceCustomize(false)}>

@@ -8,12 +8,14 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { onCalloutStudio } from "../../shared/ts/callouts";
+import type { DuplicateAnswer } from "../../shared/ts/duplicates";
 import type { SyncStatus } from "../../shared/ts/lanSync";
 import { CalloutPage, CalloutsPage } from "./CalloutsPage";
 import { CalendarPage } from "./CalendarPage";
 import { create } from "./create";
 import { createData, type Data } from "./data";
 import type { Device } from "./device";
+import { DuplicateSheet, type DuplicateAsked } from "./DuplicateSheet";
 import { useDrawers, type Side } from "./drawers";
 import { BrainPage } from "./BrainPage";
 import { ArticlePage, ArticlesPage, FeedsPage } from "./FeedsPages";
@@ -87,6 +89,10 @@ export interface AppState {
   marksChanged(workspace: string): void;
   renamed(workspace: string, from: string, to: string): void;
   removed(workspace: string, path: string): void;
+  /** Another file is in this place now: a page that shows it reads it anew. */
+  replaced(workspace: string, path: string): void;
+  /** Ask what to do with a file whose name is taken where it goes. */
+  askDuplicate(question: DuplicateAsked): Promise<DuplicateAnswer>;
   say(message: string): void;
   /** Something that must be saved before a sync reads the files; returns how to take it back. */
   beforeSync(save: () => Promise<void>): () => void;
@@ -149,6 +155,10 @@ export function App({ device }: { device: Device }) {
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [filesVersion, setFilesVersion] = useState(0);
   const [marksVersion, setMarksVersion] = useState(0);
+  /** The questions about names that are taken, asked one after the other. */
+  const [duplicates, setDuplicates] = useState<Array<{ id: number; question: DuplicateAsked; answer: (answer: DuplicateAnswer) => void }>>([]);
+  /** Goes up when the file that is looked at was replaced by another: its page starts anew. */
+  const [anew, setAnew] = useState(0);
   const [lastSync, setLastSync] = useState({ workspace: "", paths: [] as string[], count: 0 });
   const [woken, setWoken] = useState(0);
   const [message, setMessage] = useState("");
@@ -339,6 +349,8 @@ export function App({ device }: { device: Device }) {
       leave((place) => goneWith(place, name, path));
       setFilesVersion((version) => version + 1); setMarksVersion((version) => version + 1);
     },
+    replaced: (name, path) => { const at = here(navRef.current); if (at.kind === "file" && at.workspace === name && at.path === path) setAnew((count) => count + 1); },
+    askDuplicate: (question) => new Promise((answer) => setDuplicates((waiting) => [...waiting, { id: (waiting[waiting.length - 1]?.id ?? 0) + 1, question, answer }])),
     say: setMessage,
     beforeSync: (save) => { savers.current.add(save); return () => { savers.current.delete(save); }; },
   }), [device, data, wide, nav, route, status, filesVersion, marksVersion, lastSync, woken, open, goTab, back, goUp, refreshStatus, shown, toggleSide, setPanel, saveAll, leave, goTo, changeMarks, settings, changeSettings, current, names, chooseWorkspace]);
@@ -399,7 +411,7 @@ export function App({ device }: { device: Device }) {
 
   const page = pageOf(route);
   // A page that shows a workspace's own things starts anew for another workspace.
-  const key = `${place.id}:${"workspace" in route ? "" : current}`;
+  const key = `${place.id}:${anew}:${"workspace" in route ? "" : current}`;
   const before = nav.at > 0, forward = nav.at < nav.trail.length - 1;
   const steps = (
     <>
@@ -456,6 +468,7 @@ export function App({ device }: { device: Device }) {
         ]} /> : null}
         {sheet === "new" ? <NewSheet onClose={() => setSheet(null)} /> : null}
         {sheet === "before" || sheet === "after" ? <ChoiceSheet title={sheet === "before" ? "Back to" : "Forward to"} onClose={() => setSheet(null)} choices={(sheet === "before" ? nav.trail.slice(0, nav.at).reverse() : nav.trail.slice(nav.at + 1)).slice(0, 12).map((step, index) => ({ label: routeTitle(step.route), icon: routeIcon(step.route), run: () => window.history.go(sheet === "before" ? -index - 1 : index + 1) }))} /> : null}
+        {duplicates[0] ? <DuplicateSheet key={duplicates[0].id} question={duplicates[0].question} answer={(answer) => { duplicates[0].answer(answer); setDuplicates((waiting) => waiting.slice(1)); }} /> : null}
         {message ? <Toast key={message} text={message} /> : null}
       </div>
     </Context.Provider>

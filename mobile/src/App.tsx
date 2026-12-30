@@ -7,7 +7,9 @@
  * person is (nav.ts) and listens to the device.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { onCalloutStudio } from "../../shared/ts/callouts";
 import type { SyncStatus } from "../../shared/ts/lanSync";
+import { CalloutPage, CalloutsPage } from "./CalloutsPage";
 import { CalendarPage } from "./CalendarPage";
 import { create } from "./create";
 import { createData, type Data } from "./data";
@@ -60,7 +62,7 @@ export interface AppState {
   /** Work in that workspace: its files are shown. */
   visit(name: string): void;
   /** The calendar or the feeds of a workspace, or the kept currencies, were changed here. */
-  dataChanged(workspace: string, kind: "calendar" | "feeds" | "currencies"): void;
+  dataChanged(workspace: string, kind: "calendar" | "feeds" | "currencies" | "callouts"): void;
   /** The files a sync last changed, so an open note can tell whether it is one of them. */
   lastSync: { workspace: string; paths: string[]; count: number };
   /** Goes up each time the app is looked at again after being put aside: what is open looks at its file once more. */
@@ -126,7 +128,7 @@ const isPlainFile = (route: Route) => route.kind === "file" && !partOf(route);
 /** What is seen at a place. */
 export function pageOf(route: Route): ReactNode {
   return route.kind === "home" ? <HomePage /> : route.kind === "workspaces" ? <WorkspacesPage /> : route.kind === "calendar" ? <CalendarPage /> : route.kind === "tools" ? <ToolsPage />
-    : route.kind === "sync" ? <SyncPage /> : route.kind === "settings" ? <SettingsPage /> : route.kind === "file" ? <FilePage workspace={route.workspace} path={route.path} /> : route.kind === "brain" ? <BrainPage workspace={route.workspace} />
+    : route.kind === "sync" ? <SyncPage /> : route.kind === "settings" ? <SettingsPage /> : route.kind === "callouts" ? <CalloutsPage /> : route.kind === "callout" ? <CalloutPage word={route.word} /> : route.kind === "file" ? <FilePage workspace={route.workspace} path={route.path} /> : route.kind === "brain" ? <BrainPage workspace={route.workspace} />
     : route.kind === "templates" ? <TemplatesPage /> : route.kind === "feeds" ? <FeedsPage /> : route.kind === "articles" ? <ArticlesPage feed={route.feed} /> : route.kind === "article" ? <ArticlePage id={route.id} /> : <ToolPage tool={route.tool} />;
 }
 
@@ -219,6 +221,8 @@ export function App({ device }: { device: Device }) {
   const closed = useRef<Route[]>([]);
   const shut = useCallback((index: number) => { const gone = navRef.current.tabs[index]; if (gone) closed.current = [...closed.current.slice(-19), gone.route]; stepForward(closeTab(navRef.current, index)); }, [stepForward]);
   const showDrawer = useCallback(() => { if (wideRef.current) stand("left", true); else setPanel("left"); }, [stand, setPanel]);
+  // The menu of a callout in a note leads to the page of its type.
+  useEffect(() => { onCalloutStudio((word) => open({ kind: "callout", word })); return () => onCalloutStudio(null); }, [open]);
   const goUp = useCallback(() => {
     const { trail, at } = navRef.current, to = backFrom(navRef.current);
     if (!to) return;
@@ -365,8 +369,8 @@ export function App({ device }: { device: Device }) {
   const last = useRef(0);
   const onScroll = (event: React.UIEvent<HTMLElement>) => {
     const element = event.target;
-    // The pages of a PDF inside a note scroll by themselves: the page around them has not moved.
-    if (!(element instanceof HTMLElement) || !element.classList.contains("scroll") || element.closest(".note-pdf")) return;
+    // The pages of a PDF inside a note scroll by themselves: the page around them has not moved. Nor is it the copy of a page that goes off.
+    if (!(element instanceof HTMLElement) || !element.classList.contains("scroll") || element.closest(".note-pdf, .is-leaving")) return;
     // Past its end a page springs back by itself: that is not a move up.
     const top = Math.max(0, Math.min(element.scrollTop, element.scrollHeight - element.clientHeight)), by = top - last.current;
     if (Math.abs(by) < 6) return;

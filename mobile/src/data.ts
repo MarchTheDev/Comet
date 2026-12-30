@@ -33,7 +33,7 @@ export function createData(device: Device, arrived: (workspace: string) => void,
   return {
     open: (workspace: string) => keeper.open(workspace),
     /** Something of this workspace was changed here: its marks, unless another kind is named. */
-    touched: (workspace: string, kind: "organization" | "calendar" | "feeds" | "currencies" = "organization") => keeper.touched(kind, workspace),
+    touched: (workspace: string, kind: "organization" | "calendar" | "feeds" | "currencies" | "callouts" = "organization") => keeper.touched(kind, workspace),
     /** A sync changed these files of a workspace (places inside it). */
     filesChanged: (workspace: string, paths: readonly string[]) => keeper.filesChanged(workspace, kindsOfPaths(paths, kinds)),
     flush: () => keeper.flush(),

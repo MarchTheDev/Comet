@@ -10,6 +10,7 @@ import {
 
 export function UpdatesSettings({
   version,
+  built,
   desktop,
   update,
   status,
@@ -22,6 +23,7 @@ export function UpdatesSettings({
   onPage,
 }: {
   version: string;
+  built?: number;
   desktop: boolean;
   update: UpdateInfo | null;
   status: string;
@@ -59,6 +61,7 @@ export function UpdatesSettings({
       <div className="setting-row update-setting-row">
         <span className="setting-copy">
           <strong>Comet {version}</strong>
+          {built ? <small>Built {new Date(built).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</small> : null}
           <small role="status">
             {status ||
               (update

@@ -994,4 +994,35 @@ console.log('\na phone: embeds, and what @ can link to');
   await app.close();
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+console.log('\na phone: making and changing callout types');
+{
+  const app = await start();
+  const { device } = app;
+  await device.write('Notes', 'Soup.md', '> [!recipe] Soup\n> Hot.\n\n[!recipe]{again}\n');
+  await act(async () => { document.dispatchEvent(new app.window.Event('visibilitychange')); });
+  await app.into('Notes'); await app.part('Settings'); await app.tap('Callouts', '.row-main'); await app.settle(60);
+  const kept = () => JSON.parse(app.window.localStorage.getItem('comet:callouts:v1') ?? '{}');
+  check('settings lead to the types, and a word of the notes without one is offered', app.title().join() === 'Callouts' && app.rows()[0] === '[!recipe]' && app.rows().includes('Tip'));
+  await app.tap('[!recipe]', '.row-main');
+  const field = (label) => app.all('.stage input').find((input) => input.getAttribute('aria-label') === label);
+  await app.type(field('Name'), 'Dish'); await app.type(field('Other words for it'), 'food, bug');
+  check('a word that another type has is told', app.text().includes('“bug” already means Bug') && !kept()['callout:recipe']);
+  await app.tap('Colour #d63b5c'); await app.tap('flag'); await app.submit();
+  check('a new type is kept under the word the notes have, and the list is back', app.title().join() === 'Callouts' && app.rows()[0] === 'Dish' && JSON.stringify(kept()) === '{"callout:recipe":{"name":"Dish","also":["food"],"color":"#d63b5c","icon":"flag"}}');
+  await app.send({ kind: 'flush', id: 1 }); await app.settle(60);
+  check('it goes along with the workspace, for the computers', JSON.parse(await device.read('Notes', '.comet/callouts.json')).records['callout:recipe'].value.name === 'Dish');
+  await app.tap('Dish', '.row-main'); await app.settle(60);
+  check('the notes that use it are listed', app.text().includes('Used in 1 note') && app.text().includes('2 times'));
+  await app.type(field('Name'), 'Dishes');
+  check('a change is kept at once', kept()['callout:recipe'].name === 'Dishes');
+  await app.tap('Delete type');
+  check('it can be deleted, and the note stays as it is', !kept()['callout:recipe'] && app.title().join() === 'Callouts' && app.rows()[0] === '[!recipe]' && (await device.read('Notes', 'Soup.md')).startsWith('> [!recipe] Soup'));
+  await app.line('Soup'); await app.edit();
+  await act(async () => { app.all('.comet-callout-icon')[0].click(); });
+  await act(async () => { [...document.querySelectorAll('.comet-callout-menu button')].at(-1).click(); }); await app.settle();
+  check('the menu of a callout leads to its type', app.title().join() === 'New callout type' && field('Name').value === 'Recipe');
+  await app.close();
+}
+
 globalThis.__cometFailures = (globalThis.__cometFailures ?? 0) + failures;

@@ -46,7 +46,7 @@ export function QuickSheet({ onClose, fresh = false }: { onClose: () => void; /*
       act("Home", Art.home(), () => app.open({ kind: "home" })), act("Calendar", Art.calendar(), () => app.open({ kind: "calendar" })), act("Feeds", Art.feeds(), () => app.open({ kind: "feeds" })),
       act("Templates", Art.template(), () => app.open({ kind: "templates" })), act("Tools", Art.tools(), () => app.open({ kind: "tools" })), act("Calculator", Art.calculator(), () => app.open({ kind: "tool", tool: "calculator" })), act("Unit converter", Art.ruler(), () => app.open({ kind: "tool", tool: "units" })), act("Currency exchange", Art.coins(), () => app.open({ kind: "tool", tool: "currency" })),
       act("Subscriptions", Art.card(), () => app.open({ kind: "tool", tool: "subscriptions" })), ...(workspace ? [act("Brain: the workspace as a map", Art.brain(), () => app.open({ kind: "brain", workspace }))] : []),
-      act("Workspaces", Icon.workspace(), () => app.open({ kind: "workspaces" })), act("Sync", Icon.sync(), () => app.open({ kind: "sync" })), act("Settings", Icon.settings(), () => app.open({ kind: "settings" })),
+      act("Workspaces", Icon.workspace(), () => app.open({ kind: "workspaces" })), act("Sync", Icon.sync(), () => app.open({ kind: "sync" })), act("Settings", Icon.settings(), () => app.open({ kind: "settings" })), act("Callouts", Art.callout(), () => app.open({ kind: "callouts" })),
       act(dark ? "Light theme" : "Dark theme", Art.eye(), () => app.changeSettings({ theme: dark ? "light" : "dark" })),
     ];
   }, [app, workspace]);

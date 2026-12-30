@@ -55,7 +55,7 @@ export function Preview({ route, whole = false, depth = 0 }: { route: Route; /**
   }, [device, file?.workspace, file?.path]);
   const load = (path: string) => device.bytes(file!.workspace, path);
   // The pages that keep nothing of their own and ask nothing of the network are simply shown.
-  if (["home", "calendar", "tools", "settings", "tool", "workspaces", "templates", ...(whole ? ["feeds", "articles"] : [])].includes(route.kind)) return <At depth={depth} className={`preview page is-${route.kind}`}>{pageOf(route)}</At>;
+  if (["home", "calendar", "tools", "settings", "callouts", "callout", "tool", "workspaces", "templates", ...(whole ? ["feeds", "articles"] : [])].includes(route.kind)) return <At depth={depth} className={`preview page is-${route.kind}`}>{pageOf(route)}</At>;
   let inside: ReactNode = <div className="preview-icon">{routeIcon(route)}<strong>{routeTitle(route)}</strong></div>;
   if (file && kind === "note") inside = <NoteView text={placed((text ?? "").replace(/!\[[^\]\n]*\]\(data:[^)]*\)/g, "").slice(0, ENOUGH), file.path).replace(/(?<!!)\[([^\]\n]+)\]\((?!https?:)[^)\n]*\)/g, "$1")} path={file.path} onLink={() => undefined} loadPicture={load} />;
   else if (file && kind === "image") inside = <NoteView text={`![](/${file.path.split("/").map(encodeURIComponent).join("/")})`} path={file.path} onLink={() => undefined} loadPicture={load} />;

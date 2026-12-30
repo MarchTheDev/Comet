@@ -1,7 +1,7 @@
 /** Settings: how the app looks and behaves, where the files are, and which version this is. */
 import { APP_VERSION } from "virtual:comet-mobile-version";
 import { useApp } from "./App";
-import { Icon } from "./icons";
+import { Icon, More } from "./icons";
 import { NOTE_SIZES, THEMES, type Settings, type StartPart } from "./settings";
 import { Header, SelectField, Switch } from "./ui";
 
@@ -65,6 +65,8 @@ export function SettingsPage() {
             <p className="size-sample" style={{ fontSize: settings.noteSize }}>A note reads like this.</p>
           </div>
         </div>
+
+        <ul className="rows settings-rows"><li className="row"><button type="button" className="row-main" onClick={() => app.open({ kind: "callouts" })}><span className="row-icon">{More.callout()}</span><span className="row-text"><span className="row-title">Callouts</span><span className="row-meta">Their types, colours and icons</span></span><span className="row-chevron">{Icon.chevron()}</span></button></li></ul>
 
         <h2 className="section">Icons and movement</h2>
         <div className="card">

@@ -35,7 +35,7 @@ const versionModule = {
   },
   load(id: string) {
     return id === "\0virtual:comet-version"
-      ? `export const APP_VERSION = ${JSON.stringify(VERSION)};`
+      ? `export const APP_VERSION = ${JSON.stringify(VERSION)}, BUILT = ${Date.now()};`
       : null;
   },
 };

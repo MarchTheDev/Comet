@@ -1,7 +1,7 @@
 /**
  * The callouts a note can hold: which types there are, how each looks, and
  * where they are used. How they are written and drawn in a note is in
- * `calloutBlocks.ts`; the page where they are made is the desktop app's.
+ * `calloutBlocks.ts`; the pages where they are made are each app's own.
  *
  * A type is written in the file as `[!idea]`, the way Obsidian and GitHub do,
  * and can stand in three places:
@@ -181,3 +181,35 @@ export function findCallouts(markdown: string): { word: string; line: number }[]
   });
   return found.filter(({ word }) => word);
 }
+
+// --- for the pages where types are made ---------------------------------------------------------------------------------------------
+/** Mid tones: each can still be read as a title on a light and on a dark page. */
+export const CALLOUT_COLORS = ["#3f7fd6", "#2b8fc4", "#1f9aa8", "#17977f", "#3a9a51", "#7f9a2b", "#c98a12", "#dd7a26", "#d9534f", "#d63b5c", "#c2476f", "#b04fb8", "#8461d1", "#5b74d8", "#7c8791", "#96705a"];
+/** The type of a word, to change; or a new one for it. */
+export function calloutDraft(word: string, types: CalloutType[]): { draft: CalloutType; fresh: boolean } {
+  const known = calloutOf(word, types);
+  return known ? { draft: known, fresh: false } : { draft: { id: word, name: titled(word).replace(/-/g, " "), also: [], color: "#8461d1", icon: "lightbulb" }, fresh: true };
+}
+/** Where each word is used: how often in which notes. */
+export type CalloutUses = Map<string, Map<string, number>>;
+/** `paths` are the notes a search for "[!" named, so only those are read. */
+export async function calloutUses(paths: string[], read: (path: string) => Promise<string | null>): Promise<CalloutUses> {
+  const uses: CalloutUses = new Map();
+  await Promise.all([...new Set(paths)].map(async (path) => {
+    try {
+      for (const { word } of findCallouts(await read(path) ?? "")) {
+        if (!uses.has(word)) uses.set(word, new Map());
+        uses.get(word)!.set(path, (uses.get(word)!.get(path) ?? 0) + 1);
+      }
+    } catch { /* gone or unreadable: it holds none */ }
+  }));
+  return uses;
+}
+/** The notes that use a type, by any of its words. */
+export function notesWith(type: CalloutType, uses: CalloutUses | null, types: CalloutType[]): Array<[path: string, count: number]> {
+  const notes = new Map<string, number>(), name = (path: string) => path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
+  for (const [word, places] of uses ?? []) if (calloutOf(word, types)?.id === type.id) for (const [path, count] of places) notes.set(path, (notes.get(path) ?? 0) + count);
+  return [...notes].sort(([a], [b]) => name(a).localeCompare(name(b), undefined, { numeric: true }));
+}
+/** The words in the notes that no type has. */
+export const unknownWords = (uses: CalloutUses | null, types: CalloutType[]) => [...(uses ?? [])].filter(([word]) => !calloutOf(word, types) && wordOf(word) === word).sort(([a], [b]) => a.localeCompare(b));

@@ -1,32 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Check, FileText, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { CALLOUT_ICONS } from "../../shared/ts/calloutIcons";
-import { BUILT_IN_CALLOUTS, CALLOUT_LOOKS, MAX_CALLOUTS, calloutIcon, calloutMask, calloutOf, calloutTypes, findCallouts, isBuiltIn, onCalloutsChanged, readCallouts, saveCallouts, wordOf, type CalloutLook, type CalloutType } from "../../shared/ts/callouts";
+import { BUILT_IN_CALLOUTS, CALLOUT_COLORS, CALLOUT_LOOKS, MAX_CALLOUTS, calloutDraft, calloutIcon, calloutMask, calloutTypes, calloutUses, isBuiltIn, notesWith, onCalloutsChanged, readCallouts, saveCallouts, unknownWords, wordOf, type CalloutLook, type CalloutType, type CalloutUses } from "../../shared/ts/callouts";
 import { ColorMenu } from "./ColorMenu";
 import { dataBus } from "./utils/dataBus";
 import { fileName, isMarkdown, noteTitle } from "./utils/vault";
 import { readNote, searchVault } from "./utils/vaultBridge";
 
-/** Mid tones: each can still be read as a title on a light and on a dark page. */
-const COLORS = ["#3f7fd6", "#2b8fc4", "#1f9aa8", "#17977f", "#3a9a51", "#7f9a2b", "#c98a12", "#dd7a26", "#d9534f", "#d63b5c", "#c2476f", "#b04fb8", "#8461d1", "#5b74d8", "#7c8791", "#96705a"];
-const BLANK: CalloutType = { id: "", name: "", also: [], color: "#8461d1", icon: "lightbulb" };
 
-/** Where each word is used: the notes of the workspace, by the word that stands in them. */
-type Uses = Map<string, Map<string, number>>;
-async function scan(vault: string): Promise<Uses> {
-  const uses: Uses = new Map();
-  // The workspace search narrows it down to the notes that hold one, so only those are read.
-  const paths = [...new Set((await searchVault(vault, "[!")).map((hit) => hit.path))].filter(isMarkdown);
-  await Promise.all(paths.map(async (path) => {
-    try {
-      for (const { word } of findCallouts(await readNote(vault, path))) {
-        if (!uses.has(word)) uses.set(word, new Map());
-        uses.get(word)!.set(path, (uses.get(word)!.get(path) ?? 0) + 1);
-      }
-    } catch { /* gone or unreadable: it holds none */ }
-  }));
-  return uses;
-}
+const scan = async (vault: string) => calloutUses((await searchVault(vault, "[!")).map((hit) => hit.path).filter(isMarkdown), (path) => readNote(vault, path));
 const Icon = ({ name }: { name: string }) => <i className="callout-glyph" aria-hidden="true" dangerouslySetInnerHTML={{ __html: calloutIcon(name) }} />;
 const times = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
@@ -34,14 +16,11 @@ const times = (count: number, word: string) => `${count} ${word}${count === 1 ? 
 export function CalloutStudio({ vault, focus = "", onOpenNote }: { vault: string; /** The type to show first, or a word nobody described yet. */ focus?: string; onOpenNote: (path: string) => void }) {
   const [kept, setKept] = useState(readCallouts);
   const types = useMemo(() => calloutTypes(kept), [kept]);
-  const start = (word: string): { draft: CalloutType; fresh: boolean } => {
-    const known = calloutOf(word, types);
-    return known ? { draft: known, fresh: false } : { draft: { ...BLANK, name: word && word.charAt(0).toUpperCase() + word.slice(1).replace(/-/g, " "), id: word }, fresh: true };
-  };
+  const start = (word: string) => calloutDraft(word, types);
   const [{ draft, fresh }, setChosen] = useState(() => start(focus || "note"));
   const [words, setWords] = useState(() => draft.also.join(", "));
   const [query, setQuery] = useState("");
-  const [uses, setUses] = useState<Uses | null>(null);
+  const [uses, setUses] = useState<CalloutUses | null>(null);
   const [problem, setProblem] = useState("");
   const editor = useRef<HTMLElement>(null);
   // On a narrow window the list is below what it chooses.
@@ -84,14 +63,10 @@ export function CalloutStudio({ vault, focus = "", onOpenNote }: { vault: string
   };
   const original = BUILT_IN_CALLOUTS.find((item) => item.id === draft.id), changed = !fresh && !!original && kept.types.some((item) => item.id === draft.id);
 
-  const notesOf = (type: CalloutType) => {
-    const notes = new Map<string, number>();
-    for (const [one, places] of uses ?? []) if (calloutOf(one, types)?.id === type.id) for (const [path, count] of places) notes.set(path, (notes.get(path) ?? 0) + count);
-    return [...notes].sort(([a], [b]) => fileName(a).localeCompare(fileName(b), undefined, { numeric: true }));
-  };
+  const notesOf = (type: CalloutType) => notesWith(type, uses, types);
   const needle = query.trim().toLowerCase();
   const shown = types.filter((item) => `${item.name} ${item.id} ${item.also.join(" ")}`.toLowerCase().includes(needle));
-  const unknown = [...(uses ?? [])].filter(([one]) => !calloutOf(one, types) && wordOf(one) === one).sort(([a], [b]) => a.localeCompare(b));
+  const unknown = unknownWords(uses, types);
   const places = fresh ? [...(uses?.get(word) ?? [])] : notesOf(draft);
   const look = { "--callout": draft.color, "--callout-icon": calloutMask(draft.icon) } as CSSProperties, name = draft.name.trim() || "New type";
   const row = (item: CalloutType) => {
@@ -107,7 +82,7 @@ export function CalloutStudio({ vault, focus = "", onOpenNote }: { vault: string
   return <div className="callout-studio">
     <section className="settings-card callout-list" aria-labelledby="callout-types-title">
       <div className="settings-card-heading"><div><h2 id="callout-types-title">Callout types</h2><p>In a note, type <code>[!</code> to use one. They follow you to every workspace and synced device.</p></div>
-        <button type="button" className="primary-button" onClick={() => { setQuery(""); choose({ draft: BLANK, fresh: true }); }}><Plus size={15} /> New type</button></div>
+        <button type="button" className="primary-button" onClick={() => { setQuery(""); choose(start("")); }}><Plus size={15} /> New type</button></div>
       <label className="callout-search"><Search size={15} /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search" aria-label="Search callout types" spellCheck={false} /></label>
       {unknown.length > 0 && !needle && <div className="callout-group"><h3>Used in your notes, not described yet</h3>{unknown.map(([one, notes]) => <button key={one} type="button" className={fresh && word === one ? "callout-row is-chosen" : "callout-row"} onClick={() => choose(start(one))}>
         <span className="callout-row-icon"><Plus size={16} /></span><span className="callout-row-name"><code>[!{one}]</code></span><small>{times(notes.size, "note")}</small>
@@ -129,8 +104,8 @@ export function CalloutStudio({ vault, focus = "", onOpenNote }: { vault: string
         <small>{word ? <>Written <code>[!{word}]</code> in your notes{fresh ? "" : ", also after you rename it"}.</> : "Its first name is also how it is written in your notes."}</small></label>
       <label className="callout-field"><span>Other words for it</span><input value={words} placeholder="spark, thought" spellCheck={false} onChange={(event) => changeWords(event.target.value)} />{clash && <p className="dialog-error" role="alert">“{clash}” already means {taken(clash)!.name}.</p>}</label>
       <div className="callout-field" role="group" aria-label="Color"><span>Color</span><div className="callout-colors">
-        {COLORS.map((color) => <button key={color} type="button" style={{ background: color }} aria-label={`Color ${color}`} aria-pressed={draft.color === color} onClick={() => change({ color })}>{draft.color === color && <Check size={14} />}</button>)}
-        <ColorMenu label="Any color" color={draft.color} palette={COLORS} onChange={(color) => change({ color: color.toLowerCase() })} />
+        {CALLOUT_COLORS.map((color) => <button key={color} type="button" style={{ background: color }} aria-label={`Color ${color}`} aria-pressed={draft.color === color} onClick={() => change({ color })}>{draft.color === color && <Check size={14} />}</button>)}
+        <ColorMenu label="Any color" color={draft.color} palette={CALLOUT_COLORS} onChange={(color) => change({ color: color.toLowerCase() })} />
       </div></div>
       <div className="callout-field" role="group" aria-label="Icon"><span>Icon</span><div className="callout-icons">
         {Object.keys(CALLOUT_ICONS).map((icon) => <button key={icon} type="button" title={icon.replace(/-/g, " ")} aria-label={icon.replace(/-/g, " ")} aria-pressed={draft.icon === icon} style={draft.icon === icon ? { color: draft.color } : undefined} onClick={() => change({ icon })}><Icon name={icon} /></button>)}

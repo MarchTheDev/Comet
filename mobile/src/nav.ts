@@ -18,7 +18,9 @@ export type Route =
   /** The feeds of the chosen workspace, and the articles of one of them ("" for all of them, "saved" for the saved ones). */
   | { kind: "feeds" } | { kind: "articles"; feed: string } | { kind: "article"; id: string }
   | { kind: "tool"; tool: ToolId }
-  | { kind: "templates" };
+  | { kind: "templates" }
+  /** The callout types, and one of them by a word of it ("" for a new one). */
+  | { kind: "callouts" } | { kind: "callout"; word: string };
 /** A page, with a number that stays the same when its file gets another name. */
 export interface Place { id: number; route: Route }
 export interface Nav {

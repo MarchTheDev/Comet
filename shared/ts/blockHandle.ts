@@ -31,6 +31,7 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { blockIcon, iconForLabel } from "./blockIcons";
+import { makeCallout, removeCallout } from "./calloutBlocks";
 import { indentLines } from "./noteIndent";
 
 const blockHandleKey = new PluginKey("cometBlockHandle");
@@ -143,6 +144,8 @@ const turnIntoText: BlockAction = (view, block) => {
     tr.setBlockType(block.from + 1, block.to - 1, paragraph);
   } else if (name === "blockquote") {
     tr.replaceWith(block.from, block.to, block.node.content);
+  } else if (name === "callout") {
+    removeCallout(tr, block.from);
   } else if (name === "bulletList" || name === "orderedList" || name === "taskList") {
     const pieces: ProseMirrorNode[] = [];
     block.node.forEach((item) => {
@@ -211,6 +214,16 @@ const turnIntoQuote: BlockAction = (view, block) => {
   view.focus();
 };
 
+const turnIntoCallout: BlockAction = (view, block) => {
+  const { callout, calloutTitle } = view.state.schema.nodes, tr = view.state.tr;
+  // A quote becomes one as it is, with all its blocks.
+  if (block.node.type.name === "blockquote") tr.replaceWith(block.from, block.to, callout.create(null, [calloutTitle.create(), ...block.node.children]));
+  else makeCallout(tr, block.from + 1, "note");
+  tr.setSelection(TextSelection.create(tr.doc, block.from + 2));
+  view.dispatch(tr);
+  view.focus();
+};
+
 const turnIntoCode: BlockAction = (view, block) => {
   const codeBlock = view.state.schema.nodes.codeBlock;
   if (!codeBlock || !block.node.isTextblock || block.node.type.name === "codeBlock") return;
@@ -275,9 +288,9 @@ function menuFor(view: EditorView, block: TopBlock): MenuEntry[] {
   const isText = block.node.isTextblock && name !== "codeBlock";
   const isPlain = name === "paragraph";
   const entries: MenuEntry[] = [];
-  const convertible = isText || name === "codeBlock" || name === "blockquote" || name === "bulletList" || name === "orderedList" || name === "taskList";
+  const convertible = isText || name === "codeBlock" || name === "blockquote" || name === "callout" || name === "bulletList" || name === "orderedList" || name === "taskList";
   if (convertible) entries.push({ label: "Turn into", heading: true });
-  if ((isText && !isPlain) || name === "codeBlock" || name === "blockquote" || name === "bulletList" || name === "orderedList" || name === "taskList") {
+  if ((isText && !isPlain) || name === "codeBlock" || name === "blockquote" || name === "callout" || name === "bulletList" || name === "orderedList" || name === "taskList") {
     entries.push({ label: "Text", run: turnIntoText });
   }
   if (isText) {
@@ -289,8 +302,10 @@ function menuFor(view: EditorView, block: TopBlock): MenuEntry[] {
     entries.push({ label: "Numbered list", run: turnIntoList("orderedList", "listItem") });
     entries.push({ label: "To-do list", run: turnIntoList("taskList", "taskItem") });
     entries.push({ label: "Quote", run: turnIntoQuote });
+    entries.push({ label: "Callout", run: turnIntoCallout });
     entries.push({ label: "Code block", run: turnIntoCode });
   }
+  if (name === "blockquote") entries.push({ label: "Callout", run: turnIntoCallout });
   entries.push({ label: "Actions", heading: true });
   entries.push({ label: "Move up", run: moveBlock(-1) });
   entries.push({ label: "Move down", run: moveBlock(1) });

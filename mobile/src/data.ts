@@ -4,10 +4,11 @@
  * the code the desktop app uses (shared/ts/workspaceData.ts); here it is given
  * this app's own store and this device's files.
  *
- * Comet Mobile keeps four kinds: the marks, the calendar's events, the feeds
- * followed and the kept currencies. The other files in `.comet` (the brain view, shortcuts) are
+ * Comet Mobile keeps five kinds: the marks, the calendar's events, the feeds
+ * followed, the kept currencies and the callout types. The other files in `.comet` (the brain view, shortcuts) are
  * synced like any file and left exactly as a computer wrote them.
  */
+import { calloutsKind } from "../../shared/ts/callouts";
 import { currenciesKind } from "../../shared/ts/currency";
 import { createWorkspaceData, kindsOfPaths, type DataKind } from "../../shared/ts/workspaceData";
 import type { Device } from "./device";
@@ -15,7 +16,7 @@ import { organizationKind } from "./organization";
 import { calendarKind, feedsKind } from "./stores";
 
 export function createData(device: Device, arrived: (workspace: string) => void, options: { delay?: number; store?: Pick<Storage, "getItem" | "setItem"> } = {}) {
-  const kinds = [organizationKind(options.store), calendarKind(options.store), feedsKind(options.store), currenciesKind(options.store)];
+  const kinds = [organizationKind(options.store), calendarKind(options.store), feedsKind(options.store), currenciesKind(options.store), calloutsKind(options.store)];
   const store = () => { try { return options.store ?? (typeof localStorage === "undefined" ? undefined : localStorage); } catch { return undefined; } };
   const keeper = createWorkspaceData({
     // A file that is not there reads as null; one that can't be read fails, so it is never taken for missing and written over.

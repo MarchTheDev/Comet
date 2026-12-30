@@ -1,0 +1,45 @@
+/* Callouts in notes (shared/ts/calloutBlocks.ts), the same in both apps. The colour, the icon and the name
+   of each type come from the style sheet that shared/ts/callouts.ts writes from the person's own types. */
+[data-callout] { --callout-ink: color-mix(in srgb, var(--callout) 50%, var(--text)); --callout-fill: color-mix(in srgb, var(--callout) 11%, transparent); }
+.comet-callout-icon::before, .comet-callout-heading::before, .comet-callout-word::before { content: ""; display: inline-block; width: 1.1em; height: 1.1em; background: var(--callout-ink); -webkit-mask: var(--callout-icon) center / contain no-repeat; mask: var(--callout-icon) center / contain no-repeat; }
+
+.comet-callout { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; margin: 14px 0; padding: 10px 14px; border: 1px solid transparent; border-radius: var(--radius, 8px); background: var(--callout-fill); }
+.comet-callout-content { min-width: 0; }
+.comet-callout .comet-callout-title { margin: 0; color: var(--callout-ink); font-weight: 700; }
+.comet-callout.is-untitled > .comet-callout-content > .comet-callout-title::before { content: var(--callout-name, var(--callout-word)); float: left; height: 0; pointer-events: none; }
+.comet-callout .comet-callout-content > :not(.comet-callout-title) { margin-top: 4px; margin-bottom: 0; }
+/* As tall as the first line of the title, whatever its size, so the three stay on one line. */
+.comet-callout-icon, .comet-callout-arrow { display: grid; place-items: center; height: 1lh; min-height: 1.6em; padding: 0; border: 0; border-radius: var(--radius-s, 6px); background: none; color: var(--callout-ink); font: inherit; line-height: inherit; cursor: pointer; }
+.comet-callout-icon { width: 1.6em; margin: 0 .35em 0 -.25em; }
+.comet-callout-arrow { width: 1.8em; margin-right: -.3em; }
+.comet-callout-arrow[hidden] { display: none; }
+.comet-callout-arrow svg { width: 1.15em; height: 1.15em; transition: transform .15s; }
+.comet-callout-icon:hover, .comet-callout-arrow:hover { background: color-mix(in srgb, var(--callout) 20%, transparent); }
+[contenteditable="false"] .comet-callout-icon { background: none; cursor: default; }
+.comet-callout[data-fold="-"] > .comet-callout-arrow svg { transform: rotate(-90deg); }
+.comet-callout[data-fold="-"] > .comet-callout-content > :not(.comet-callout-title) { display: none; }
+
+.comet-callout-heading[data-callout] { padding: .3em .55em; border: 1px solid transparent; border-radius: var(--radius, 8px); background: var(--callout-fill); color: var(--callout-ink) !important; /* over the themes' own heading colours */ }
+.comet-callout-heading::before { margin-right: .4em; vertical-align: -.17em; }
+.comet-callout-heading:has(> br:only-child)::after { content: var(--callout-name, var(--callout-word)); }
+.comet-callout-word { padding: .1em .45em .1em .3em; border: 1px solid transparent; border-radius: var(--radius-s, 6px); background: var(--callout-fill); color: var(--callout-ink); font-weight: 600; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.comet-callout-word::before { width: 1em; height: 1em; margin-right: .25em; vertical-align: -.14em; }
+[contenteditable="true"] :is(.comet-callout-heading, .comet-callout-word)::before { cursor: pointer; }
+
+[data-callout-look="line"] :is(.comet-callout, .comet-callout-heading[data-callout]) { border-left: 3px solid var(--callout); border-radius: 0; background: none; }
+[data-callout-look="outline"] :is(.comet-callout, .comet-callout-heading[data-callout], .comet-callout-word) { border-color: color-mix(in srgb, var(--callout) 55%, transparent); background: none; }
+
+/* The list of types behind an icon. */
+.comet-callout-menu { position: fixed; z-index: 3200; display: flex; flex-direction: column; width: 316px; max-width: calc(100vw - 16px); max-height: min(420px, 70vh); border: 1px solid var(--border); border-radius: var(--radius-l, 12px); background: var(--panel); color: var(--text); box-shadow: 0 2px 8px #0002, 0 12px 32px #0003; font-size: 13px; }
+.comet-callout-types { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px; }
+.comet-callout-more { flex: 0 0 auto; padding: 6px; border-top: 1px solid var(--border); }
+.comet-callout-menu button { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; min-height: 32px; padding: 4px 8px; border: 0; border-radius: var(--radius, 8px); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.comet-callout-menu button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comet-callout-menu i { display: grid; flex: 0 0 18px; }
+.comet-callout-menu i svg { width: 17px; height: 17px; }
+.comet-callout-menu button:is(:hover, :focus-visible), .comet-callout-types button[aria-checked="true"] { background: var(--accent-soft); outline: 0; }
+.comet-callout-types button[aria-checked="true"] { font-weight: 700; }
+.comet-callout-more button[aria-checked]::after { content: ""; width: 12px; height: 6px; margin: -3px 3px 0 auto; border: 2px solid var(--accent-ink); border-width: 0 0 2px 2px; opacity: 0; transform: rotate(-45deg); }
+.comet-callout-more button[aria-checked="true"]::after { opacity: 1; }
+@media (pointer: coarse) { .comet-callout-menu { font-size: 15px; } .comet-callout-menu button { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .comet-callout-arrow svg { transition: none; } }

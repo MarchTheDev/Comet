@@ -47,7 +47,7 @@ export function step(view: EditorView, direction: Direction, end: "both" | "anch
 
 /** How deep the block lies that the caret is in; 0 when there is none. */
 function unitDepth($at: ResolvedPos): number {
-  for (let depth = $at.depth; depth > 0; depth -= 1) if (ITEMS.has($at.node(depth).type.name) || ["doc", "blockquote"].includes($at.node(depth - 1).type.name)) return depth;
+  for (let depth = $at.depth; depth > 0; depth -= 1) if (ITEMS.has($at.node(depth).type.name) || (["doc", "blockquote", "callout"].includes($at.node(depth - 1).type.name) && $at.node(depth).type.name !== "calloutTitle")) return depth;
   return 0;
 }
 /** The caret's block selected, for the menu of the selection. */
@@ -86,7 +86,9 @@ export function moveUnit(state: EditorState, way: -1 | 1): Transaction | null {
   };
   const past = (at: number, child: number, nodes: Array<DocNode | null>, reach = 1, moved = unit) => put(at, way < 0 ? child - reach : child, way < 0 ? child : child + reach, inOrder(nodes), moved);
 
-  const beside = parent.maybeChild(index + way);
+  // The title of a callout is no neighbour: its text stays under it.
+  const near = (box: DocNode, at: number) => { const node = box.maybeChild(at); return node?.type.name === "calloutTitle" ? null : node; };
+  const beside = near(parent, index + way);
   if (beside) return past(depth - 1, index, [unit, beside]);
 
   const left: DocNode[] = [];
@@ -101,7 +103,7 @@ export function moveUnit(state: EditorState, way: -1 | 1): Transaction | null {
       const moved = outer.type.create(outer.type === unit.type ? unit.attrs : null, unit.content);
       return past(depth - 3, $head.index(depth - 3), [moved, outer.copy(rest ? outer.content.replaceChild(at, rest) : outer.content.cut(0, outer.content.size - parent.nodeSize))], 0, moved);
     }
-    const next = outer.maybeChild(at + way);
+    const next = near(outer, at + way);
     if (next?.type === parent.type) {
       const items: DocNode[] = [];
       next.forEach((node) => items.push(node));
@@ -109,7 +111,7 @@ export function moveUnit(state: EditorState, way: -1 | 1): Transaction | null {
       return past(depth - 2, at, [next.copy(Fragment.fromArray(way < 0 ? [...items, ...left] : [...left, ...items]))]);
     }
     if (next) {
-      const beyond = outer.maybeChild(at + 2 * way);
+      const beyond = near(outer, at + 2 * way);
       return beyond?.type === parent.type
         ? past(depth - 2, at, [beyond.copy(way < 0 ? beyond.content.addToEnd(unit) : beyond.content.addToStart(unit)), next, rest], 2)
         : past(depth - 2, at, [leaving, next, rest]);

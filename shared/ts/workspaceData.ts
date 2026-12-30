@@ -1,7 +1,7 @@
 /**
  * Keeps the workspace data that lives in a device's own storage (tags, pins,
  * favorites and the order of files; calendar events; RSS feeds; the positions
- * in the brain view; keyboard shortcuts; kept currencies) in step with small files in the
+ * in the brain view; keyboard shortcuts; kept currencies; callout types) in step with small files in the
  * workspace's `.comet` folder, so it is synced with the workspace.
  *
  * This file is shared: the desktop app and Comet Mobile both build from it,
@@ -17,7 +17,7 @@
  */
 import { fileRecords, mergeRemote, noteLocal, parseDoc, parseKnown, prune, sameFileRecords, serializeDoc, settle, type FileRecords, type KnownMap, type Records } from "./portable";
 
-export type DataKind = "organization" | "calendar" | "feeds" | "layout" | "shortcuts" | "currencies";
+export type DataKind = "organization" | "calendar" | "feeds" | "layout" | "shortcuts" | "currencies" | "callouts";
 /** The name of each kind's file in the workspace's `.comet` folder. The sync engine knows the same names (`MERGED_BY_APP` in shared/sync/src/tree.rs). */
 export const DATA_FILE_NAMES: Record<DataKind, string> = {
   organization: "organization.json",
@@ -26,13 +26,14 @@ export const DATA_FILE_NAMES: Record<DataKind, string> = {
   layout: "layout.json",
   shortcuts: "shortcuts.json",
   currencies: "currencies.json",
+  callouts: "callouts.json",
 };
 
 export interface DataKindSpec {
   id: DataKind;
   /** The name of its file in `.comet`. */
   file: string;
-  /** Shortcuts and kept currencies belong to the person, not to one workspace: they are remembered once and written into every workspace opened. */
+  /** Shortcuts, kept currencies and callout types belong to the person, not to one workspace: they are remembered once and written into every workspace opened. */
   shared?: boolean;
   /** What the store holds, as records. Null when the store can't be read just now: nothing is done then. */
   read(vault: string): Records | null;

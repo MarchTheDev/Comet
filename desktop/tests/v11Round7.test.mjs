@@ -322,11 +322,11 @@ console.log('\nkept currencies');
 
 console.log('\nhow it is wired');
 {
-  check('there are six files, one for each kind of thing', same(DATA_FILES, ['organization.json', 'calendar.json', 'feeds.json', 'layout.json', 'shortcuts.json', 'currencies.json']) && DATA_KINDS.length === 6);
+  check('there are seven files, one for each kind of thing', same(DATA_FILES, ['organization.json', 'calendar.json', 'feeds.json', 'layout.json', 'shortcuts.json', 'currencies.json', 'callouts.json']) && DATA_KINDS.length === 7);
   check('a file a sync changed is known by its name, whichever way the path is written', same(kindsOfPaths(['/v/.comet/calendar.json', 'C:\\Notes\\.comet\\feeds.json', '.comet/layout.json']), ['calendar', 'feeds', 'layout']) && same(kindsOfPaths(['/v/calendar.json', '/v/.comet/subscriptions.json', '/v/.comet/calendar (conflict from Desk, 2027-01-01 10.00.00).json']), []));
   const tree = read('../shared/sync/src/tree.rs'), session = read('../shared/sync/src/session.rs');
   const listed = [...tree.slice(tree.indexOf('pub const MERGED_BY_APP')).split('\n')[0].matchAll(/"\.comet\/([^"]+)"/g)].map((match) => match[1]);
-  check('the sync knows the same six files as the ones Comet merges itself', same(listed, DATA_FILES));
+  check('the sync knows the same seven files as the ones Comet merges itself', same(listed, DATA_FILES));
   check('and makes no conflict copy of them: the later file takes the place and the other computer adds what it knows', /Step::Clash \{ keep_local \}, Some\(mine\), Some\(theirs\)\) if tree::merged_by_app\(path\) =>/.test(session) && session.indexOf('if tree::merged_by_app(path)') < session.indexOf('tree::conflict_name('));
   const app = read('src/App.tsx');
   check('the files are read when a workspace is opened', app.includes('useEffect(() => { void workspaceData.open(vaultPath); }, [vaultPath]);'));

@@ -47,6 +47,10 @@ Comet keeps your notes as plain text. Use the toolbar, or type Markdown as you g
 - Wrap a word in **asterisks** to make it bold.
 - Start a line with - to make a list.
 - Use > to make a quote.
+- Type [! to make a callout, like the one below.
+
+> [!tip] Make your own
+> Settings, Callouts holds the types, their colors and their icons.
 
 Select Markdown above a note to see and edit its plain-text source.`,
       [joinPath(notes, "Small thoughts.md")]: `# Small thoughts

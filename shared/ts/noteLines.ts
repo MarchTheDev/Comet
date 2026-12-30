@@ -122,7 +122,7 @@ function replaceLines({ tr, dispatch }: CommandProps, make: (lines: Line[]) => P
   const $from = tr.doc.resolve(from), $to = tr.doc.resolve(to);
   // The innermost place around all of it that holds whole blocks: the note, or a quote.
   let depth = $from.sharedDepth(to);
-  while (depth > 0 && $from.node(depth).type.name !== "blockquote") depth -= 1;
+  while (depth > 0 && $from.node(depth).type.name !== "blockquote" && $from.node(depth).type.name !== "callout") depth -= 1;
   const around = $from.node(depth);
   const start = $from.index(depth), end = $to.indexAfter(depth);
   const blocks: ProseMirrorNode[] = [];

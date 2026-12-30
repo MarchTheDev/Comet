@@ -1,4 +1,5 @@
 @import "@fontsource-variable/manrope";
+@import "../../shared/callouts.css";
 
 :root {
   font-family: "Manrope Variable", Manrope, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -4778,3 +4779,54 @@ pre.comet-mindmap-outline-only { margin: 14px 0; padding: 10px 12px; border: 1px
 .currency-picker li > button:first-child { display: grid; flex: 1 1 auto; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; min-height: 36px; padding: 4px 8px; color: var(--text); border: 0; background: transparent; font-size: calc(11.5px * var(--interface-text-scale, 1)); text-align: left; }
 .currency-code { color: var(--text-muted); font-size: calc(10.5px * var(--interface-text-scale, 1)); font-weight: 600; }
 @container (max-width: 520px) { .currency-pair { grid-template-columns: 1fr; } .currency-pair .converter-swap { justify-self: center; transform: rotate(90deg); } }
+
+/* Callout types (CalloutStudio.tsx): the list at the left, the chosen one at the right. */
+.callout-studio { display: grid; grid-template-columns: minmax(280px, 5fr) minmax(0, 7fr); align-items: start; gap: 16px; }
+.callout-studio .settings-card { padding: 20px; }
+.callout-studio .settings-card-heading { align-items: flex-start; margin-bottom: 16px; }
+.callout-studio .settings-card-heading > button { flex: none; }
+.callout-studio code { padding: 1px 4px; color: var(--text-secondary); border-radius: var(--radius-xs); background: var(--panel-soft); font: .94em ui-monospace, SFMono-Regular, Consolas, monospace; }
+.callout-glyph { display: grid; place-items: center; }
+.callout-glyph svg { width: 18px; height: 18px; }
+.callout-search { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; color: var(--text-muted); border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.callout-search:focus-within { border-color: var(--accent); }
+.callout-search input { flex: 1; min-width: 0; padding: 0; color: var(--text); border: 0; outline: 0; background: none; }
+.callout-group { display: grid; gap: 2px; margin-top: 16px; }
+.callout-group h3 { margin: 0 0 4px 8px; color: var(--text-muted); font-size: calc(11px * var(--interface-text-scale, 1)); font-weight: 600; }
+.callout-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 4px 8px; color: var(--text); border: 0; border-radius: var(--radius); background: none; text-align: left; }
+.callout-row:hover { background: var(--panel-soft); }
+.callout-row.is-chosen { background: var(--accent-soft); }
+.callout-row-icon { display: grid; flex: 0 0 20px; place-items: center; color: var(--text-muted); }
+.callout-row-name { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; font-size: calc(13px * var(--interface-text-scale, 1)); overflow-wrap: anywhere; }
+.callout-row-name strong { font-weight: 600; }
+.callout-row small, .callout-notes small { flex: none; color: var(--text-muted); font-size: calc(11px * var(--interface-text-scale, 1)); font-variant-numeric: tabular-nums; }
+.callout-none { margin: 16px 8px 0; color: var(--text-secondary); font-size: calc(12px * var(--interface-text-scale, 1)); }
+.callout-editor { position: sticky; top: 0; display: grid; gap: 20px; }
+.callout-studio .callout-preview { min-width: 0; min-height: 0; padding: 0; overflow-wrap: anywhere; font-size: 15px; }
+.callout-preview > :first-child { margin-top: 0; }
+.callout-preview > :last-child { margin-bottom: 0; }
+.callout-looks { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding-bottom: 20px; border-bottom: 1px solid var(--border); font-size: calc(12px * var(--interface-text-scale, 1)); }
+.callout-looks > span { margin-right: auto; color: var(--text-secondary); }
+.callout-looks button { min-height: 32px; padding: 0 12px; color: var(--text-secondary); border: 0; border-radius: var(--radius); background: none; font-size: inherit; }
+.callout-looks button:hover { background: var(--panel-soft); }
+.callout-looks button[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent-soft); font-weight: 600; }
+.callout-field { display: grid; gap: 8px; min-width: 0; }
+.callout-field > span { color: var(--text); font-size: calc(12px * var(--interface-text-scale, 1)); font-weight: 600; }
+.callout-field > input { width: 100%; height: 36px; padding: 0 12px; color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); outline: 0; background: var(--panel); }
+.callout-field > input:focus { border-color: var(--accent); }
+.callout-field > small { color: var(--text-secondary); font-size: calc(11.5px * var(--interface-text-scale, 1)); }
+.callout-colors { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.callout-colors > button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; color: #fff; border: 0; border-radius: 50%; }
+.callout-colors > button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--text-muted); }
+.callout-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 2px; max-height: 192px; overflow-y: auto; overscroll-behavior: contain; }
+.callout-icons button { display: grid; place-items: center; height: 36px; padding: 0; color: var(--text-secondary); border: 0; border-radius: var(--radius); background: none; }
+.callout-icons button:hover { background: var(--panel-soft); }
+.callout-icons button[aria-pressed="true"] { background: var(--accent-soft); }
+.callout-notes { display: grid; max-height: 160px; overflow-y: auto; }
+.callout-notes button { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; color: var(--text-secondary); border: 0; border-radius: var(--radius); background: none; text-align: left; font-size: calc(12.5px * var(--interface-text-scale, 1)); }
+.callout-notes button:hover { color: var(--text); background: var(--panel-soft); }
+.callout-notes button > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.callout-studio .dialog-error { margin: 0; }
+.callout-actions:empty { display: none; }
+.callout-studio button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (max-width: 900px) { .callout-studio { grid-template-columns: minmax(0, 1fr); } .callout-editor { position: static; order: -1; } }

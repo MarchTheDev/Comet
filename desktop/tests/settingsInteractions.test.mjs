@@ -3,6 +3,8 @@ import React, { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { SettingsPage } from '../src/SettingsPage.tsx';
 import { DEFAULT_SETTINGS } from '../src/utils/settings.ts';
+import { SAMPLE_ROOT, SAMPLE_WELCOME, sampleVault } from '../src/utils/sampleVault.ts';
+import { calloutOf, readCallouts, saveCallouts } from '../../shared/ts/callouts.ts';
 
 let failures = 0;
 function check(name, ok) { if (ok) console.log(`  ok   ${name}`); else { failures++; console.log(`  FAIL ${name}`); } }
@@ -16,7 +18,7 @@ let current = DEFAULT_SETTINGS;
 function Harness() { const [settings, setSettings] = useState(DEFAULT_SETTINGS); const [section, setSection] = useState("general"); return React.createElement(SettingsPage, { settings, section, onSection: setSection, persisted: true, isSample: true, modifier: 'Ctrl', desktop: false, trayAvailable: false, onBack() {}, onOpenVault() {}, onChange(patch) { setSettings(previous => { current = { ...previous, ...patch }; return current; }); } }); }
 const root = createRoot(document.getElementById('root')); await act(async () => root.render(React.createElement(Harness)));
 check('Settings does not show the open-source notices panel', !document.body.textContent.includes('Open-source notices'));
-check('Settings exposes General, Sync and Updates', [...document.querySelectorAll('[role=tab]')].map(item => item.textContent.trim()).join(',') === 'General,Sync,Updates');
+check('Settings exposes General, Callouts, Sync and Updates', [...document.querySelectorAll('[role=tab]')].map(item => item.textContent.trim()).join(',') === 'General,Callouts,Sync,Updates');
 const slider = document.querySelector('[aria-label="App scale"]');
 await act(async () => { slider.focus(); slider.dispatchEvent(new dom.window.MouseEvent('pointerdown', { bubbles: true, button: 0 })); });
 await act(async () => { Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set.call(slider, '130'); const property = new dom.window.Event('propertychange', { bubbles: true }); Object.defineProperty(property, 'propertyName', { value: 'value' }); slider.dispatchEvent(property); slider.dispatchEvent(new dom.window.Event('input', { bubbles: true })); slider.dispatchEvent(new dom.window.Event('change', { bubbles: true })); });
@@ -24,5 +26,40 @@ check('dragging the slider does not apply the new app scale yet', current.interf
 await act(async () => slider.dispatchEvent(new dom.window.MouseEvent('pointerup', { bubbles: true, button: 0 })));
 check('releasing the slider commits its last value', current.interfaceScale === 130);
 check('desktop-only startup and tray controls are unavailable in the browser sample', [...document.querySelectorAll('[aria-label="Launch at system login"], [aria-label="Start in the system tray"], [aria-label="Close to the system tray"]')].every(input => input.disabled));
+console.log('\ncallout types');
+{
+  const kept = globalThis.localStorage; Object.defineProperty(globalThis, 'localStorage', { value: dom.window.localStorage, configurable: true, writable: true });
+  saveCallouts({ types: [], look: 'filled' });
+  sampleVault.write(SAMPLE_WELCOME, '> [!recipe] Soup\n> Hot.\n\n[!recipe]{again} [!hint]{x}');
+  let opened = '';
+  const page = (callout) => act(async () => { root.render(React.createElement(SettingsPage, { settings: DEFAULT_SETTINGS, section: 'callouts', onSection() {}, vault: SAMPLE_ROOT, callout, onOpenNote: (path) => { opened = path; }, persisted: true, isSample: true, modifier: 'Ctrl', desktop: false, trayAvailable: false, onBack() {}, onOpenVault() {}, onChange() {} })); await new Promise((done) => setTimeout(done, 20)); });
+  const button = (words) => [...document.querySelectorAll('.callout-studio button')].find((item) => (item.getAttribute('aria-label') ?? item.textContent).includes(words)), press = (words) => act(async () => button(words).click());
+  const field = (at) => document.querySelectorAll('.callout-field > input')[at];
+  const write = (at, value) => act(async () => { const input = field(at); input.focus(); Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set.call(input, value); const property = new dom.window.Event('propertychange', { bubbles: true }); Object.defineProperty(property, 'propertyName', { value: 'value' }); input.dispatchEvent(property); input.dispatchEvent(new dom.window.Event('input', { bubbles: true })); });
+  await page('');
+  check('a word of the notes without a type is offered, a second word is counted with its type', /\[!recipe\]1 note/.test(button('[!recipe]').textContent) && button('[!tip]').textContent.includes('2 notes'));
+  await press('[!recipe]');
+  await write(0, 'Dish'); await write(1, 'food, bug');
+  check('a word another type has is told and left out', document.querySelector('[role=alert]').textContent.includes('“bug” already means Bug'));
+  await press('Color #d63b5c'); await press('flag');
+  check('a new type is kept only when it is added', readCallouts().types.length === 0);
+  await press('Add type');
+  check('and stays the word the notes have', JSON.stringify(readCallouts().types) === '[{"id":"recipe","color":"#d63b5c","name":"Dish","also":["food"],"icon":"flag"}]');
+  await write(0, 'Dishes');
+  check('after that every change is kept at once', calloutOf('recipe').name === 'Dishes');
+  await write(0, '');
+  check('but never without a name', calloutOf('recipe').name === 'Dishes');
+  await act(async () => document.querySelector('.callout-notes button').click());
+  check('a note that uses it opens from there', opened === SAMPLE_WELCOME && document.querySelector('.callout-notes small').textContent === '2 times');
+  await press('Delete type');
+  check('it can be deleted, and added again', readCallouts().types.length === 0 && !!button('Add type'));
+  await page('hint');
+  check("a note's menu leads to the type of its word", field(0).value === 'Tip');
+  await press('Side line'); await press('Color #d63b5c');
+  check('one of Comet\'s own can be changed', calloutOf('tip').color === '#d63b5c' && readCallouts().look === 'line');
+  await press('Back to Comet');
+  check('and put back', readCallouts().types.length === 0 && calloutOf('tip').color !== '#d63b5c');
+  Object.defineProperty(globalThis, 'localStorage', { value: kept, configurable: true, writable: true });
+}
 await act(async () => root.unmount()); dom.window.close(); delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 globalThis.__cometFailures = (globalThis.__cometFailures ?? 0) + failures;

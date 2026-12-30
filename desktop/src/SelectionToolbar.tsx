@@ -122,6 +122,7 @@ const TURN_INTO: TurnRow[] = [
   { label: "Numbered list", run: (editor) => void editor.chain().focus().toggleOrderedList().run() },
   { label: "To-do list", run: (editor) => void editor.chain().focus().toggleTaskList().run() },
   { label: "Quote", gap: "Blocks", run: (editor) => void editor.chain().focus().toggleBlockquote().run() },
+  { label: "Callout", run: (editor) => void editor.chain().focus().toggleCallout().run() },
   { label: "Code block", run: (editor) => void editor.chain().focus().toggleCodeBlock().run() },
   // The table was only in the `/` menu; a selection can become one too.
   { label: "Table", run: (editor) => intoTable(editor) },

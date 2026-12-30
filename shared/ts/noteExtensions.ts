@@ -11,6 +11,7 @@ import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/s
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { canJoin } from "@tiptap/pm/transform";
 import { CometBlockHandle } from "./blockHandle";
+import { calloutAttributes, calloutExtensions } from "./calloutBlocks";
 import { CometIndent, guardLines, readIndent, writeIndent } from "./noteIndent";
 import { CometNoteLines, isolateLines, lineMarker } from "./noteLines";
 
@@ -510,6 +511,7 @@ interface InternalMarkdownManager {
   ) => string;
   escapeMarkdownSyntax: (text: string) => string;
   parseHTMLToken: (token: { raw?: string; text?: string; block?: boolean }) => JSONContent | JSONContent[] | null;
+  encodeTextForMarkdown: (text: string, node: JSONContent, parentNode?: JSONContent) => string;
   isEmptyOutput: (markdown: string) => boolean;
   createImplicitEmptyParagraphsFromSpace: (
     token: { raw?: string },
@@ -647,6 +649,7 @@ function installCometMarkdownBlankLineRules(): void {
   const origRender = proto.renderNodeToMarkdown;
   const origEscape = proto.escapeMarkdownSyntax;
   const origParseHtml = proto.parseHTMLToken;
+  const origEncode = proto.encodeTextForMarkdown;
 
   proto.renderNodeToMarkdown = function renderCometNode(this: InternalMarkdownManager, node, ...rest) {
     return writeIndent(node, origRender.call(this, node, ...rest));
@@ -657,6 +660,11 @@ function installCometMarkdownBlankLineRules(): void {
     if (token.block !== false || !/^<(?:span|mark)\b/i.test(token.raw ?? "")) return origParseHtml.call(this, token);
     const raw = token.raw!.replace(/<[^>]*>|\\([!-/:-@[-`{-~])/g, (hit, sign?: string) => sign ?? hit);
     return origParseHtml.call(this, { ...token, raw, text: raw });
+  };
+  // The words of a callout in a sentence stand between braces, so one of their own is written `\}`.
+  proto.encodeTextForMarkdown = function encodeCometText(this: InternalMarkdownManager, text, node, parentNode) {
+    const written = origEncode.call(this, text, node, parentNode);
+    return node.marks?.some((mark) => mark.type === "calloutWord") ? written.replace(/[{}]/g, "\\$&") : written;
   };
   // `a == b and c == d` is not a highlight.
   proto.escapeMarkdownSyntax = function escapeCometText(this: InternalMarkdownManager, text) {
@@ -1013,18 +1021,30 @@ const CometHeading = Heading.extend({
     return {
       level: { default: 1, rendered: false },
       textAlign: textAlignAttribute,
+      // `## [!idea] Title`: a heading that is a callout (calloutBlocks.ts).
+      callout: {
+        default: null,
+        parseHTML: (element: HTMLElement) => element.getAttribute("data-callout-kind"),
+        renderHTML: ({ callout }: Record<string, unknown>) => (callout ? { ...calloutAttributes(String(callout)), class: "comet-callout-heading" } : {}),
+      },
     };
+  },
+  parseMarkdown: (token, helpers) => {
+    const callout = /^\\?\[!([^\]\\\n[]+)\\?\](?:[ \t]+(.*))?$/.exec(token.text ?? "");
+    const words = callout ? helpers.tokenizeInline!(callout[2] ?? "") : token.tokens ?? [];
+    return helpers.createNode("heading", { level: token.depth || 1, ...(callout ? { callout: callout[1].trim() } : {}) }, helpers.parseInline(words));
   },
   renderMarkdown: (node, h) => {
     if (!node) return "";
     const level = typeof node.attrs?.level === "number" && node.attrs.level >= 1 && node.attrs.level <= 6 ? node.attrs.level : 1;
     const content = Array.isArray(node.content) ? node.content : [];
-    if (!content.length) return "";
+    const callout = typeof node.attrs?.callout === "string" ? node.attrs.callout : "";
+    if (!content.length && !callout) return "";
     const rendered = h.renderChildren(content);
     const align = textAlignValue(node.attrs?.textAlign);
-    if (!align || align === "left") return `${"#".repeat(level)} ${rendered}`;
+    if (!align || align === "left") return callout ? `${"#".repeat(level)} [!${callout}] ${rendered}`.trimEnd() : `${"#".repeat(level)} ${rendered}`;
     const inner = alignedHtml(node, () => rendered.replace(/ *\n/g, "<br>"));
-    return `<h${level} style="text-align:${align}">${inner ?? rendered}</h${level}>`;
+    return `<h${level} style="text-align:${align}"${callout && ` data-callout-kind="${escapeHtml(callout).replace(/"/g, "&quot;")}"`}>${inner ?? rendered}</h${level}>`;
   },
 });
 
@@ -1544,4 +1564,5 @@ export const noteBlockExtensions = [
   CometGhostText,
   CometBlockHandle,
   CometNoteLines,
+  ...calloutExtensions,
 ];

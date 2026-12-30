@@ -61,6 +61,7 @@ const checks = [
   'tests/openNotes.test.mjs',
   'tests/spelling.test.mjs',
   'tests/noteMedia.test.mjs',
+  'tests/callouts.test.mjs',
 ];
 // `ONLY=tests/x.test.mjs npm test` runs one file.
 const only = process.env.ONLY;

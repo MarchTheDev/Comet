@@ -170,7 +170,7 @@ export function parseBlocks(text: string): Block[] {
     if (heading) {
       flush();
       quoteAll = false;
-      out.push({ kind: "h", level: heading[1].length as 1 | 2 | 3 | 4, inlines: parseInline(heading[2]) });
+      out.push({ kind: "h", level: heading[1].length as 1 | 2 | 3 | 4, inlines: parseInline(heading[2].replace(/^\[![^\][]+\]\s+(?=\S)/, "")) });
       continue;
     }
 
@@ -388,6 +388,7 @@ export function countWords(markdown: string): number {
     .replace(/&(?:amp;)*(?:nbsp|#160|#xa0);/gi, " ")
     .replace(/\u00a0/g, " ")
     .replace(/<\/?(?:span|mark|u|br)\b[^>]*>/gi, " ")
+    .replace(/\[![^\][]+\](?:[+-](?=\s|$))?(?!\()/g, " ")
     .replace(/!?\[([^\]]*)\]\([^)]+\)/g, "$1")
     .replace(/^\s*[-*+]\s+\[[ xX]\](?=\s|$)/gm, " ")
     .replace(/^\s*\d+[.)]\s+/gm, " ")

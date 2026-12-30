@@ -133,7 +133,6 @@ export function WritingBar({ editor, path, onDone }: { editor: Editor; /** The n
 
   // --- what the keys do ------------------------------------------------------------------------------------------------
   const list = (kind: "bulletList" | "orderedList" | "taskList") => () => { if (kind === "bulletList") chain().toggleBulletList().run(); else if (kind === "orderedList") chain().toggleOrderedList().run(); else chain().toggleTaskList().run(); };
-  const callout = () => { if (on("blockquote")) chain().lift("blockquote").run(); else { const at = state.selection.$from.start(); chain().insertContentAt(at, [{ type: "text", marks: [{ type: "bold" }], text: "Note" }, { type: "text", text: " — " }]).toggleBlockquote().run(); } };
   const math = () => { if (on("codeBlock", { language: "math" })) chain().setParagraph().run(); else chain().setCodeBlock({ language: "math" } as { language: string }).run(); };
   /** Something that stands by itself goes under the line, not through the middle of it. */
   const under = () => { const { $from } = editor.state.selection; return $from.parent.isTextblock ? chain().setTextSelection($from.end()) : chain(); };
@@ -184,7 +183,7 @@ export function WritingBar({ editor, path, onDone }: { editor: Editor; /** The n
   ] : [[
     key("List", Art.bullets(), list("bulletList"), on("bulletList")), key("Numbered list", Art.numbers(), list("orderedList"), on("orderedList")),
     key("To-do list", Art.todo(), list("taskList"), on("taskList"))], [
-    key("Quote", Art.quote(), () => chain().toggleBlockquote().run(), on("blockquote")), key("Callout", Art.callout(), callout),
+    key("Quote", Art.quote(), () => chain().toggleBlockquote().run(), on("blockquote")), key("Callout", Art.callout(), () => chain().toggleCallout().run(), on("callout")),
     key("Code block", Art.code(), () => chain().toggleCodeBlock().run(), on("codeBlock"))], [
     key("Equation", Art.math(), math, on("codeBlock", { language: "math" })),
     path === undefined ? key("Bold", Art.bold(), () => chain().toggleBold().run(), on("bold")) : key("Put in", Art.clip(), attach.open), key("Table", Art.table(), table),

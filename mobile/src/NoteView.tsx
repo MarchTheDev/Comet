@@ -5,8 +5,10 @@
  * on the page as text, and a picture is shown only when it is a file of the
  * workspace.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { parseBlocks, type Block, type Inline, type ListItem } from "../../shared/ts/markdown";
+import { calloutAttributes } from "../../shared/ts/calloutBlocks";
+import { calloutName, styleCallouts } from "../../shared/ts/callouts";
 import { noteFilePlace } from "../../shared/ts/noteMedia";
 import { fileKind, mediaType, nameOf, parentOf } from "./paths";
 
@@ -34,6 +36,14 @@ export function pictureInWorkspace(notePath: string, source: string): string | n
 export const isMedia = (path: string) => ["video", "audio", "pdf"].includes(fileKind(path));
 /** The desktop app writes how wide something is shown after its words: "Trip|420". */
 export const pictureWords = (alt: string) => { const [, words, width] = /^(.*?)(?:\|(\d+))?$/s.exec(alt)!; return { words, width: width ? Number(width) : null }; };
+
+/** What marks a callout (shared/ts/calloutBlocks.ts) in the page. */
+const callout = (kind: string) => { const { style, ...rest } = calloutAttributes(kind); return { ...rest, style: { "--callout-word": style.slice(style.indexOf(":") + 1) } as CSSProperties }; };
+/** Words with a callout's look: "[!idea]{these words}". */
+const plain = (text: string, key: number): ReactNode => {
+  const parts = text.split(/\[!([^\]\n]+)\]\{([^{}\n]+)\}/);
+  return parts.length < 2 ? text : <Fragment key={key}>{parts.map((part, at) => (at % 3 === 0 ? part : at % 3 === 1 ? null : <span key={at} className="comet-callout-word" {...callout(parts[at - 1])}>{part}</span>))}</Fragment>;
+};
 
 export interface NoteViewProps {
   text: string;
@@ -85,7 +95,7 @@ function inlines(list: Inline[], props: NoteViewProps): ReactNode[] {
       return;
     }
     switch (item.kind) {
-      case "text": out.push(item.text); break;
+      case "text": out.push(plain(item.text, index)); break;
       case "br": out.push(<br key={index} />); break;
       case "strong": out.push(<strong key={index}>{item.text}</strong>); break;
       case "strongEm": out.push(<strong key={index}><em>{item.text}</em></strong>); break;
@@ -103,6 +113,16 @@ function inlines(list: Inline[], props: NoteViewProps): ReactNode[] {
 export function NoteView(props: NoteViewProps) {
   const blocks = parseBlocks(forReading(props.text));
   let task = 0;
+  useEffect(() => styleCallouts(document), []);
+  const quote = (list: Inline[], index: number) => {
+    const first = list[0], found = first?.kind === "text" && /^\[!([^\]\n]+)\][+-]?[ \t]*/.exec(first.text);
+    if (!found) return <blockquote key={index}>{inlines(list, props)}</blockquote>;
+    const rest: Inline[] = [{ ...first, text: first.text.slice(found[0].length) }, ...list.slice(1)], end = rest.findIndex((one) => one.kind === "br");
+    const title = end < 0 ? rest : rest.slice(0, end), body = end < 0 ? [] : rest.slice(end + 1);
+    return <div key={index} className="comet-callout" {...callout(found[1])}><span className="comet-callout-icon" aria-hidden="true" /><div className="comet-callout-content">
+      <p className="comet-callout-title">{title.some((one) => one.kind !== "text" || one.text.trim()) ? inlines(title, props) : calloutName(found[1])}</p>{body.length > 0 && <p>{inlines(body, props)}</p>}
+    </div></div>;
+  };
   const item = (entry: ListItem, index: number) => {
     if (!entry.box) return <li key={index} value={entry.number}>{inlines(entry.inlines, props)}</li>;
     const mine = task++;
@@ -120,7 +140,7 @@ export function NoteView(props: NoteViewProps) {
       case "h": { const Heading = `h${entry.level}` as "h1" | "h2" | "h3" | "h4"; return <Heading key={index}>{inlines(entry.inlines, props)}</Heading>; }
       case "ul": return <ul key={index} className={entry.items.every((one) => one.box) ? "note-tasks" : undefined}>{entry.items.map(item)}</ul>;
       case "ol": return <ol key={index}>{entry.items.map(item)}</ol>;
-      case "quote": return <blockquote key={index}>{inlines(entry.inlines, props)}</blockquote>;
+      case "quote": return quote(entry.inlines, index);
       case "code": return <pre key={index}><code>{entry.text}</code></pre>;
       case "table": return (
         <div key={index} className="note-table-wrap"><table className="note-table">

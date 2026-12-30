@@ -249,7 +249,7 @@ export function backAtStart(state: EditorState): Transaction | null {
     else if (isBreak(block.firstChild)) tr.delete($from.pos, $from.pos + 1);
     return across();
   }
-  if (above.type.name === "blockquote") return tr.delete(at, $from.after()).insert(end, block.content).setSelection(TextSelection.create(tr.doc, end));
+  if (above.type.name === "blockquote" || above.type.name === "callout") return tr.delete(at, $from.after()).insert(end, block.content).setSelection(TextSelection.create(tr.doc, end));
   return null;
 }
 

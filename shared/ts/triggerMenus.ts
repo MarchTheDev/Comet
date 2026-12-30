@@ -26,6 +26,8 @@ import { Fragment } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { blockIcon, iconForItemId } from "./blockIcons";
+import { calloutAt, makeCallout, placeCallout } from "./calloutBlocks";
+import { calloutIcon, calloutOf, calloutTypes } from "./callouts";
 import { MIND_MAP_START } from "./mindMap";
 import { isolateLines } from "./noteLines";
 
@@ -185,9 +187,17 @@ function mentionsFor(query: string, supplied: MentionItem[], most = 8): MenuItem
   return (needle ? [...docs, ...when] : [...when, ...docs]).slice(0, most);
 }
 
+/** The callout types, as rows: for `[!`, and in the `/` menu once something is typed. */
+const calloutItems = (): MenuItem[] => calloutTypes().map((type) => ({ id: `callout:${type.id}`, label: type.name, hint: "Callout", group: "Callouts", keywords: `${type.id} ${type.also.join(" ")}` }));
+/** Drawn in the colour of the type; the colour comes from the store, where only a hex one can be. */
+const itemIcon = (id: string): string => {
+  const type = id.startsWith("callout:") ? calloutOf(id.slice(8)) : undefined;
+  return type ? `<span style="display:contents;color:${type.color}">${calloutIcon(type.icon)}</span>` : blockIcon(iconForItemId(id));
+};
+
 function slashFor(query: string, hasTable: boolean, extra: MenuItem[]): MenuItem[] {
   const needle = query.trim().toLowerCase();
-  return [...SLASH_ITEMS.filter((item) => !extra.some((other) => other.id === item.id)), ...extra].filter((item) => item.id !== "table" || hasTable)
+  return [...SLASH_ITEMS.filter((item) => !extra.some((other) => other.id === item.id)), ...extra, ...(needle.length > 1 ? calloutItems() : [])].filter((item) => item.id !== "table" || hasTable)
     .filter((item) => !needle || `${item.label} ${item.hint ?? ""} ${item.keywords ?? ""}`.toLowerCase().includes(needle));
 }
 
@@ -195,6 +205,8 @@ function slashFor(query: string, hasTable: boolean, extra: MenuItem[]): MenuItem
  * — not inside a word, a date or an address (`and/or`, `12/25`, `https://`).
  * `\ufffc` stands for whatever is not text, a line break among them. */
 const SLASH = /(?:^|[\s\ufffc([{}\])"'“”‘’«»,;!?–—-])(\/)([\p{L}\p{N}_-]*)$/u;
+/** `[!` asks for a callout type, as it is written in the file. */
+const CALLOUT = /(?:^|[\s\ufffc([{"'“‘«–—-])(\[!)([\p{L}\p{N}_-]*)$/u;
 const MENTION = /(?:^|[\s\ufffc([{])(@)([^\n\ufffc@]{0,80})$/u;
 
 /** For a host without side menus, the rows of one stand in the list itself. */
@@ -209,6 +221,12 @@ function findTrigger(state: EditorState, getMentions?: () => MentionItem[], getT
   if ($head.marks().some((mark) => mark.type.name === "code")) return null;
   const blockStart = $head.start();
   const before = $head.parent.textBetween(0, $head.parentOffset, "", "\ufffc");
+  const callout = CALLOUT.exec(before);
+  if (callout) {
+    const query = callout[2], word = query.toLowerCase();
+    const items = calloutItems().filter((item) => `${item.label} ${item.keywords}`.toLowerCase().includes(word)).map((item) => ({ ...item, group: undefined }));
+    return items.length ? { kind: "slash", from: $head.pos - query.length - 2, to: $head.pos, query, items, index: 0 } : null;
+  }
   const match = SLASH.exec(before) ?? MENTION.exec(before);
   if (!match) return null;
   const [, marker, query] = match;
@@ -276,7 +294,7 @@ export function slashCommands(editor: Editor): { id: string; label: string; grou
   return slashFor("", Boolean(editor.state.schema.nodes.table), [...(options?.getMedia?.(editor) ?? []), ...templateItems(editor, options?.getTemplates)])
     .flatMap((item) => item.submenu ?? [item])
     .map((item) => ({
-      id: item.id, label: item.label, group: item.group ?? "Blocks", icon: blockIcon(iconForItemId(item.id)),
+      id: item.id, label: item.label, group: item.group ?? "Blocks", icon: itemIcon(item.id),
       run: () => {
         const at = editor.state.selection.from;
         chooseItem(editor.view, { kind: "slash", from: at, to: at, query: "", items: [item], index: 0 }, item);
@@ -305,8 +323,8 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
   if (active.from < 0 || active.to > state.doc.content.size || active.from > active.to) return false;
   if (!state.doc.resolve(active.from).parent.isTextblock) return false;
   const tr = state.tr;
-  const done = (selectionPos: number) => {
-    tr.setSelection(TextSelection.near(tr.doc.resolve(selectionPos)));
+  const done = (selectionPos: number | null) => {
+    if (selectionPos !== null) tr.setSelection(TextSelection.near(tr.doc.resolve(selectionPos)));
     tr.setMeta(pluginKey, { dismissedFrom: null });
     view.dispatch(tr);
     view.focus();
@@ -333,6 +351,10 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
     done(active.from);
     item.run();
     return true;
+  }
+  if (item.id.startsWith("callout:")) {
+    placeCallout(tr, active.from, item.id.slice(8));
+    return done(null);
   }
   // Only the line the menu was opened on changes, not the lines above and below it.
   const at = IN_THE_LINE.has(item.id) ? active.from : isolateLines(tr, active.from, active.from).from;
@@ -388,21 +410,8 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
         return done(active.from);
       }
     }
-    case "callout": {
-      const quote = schema.nodes.blockquote;
-      if (!quote) return done(active.from);
-      if (!insideList(tr, active.from, "blockquote")) {
-        try {
-          tr.wrap(tr.doc.resolve(blockStart).blockRange(tr.doc.resolve(blockEnd))!, [{ type: quote }]);
-        } catch {
-          return done(active.from);
-        }
-      }
-      const strong = schema.marks.strong ? [schema.marks.strong.create()] : [];
-      const label = "Note — ";
-      tr.insert(blockStart + 1, schema.text(label, strong));
-      return done(blockStart + 1 + label.length + (insideList(tr, active.from, "blockquote") ? 0 : 0));
-    }
+    case "callout":
+      return done(calloutAt(tr.doc.resolve(at)) ? at : makeCallout(tr, at, "note"));
     case "code":
     case "equation": {
       const codeBlock = schema.nodes.codeBlock;
@@ -713,7 +722,7 @@ class TriggerPopup {
       // The `/` menu's blocks are drawn (shared/ts/blockIcons.ts): the same
       // pictures as the menu behind a block's line and the Turn into list in
       // the selection bar. The `@` menu keeps its typed signs.
-      if (active.kind === "slash") icon.innerHTML = blockIcon(iconForItemId(item.id));
+      if (active.kind === "slash") icon.innerHTML = itemIcon(item.id);
       else icon.textContent = item.glyph ?? mentionGlyph(item);
       button.appendChild(icon);
       const label = this.ownerDocument().createElement("span");

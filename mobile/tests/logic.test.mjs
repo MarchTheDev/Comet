@@ -17,13 +17,19 @@ import { treeRows } from '../src/graph.ts';
 import { iconOf, ordersIn, withIcon, withOrder } from '../src/organization.ts';
 import { standInDevice } from '../src/standIn.ts';
 import { createData } from '../src/data.ts';
-import { forReading, pictureInWorkspace } from '../src/NoteView.tsx';
+import { NoteView, forReading, pictureInWorkspace } from '../src/NoteView.tsx';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { firstDeviceName } from '../src/App.tsx';
 import { parseDoc } from '../../shared/ts/portable.ts';
 import { parseBlocks } from '../../shared/ts/markdown.ts';
 
 let failures = 0;
 const check = (name, ok) => { if (ok) console.log(`  ok   ${name}`); else { failures++; console.log(`  FAIL ${name}`); } };
+{
+  const html = renderToStaticMarkup(createElement(NoteView, { text: '> [!tip]- Early\n> Go **now**.\n\n> [!bug]\n\n## [!goal] Plan\n\nSee [!idea]{this} here\n\n> plain', path: '', onLink() {}, loadPicture() {} }));
+  check('callouts are drawn in a preview, a plain quote stays one', !html.includes('[!') && html.includes('comet-callout-title">Early</p><p>Go <strong>now</strong>.') && html.includes('comet-callout-title">Bug</p>') && html.includes('comet-callout-word') && html.includes('<blockquote>plain</blockquote>'));
+}
 // the same whatever order the keys were written in
 const plain = (value) => (Array.isArray(value) ? value.map(plain) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, plain(value[key])])) : value);
 const same = (a, b) => JSON.stringify(plain(a)) === JSON.stringify(plain(b));

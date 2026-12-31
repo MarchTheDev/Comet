@@ -10,6 +10,18 @@ import { MIND_MAP_ARRANGED } from "./mapBlock";
 
 export interface Size { width: number; height: number }
 
+const drawn = (place: HTMLElement, kind: DrawingKind, text: string, inNote: boolean) => new Editor({
+  element: place, editable: false,
+  extensions: [drawingDocument(kind), StarterKit.configure({ document: false, trailingNode: false }), DRAWINGS[kind].block(false, inNote)],
+  content: drawingContent(kind, text),
+});
+
+/** Draws it into a note as a block of the note would be: whole, with the buttons to make it larger. What comes back takes it away again. */
+export function showDrawingInNote(place: HTMLElement, kind: DrawingKind, text: string): () => void {
+  const editor = drawn(place, kind, text, true);
+  return () => editor.destroy();
+}
+
 /** Draws it into `place` and keeps it fitted there, no larger than `most`. `sized` hears how large it is at 100%. What comes back takes it away again. */
 export function showDrawing(place: HTMLElement, kind: DrawingKind, text: string, { sized, most = 1, inNote = false }: { sized?: (size: Size) => void; most?: number; inNote?: boolean } = {}): () => void {
   const view = place.ownerDocument.createElement("div");
@@ -24,11 +36,7 @@ export function showDrawing(place: HTMLElement, kind: DrawingKind, text: string,
   };
   // The page around it may be listening for a map of its own.
   view.addEventListener(MIND_MAP_ARRANGED, (event) => { event.stopPropagation(); fit(); });
-  const editor = new Editor({
-    element: view, editable: false,
-    extensions: [drawingDocument(kind), StarterKit.configure({ document: false, trailingNode: false }), DRAWINGS[kind].block(false, inNote)],
-    content: drawingContent(kind, text),
-  });
+  const editor = drawn(view, kind, text, inNote);
   fit();
   const watch = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
   watch?.observe(view);

@@ -120,3 +120,15 @@
 .drawing-view .comet-flow-word { background: var(--drawing-ground, var(--panel)); }
 .drawing-view :is(.comet-mindmap-head, .comet-mindmap-grow, .comet-mindmap-zoom) { display: none; }
 .drawing-measure { position: absolute; left: 0; top: 0; width: 10px; height: 10px; overflow: hidden; visibility: hidden; pointer-events: none; }
+
+/* a map in a note, in both apps: whole at first, larger with the buttons at its corner, and then moved about in its box (mapBlock.ts) */
+.comet-mindmap { position: relative; }
+.comet-mindmap-zoom { position: absolute; z-index: 4; right: 6px; bottom: 6px; display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel); }
+.comet-mindmap-zoom .comet-mindmap-press { border-radius: 999px; }
+.comet-mindmap-percent { min-width: 44px; font-variant-numeric: tabular-nums; }
+:is(.is-mindmap:not(.comet-document), .mindmap-page, .map-stage, .note-drawing) .comet-mindmap-zoom { display: none; }
+.comet-mindmap-map.is-zoomed { max-height: max(80vh, calc(var(--map-whole) + 50px)); overflow-y: auto; }
+@media (hover: hover) {
+  .comet-mindmap-zoom { opacity: 0; transition: opacity .15s ease; }
+  .comet-mindmap:is(:hover, :focus-within, .ProseMirror-selectednode) .comet-mindmap-zoom { opacity: 1; }
+}

@@ -675,7 +675,8 @@ small { font-size: 13px; color: var(--text-secondary); }
 
 /* --- writing a note ------------------------------------------------------------------------------------------------
  * The note is the desktop app's editor; these are its looks here. A line is a paragraph, so lines lie close. */
-.note-host { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+/* Never lower than what is in it, or the room for the bar at the bottom would lie under the text. */
+.note-host { flex: 1 0 auto; display: flex; flex-direction: column; }
 .note-rich { flex: 1 1 auto; outline: 0; -webkit-user-select: text; user-select: text; }
 .note-host.is-writing .note-rich { padding-bottom: 40vh; caret-color: var(--accent); }
 .note-reading.note-rich > * + * { margin-top: 0; }
@@ -843,7 +844,7 @@ small { font-size: 13px; color: var(--text-secondary); }
 .note-drawing .comet-mindmap { margin: 0; border: 0; background: none; }
 .note-drawing .comet-mindmap-map { padding: 0; }
 .note-drawing .comet-flow-word { background: color-mix(in srgb, var(--card, var(--panel)) 8%, var(--panel)); }
-.note-drawing :is(.comet-mindmap-grow, .comet-mindmap-zoom) { display: none; }
+.note-drawing .comet-mindmap-grow { display: none; }
 .card-text .note-reading > * + * { margin-top: .4em; }
 .card-todos, .card-links { list-style: none; margin: 0; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
 .card-todos li { display: flex; align-items: flex-start; gap: 8px; }
@@ -1143,10 +1144,7 @@ body:has(.app:not(.is-wide)) > .comet-trigger-menu { left: 8px !important; right
 @keyframes from-before { from { transform: translateX(-32%); opacity: 0; } }
 
 /* mind maps, as the desktop app draws them */
-.comet-mindmap { position: relative; }
-.comet-mindmap-zoom { position: absolute; z-index: 4; right: 6px; bottom: 6px; display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel); }
 .map-stage .comet-mindmap { position: static; }
-.map-stage .comet-mindmap-zoom { display: none; }
 .comet-mindmap {
   --tone: var(--accent);
   margin: 18px 0 22px;

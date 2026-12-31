@@ -313,7 +313,7 @@ class MindMapView extends MapBlockView<MindMapLayout> {
     if (!this.touch) { if (id) this.focusCard(id); else if (was) this.editor.view.focus(); }
     this.stopDrag?.();
 
-    const start = { x: event.clientX, y: event.clientY, left: this.map.scrollLeft };
+    const start = { x: event.clientX, y: event.clientY, left: this.map.scrollLeft, top: this.map.scrollTop };
     const editable = this.editor.isEditable;
     let ghost: HTMLElement | null = null;
     let drop: { id: string; place: MindMapPlace } | null = null;
@@ -323,7 +323,7 @@ class MindMapView extends MapBlockView<MindMapLayout> {
       if (!moving && Math.hypot(next.clientX - start.x, next.clientY - start.y) < 5) return;
       moving = true;
       // The empty plane, and the centre, carry the whole map along.
-      if (this.touch || !id || id === "0" || !editable) { this.map.scrollLeft = start.left - (next.clientX - start.x); return; }
+      if (this.touch || !id || id === "0" || !editable) { this.map.scrollLeft = start.left - (next.clientX - start.x); this.map.scrollTop = start.top - (next.clientY - start.y); return; }
       const card = this.cards.get(id);
       if (!card) return;
       const point = this.pointAt(next);

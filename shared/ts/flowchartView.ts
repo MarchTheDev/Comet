@@ -509,11 +509,11 @@ class FlowchartView extends MapBlockView<FlowLayout> {
       this.moveStep(event, id, was === id);
       return;
     }
-    const start = { x: event.clientX, y: event.clientY, left: this.map.scrollLeft };
+    const start = { x: event.clientX, y: event.clientY, left: this.map.scrollLeft, top: this.map.scrollTop };
     let moving = false;
     this.follow(event, (next) => {
       moving ||= Math.hypot(next.clientX - start.x, next.clientY - start.y) >= 5;
-      if (moving) this.map.scrollLeft = start.left - (next.clientX - start.x);
+      if (moving) { this.map.scrollLeft = start.left - (next.clientX - start.x); this.map.scrollTop = start.top - (next.clientY - start.y); }
     }, (last) => {
       if (moving || !last) return;
       if (id) { if (this.touch) this.focusCard(id); if (was === id) this.write(id, "end"); }

@@ -5,7 +5,7 @@
  * and how the text of a note is drawn. The look is in ../documents.css.
  */
 import { unzipSync } from "fflate";
-import { showDrawing } from "./drawingView";
+import { showDrawingInNote } from "./drawingView";
 import { columnLetter, parseSpreadsheet } from "./spreadsheet";
 import { parseTodo } from "./todo";
 import { connectionGeometry } from "./todoGeometry";
@@ -158,9 +158,7 @@ async function draw(page: Page, kind: DocumentKind, alive: () => boolean, before
     else words = "This note is empty.";
     if (text.length > MOST.note) page.add(page.place, "p", "comet-document-more", "Only the beginning is shown. The name opens all of it.");
   } else {
-    // As wide as the note lets it be and as high as that makes it; a very tall one is scrolled.
-    const place = page.add(page.place, "div", "comet-document-drawing");
-    page.gone.push(showDrawing(place, kind, text, { sized: ({ width, height }) => { place.style.height = `${Math.ceil(height * Math.min(1, place.clientWidth / width))}px`; } }));
+    page.gone.push(showDrawingInNote(page.add(page.place, "div", "comet-document-drawing"), kind, text));
   }
   return { text, words };
 }

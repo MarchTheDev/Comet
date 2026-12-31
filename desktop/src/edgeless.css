@@ -95,7 +95,7 @@
 .whiteboard .is-mindmap .whiteboard-rich-editor { padding: 0; }
 /* The empty line the editor keeps after a map has no place in a card that is only a map. */
 .whiteboard .is-mindmap .ProseMirror > :not(.comet-mindmap) { display: none; }
-.whiteboard .is-mindmap .comet-mindmap { margin: 0; border: 0; background: none; }
+.whiteboard .is-mindmap .comet-mindmap { position: static; margin: 0; border: 0; background: none; }
 .whiteboard .is-mindmap .comet-mindmap-map { padding: 0; overflow: visible; cursor: inherit; }
 .whiteboard .is-mindmap .comet-mindmap-head > button:last-child { display: none; }
 .whiteboard .is-mindmap { min-width: 470px; }

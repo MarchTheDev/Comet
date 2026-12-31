@@ -4671,7 +4671,7 @@ button.whiteboard-file-head { touch-action: none; }
 .comet-mindmap-swatch.is-plain { border-color: var(--text-muted); }
 .comet-mindmap.is-read-only .comet-mindmap-head, .comet-mindmap.is-read-only .comet-mindmap-more { display: none; }
 
-.comet-mindmap-map { padding: 6px 0 14px; overflow-x: auto; overflow-y: hidden; cursor: grab; }
+.comet-mindmap-map { padding: 6px 0 40px; overflow-x: auto; overflow-y: hidden; cursor: grab; }
 .comet-mindmap-map:active { cursor: grabbing; }
 .comet-mindmap-sizer { position: relative; margin: 0 auto; }
 .comet-mindmap-canvas { position: absolute; top: 0; left: 0; transform-origin: 0 0; }

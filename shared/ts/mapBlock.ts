@@ -26,10 +26,11 @@ export const SVG_NS = "http://www.w3.org/2000/svg";
 /** Room around the map for the presses that stand beside its outer cards. */
 export const PAD_X = 52;
 export const PAD_Y = 8;
-/** A wide map is drawn smaller to fit, but never too small to read; one that is only looked at (`.note-drawing`) is shown whole. */
-export const SMALLEST = 0.75;
+/** In a note a map is shown whole, as small as that takes; how it is laid out aims at a size that can still be read. */
+export const SMALLEST = 0.2;
+const READABLE = 0.75;
 /** Where a map has a surface to itself, and is as large as its branches: on the edgeless, on the page of its file, and where that file is only looked at. */
-export const ALONE = ".is-mindmap, .mindmap-page-stage, .drawing-view";
+export const ALONE = ".is-mindmap:not(.comet-document), .mindmap-page-stage, .drawing-view";
 export const TONES = 6;
 /** Where in a card the lines of its branches come out of, while they open. */
 const TREE_IN = 16;
@@ -137,9 +138,10 @@ export abstract class MapBlockView<Layout extends MapLayout> {
   protected width = -1;
   protected padX = PAD_X;
   protected padY = PAD_Y;
-  /** How far a map in a note was zoomed with the fingers, over the size that fits it. */
+  /** How far a map in a note was zoomed, over the size that shows it whole. */
   protected zoom = 1;
   protected fitted = 1;
+  protected percent!: HTMLButtonElement;
   /** The name of its block in the editor. */
   protected abstract kind: string;
   protected abstract layout: Layout;
@@ -175,7 +177,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
   /** The rest of the making, once the block has everything of its own. */
   protected begin(node: ProseMirrorNode): void {
     this.buildHead();
-    if (this.touch) this.buildZoom();
+    this.buildZoom();
     this.read(node);
     if (typeof ResizeObserver === "function") {
       this.resize = new ResizeObserver(() => {
@@ -230,10 +232,11 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     return [keep, remove];
   }
 
-  /** On a phone a map in a note is made larger or smaller with two fingers, or with the two buttons on it. */
+  /** A map in a note is made larger or smaller with the buttons on it, or with two fingers. */
   protected buildZoom(): void {
     const bar = make(this.doc, "div", "comet-mindmap-zoom");
     bar.append(press(this.doc, "comet-mindmap-press", "Zoom out", icon('<path d="M5 12h14"/>'), () => this.zoomTo(this.zoom / 1.3)),
+      this.percent = press(this.doc, "comet-mindmap-press comet-mindmap-percent", "Show all of it", "", () => this.zoomTo(1)),
       press(this.doc, "comet-mindmap-press", "Zoom in", PLUS, () => this.zoomTo(this.zoom * 1.3)));
     this.dom.append(bar);
     let from: { apart: number; zoom: number } | null = null;
@@ -250,12 +253,14 @@ export abstract class MapBlockView<Layout extends MapLayout> {
   /** What is in the middle of the box stays there. */
   protected zoomTo(zoom: number): void {
     if (this.dom.closest(ALONE)) return;
-    const next = Math.max(0.5, Math.min(3, zoom));
-    const middle = this.map.clientWidth / 2;
-    const at = (this.map.scrollLeft + middle) / (this.zoom || 1);
+    // One that had to be drawn small can be brought well past its real size.
+    const next = Math.max(0.5, Math.min(Math.max(3, 2 / this.fitted), zoom));
+    const by = next / this.zoom, across = this.map.clientWidth / 2, down = this.map.clientHeight / 2;
+    const x = this.map.scrollLeft + across, y = this.map.scrollTop + down;
     this.zoom = next;
     this.size(this.layout.width + this.padX * 2, this.layout.height + this.padY * 2);
-    this.map.scrollLeft = at * next - middle;
+    this.map.scrollLeft = x * by - this.map.clientWidth / 2;
+    this.map.scrollTop = y * by - this.map.clientHeight / 2;
   }
 
   protected size(width: number, height: number): void {
@@ -263,6 +268,10 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     this.sizer.style.width = `${width * scale}px`;
     this.sizer.style.height = `${height * scale}px`;
     this.canvas.style.transform = scale === 1 ? "" : `scale(${scale})`;
+    // Whole, it takes all the height it needs. Made larger, it is moved about in a box no higher than the window.
+    this.map.classList.toggle("is-zoomed", this.zoom > 1);
+    this.map.style.setProperty("--map-whole", `${height * this.fitted}px`);
+    this.percent.textContent = `${Math.round(scale * 100)}%`;
   }
 
   protected place(): { pos: number; node: ProseMirrorNode } | null {
@@ -321,13 +330,13 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     this.stopGlide?.();
     // On the edgeless a map lies on the surface itself: as large as its branches, with nothing to be cut off at its sides.
     const free = Boolean(this.dom.closest(ALONE));
-    this.layout = this.lay(free || !this.map.clientWidth ? Infinity : this.map.clientWidth / SMALLEST - PAD_X * 2);
+    this.layout = this.lay(free || !this.map.clientWidth ? Infinity : this.map.clientWidth / READABLE - PAD_X * 2);
     const padX = (this.padX = free ? 12 : PAD_X);
     const padY = (this.padY = free ? 12 : PAD_Y);
     const width = this.layout.width + padX * 2;
     const height = this.layout.height + padY * 2;
     const room = free ? width : this.map.clientWidth || width;
-    this.fitted = Math.min(1, Math.max(this.dom.closest(".note-drawing") ? 0.2 : SMALLEST, room / width));
+    this.fitted = Math.min(1, Math.max(SMALLEST, room / width));
     this.canvas.style.width = `${width}px`;
     this.canvas.style.height = `${height}px`;
     if (free) {

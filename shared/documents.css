@@ -32,9 +32,13 @@
 .comet-document-card.is-shape path.is-filled { fill: color-mix(in srgb, var(--card) 24%, transparent); }
 .comet-document-card.is-shape > span { position: relative; max-width: 80%; font-weight: 650; text-align: center; overflow-wrap: anywhere; }
 
-.comet-document:is(.is-flowchart, .is-mindmap) { scrollbar-gutter: stable; }
-.comet-document-drawing { min-height: 48px; }
-.comet-document .drawing-view.drawing-view > .ProseMirror { width: auto; max-width: none; min-height: 0; margin: 0; padding: 0; }
+.comet-document:is(.is-flowchart, .is-mindmap) { max-height: none; padding: 0; overflow: hidden; }
+.comet-document-drawing.comet-document-drawing .comet-mindmap { margin: 0; border: 0; background: none; }
+.comet-document-drawing .comet-flow-word { background: var(--panel); }
+/* It is only looked at here: a press moves the whole of it, its name opens it. */
+.comet-document-drawing :is(.comet-mindmap-card, .comet-flow-word) { pointer-events: none; }
+.comet-document-drawing .comet-mindmap-grow { display: none; }
+.comet-document-drawing.comet-document-drawing > .ProseMirror { width: auto; max-width: none; min-height: 0; margin: 0; padding: 0; }
 
 .comet-document.is-sheet { padding: 0; }
 .comet-document.is-sheet > .comet-document-more { padding: 8px 16px; }

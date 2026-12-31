@@ -75,3 +75,30 @@ export function inOrder<Note>(order: readonly string[], notes: readonly Note[], 
 export function freshFootnote(taken: Iterable<string>): string {
   return String(Math.max(0, ...[...taken].map((id) => (/^\d{1,9}$/.test(id) ? Number(id) : 0))) + 1);
 }
+
+// --- in a mind map or a flowchart ------------------------------------------------
+
+/** Mermaid passes over what begins with this, so its notes stand behind it. */
+const REMARK = "%% ";
+const REMARKED = /^[ \t]*%%[ \t]+(?:\[\^[^\]\s[\\^]+\]:|<!-- footnotes: closed -->)/;
+
+/** The notes at the end of a graph's text: as they are in a mind map's outline, as remarks in Mermaid. */
+export function splitGraphFootnotes(source: string, mermaid: boolean): FootnoteText {
+  if (!mermaid) return splitFootnotes(source);
+  const lines = source.replace(/\r\n?/g, "\n").split("\n"), at = lines.findIndex((line) => REMARKED.test(line));
+  if (at < 0) return { body: source, notes: [], folded: false };
+  let end = at;
+  while (end < lines.length && /^[ \t]*%%(?![ \t]*comet[ \t])/.test(lines[end])) end += 1;
+  const { notes, folded } = splitFootnotes(lines.slice(at, end).map((line) => line.replace(/^[ \t]*%% ?/, "")).join("\n"));
+  return { body: [...lines.slice(0, at), ...lines.slice(end)].join("\n"), notes, folded };
+}
+
+/** A graph's text with its notes, in the order of their numbers. One that no number points at any more is left out. */
+export function joinGraphFootnotes(body: string, notes: readonly Footnote[], folded: boolean, mermaid: boolean): string {
+  const order = refsIn(body, (id) => notes.some((note) => note.id === id));
+  const written = writeFootnotes(inOrder(order, notes.filter((note) => order.includes(note.id)), (note) => note.id), folded);
+  return written ? `${body}\n${mermaid ? written.split("\n").map((line) => (REMARK + line).trimEnd()).join("\n") : written}` : body;
+}
+
+/** Words without their numbers, for a name or a title. */
+export const withoutRefs = (text: string): string => text.replace(new RegExp(FOOTNOTE_REF, "g"), "").replace(/ {2,}/g, " ").trim();

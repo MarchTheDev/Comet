@@ -354,6 +354,7 @@ shared/                    what both apps are built from
   ts/noteMedia.ts          pictures, PDFs, video and music in a note
   ts/mindMap.ts            what a mind map is, and its file
   ts/flowchart.ts          what a flowchart is, its text, and where its steps stand
+  ts/flowRoute.ts          how its arrows run once steps were put somewhere by hand
   ts/spreadsheet.ts        reading a workbook
   ts/todo.ts               the file of a to-do board
   ts/whiteboard.ts         the file of a whiteboard

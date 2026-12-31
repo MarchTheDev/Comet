@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { DRAWINGS, drawingContent, drawingDocument, type DrawingKind } from "../../shared/ts/drawingFile";
-import { MIND_MAP_ARRANGED } from "../../shared/ts/mapBlock";
+import { MIND_MAP_ARRANGED, stillPoint } from "../../shared/ts/mapBlock";
 
 const SMALLEST = 0.3, LARGEST = 2;
 
@@ -23,11 +23,11 @@ export function MindMapPage({ kind, text, revision, onChange }: { kind: DrawingK
     const arranged = () => {
       const card = centre(), canvas = el.querySelector<HTMLElement>(".comet-mindmap-canvas");
       if (!card?.offsetWidth || !canvas) return;
-      const now = { x: card.offsetLeft, y: card.offsetTop, side: card.closest<HTMLElement>(".comet-mindmap")?.dataset.side };
+      const now = stillPoint(card);
       if (!stood || stood.side !== now.side) {
         zoom = Math.max(0.8, Math.min(1, (el.clientWidth - 24) / canvas.offsetWidth, (el.clientHeight - 140) / canvas.offsetHeight));
-        x = canvas.offsetWidth * zoom <= el.clientWidth ? (el.clientWidth - canvas.offsetWidth * zoom) / 2 : el.clientWidth / 2 - (now.x + card.offsetWidth / 2) * zoom;
-        y = el.clientHeight / 2 - (now.y + card.offsetHeight / 2) * zoom;
+        x = canvas.offsetWidth * zoom <= el.clientWidth ? (el.clientWidth - canvas.offsetWidth * zoom) / 2 : el.clientWidth / 2 - (card.offsetLeft + card.offsetWidth / 2) * zoom;
+        y = el.clientHeight / 2 - (card.offsetTop + card.offsetHeight / 2) * zoom;
         // A flowchart is read from its top: all of it in the middle when there is room, else its first step first.
         if (kind === "flowchart") y = Math.max(76, (el.clientHeight - canvas.offsetHeight * zoom) / 2);
       } else { x += (stood.x - now.x) * zoom; y += (stood.y - now.y) * zoom; }
@@ -36,7 +36,7 @@ export function MindMapPage({ kind, text, revision, onChange }: { kind: DrawingK
     // The card being written or just made is brought into view, also above the keyboard.
     const reveal = () => {
       const card = document.activeElement?.closest("[data-mindmap-card]");
-      if (!card || !el.contains(card)) return;
+      if (!card || !el.contains(card) || el.querySelector(".is-moving")) return;
       const own = card.getBoundingClientRect(), room = el.getBoundingClientRect();
       const into = (from: number, to: number, low: number, high: number) => (from < low ? low - from : to > high ? Math.max(low - from, high - to) : 0);
       const dx = into(own.left, own.right, room.left + 16, room.right - 16), dy = into(own.top, own.bottom, room.top + 64, room.bottom - 96);

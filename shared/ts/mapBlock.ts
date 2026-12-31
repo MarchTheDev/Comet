@@ -80,6 +80,13 @@ export const SAVE_MIND_MAP = "comet-save-mind-map";
 /** Heard by the page of a mind map file: the cards have been put in their places. */
 export const MIND_MAP_ARRANGED = "comet-mind-map-arranged";
 
+/** The place in a map that stays where it is while the map changes round it: its first card, or the one a flowchart names. */
+export function stillPoint(card: HTMLElement): { x: number; y: number; side?: string } {
+  const { origin, side } = card.closest<HTMLElement>(".comet-mindmap")?.dataset ?? {};
+  const [x, y] = origin ? origin.split(" ").map(Number) : [card.offsetLeft, card.offsetTop];
+  return { x, y, side };
+}
+
 /** One card on the page. It is kept while the map changes around it, so the
  * card that has the keyboard still has it after every change. */
 export interface CardElement {

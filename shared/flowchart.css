@@ -4,7 +4,12 @@
 .comet-mindmap.is-flow .comet-mindmap-links .is-new { animation: comet-flow-in .24s ease-out; }
 @keyframes comet-flow-in { from { opacity: 0; } }
 .comet-mindmap.is-flow .comet-mindmap-links .comet-flow-pull { stroke: var(--accent); stroke-dasharray: 5 5; }
-.comet-mindmap-press:disabled { opacity: .4; pointer-events: none; }
+.comet-mindmap.is-flow .comet-mindmap-links path.is-dashed { stroke-dasharray: 6 5; }
+.comet-mindmap.is-flow .comet-mindmap-links marker path { fill: none; stroke: color-mix(in srgb, var(--text-secondary) 72%, var(--panel)); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.comet-mindmap.is-flow .comet-mindmap-links .comet-flow-guide { stroke: var(--accent); stroke-width: 1; opacity: .7; }
+/* While an arrow is chosen the head has what an arrow can be, in the place of the shapes. */
+.comet-mindmap.is-flow:not(.has-arrow) .comet-flow-lines, .comet-mindmap.is-flow.has-arrow .comet-flow-kinds { display: none; }
+.comet-flow-kinds .comet-mindmap-press { touch-action: pan-x; }
 
 /* The arrows are pressed by a wider line over each. */
 .comet-flow-hits { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -18,29 +23,80 @@
 .comet-mindmap.is-flow .comet-mindmap-card { min-width: 84px; padding: 9px 16px; text-align: center; }
 .comet-mindmap.is-flow .comet-mindmap-card[data-kind="end"] { padding-inline: 20px; border-radius: 999px; }
 .comet-mindmap.is-flow[data-look="color"] .comet-mindmap-card[data-kind="end"] { color: var(--panel); background: var(--accent-ink); }
-.comet-mindmap.is-flow .comet-mindmap-card:is([data-kind="question"], [data-kind="input"]) { isolation: isolate; border-color: transparent; background: none; }
-.comet-mindmap.is-flow .comet-mindmap-card[data-kind="question"] { max-width: none; }
+.comet-mindmap.is-flow .comet-mindmap-card:is([data-kind="question"], [data-kind="ready"], [data-kind="input"], [data-kind="join"]) { isolation: isolate; border-color: transparent; background: none; }
+.comet-mindmap.is-flow .comet-mindmap-card:is([data-kind="question"], [data-kind="circle"]) { max-width: none; --cut: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.comet-mindmap.is-flow .comet-mindmap-card[data-kind="ready"] { padding-inline: 26px; --cut: polygon(14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0 50%); }
 .comet-mindmap.is-flow [data-kind="question"] .comet-mindmap-text { max-width: 150px; }
+.comet-mindmap.is-flow [data-kind="circle"] .comet-mindmap-text { max-width: 110px; }
 /* A diamond inside a slightly larger one is a diamond with an edge. */
-.comet-mindmap.is-flow [data-kind="question"]::before,
-.comet-mindmap.is-flow [data-kind="question"]::after { position: absolute; z-index: -1; inset: -1.5px; content: ""; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); background: color-mix(in srgb, var(--tone) 60%, var(--panel)); }
-.comet-mindmap.is-flow [data-kind="question"]::after { inset: 0; margin: 1px 2px; background: var(--panel); }
-.comet-mindmap.is-flow[data-look="color"] [data-kind="question"]::before { background: none; }
-.comet-mindmap.is-flow[data-look="color"] [data-kind="question"]::after { inset: -1.5px; margin: 0; background: color-mix(in srgb, var(--tone) 26%, var(--panel)); }
+.comet-mindmap.is-flow :is([data-kind="question"], [data-kind="ready"])::before,
+.comet-mindmap.is-flow :is([data-kind="question"], [data-kind="ready"])::after { position: absolute; z-index: -1; inset: -1.5px; content: ""; clip-path: var(--cut); background: color-mix(in srgb, var(--tone) 60%, var(--panel)); }
+.comet-mindmap.is-flow :is([data-kind="question"], [data-kind="ready"])::after { inset: 0; margin: 1px 2px; background: var(--panel); }
+.comet-mindmap.is-flow[data-look="color"] :is([data-kind="question"], [data-kind="ready"])::before { background: none; }
+.comet-mindmap.is-flow[data-look="color"] :is([data-kind="question"], [data-kind="ready"])::after { inset: -1.5px; margin: 0; background: color-mix(in srgb, var(--tone) 26%, var(--panel)); }
 .comet-mindmap.is-flow .comet-mindmap-card[data-kind="input"] { padding-inline: 24px; }
 .comet-mindmap.is-flow [data-kind="input"]::before { position: absolute; z-index: -1; inset: -1.5px 6px; border: 1.5px solid color-mix(in srgb, var(--tone) 60%, var(--panel)); border-radius: 6px; content: ""; background: var(--panel); transform: skewX(-14deg); }
 .comet-mindmap.is-flow[data-look="color"] [data-kind="input"]::before { border-color: transparent; background: color-mix(in srgb, var(--tone) 20%, var(--panel)); }
 /* A chosen one is lit along its own edge, not along a box round it. */
-.comet-mindmap.is-flow [data-kind="question"]:is(:focus, :focus-within, .is-drop) { outline: 0; }
-.comet-mindmap.is-flow [data-kind="question"]:is(:focus, :focus-within, .is-drop)::before { inset: -6px -9px; background: var(--accent); }
-.comet-mindmap.is-flow [data-kind="question"]:is(:focus, :focus-within, .is-drop)::after { inset: 0; margin: -2.5px -4.5px; }
+.comet-mindmap.is-flow :is([data-kind="question"], [data-kind="ready"]):is(:focus, :focus-within, .is-drop) { outline: 0; }
+.comet-mindmap.is-flow :is([data-kind="question"], [data-kind="ready"]):is(:focus, :focus-within, .is-drop)::before { inset: -6px -9px; background: var(--accent); }
+.comet-mindmap.is-flow :is([data-kind="question"], [data-kind="ready"]):is(:focus, :focus-within, .is-drop)::after { inset: 0; margin: -2.5px -4.5px; }
 .comet-mindmap.is-flow [data-kind="input"]:is(:focus, :focus-within, .is-drop) { outline: 0; }
 .comet-mindmap.is-flow [data-kind="input"]:is(:focus, :focus-within, .is-drop)::before { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.comet-mindmap.is-flow .comet-mindmap-card[data-kind="circle"] { border-radius: 50%; }
+/* Stored data: a drum, its lid drawn over the top edge. */
+.comet-mindmap.is-flow .comet-mindmap-card[data-kind="data"] { padding-block: 19px 11px; border-radius: 50% / 9px; }
+.comet-mindmap.is-flow .comet-mindmap-card[data-kind="data"]::before { position: absolute; top: -1.5px; left: -1.5px; box-sizing: border-box; width: calc(100% + 3px); height: 16px; border: 1.5px solid color-mix(in srgb, var(--tone) 60%, var(--panel)); border-radius: 50%; content: ""; }
+/* A process of its own has a second edge at both sides. */
+.comet-mindmap.is-flow .comet-mindmap-card[data-kind="part"] { padding-inline: 22px; }
+.comet-mindmap.is-flow .comet-mindmap-card[data-kind="part"]::before { position: absolute; inset: 0 7px; border: solid color-mix(in srgb, var(--tone) 60%, var(--panel)); border-width: 0 1.5px; content: ""; pointer-events: none; }
+/* The point where arrows meet: only as large as the lines, until it is wanted. */
+.comet-mindmap.is-flow .comet-mindmap-card[data-kind="join"] { box-sizing: border-box; width: 10px; min-width: 0; height: 10px; min-height: 0; padding: 0; border: 0; border-radius: 50%; }
+.comet-mindmap.is-flow .comet-mindmap-card[data-kind="join"]::before { position: absolute; inset: 3px; border-radius: 50%; content: ""; background: color-mix(in srgb, var(--text-secondary) 72%, var(--panel)); }
+.comet-mindmap.is-flow .comet-mindmap-card[data-kind="join"]::after { position: absolute; inset: -5px; border-radius: 50%; content: ""; }
+.comet-mindmap.is-flow .comet-mindmap-card[data-kind="join"]:is(:hover, :focus)::before { inset: 0; background: var(--accent); }
+.comet-mindmap.is-flow [data-kind="join"] :is(.comet-flow-dot, .comet-mindmap-grow, .comet-mindmap-text) { display: none; }
+
+/* A step is dragged by itself, and what it is not joined to stays as it is. */
+.comet-mindmap.is-flow .comet-mindmap-card:focus { cursor: move; touch-action: none; }
+/* Beyond the frame it had, until it is let go. */
+.comet-mindmap.is-flow:is(.is-moving, .is-pulling) .comet-mindmap-links { overflow: visible; }
+.comet-mindmap.is-flow .comet-mindmap-card.is-held { z-index: 5; }
+.comet-mindmap.is-flow:is(.is-moving, .is-pulling) :is(.comet-mindmap-grow, .comet-flow-dot, .comet-flow-end) { visibility: hidden; }
+
+/* A point on each side to pull an arrow from; the side the chart grows to has the plus. */
+.comet-mindmap.is-flow .comet-flow-dot { position: absolute; z-index: 4; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; background: none; cursor: crosshair; opacity: 0; pointer-events: none; touch-action: none; transform: translate(-50%, -50%); }
+.comet-flow-dot::before { box-sizing: border-box; width: 9px; height: 9px; border: 1.5px solid var(--accent); border-radius: 50%; content: ""; background: var(--panel); }
+.comet-flow-dot:hover::before { width: 13px; height: 13px; background: var(--accent); }
+.comet-mindmap.is-flow .comet-mindmap-card:is(:hover, :focus, :focus-within):not(.is-writing) .comet-flow-dot { opacity: 1; pointer-events: auto; }
+.comet-flow-dot[data-out="t"] { top: -5px; left: 50%; }
+.comet-flow-dot[data-out="b"] { top: calc(100% + 5px); left: 50%; }
+.comet-flow-dot[data-out="l"] { top: 50%; left: -5px; }
+.comet-flow-dot[data-out="r"] { top: 50%; left: calc(100% + 5px); }
+@media (pointer: coarse) {
+  .comet-mindmap.is-flow .comet-flow-dot { width: 30px; height: 30px; }
+  .comet-flow-dot[data-out="t"] { top: -12px; }
+  .comet-flow-dot[data-out="b"] { top: calc(100% + 12px); }
+  .comet-flow-dot[data-out="l"] { left: -12px; }
+  .comet-flow-dot[data-out="r"] { left: calc(100% + 12px); }
+}
+.comet-mindmap.is-flow[data-side="down"] .comet-flow-dot[data-out="b"], .comet-mindmap.is-flow[data-side="right"] .comet-flow-dot[data-out="r"], .comet-mindmap.is-read-only .comet-flow-dot, .comet-mindmap.is-read-only .comet-mindmap-grow, .is-ghost .comet-flow-dot, .note-drawing .comet-flow-dot { display: none; }
+
+/* The ends of a chosen arrow. */
+.comet-flow-end { position: absolute; z-index: 5; width: 12px; height: 12px; margin: -6px 0 0 -6px; box-sizing: border-box; border: 2px solid var(--accent); border-radius: 50%; background: var(--panel); cursor: move; touch-action: none; }
+.comet-flow-end::after { position: absolute; inset: -10px; content: ""; }
+.comet-flow-end[hidden] { display: none; }
+/* A shape on its way from the head. */
+.comet-flow-shape { position: absolute; z-index: 8; width: 44px; height: 44px; color: var(--accent); pointer-events: none; transform: translate(-50%, -50%); }
+.comet-flow-shape svg { width: 100%; height: 100%; }
 
 /* Where the next step grows: under a step, or beside it in a chart that runs to the right. */
 .comet-mindmap.is-flow .comet-mindmap-grow { z-index: 4; }
 .comet-mindmap.is-flow[data-side="down"] .comet-mindmap-grow { top: 100%; left: 50%; padding: 5px 5px 0; transform: translateX(-50%); }
-.comet-mindmap.is-flow .comet-mindmap-more { touch-action: none; }
+.comet-mindmap.is-flow .comet-mindmap-grow button { touch-action: none; }
+.comet-mindmap.is-flow .comet-mindmap-grow .comet-flow-answer { width: auto; padding: 0 7px; }
+.comet-mindmap.is-flow[data-side="right"] .comet-mindmap-grow { flex-direction: column; align-items: flex-start; }
 
 /* The words on an arrow. Without any they are only there while the arrow is chosen. */
 .comet-flow-word { position: absolute; box-sizing: border-box; min-width: 26px; max-width: 150px; min-height: 18px; padding: 1px 6px; color: var(--text-secondary); border-radius: 6px; background: color-mix(in srgb, var(--panel) 92%, var(--panel-soft)); font-size: calc(12px * var(--interface-text-scale, 1)); font-weight: 600; line-height: 1.4; text-align: center; cursor: pointer; }

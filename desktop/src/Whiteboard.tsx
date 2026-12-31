@@ -67,6 +67,7 @@ import { droppedBrowserLink } from "./utils/links";
 import { noteTypingEvent } from "./utils/typingLog";
 import { cleanNoteMarkdown } from "../../shared/ts/markdown";
 import { FLOWCHART_START, parseFlowchart } from "../../shared/ts/flowchart";
+import { MIND_MAP_ARRANGED } from "../../shared/ts/mapBlock";
 import { MIND_MAP_START } from "../../shared/ts/mindMap";
 import {
   cometLinkExtension,
@@ -874,7 +875,7 @@ interface AddOptions {
 /** The size a new card has when it is only put down. */
 const placedSize = (type: PlacedType) => {
   if (type === "mindmap") return { width: 470, height: 180 };
-  if (type === "flowchart") return { width: 520, height: 330 };
+  if (type === "flowchart") return { width: 620, height: 330 };
   const { width, height } = newWhiteboardItem(type, 0, 0);
   return { width, height };
 };
@@ -2291,6 +2292,35 @@ export function Whiteboard({
     el.querySelectorAll(".whiteboard-item.grows").forEach((card) => watch.observe(card));
     return () => watch.disconnect();
   }, [measured, noteText === null]);
+
+  // A flowchart that grows to the left or upwards grows there: what was in it stays where it is on the surface.
+  const flowMoved = useRef<(id: string, x: number, y: number) => void>(() => {});
+  flowMoved.current = (id, dx, dy) => {
+    const item = latest.current.items.find((one) => one.id === id);
+    if (item && editing === id) update(id, { x: item.x - dx, y: item.y - dy }, `text:${id}`);
+  };
+  useEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    const stood = new WeakMap<Element, { x: number; y: number }>();
+    const arranged = (event: Event) => {
+      const map = event.target as HTMLElement, card = map.closest<HTMLElement>(".whiteboard-item.is-flowchart"), sizer = map.querySelector<HTMLElement>(".comet-mindmap-sizer");
+      if (!card || !sizer || !map.dataset.origin) return;
+      const scale = Number(getComputedStyle(card).getPropertyValue("--map-scale")) || 1;
+      const [x, y] = map.dataset.origin.split(" ").map(Number);
+      // A chart smaller than its card stands in the middle of it.
+      const now = { x: (card.offsetWidth - sizer.offsetWidth) / 2 + x * scale, y: y * scale };
+      const before = stood.get(map);
+      stood.set(map, now);
+      const dx = before ? Math.round(now.x - before.x) : 0, dy = before ? Math.round(now.y - before.y) : 0;
+      if ((!dx && !dy) || !card.classList.contains("is-editing")) return;
+      card.style.left = `${parseFloat(card.style.left) - dx}px`;
+      card.style.top = `${parseFloat(card.style.top) - dy}px`;
+      flowMoved.current(card.dataset.whiteboardId ?? "", dx, dy);
+    };
+    el.addEventListener(MIND_MAP_ARRANGED, arranged);
+    return () => el.removeEventListener(MIND_MAP_ARRANGED, arranged);
+  }, []);
 
   // The bar over the selected card stays on screen when the card's top is not.
   placeBarRef.current = () => {

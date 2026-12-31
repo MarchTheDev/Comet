@@ -3,7 +3,7 @@ import { CheckCircle2, LoaderCircle, Maximize2, Minimize2, Minus, Plus, Scan } f
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { DRAWINGS, drawingContent, drawingDocument, type DrawingKind } from "../../shared/ts/drawingFile";
-import { MIND_MAP_ARRANGED } from "../../shared/ts/mapBlock";
+import { MIND_MAP_ARRANGED, stillPoint } from "../../shared/ts/mapBlock";
 import { undoRedoKey } from "./utils/undoHistory";
 import { useFullScreen } from "./utils/useFullScreen";
 
@@ -95,7 +95,7 @@ export function MindMapPage({ kind, text, name, saveState, actions, onChange, on
     const arranged = () => {
       const centre = el.querySelector<HTMLElement>('[data-mindmap-card]');
       if (!centre?.offsetWidth) return;
-      const now = { x: centre.offsetLeft, y: centre.offsetTop, side: centre.closest<HTMLElement>(".comet-mindmap")?.dataset.side };
+      const now = stillPoint(centre);
       const before = stood;
       stood = now;
       if (!before || before.side !== now.side) { fit(0.6); return; }
@@ -153,7 +153,7 @@ export function MindMapPage({ kind, text, name, saveState, actions, onChange, on
     let endDrag = () => {};
     const down = (event: PointerEvent) => {
       const target = event.target as Element;
-      if (target.closest(".comet-mindmap-head") || (event.button === 0 && target.closest('button, textarea, [data-mindmap-card]:not([data-mindmap-card="0"]), .comet-flow-hits')) || event.button > 2) return;
+      if (target.closest(".comet-mindmap-head") || (event.button === 0 && target.closest('button, textarea, [data-mindmap-card]:not([data-mindmap-card="0"]), .comet-flow-hits, .comet-flow-end')) || event.button > 2) return;
       endDrag();
       const start = at(event.clientX, event.clientY), from = view.current;
       dragged = false;

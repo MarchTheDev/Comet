@@ -11,27 +11,37 @@ import type { CommandProps, JSONContent, MarkdownParseHelpers, MarkdownRendererH
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
 import { icon, make, MapBlockView, PLUS, press, SVG_NS, undoRedoKey, type CardElement } from "./mapBlock";
+import { nearestOn, sideOf, type FlowSide, type RoutePoint } from "./flowRoute";
 import {
-  addStep, arrowAt, arrowId, branchOff, flowchartFence, flowchartWords, formatFlowchart, insertStep, join, kindOf, layoutFlowchart, moveStep, parseFlowchart, readFlowOptions, removeArrow,
-  removeStep, setKind, stepAt, writeFlowOptions, FLOWCHART_LANGUAGE, FLOWCHART_START, NEW_QUESTION, NEW_STEP, STEP_KINDS,
-  type Flowchart, type FlowLayout, type FlowWay, type StepKind,
+  addStep, answersLeft, arrangeAgain, arrowAt, arrowId, branchOff, flowchartFence, flowchartWords, formatFlowchart, givePlace, insertStep, isPlaced, join, keepPlaces, kindOf, layoutFlowchart, leadArrow,
+  parseFlowchart, pointOn, readFlowOptions, removeArrow, removeStep, setKind, stepAt, turnArrow, writeFlowOptions, ANSWERS, FLOWCHART_LANGUAGE, FLOWCHART_START, NEW_QUESTION, NEW_STEP, STEP_KINDS,
+  type Flowchart, type FlowLayout, type HeldFrame, type FlowWay, type StepKind,
 } from "./flowchart";
 
 const KINDS: Record<StepKind, [string, string]> = {
   step: ["Step", icon('<rect x="3.5" y="7" width="17" height="10" rx="2.5"/>')],
-  question: ["Question, with an arrow for each answer", icon('<path d="M12 4l8.5 8-8.5 8-8.5-8z"/>')],
+  question: ["Question", icon('<path d="M12 4l8.5 8-8.5 8-8.5-8z"/>')],
   end: ["Start or end", icon('<rect x="3" y="7.5" width="18" height="9" rx="4.5"/>')],
   input: ["Something put in or given out", icon('<path d="M7.5 7H21l-4.5 10H3z"/>')],
+  data: ["Stored data", icon('<ellipse cx="12" cy="6.5" rx="7" ry="2.5"/><path d="M5 6.5v11c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-11"/>')],
+  part: ["A process of its own", icon('<rect x="3.5" y="7" width="17" height="10" rx="1.5"/><path d="M7.5 7v10M16.5 7v10"/>')],
+  ready: ["Preparation", icon('<path d="M7.5 6.5h9L21 12l-4.5 5.5h-9L3 12z"/>')],
+  circle: ["Circle", icon('<circle cx="12" cy="12" r="7.5"/>')],
+  join: ["Where arrows meet", ""],
 };
 const WAYS: Record<FlowWay, [string, string]> = {
-  down: ["Grow downwards", icon('<rect x="8" y="3" width="8" height="5" rx="1.5"/><path d="M12 8v12M8.5 16.5L12 20l3.5-3.5"/>')],
-  right: ["Grow to the right", icon('<rect x="3" y="8" width="5" height="8" rx="1.5"/><path d="M8 12h12M16.5 8.5L20 12l-3.5 3.5"/>')],
+  down: ["Tidy up, growing downwards", icon('<rect x="8" y="3" width="8" height="5" rx="1.5"/><path d="M12 8v12M8.5 16.5L12 20l3.5-3.5"/>')],
+  right: ["Tidy up, growing to the right", icon('<rect x="3" y="8" width="5" height="8" rx="1.5"/><path d="M8 12h12M16.5 8.5L20 12l-3.5 3.5"/>')],
 };
+const SIDES: [FlowSide, string][] = [["t", "above"], ["r", "to the right"], ["b", "below"], ["l", "to the left"]];
 const isArrow = (id: string) => id.includes(">");
+/** How near the middle of another step has to be for a dragged one to line up with it. */
+const SNAP = 7;
+let heads = 0;
 
 class FlowchartView extends MapBlockView<FlowLayout> {
   protected kind = "flowchart";
-  protected layout: FlowLayout = { cards: [], links: [], width: 0, height: 0 };
+  protected layout: FlowLayout = { cards: [], links: [], width: 0, height: 0, origin: { x: 0, y: 0 } };
   protected fieldLabel = "Words";
   protected fades = true;
   /** Without steps when the block's words are no chart Comet can draw; nothing is written then. */
@@ -39,8 +49,14 @@ class FlowchartView extends MapBlockView<FlowLayout> {
   /** Wide lines over the arrows, to press them by. */
   private hits: SVGElement;
   private hitPaths = new Map<string, SVGPathElement>();
-  /** An arrow was pulled out of the plus, so letting go of it is no press. */
+  /** Something was pulled out of a button, so letting go of it is no press. */
   private pulled = false;
+  /** The frame of the picture while a step is dragged in it. */
+  private held: HeldFrame | undefined;
+  /** The two ends of the chosen arrow, to lead it somewhere else by. */
+  private ends: Record<"from" | "to", HTMLElement>;
+  /** The head of a dashed arrow. */
+  private headMark: SVGElement;
 
   constructor(node: ProseMirrorNode, editor: Editor, getPos: () => number | undefined, touch = false) {
     super(editor, getPos, touch);
@@ -50,6 +66,11 @@ class FlowchartView extends MapBlockView<FlowLayout> {
     this.hits.setAttribute("class", "comet-flow-hits");
     this.hits.setAttribute("aria-hidden", "true");
     this.svg.after(this.hits);
+    this.headMark = this.doc.createElementNS(SVG_NS, "defs") as SVGElement;
+    this.headMark.innerHTML = `<marker id="comet-flow-head-${(heads += 1)}" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="16" refX="8" refY="8" orient="auto"><path d="M3 3.7 L8 8 L3 12.3"/></marker>`;
+    const end = (which: "from" | "to") => { const dom = make(this.doc, "div", "comet-flow-end"); dom.dataset.end = which; dom.hidden = true; return dom; };
+    this.ends = { from: end("from"), to: end("to") };
+    this.canvas.append(this.ends.from, this.ends.to);
     this.map.addEventListener("focusin", () => this.mind());
     this.map.addEventListener("focusout", () => this.mind(""));
     this.begin(node);
@@ -57,20 +78,43 @@ class FlowchartView extends MapBlockView<FlowLayout> {
 
   protected buildHead(): void {
     const add = press(this.doc, "comet-mindmap-press comet-mindmap-add", "Add a step after the chosen one", `${PLUS}<span>Step</span>`, () => this.add(this.chosen() || this.lastId()));
-    const kinds = make(this.doc, "div", "comet-mindmap-choice");
+    const kinds = make(this.doc, "div", "comet-mindmap-choice comet-flow-kinds");
     kinds.append(...STEP_KINDS.map((kind) => {
-      const button = press(this.doc, "comet-mindmap-press", KINDS[kind][0], KINDS[kind][1], () => this.turn(kind));
+      const button = press(this.doc, "comet-mindmap-press", KINDS[kind][0], KINDS[kind][1], () => {
+        if (this.pulled) { this.pulled = false; return; }
+        if (stepAt(this.chart, this.chosen())) this.turn(kind); else this.put(kind);
+      });
       button.dataset.turn = kind;
+      button.addEventListener("pointerdown", (event) => this.pullShape(event, kind, button));
       return button;
     }));
+    // What an arrow can be, in the same place while one is chosen.
+    const lines = make(this.doc, "div", "comet-mindmap-choice comet-flow-lines");
+    const line = (name: string, label: string, body: string, run: (id: string) => string | false) => {
+      const button = press(this.doc, "comet-mindmap-press", label, icon(body), () => { const id = this.chosen(); if (isArrow(id)) this.change(() => run(id)); });
+      button.dataset.line = name;
+      return button;
+    };
+    const flag = (id: string, name: "dashed" | "open") => { const arrow = arrowAt(this.chart, id)!; if (arrow[name]) delete arrow[name]; else arrow[name] = true; return id; };
+    lines.append(
+      line("dashed", "Dashed", '<path d="M3 12h3.5M10.2 12h3.6M17.5 12H21"/>', (id) => flag(id, "dashed")),
+      line("open", "Without a head", '<path d="M3 12h18"/>', (id) => flag(id, "open")),
+      line("turn", "Turn the arrow round", '<path d="M4 9h15M15 5l4 4-4 4M20 16H5M8.500 12.500L5 16l3.500 3.500"/>', (id) => turnArrow(this.chart, id)),
+    );
     const ways = make(this.doc, "div", "comet-mindmap-choice");
     ways.append(...(["down", "right"] as const).map((way) => {
-      const button = press(this.doc, "comet-mindmap-press", WAYS[way][0], WAYS[way][1], () => { this.chart.way = way; this.glides = true; this.save(true); });
+      const button = press(this.doc, "comet-mindmap-press", WAYS[way][0], WAYS[way][1], () => {
+        if (!this.editor.isEditable) return;
+        this.finish();
+        arrangeAgain(this.chart, way);
+        this.glides = true;
+        this.save(true);
+      });
       button.dataset.way = way;
       return button;
     }));
     const file = () => ({ text: flowchartFence(writeFlowOptions(this.look), formatFlowchart(this.chart)), name: this.name(), ending: ".flowchart" });
-    this.head.append(add, kinds, ways, this.buildLooks(), ...this.buildEnd("flowchart", file));
+    this.head.append(add, kinds, lines, ways, this.buildLooks(), ...this.buildEnd("flowchart", file));
     if (!this.touch) return;
     // A finger writes nothing by being put on a step: that, and taking it away, have buttons of their own.
     const rename = press(this.doc, "comet-mindmap-press", "Write in the chosen step or arrow", icon('<path d="M4 20l4-1 11-11-3-3L5 16z"/>'), () => { const id = this.chosen(); if (id) this.write(id, "all"); });
@@ -116,11 +160,24 @@ class FlowchartView extends MapBlockView<FlowLayout> {
     const words = make(this.doc, "span", "comet-mindmap-text");
     dom.append(words);
     if (!arrow) {
+      const button = (className: string, label: string, html: string, run: () => void) => {
+        const made = press(this.doc, className, label, html, () => { if (!this.pulled) run(); this.pulled = false; });
+        made.tabIndex = -1;
+        return made;
+      };
       const grow = make(this.doc, "span", "comet-mindmap-grow");
-      const more = press(this.doc, "comet-mindmap-more", "Add the next step, or pull an arrow to another one", PLUS, () => { if (!this.pulled) this.add(id); this.pulled = false; });
-      more.tabIndex = -1;
-      grow.append(more);
-      dom.append(grow);
+      const more = button("comet-mindmap-more", "Add the next step, or pull an arrow to another one", PLUS, () => this.add(id));
+      const [yes, no] = ANSWERS.map((said) => {
+        const made = button("comet-flow-answer", `Add the answer ${said}, or pull it to another step`, said, () => this.grow(id, said));
+        made.dataset.said = said;
+        return made;
+      });
+      grow.append(yes, more, no);
+      dom.append(grow, ...SIDES.map(([side, where]) => {
+        const dot = button("comet-flow-dot", `Add a step ${where}, or pull an arrow from this side`, "", () => this.grow(id, "", side));
+        dot.dataset.out = side;
+        return dot;
+      }));
     }
     return { dom, words };
   }
@@ -145,7 +202,9 @@ class FlowchartView extends MapBlockView<FlowLayout> {
     for (const { id, text, kind } of this.chart.steps) {
       const { dom } = show(id, text);
       dom.dataset.kind = kind;
-      dom.setAttribute("aria-label", `${KINDS[kind][0].split(",")[0]}: ${text}`);
+      const left: string[] = answersLeft(this.chart, id);
+      for (const answer of dom.querySelectorAll<HTMLElement>("[data-said]")) answer.hidden = !left.includes(answer.dataset.said!);
+      dom.setAttribute("aria-label", `${KINDS[kind][0]}${text ? `: ${text}` : ""}`);
     }
     for (const arrow of this.chart.arrows) {
       const { dom } = show(arrowId(arrow), arrow.text);
@@ -155,40 +214,61 @@ class FlowchartView extends MapBlockView<FlowLayout> {
     // The page of a flowchart file looks for the first card, and Tab begins there.
     for (const [id, { dom }] of this.cards) dom.tabIndex = id === this.chart.steps[0]?.id ? 0 : -1;
     this.dom.dataset.side = this.chart.way;
-    for (const button of this.head.querySelectorAll<HTMLElement>("[data-way]")) button.setAttribute("aria-pressed", String(button.dataset.way === this.chart.way));
+    for (const button of this.head.querySelectorAll<HTMLElement>("[data-way]")) button.setAttribute("aria-pressed", String(button.dataset.way === this.chart.way && !isPlaced(this.chart)));
     this.map.setAttribute("aria-label", `Flowchart: ${flowchartWords(this.chart)}`);
     this.mind();
     return shown;
   }
 
-  /** The head tells what kind of step is chosen, and the chosen arrow is lit. */
+  /** The head tells what is chosen, and a chosen arrow is lit and can be taken by its ends. */
   private mind(id = this.chosen()): void {
-    const kind = stepAt(this.chart, id)?.kind;
-    for (const button of this.head.querySelectorAll<HTMLButtonElement>("[data-turn]")) {
-      button.setAttribute("aria-pressed", String(button.dataset.turn === kind));
-      button.disabled = !kind;
+    const kind = stepAt(this.chart, id)?.kind, arrow = arrowAt(this.chart, id);
+    this.dom.classList.toggle("has-arrow", Boolean(arrow));
+    for (const button of this.head.querySelectorAll<HTMLButtonElement>("[data-turn]")) button.setAttribute("aria-pressed", String(button.dataset.turn === kind));
+    for (const button of this.head.querySelectorAll<HTMLElement>("[data-line]")) if (button.dataset.line !== "turn") button.setAttribute("aria-pressed", String(Boolean(arrow?.[button.dataset.line as "dashed" | "open"])));
+    for (const [name, path] of this.hitPaths) path.classList.toggle("is-chosen", name === id);
+    const points = arrow && this.editor.isEditable ? this.layout.links.find((link) => link.to === id)?.points : undefined;
+    for (const which of ["from", "to"] as const) {
+      const dom = this.ends[which];
+      dom.hidden = !points;
+      if (!points) continue;
+      const [x, y] = which === "from" ? points[0] : points[points.length - 1];
+      dom.style.left = `${x + this.padX}px`;
+      dom.style.top = `${y + this.padY}px`;
+      dom.dataset.arrow = id;
     }
-    for (const [arrow, path] of this.hitPaths) path.classList.toggle("is-chosen", arrow === id);
   }
 
+  /** How large a card is; one that is not there yet, about. */
+  private sizeOf = (id: string): { width: number; height: number } => {
+    const dom = this.cards.get(id)?.dom, kind = stepAt(this.chart, id)?.kind;
+    if (kind === "join") return { width: 10, height: 10 };
+    const [width, height] = isArrow(id) ? [34, 20] : kind === "question" ? [170, 66] : [110, 38];
+    return { width: dom?.offsetWidth || width, height: dom?.offsetHeight || height };
+  };
+
   protected lay(): FlowLayout {
-    // A question is as large as its words need inside a diamond.
+    // A question is as large as its words need inside a diamond, and a circle round them.
     for (const { id, kind } of this.chart.steps) {
       const card = this.cards.get(id);
       if (!card) continue;
-      const [wide, high] = kind === "question" ? [card.words.offsetWidth, card.words.offsetHeight] : [0, 0];
+      const [wide, high] = kind === "question" || kind === "circle" ? [card.words.offsetWidth, card.words.offsetHeight] : [0, 0];
       if (!wide) { card.dom.style.padding = ""; continue; }
+      if (kind === "circle") {
+        const across = Math.max(56, Math.hypot(wide, high) + 12);
+        card.dom.style.padding = `${Math.round((across - high) / 2)}px ${Math.round((across - wide) / 2)}px`;
+        continue;
+      }
       const tall = high * 1.55 + 24;
       card.dom.style.padding = `${Math.round((tall - high) / 2)}px ${Math.round((wide / (1 - (high * 0.92) / tall) - wide) / 2 + 6)}px`;
     }
-    const layout = layoutFlowchart(this.chart, (id) => {
-      const dom = this.cards.get(id)?.dom;
-      return { width: dom?.offsetWidth || (isArrow(id) ? 34 : 110), height: dom?.offsetHeight || (isArrow(id) ? 20 : 38) };
-    });
+    const layout = layoutFlowchart(this.chart, this.sizeOf, this.held);
+    // What stays where it is on the page while the chart changes round it.
+    this.dom.dataset.origin = `${layout.origin.x} ${layout.origin.y}`;
     this.hitPaths = new Map(layout.links.map((link) => {
       const path = this.doc.createElementNS(SVG_NS, "path");
       // Without the head, which is a second line of its own.
-      path.setAttribute("d", link.path.slice(0, link.path.lastIndexOf("M")));
+      path.setAttribute("d", link.path.slice(0, link.path.lastIndexOf("M") || undefined));
       path.dataset.arrow = link.to;
       return [link.to, path];
     }));
@@ -199,6 +279,12 @@ class FlowchartView extends MapBlockView<FlowLayout> {
   protected arrange(...given: Parameters<MapBlockView<FlowLayout>["arrange"]>): void {
     super.arrange(...given);
     this.hits.setAttribute("viewBox", this.svg.getAttribute("viewBox") ?? "");
+    this.svg.append(this.headMark);
+    for (const arrow of this.chart.arrows) {
+      const path = this.paths.get(arrowId(arrow));
+      path?.classList.toggle("is-dashed", Boolean(arrow.dashed));
+      if (arrow.dashed && !arrow.open) path?.setAttribute("marker-end", `url(#${this.headMark.firstElementChild!.id})`);
+    }
     this.mind();
   }
 
@@ -208,8 +294,10 @@ class FlowchartView extends MapBlockView<FlowLayout> {
   private change(run: () => string | false | void): string {
     if (!this.editor.isEditable || !this.chart.steps.length) return "";
     this.finish();
+    const before = JSON.stringify(this.chart);
     const to = run();
-    if (!to) return "";
+    if (!to) { this.chart = JSON.parse(before); return ""; }
+    if (isPlaced(this.chart)) for (const step of this.chart.steps) if (step.x === undefined) givePlace(this.chart, step.id, this.sizeOf);
     this.glides = true;
     this.save(true);
     this.focusCard(to);
@@ -226,6 +314,32 @@ class FlowchartView extends MapBlockView<FlowLayout> {
       return made;
     });
     if (added) this.write(added, "all", true);
+  }
+
+  /** A step beside another one, by its own arrow: an answer to a question, or on a side of its own. */
+  private grow(id: string, said: string, side?: FlowSide): void {
+    const made = this.change(() => {
+      if (side) keepPlaces(this.chart, this.layout);
+      const next = branchOff(this.chart, id, NEW_STEP, "step", said);
+      if (side) { this.chart.arrows[this.chart.arrows.length - 1].out = side; givePlace(this.chart, next, this.sizeOf, side); }
+      return next;
+    });
+    if (made) this.write(made, "all", true);
+  }
+
+  /** A shape on its own: where it was dropped, or under everything. */
+  private put(kind: StepKind, at?: { x: number; y: number }): void {
+    const made = this.change(() => {
+      keepPlaces(this.chart, this.layout);
+      const id = branchOff(this.chart, "", kind === "question" ? NEW_QUESTION : NEW_STEP, kind);
+      if (at) Object.assign(stepAt(this.chart, id)!, at);
+      return id;
+    });
+    if (made) this.write(made, "all", true);
+  }
+
+  protected write(id: string, how: "all" | "end" | "replace", fresh = false): void {
+    if (stepAt(this.chart, id)?.kind !== "join") super.write(id, how, fresh);
   }
 
   private turn(kind: StepKind): void {
@@ -269,14 +383,9 @@ class FlowchartView extends MapBlockView<FlowLayout> {
         const { fresh, field } = this.writing;
         const unnamed = fresh && (!field.value.trim() || field.value === NEW_STEP || field.value === NEW_QUESTION);
         this.finish();
-        const question = stepAt(this.chart, id)?.kind === "question";
         if (unnamed && event.key !== "Tab") this.remove(id, true);
         else if (event.key === "Tab") this.next(id, event.shiftKey ? -1 : 1);
-        // Writing one step after another, Enter goes on to the next; from a question it goes to its first answer nobody has written.
-        else if (!this.touch && event.key === "Enter" && fresh && question) {
-          const answer = this.chart.arrows.find((arrow) => arrow.from === id && stepAt(this.chart, arrow.to)?.text === NEW_STEP)?.to;
-          if (answer) { this.focusCard(answer); this.write(answer, "all", true); } else this.focusCard(id);
-        }
+        // Writing one step after another, Enter goes on to the next.
         else if (!this.touch && event.key === "Enter" && !isArrow(id) && (fresh || event.shiftKey)) this.add(id, event.shiftKey ? "question" : "step");
         else this.focusCard(id);
       }
@@ -324,107 +433,252 @@ class FlowchartView extends MapBlockView<FlowLayout> {
 
   // --- the pointer ---------------------------------------------------------------
 
-  /** The step or arrow under the pointer. */
-  private under(event: PointerEvent): string {
-    const on = this.doc.elementFromPoint?.(event.clientX, event.clientY);
-    if (!on || !this.canvas.contains(on)) return "";
-    return on.closest<SVGElement>("[data-arrow]")?.dataset.arrow ?? on.closest<HTMLElement>("[data-mindmap-card]")?.dataset.mindmapCard ?? "";
+  /** A place on the chart as the places given by hand are counted. */
+  private placeAt(event: PointerEvent): { x: number; y: number } {
+    const { x, y } = this.pointAt(event);
+    return { x: Math.round(x - this.padX - this.layout.origin.x), y: Math.round(y - this.padY - this.layout.origin.y) };
   }
 
-  protected onPointerDown(event: PointerEvent): void {
-    const target = event.target instanceof Element ? event.target : null;
-    if (event.button !== 0 || !target || target.closest("textarea")) return;
-    this.pulled = false;
-    const editable = this.editor.isEditable;
-    const id = target.closest<SVGElement>("[data-arrow]")?.dataset.arrow ?? target.closest<HTMLElement>("[data-mindmap-card]")?.dataset.mindmapCard ?? "";
-    /** From the plus an arrow is pulled; a step held anywhere else is moved. */
-    const pulls = Boolean(target.closest(".comet-mindmap-more"));
-    if ((target.closest("button") && !pulls) || (pulls && !editable)) return;
-    const was = this.chosen();
-    // A finger may only be moving the chart: a step is chosen when it lifts without having moved.
-    if (!this.touch && !pulls) { if (id) this.focusCard(id); else if (was) this.editor.view.focus(); }
-    this.stopDrag?.();
+  /** The step or arrow under the pointer. */
+  private under(event: PointerEvent): string {
+    for (const on of this.doc.elementsFromPoint?.(event.clientX, event.clientY) ?? []) {
+      if (!this.canvas.contains(on) || on.closest(".comet-flow-end, .is-ghost")) continue;
+      const id = on.closest<SVGElement>("[data-arrow]")?.dataset.arrow ?? on.closest<HTMLElement>("[data-mindmap-card]")?.dataset.mindmapCard;
+      if (id) return id;
+    }
+    return "";
+  }
 
-    const start = { x: event.clientX, y: event.clientY, left: this.map.scrollLeft };
-    let ghost: Element | null = null;
-    let drop = "";
-    let moving = false;
+  /** The side of a step the pointer is at, or none when it is in its middle. */
+  private sideAt(id: string, event: PointerEvent, always = false): FlowSide | undefined {
     const card = this.layout.cards.find((one) => one.id === id);
-    const move = (next: PointerEvent) => {
-      if (next.pointerId !== event.pointerId) return;
-      if (!moving && Math.hypot(next.clientX - start.x, next.clientY - start.y) < 5) return;
-      moving = true;
-      // The empty plane, and an arrow, carry the whole chart along.
-      if (!pulls && (this.touch || !id || isArrow(id) || !editable)) { this.map.scrollLeft = start.left - (next.clientX - start.x); return; }
-      const dom = this.cards.get(id)?.dom;
-      if (!dom || !card) return;
-      if (!ghost) {
-        this.finish();
-        if (pulls) {
-          this.pulled = true;
-          ghost = this.doc.createElementNS(SVG_NS, "path");
-          ghost.setAttribute("class", "comet-flow-pull");
-          this.svg.append(ghost);
-        } else {
-          ghost = dom.cloneNode(true) as HTMLElement;
-          ghost.classList.add("is-ghost");
-          ghost.removeAttribute("data-mindmap-card");
-          this.canvas.append(ghost);
-          dom.classList.add("is-lifted");
-        }
-      }
-      const point = this.pointAt(next);
-      if (pulls) {
-        const down = this.chart.way === "down";
-        ghost.setAttribute("d", `M ${down ? card.x + card.width / 2 : card.x + card.width} ${down ? card.y + card.height : card.y + card.height / 2} L ${point.x - this.padX} ${point.y - this.padY}`);
-      } else {
-        (ghost as HTMLElement).style.left = `${point.x + 10}px`;
-        (ghost as HTMLElement).style.top = `${point.y + 6}px`;
-      }
-      const on = this.under(next);
-      drop = on === id || (pulls && (isArrow(on) || arrowAt(this.chart, `${id}>${on}`))) || (isArrow(on) && on.split(">").includes(id)) ? "" : on;
-      for (const [other, { dom: one }] of this.cards) one.classList.toggle("is-drop", other === drop);
-      for (const [other, path] of this.hitPaths) path.classList.toggle("is-chosen", other === drop);
-    };
+    if (!card || stepAt(this.chart, id)?.kind === "join") return undefined;
+    const { x, y } = this.pointAt(event);
+    const across = ((x - this.padX - card.x) / card.width) * 2 - 1, down = ((y - this.padY - card.y) / card.height) * 2 - 1;
+    if (!always && Math.max(Math.abs(across), Math.abs(down)) < 0.6) return undefined;
+    return Math.abs(across) > Math.abs(down) ? (across < 0 ? "l" : "r") : down < 0 ? "t" : "b";
+  }
+
+  /** Follow the pointer until it is lifted. Escape, and a press the system takes over, leave everything as it was. */
+  private follow(event: PointerEvent, move: (next: PointerEvent) => void, end: (last: PointerEvent | null) => void): void {
+    this.stopDrag?.();
     const view = this.doc.defaultView!;
-    const stop = () => {
-      view.removeEventListener("pointermove", move);
+    const moved = (next: PointerEvent) => { if (next.pointerId === event.pointerId) move(next); };
+    const stop = (last: PointerEvent | null = null) => {
+      view.removeEventListener("pointermove", moved);
       view.removeEventListener("pointerup", up);
-      view.removeEventListener("pointercancel", stop);
+      view.removeEventListener("pointercancel", cancel);
       view.removeEventListener("keydown", escape, true);
-      ghost?.remove();
-      for (const { dom } of this.cards.values()) dom.classList.remove("is-lifted", "is-drop");
-      this.mind();
       this.stopDrag = null;
+      end(last);
     };
-    const up = (last: PointerEvent) => {
-      if (last.pointerId !== event.pointerId) return;
-      const on = moving && pulls ? this.under(last) : "";
-      stop();
-      if (pulls) {
-        if (!moving) return; // the button's own press
-        if (drop) this.change(() => (join(this.chart, id, drop) ? id : false));
-        // Let go over nothing, the arrow gets a new step to lead to.
-        else if (!on) {
-          const made = this.change(() => branchOff(this.chart, id));
-          if (made) this.write(made, "all", true);
-        }
-      } else if (drop) this.change(() => (moveStep(this.chart, id, drop) ? id : false));
-      else if (!moving && id) { if (this.touch) this.focusCard(id); if (!this.touch && was === id) this.write(id, "end"); }
-      // Elsewhere on the chart: what was being written is done, and the keyboard goes.
-      else if (!moving && this.touch) (this.doc.activeElement as HTMLElement | null)?.blur();
-    };
+    const up = (last: PointerEvent) => { if (last.pointerId === event.pointerId) stop(last); };
+    const cancel = (last: PointerEvent) => { if (last.pointerId === event.pointerId) stop(); };
     const escape = (key: KeyboardEvent) => {
       if (key.key !== "Escape") return;
       key.preventDefault();
       key.stopPropagation();
       stop();
     };
-    this.stopDrag = stop;
-    view.addEventListener("pointermove", move);
+    this.stopDrag = () => stop();
+    view.addEventListener("pointermove", moved);
     view.addEventListener("pointerup", up);
-    view.addEventListener("pointercancel", stop);
+    view.addEventListener("pointercancel", cancel);
     view.addEventListener("keydown", escape, true);
+  }
+
+  protected onPointerDown(event: PointerEvent): void {
+    const target = event.target instanceof Element ? event.target : null;
+    if (event.button !== 0 || !target || target.closest("textarea")) return;
+    this.pulled = false;
+    const id = target.closest<HTMLElement>("[data-arrow]")?.dataset.arrow ?? target.closest<HTMLElement>("[data-mindmap-card]")?.dataset.mindmapCard ?? "";
+    const end = target.closest<HTMLElement>(".comet-flow-end")?.dataset.end as "from" | "to" | undefined;
+    const button = target.closest<HTMLElement>("button");
+    if (end) { event.preventDefault(); event.stopPropagation(); this.pullEnd(event, id, end); return; }
+    // A finger inside a step means the step, also where the browser takes it for the button nearby.
+    const box = this.touch && button ? this.cards.get(id)?.dom.getBoundingClientRect() : undefined;
+    const inside = box && event.clientX > box.left + 6 && event.clientX < box.right - 6 && event.clientY > box.top + 6 && event.clientY < box.bottom - 6;
+    if (button && !inside) { if (this.editor.isEditable) this.pullArrow(event, id, button.dataset.said ?? "", button.dataset.out as FlowSide | undefined); return; }
+
+    const was = this.chosen();
+    // A finger may only be moving the chart: a step is chosen when it lifts without having moved.
+    if (!this.touch) { if (id) this.focusCard(id); else if (was) this.editor.view.focus(); }
+    // With a finger only the step that is chosen already is moved, or the chart could not be held anywhere.
+    if (stepAt(this.chart, id) && this.editor.isEditable && (!this.touch || was === id)) {
+      if (this.touch) event.stopPropagation();
+      this.moveStep(event, id, was === id);
+      return;
+    }
+    const start = { x: event.clientX, y: event.clientY, left: this.map.scrollLeft };
+    let moving = false;
+    this.follow(event, (next) => {
+      moving ||= Math.hypot(next.clientX - start.x, next.clientY - start.y) >= 5;
+      if (moving) this.map.scrollLeft = start.left - (next.clientX - start.x);
+    }, (last) => {
+      if (moving || !last) return;
+      if (id) { if (this.touch) this.focusCard(id); if (was === id) this.write(id, "end"); }
+      // Elsewhere on the chart: what was being written is done, and the keyboard goes.
+      else if (this.touch) (this.doc.activeElement as HTMLElement | null)?.blur();
+    });
+  }
+
+  /** Put a step somewhere else. Its arrows come along, and it lines up with the middle of steps near it. */
+  private moveStep(event: PointerEvent, id: string, again: boolean): void {
+    const start = { x: event.clientX, y: event.clientY };
+    const before = JSON.stringify(this.chart);
+    let from: { x: number; y: number } | null = null;
+    let grab = { x: 0, y: 0 };
+    const guides = [0, 1].map(() => { const line = this.doc.createElementNS(SVG_NS, "path"); line.setAttribute("class", "comet-flow-guide"); return line; });
+    const dom = this.cards.get(id)?.dom;
+    this.follow(event, (next) => {
+      if (!from) {
+        if (Math.hypot(next.clientX - start.x, next.clientY - start.y) < 5) return;
+        this.finish();
+        this.stopGlide?.();
+        keepPlaces(this.chart, this.layout);
+        this.pulled = true;
+        this.held = { frame: this.layout, moved: id };
+        const step = stepAt(this.chart, id)!, at = this.placeAt(event);
+        from = { x: step.x!, y: step.y! };
+        grab = { x: at.x - from.x, y: at.y - from.y };
+        this.dom.classList.add("is-moving");
+        dom?.classList.add("is-held");
+      }
+      const at = this.placeAt(next);
+      const others = this.chart.steps.filter((step) => step.id !== id);
+      const near = (axis: "x" | "y", value: number) => others.map((step) => step[axis]!).filter((place) => Math.abs(place - value) < SNAP).sort((a, b) => Math.abs(a - value) - Math.abs(b - value))[0];
+      const x = near("x", at.x - grab.x), y = near("y", at.y - grab.y);
+      const step = Object.assign(stepAt(this.chart, id)!, { x: x ?? at.x - grab.x, y: y ?? at.y - grab.y });
+      this.arrange();
+      const { origin } = this.layout;
+      const reach = (axis: "x" | "y", value: number | undefined) => {
+        if (value === undefined) return "";
+        const other = axis === "x" ? "y" : "x";
+        const along = [...others.filter((one) => one[axis] === value), step].map((one) => one[other]! + origin[other]);
+        const [low, high] = [Math.min(...along), Math.max(...along)], place = value + origin[axis];
+        return axis === "x" ? `M ${place} ${low} L ${place} ${high}` : `M ${low} ${place} L ${high} ${place}`;
+      };
+      [reach("x", x), reach("y", y)].forEach((path, index) => guides[index].setAttribute("d", path));
+      this.svg.append(...guides);
+    }, (last) => {
+      for (const line of guides) line.remove();
+      this.dom.classList.remove("is-moving");
+      dom?.classList.remove("is-held");
+      this.held = undefined;
+      if (!from) { if (last && again) this.write(id, "end"); return; }
+      if (!last) { this.chart = JSON.parse(before); this.draw(); return; }
+      this.glides = true;
+      this.save(true);
+      this.focusCard(id);
+    });
+  }
+
+  /** The line that follows the pointer from a place on the chart, and what it is over. */
+  private pullLine(event: PointerEvent, from: RoutePoint, allowed: (id: string) => boolean, done: (on: string, last: PointerEvent, over: string) => void): void {
+    const line = this.doc.createElementNS(SVG_NS, "path");
+    line.setAttribute("class", "comet-flow-pull");
+    let moving = false;
+    const start = { x: event.clientX, y: event.clientY };
+    const light = (id: string) => {
+      for (const [other, { dom }] of this.cards) dom.classList.toggle("is-drop", other === id);
+      for (const [other, path] of this.hitPaths) path.classList.toggle("is-chosen", other === id);
+    };
+    this.follow(event, (next) => {
+      if (!moving) {
+        if (Math.hypot(next.clientX - start.x, next.clientY - start.y) < 5) return;
+        moving = this.pulled = true;
+        this.finish();
+        this.svg.append(line);
+        this.dom.classList.add("is-pulling");
+      }
+      const { x, y } = this.pointAt(next);
+      line.setAttribute("d", `M ${from[0]} ${from[1]} L ${x - this.padX} ${y - this.padY}`);
+      const on = this.under(next);
+      light(allowed(on) ? on : "");
+    }, (last) => {
+      const over = moving && last ? this.under(last) : "";
+      line.remove();
+      light("");
+      this.dom.classList.remove("is-pulling");
+      this.mind();
+      if (moving && last) done(allowed(over) ? over : "", last, over);
+    });
+  }
+
+  /** The point where an arrow let go over another one runs into it. */
+  private meet(arrow: string, event: PointerEvent): string {
+    const line = this.layout.links.find((link) => link.to === arrow)!.points;
+    const { x, y } = this.pointAt(event), { origin } = this.layout;
+    const at = nearestOn(line, [x - this.padX, y - this.padY]);
+    return pointOn(this.chart, arrow, at[0] - origin.x, at[1] - origin.y);
+  }
+
+  /** Pull a new arrow out of a step: to another one, onto an arrow, or to an empty place, where a new step is made. */
+  private pullArrow(event: PointerEvent, id: string, said: string, out?: FlowSide): void {
+    const card = this.layout.cards.find((one) => one.id === id);
+    if (!card) return;
+    const side = out ?? (this.chart.way === "down" ? "b" : "r");
+    const from = sideOf({ x: card.x + card.width / 2, y: card.y + card.height / 2, width: card.width, height: card.height }, side);
+    this.pullLine(event, from, (on) => Boolean(on) && on !== id && !(isArrow(on) ? on.split(">").includes(id) : arrowAt(this.chart, `${id}>${on}`)), (on, last, over) => {
+      if (!on && over) return;
+      const into = on && !isArrow(on) ? this.sideAt(on, last) : undefined;
+      const spot = this.placeAt(last);
+      const more = { text: said, ...(out ? { out } : {}), ...(into ? { into } : {}) };
+      const made = this.change(() => {
+        // Between two steps, with no side asked for, a chart that arranges itself goes on doing so.
+        if (out || into || !on || isArrow(on)) keepPlaces(this.chart, this.layout);
+        let to = on;
+        if (!on) { to = branchOff(this.chart, ""); Object.assign(stepAt(this.chart, to)!, spot); } else if (isArrow(on)) to = this.meet(on, last);
+        return join(this.chart, id, to, more) && (on ? `${id}>${to}` : to);
+      });
+      if (made && !on) this.write(made, "all", true);
+    });
+  }
+
+  /** Lead one end of an arrow somewhere else. */
+  private pullEnd(event: PointerEvent, id: string, end: "from" | "to"): void {
+    const points = this.layout.links.find((link) => link.to === id)?.points;
+    if (!points) return;
+    const [from, to] = id.split(">");
+    const mine = end === "from" ? from : to, other = end === "from" ? to : from;
+    this.pullLine(event, end === "from" ? points[points.length - 1] : points[0], (on) => Boolean(on) && on !== other && (isArrow(on) ? end === "to" && !on.split(">").some((step) => step === from || step === to) : true), (on, last) => {
+      if (!on) return;
+      const side = isArrow(on) ? undefined : this.sideAt(on, last, on === mine);
+      this.change(() => {
+        if (side || isArrow(on)) keepPlaces(this.chart, this.layout);
+        return leadArrow(this.chart, id, end, isArrow(on) ? this.meet(on, last) : on, side);
+      });
+    });
+    // The arrow keeps the keyboard.
+    this.focusCard(id);
+  }
+
+  /** Pull a shape out of the head and put it anywhere. */
+  private pullShape(event: PointerEvent, kind: StepKind, button: HTMLElement): void {
+    this.pulled = false;
+    if (event.button !== 0 || !this.editor.isEditable) return;
+    const start = { x: event.clientX, y: event.clientY };
+    let ghost: HTMLElement | null = null;
+    this.follow(event, (next) => {
+      if (!ghost) {
+        if (Math.hypot(next.clientX - start.x, next.clientY - start.y) < 6) return;
+        this.pulled = true;
+        ghost = make(this.doc, "div", "comet-flow-shape is-ghost", button.innerHTML);
+        this.canvas.append(ghost);
+      }
+      const { x, y } = this.pointAt(next);
+      ghost.style.left = `${x}px`;
+      ghost.style.top = `${y}px`;
+    }, (last) => {
+      const moved = Boolean(ghost);
+      ghost?.remove();
+      if (!moved) return;
+      // The press that a browser still makes of it, when it ends on the same button, comes first.
+      this.doc.defaultView!.setTimeout(() => { this.pulled = false; });
+      const box = (this.dom.closest(".is-mindmap") ?? this.dom).getBoundingClientRect(), head = this.head.getBoundingClientRect();
+      const inside = (area: DOMRect) => last!.clientX >= area.left && last!.clientX <= area.right && last!.clientY >= area.top && last!.clientY <= area.bottom;
+      if (last && inside(box) && !inside(head)) this.put(kind, this.placeAt(last));
+    });
   }
 }
 

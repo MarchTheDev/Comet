@@ -7,24 +7,30 @@
  * written there opens here. Only the plain part of Mermaid is read: anything
  * with more in it (`parseFlowchart` says null) is left as the code it is.
  *
- * Nobody places anything by hand. Where the steps stand and how the arrows run
- * is a pure calculation (`layoutFlowchart`), so it can be checked without a window.
+ * A chart arranges itself (`layoutFlowchart`) until something in it is put
+ * somewhere by hand. From then on every step has a place of its own, kept in a
+ * `%% comet` line that Mermaid passes over, and only the arrows find their way
+ * (`flowRoute.ts`). Both are pure calculations, checked without a window.
  */
+import { routeArrows, wordsOn, type FlowSide, type RouteBox, type RoutePoint } from "./flowRoute";
 import { MIND_MAP_LOOKS, type MindMapLook } from "./mindMap";
 
-export type StepKind = "step" | "question" | "end" | "input";
-export const STEP_KINDS: readonly StepKind[] = ["step", "question", "end", "input"];
+/** `join` is no step: it is the point where an arrow runs into another one. */
+export type StepKind = "step" | "question" | "end" | "input" | "data" | "part" | "ready" | "circle" | "join";
+export const STEP_KINDS: readonly StepKind[] = ["step", "question", "end", "input", "data", "part", "ready", "circle"];
 export type FlowWay = "down" | "right";
 
-export interface FlowStep { id: string; text: string; kind: StepKind }
-export interface FlowArrow { from: string; to: string; text: string }
+/** `x` and `y` are its middle, from the first step as it stood when the chart was last arranged. */
+export interface FlowStep { id: string; text: string; kind: StepKind; x?: number; y?: number }
+/** `open` has no head. `out` and `into` are the sides it was pulled from and to; without them it chooses. */
+export interface FlowArrow { from: string; to: string; text: string; dashed?: true; open?: true; out?: FlowSide; into?: FlowSide }
 export interface Flowchart { way: FlowWay; steps: FlowStep[]; arrows: FlowArrow[] }
 
 export const FLOWCHART_LANGUAGE = "mermaid";
 export const NEW_STEP = "New step";
 export const NEW_QUESTION = "New question";
-/** What a question is answered with until it says otherwise. */
-const ANSWERS = ["Yes", "No"];
+/** The answers a question offers. */
+export const ANSWERS = ["Yes", "No"] as const;
 
 /** An arrow's name. No step's id has a `>` in it. */
 export const arrowId = (arrow: { from: string; to: string }) => `${arrow.from}>${arrow.to}`;
@@ -39,9 +45,9 @@ const NAMES: Record<string, string> = { quot: '"', lt: "<", gt: ">", amp: "&" };
 const plain = (text: string) =>
   text.replace(/<br\s*\/?>/gi, " ").replace(/#(?:(\d{1,6})|(quot|lt|gt|amp));/g, (all, code: string, name: string) => (name ? NAMES[name] : Number(code) > 31 && Number(code) < 0x110000 ? String.fromCodePoint(Number(code)) : all)).replace(/\s+/g, " ").trim();
 
-const FORMS: Record<StepKind, [string, string]> = { step: ["[", "]"], question: ["{", "}"], end: ["([", "])"], input: ["[/", "/]"] };
+const FORMS: Record<StepKind, [string, string]> = { step: ["[", "]"], question: ["{", "}"], end: ["([", "])"], input: ["[/", "/]"], data: ["[(", ")]"], part: ["[[", "]]"], ready: ["{{", "}}"], circle: ["((", "))"], join: ["((", "))"] };
 /** The forms as they are looked for: the longer sign before the one it begins with. A round box is a step like any other. */
-const READ: [string, string, StepKind][] = [["([", "])", "end"], ["[/", "/]", "input"], ["[", "]", "step"], ["{", "}", "question"], ["(", ")", "step"]];
+const READ: [string, string, StepKind][] = [["([", "])", "end"], ["[/", "/]", "input"], ["[(", ")]", "data"], ["[[", "]]", "part"], ["{{", "}}", "ready"], ["((", "))", "circle"], ["[", "]", "step"], ["{", "}", "question"], ["(", ")", "step"]];
 
 /** The flowchart a Mermaid text describes, or null when there is anything in it that Comet does not draw. */
 export function parseFlowchart(source: string): Flowchart | null {
@@ -60,7 +66,7 @@ export function parseFlowchart(source: string): Flowchart | null {
 
   /** Words in quotes, or without them as far as they are plain. Undefined when they are neither. */
   const words = (close: string): string | undefined => {
-    const found = take(/\s*"([^"]*)"\s*/) ?? take(new RegExp(`([^"[\\](){}|<>\\n;\`]*?)(?=${close.replace(/[[\](){}|/]/g, "\\$&")})`));
+    const found = take(/\s*"([^"]*)"\s*/) ?? take(new RegExp(`([^"[\\](){}|<>\\n;\`]*?)(?=${close.replace(/[[\](){}|/.]/g, "\\$&")})`));
     if (!found || /^\s*`/.test(found[1]) || !text.startsWith(close, at)) return undefined;
     at += close.length;
     return plain(found[1]);
@@ -76,27 +82,40 @@ export function parseFlowchart(source: string): Flowchart | null {
       const said = words(form[1]);
       // `[/words\]` and the like are other shapes.
       if (said === undefined || /^[/\\]|[/\\]$/.test(said)) return null;
-      known.text = said || id;
-      known.kind = form[2];
+      known.kind = form[2] === "circle" && !said ? "join" : form[2];
+      known.text = said || (known.kind === "join" ? "" : id);
     }
     return id;
   };
 
+  const places: string[] = [];
   while (take(/[\s;]+/), at < text.length) {
+    const place = take(/%%[ \t]*comet[ \t]([^\n]*)/);
+    if (place) { places.push(...place[1].split(",")); continue; }
     let from = step();
     if (!from) return null;
     while (take(/[ \t]*(?=-)/)) {
       let said: string | undefined = "";
-      if (take(/-->[ \t]*/)) { if (take(/\|/)) said = words("|"); }
+      const line = take(/(-->|---(?![->ox])|-\.->|-\.-(?![->.ox]))[ \t]*/)?.[1] ?? "";
+      const dashed = line ? line.includes(".") : text.startsWith("-.", at);
+      if (line) { if (take(/\|/)) said = words("|"); }
       else if (take(/--[ \t]+/)) said = words("-->");
+      else if (take(/-\.[ \t]+/)) said = words(".->");
       else return null;
       take(/[ \t]*/);
       const to = said === undefined ? null : step();
       if (!to || to === from || arrowAt(chart, arrowId({ from, to }))) return null;
-      chart.arrows.push({ from, to, text: said! });
+      chart.arrows.push({ from, to, text: said!, ...(dashed ? { dashed: true } : {}), ...(line && !line.endsWith(">") ? { open: true } : {}) });
       from = to;
     }
     if (!take(/[ \t]*(?:;|\n|$)/)) return null;
+  }
+  for (const place of places) {
+    const [id, a, b] = place.trim().split(/\s+/);
+    const step = stepAt(chart, id), arrow = arrowAt(chart, id);
+    if (step && Math.abs(Number(a)) < 1e5 && Math.abs(Number(b)) < 1e5) { step.x = Number(a); step.y = Number(b); }
+    if (arrow && /^[trbl]$/.test(a)) arrow.out = a as FlowSide;
+    if (arrow && /^[trbl]$/.test(b)) arrow.into = b as FlowSide;
   }
   return chart.steps.length ? chart : null;
 }
@@ -104,8 +123,12 @@ export function parseFlowchart(source: string): Flowchart | null {
 export function formatFlowchart(chart: Flowchart): string {
   return [
     `flowchart ${chart.way === "right" ? "LR" : "TD"}`,
-    ...chart.steps.map(({ id, text, kind }) => `  ${id}${FORMS[kind][0]}${quoted(text || NEW_STEP)}${FORMS[kind][1]}`),
-    ...chart.arrows.map(({ from, to, text }) => `  ${from} -->${text ? `|${quoted(text)}|` : ""} ${to}`),
+    ...chart.steps.map(({ id, text, kind }) => `  ${id}${FORMS[kind][0]}${kind === "join" ? '" "' : quoted(text || NEW_STEP)}${FORMS[kind][1]}`),
+    ...chart.arrows.map(({ from, to, text, dashed, open }) => `  ${from} ${dashed ? "-.-" : open ? "---" : "--"}${open ? "" : ">"}${text ? `|${quoted(text)}|` : ""} ${to}`),
+    ...(isPlaced(chart) ? [`  %% comet ${[
+      ...chart.steps.filter((step) => step.x !== undefined).map(({ id, x, y }) => `${id} ${x} ${y}`),
+      ...chart.arrows.filter((arrow) => arrow.out || arrow.into).map((arrow) => `${arrowId(arrow)} ${arrow.out ?? "-"} ${arrow.into ?? "-"}`),
+    ].join(", ")}`] : []),
   ].join("\n");
 }
 
@@ -138,7 +161,6 @@ export const FLOWCHART_START = formatFlowchart({
 export function flowchartOfLines(lines: string[]): Flowchart {
   const chart: Flowchart = { way: "down", steps: [], arrows: [] };
   for (const line of lines) addStep(chart, chart.steps[chart.steps.length - 1]?.id ?? "", kindOf(line), line);
-  for (const step of [...chart.steps]) if (step.kind === "question") answer(chart, step.id);
   return chart;
 }
 export const kindOf = (text: string): StepKind => (/[?？]\s*$/.test(text) ? "question" : "step");
@@ -147,20 +169,15 @@ export const kindOf = (text: string): StepKind => (/[?？]\s*$/.test(text) ? "qu
 
 const newId = (chart: Flowchart) => { for (let n = chart.steps.length + 1; ; n += 1) if (!stepAt(chart, `s${n}`)) return `s${n}`; };
 const outOf = (chart: Flowchart, id: string) => chart.arrows.filter((arrow) => arrow.from === id);
-/** The answer a question does not have yet. */
-const nextAnswer = (chart: Flowchart, id: string) =>
-  (stepAt(chart, id)?.kind === "question" ? ANSWERS.find((word) => !outOf(chart, id).some((arrow) => arrow.text.toLowerCase() === word.toLowerCase())) : undefined) ?? "";
-
-/** A question has at least two answers, and says which is which. */
-function answer(chart: Flowchart, id: string): void {
-  for (const arrow of outOf(chart, id)) if (!arrow.text) arrow.text = nextAnswer(chart, id);
-  while (outOf(chart, id).length < 2) branchOff(chart, id);
-}
+/** The answers a question does not have yet, as long as nobody gave it other ones. */
+export const answersLeft = (chart: Flowchart, id: string) => {
+  const said = outOf(chart, id).map((arrow) => arrow.text.toLowerCase());
+  return stepAt(chart, id)?.kind === "question" ? ANSWERS.filter((word) => !said.includes(word.toLowerCase())) : [];
+};
 
 /** A new step with an arrow of its own from another one, beside whatever follows that already. */
-export function branchOff(chart: Flowchart, from: string, text = NEW_STEP, kind: StepKind = "step"): string {
+export function branchOff(chart: Flowchart, from: string, text = NEW_STEP, kind: StepKind = "step", said = ""): string {
   const id = newId(chart);
-  const said = nextAnswer(chart, from);
   chart.steps.push({ id, text, kind });
   if (from) chart.arrows.push({ from, to: id, text: said });
   return id;
@@ -178,91 +195,175 @@ export function addStep(chart: Flowchart, after: string, kind: StepKind = "step"
 export function insertStep(chart: Flowchart, arrow: string, step: string): void {
   const at = arrowAt(chart, arrow);
   if (!at || at.from === step || at.to === step) return;
-  const to = at.to;
+  const { from: _from, text: _text, ...rest } = at;
   at.to = step;
-  join(chart, step, to);
+  delete at.into;
+  // The line goes on through a point, and only its end has the head.
+  if (stepAt(chart, step)?.kind === "join") at.open = true; else delete at.open;
+  delete rest.out;
+  if (!arrowAt(chart, arrowId({ from: step, to: rest.to }))) chart.arrows.push({ ...rest, from: step, text: "" });
+}
+
+/** A point on an arrow for another one to run into. */
+export function pointOn(chart: Flowchart, arrow: string, x: number, y: number): string {
+  const id = branchOff(chart, "", "", "join");
+  Object.assign(stepAt(chart, id)!, { x: Math.round(x), y: Math.round(y) });
+  insertStep(chart, arrow, id);
+  return id;
+}
+
+/** Points that no longer join anything go, and the line they stood on is whole again. */
+function clearPoints(chart: Flowchart): void {
+  for (;;) {
+    const point = chart.steps.find((step) => step.kind === "join" && (!outOf(chart, step.id).length || chart.arrows.filter((arrow) => arrow.to === step.id).length < 2) && (outOf(chart, step.id).length < 2 || !chart.arrows.some((arrow) => arrow.to === step.id)));
+    if (!point || chart.steps.length < 2) return;
+    free(chart, point.id);
+    chart.steps = chart.steps.filter((step) => step !== point);
+  }
+}
+
+/** Lead an arrow that is there from or to another step; its new name, or "" when it cannot be. */
+export function leadArrow(chart: Flowchart, id: string, end: "from" | "to", step: string, side?: FlowSide): string {
+  const arrow = arrowAt(chart, id);
+  if (!arrow || !stepAt(chart, step)) return "";
+  const now = { ...arrow, [end]: step };
+  if (now.from === now.to || (arrowId(now) !== id && arrowAt(chart, arrowId(now)))) return "";
+  arrow[end] = step;
+  if (side) arrow[end === "from" ? "out" : "into"] = side; else delete arrow[end === "from" ? "out" : "into"];
+  if (end === "to" && stepAt(chart, step)!.kind !== "join" && arrow.open && stepAt(chart, id.slice(id.indexOf(">") + 1))?.kind === "join") delete arrow.open;
+  clearPoints(chart);
+  return arrowAt(chart, arrowId(arrow)) ? arrowId(arrow) : step;
+}
+
+/** Turn an arrow round. */
+export function turnArrow(chart: Flowchart, id: string): string {
+  const arrow = arrowAt(chart, id);
+  if (!arrow || arrowAt(chart, arrowId({ from: arrow.to, to: arrow.from }))) return "";
+  const { from, to, out, into } = arrow;
+  Object.assign(arrow, { from: to, to: from });
+  if (into) arrow.out = into; else delete arrow.out;
+  if (out) arrow.into = out; else delete arrow.into;
+  return arrowId(arrow);
 }
 
 /** An arrow between two steps that are there; false when it cannot be. */
-export function join(chart: Flowchart, from: string, to: string): boolean {
+export function join(chart: Flowchart, from: string, to: string, more: Partial<FlowArrow> = {}): boolean {
   if (from === to || !stepAt(chart, from) || !stepAt(chart, to) || arrowAt(chart, arrowId({ from, to }))) return false;
-  chart.arrows.push({ from, to, text: nextAnswer(chart, from) });
+  chart.arrows.push({ text: "", ...more, from, to });
   return true;
 }
 
 export function setKind(chart: Flowchart, id: string, kind: StepKind): void {
   const step = stepAt(chart, id);
-  if (!step) return;
-  step.kind = kind;
-  if (kind === "question") answer(chart, id);
+  if (step && step.kind !== "join") step.kind = kind;
 }
 
 /** Take a step's arrows away and join what came before it to what came after. */
 function free(chart: Flowchart, id: string): void {
   const before = chart.arrows.filter((arrow) => arrow.to === id), after = outOf(chart, id);
   const kept: FlowArrow[] = [];
+  // Many ways in and many out would become a tangle nobody drew.
+  if (before.length > 1 && after.length > 1) { chart.arrows = chart.arrows.filter((arrow) => arrow.from !== id && arrow.to !== id); return; }
   for (const arrow of chart.arrows) {
     if (arrow.from === id) continue;
     if (arrow.to !== id) { kept.push(arrow); continue; }
     // In the place the arrow had, so that the answers of a question keep their sides.
     for (const next of after) {
-      const joined = { from: arrow.from, to: next.to, text: arrow.text || (before.length && after.length > 1 ? next.text : "") };
+      const joined: FlowArrow = { ...next, from: arrow.from, text: arrow.text || next.text };
+      if (arrow.out) joined.out = arrow.out; else delete joined.out;
       if (joined.from !== joined.to && ![...kept, ...chart.arrows].some((other) => arrowId(other) === arrowId(joined))) kept.push(joined);
     }
   }
   chart.arrows = kept;
 }
 
-/** Remove a step; the last one stays. Answers of a question that nobody has written yet go with it. */
+/** Remove a step; the last one stays. */
 export function removeStep(chart: Flowchart, id: string): boolean {
-  const step = stepAt(chart, id);
-  if (!step || chart.steps.length < 2) return false;
-  if (step.kind === "question") {
-    for (const { to } of outOf(chart, id)) {
-      if (stepAt(chart, to)?.text !== NEW_STEP || outOf(chart, to).length || chart.arrows.some((arrow) => arrow.to === to && arrow.from !== id)) continue;
-      chart.steps = chart.steps.filter((other) => other.id !== to);
-      chart.arrows = chart.arrows.filter((arrow) => arrow.to !== to);
-    }
-  }
-  if (chart.steps.length < 2) return false;
+  if (!stepAt(chart, id) || chart.steps.length < 2) return false;
   free(chart, id);
   chart.steps = chart.steps.filter((other) => other.id !== id);
+  clearPoints(chart);
   return true;
 }
 
 export function removeArrow(chart: Flowchart, id: string): void {
   chart.arrows = chart.arrows.filter((arrow) => arrowId(arrow) !== id);
+  clearPoints(chart);
 }
 
-/** Move a step: into an arrow, to the place of another answer to the same step, or after another step. */
-export function moveStep(chart: Flowchart, id: string, target: string): boolean {
-  if (id === target || !stepAt(chart, id)) return false;
-  const arrow = arrowAt(chart, target);
-  if (arrow) {
-    if (arrow.from === id || arrow.to === id) return false;
-    free(chart, id);
-    insertStep(chart, target, id);
-    return true;
+// --- places given by hand ----------------------------------------------------------
+
+export function isPlaced(chart: Flowchart): boolean { return chart.steps.some((step) => step.x !== undefined); }
+
+/** Every step keeps the place it has now. */
+export function keepPlaces(chart: Flowchart, layout: FlowLayout): void {
+  if (isPlaced(chart)) return;
+  for (const card of layout.cards) {
+    const step = stepAt(chart, card.id);
+    if (step) { step.x = Math.round(card.x + card.width / 2 - layout.origin.x); step.y = Math.round(card.y + card.height / 2 - layout.origin.y); }
   }
-  if (!stepAt(chart, target)) return false;
-  const mine = chart.arrows.findIndex((one) => one.to === id && arrowAt(chart, arrowId({ from: one.from, to: target })));
-  if (mine >= 0) {
-    // Side by side after the same step: they change places, and so do the ways that lead to them.
-    const other = chart.arrows.findIndex((one) => one.from === chart.arrows[mine].from && one.to === target);
-    [chart.arrows[mine], chart.arrows[other]] = [chart.arrows[other], chart.arrows[mine]];
-    return true;
+}
+
+/** Let the chart arrange itself again. */
+export function arrangeAgain(chart: Flowchart, way: FlowWay): void {
+  chart.way = way;
+  for (const step of chart.steps) { delete step.x; delete step.y; }
+  for (const arrow of chart.arrows) { delete arrow.out; delete arrow.into; }
+}
+
+type Size = { width: number; height: number };
+const BETWEEN = 46;
+/**
+ * A place for a step that has none: after the one it hangs from, beside what
+ * stands there already. One put between two others moves what follows it on.
+ */
+export function givePlace(chart: Flowchart, id: string, sizeOf: (id: string) => Size, side?: FlowSide): void {
+  const step = stepAt(chart, id)!;
+  const own = sizeOf(id);
+  const others = () => chart.steps.filter((other) => other !== step && other.x !== undefined).map((other) => ({ id: other.id, x: other.x!, y: other.y!, ...sizeOf(other.id) }));
+  const free = (x: number, y: number) => !others().some((box) => Math.abs(box.x - x) < (box.width + own.width) / 2 + 16 && Math.abs(box.y - y) < (box.height + own.height) / 2 + 16);
+  const parent = stepAt(chart, chart.arrows.find((arrow) => arrow.to === id && stepAt(chart, arrow.from)?.x !== undefined)?.from ?? "");
+  const said = chart.arrows.find((arrow) => arrow.to === id && arrow.from === parent?.id)?.text.toLowerCase();
+  const heading = side ?? (chart.way === "down" ? "b" : "r");
+  const [dx, dy] = { t: [0, -1], r: [1, 0], b: [0, 1], l: [-1, 0] }[heading];
+  let x = 0, y = 0;
+  if (parent) {
+    const from = sizeOf(parent.id);
+    x = parent.x! + dx * ((from.width + own.width) / 2 + BETWEEN);
+    y = parent.y! + dy * ((from.height + own.height) / 2 + BETWEEN);
+    // Yes to the one side of a question, No to the other.
+    const aside = side ? 0 : said === "yes" ? -1 : said === "no" ? 1 : 0;
+    x += Math.abs(dy) * aside * ((from.width + own.width) / 2 + 18);
+    y += Math.abs(dx) * aside * ((from.height + own.height) / 2 + 18);
+  } else if (others().length) {
+    // On its own: under everything there is.
+    x = others()[0].x;
+    y = Math.max(...others().map((box) => box.y + box.height / 2)) + BETWEEN + own.height / 2;
   }
-  free(chart, id);
-  const moved = stepAt(chart, target)!.kind === "question" ? [] : outOf(chart, target);
-  for (const one of moved) one.from = id;
-  join(chart, target, id);
-  return true;
+  if (parent && !free(x, y) && outOf(chart, id).length) {
+    // Everything beyond the one it hangs from, so that nothing is pushed onto anything else.
+    const from = sizeOf(parent.id), edge = parent.x! * dx + parent.y! * dy + (Math.abs(dx) * from.width + Math.abs(dy) * from.height) / 2;
+    for (const box of others()) {
+      if (box.x * dx + box.y * dy - (Math.abs(dx) * box.width + Math.abs(dy) * box.height) / 2 < edge) continue;
+      const next = stepAt(chart, box.id)!;
+      next.x! += Math.round(dx * (own.width + BETWEEN)); next.y! += Math.round(dy * (own.height + BETWEEN));
+    }
+  }
+  const [stepX, stepY] = dy ? [own.width + 34, 0] : [0, own.height + 26];
+  for (let away = 0; away < 900; away += 1) {
+    // Right, left, further right; after a while a row on.
+    const turn = Math.ceil((away % 9) / 2) * (away % 2 ? 1 : -1), row = Math.floor(away / 9);
+    const at = [x + stepX * turn + dx * row * (own.width + BETWEEN), y + stepY * turn + dy * row * (own.height + BETWEEN)];
+    if (free(at[0], at[1]) || away === 899) { [x, y] = at; break; }
+  }
+  step.x = Math.round(x); step.y = Math.round(y);
 }
 
 // --- where everything stands -------------------------------------------------------
 
 export interface FlowCard { id: string; tone: number; x: number; y: number; width: number; height: number }
-export interface FlowLayout { cards: FlowCard[]; links: { from: string; to: string; tone: number; path: string }[]; width: number; height: number }
+/** `origin` is where 0,0 of the places given by hand lies; in a chart that arranges itself, the middle of its first step. */
+export interface FlowLayout { cards: FlowCard[]; links: { from: string; to: string; tone: number; path: string; points: RoutePoint[] }[]; width: number; height: number; origin: { x: number; y: number } }
 
 /** Something in a row: a step, or the place where a longer arrow passes through. `size` is along the row, `deep` across it, `room` what it keeps free. */
 interface Cell { step?: string; row: number; at: number; size: number; deep: number; room: number; up: Piece[]; down: Piece[] }
@@ -279,7 +380,7 @@ const HEAD = 22;
 /** Room under a step for its plus. */
 const STUB = 24;
 /** The tones of the four kinds, as `data-tone` counts them. */
-const TONE: Record<StepKind, number> = { step: 5, question: 2, end: 4, input: 0 };
+const TONE: Record<StepKind, number> = { step: 5, question: 2, end: 4, input: 0, data: 1, part: 5, ready: 3, circle: 4, join: -1 };
 
 /** The nearest places to those wanted that keep their order and their distances (isotonic regression). */
 function settle(cells: Cell[], wanted: number[], weight: number[], apart: (a: Cell, b: Cell) => number): void {
@@ -299,7 +400,7 @@ function settle(cells: Cell[], wanted: number[], weight: number[], apart: (a: Ce
 }
 
 /** A line through these points with its corners rounded, and a head at its end. */
-function drawLine(points: Point[], way: FlowWay): string {
+function drawLine(points: Point[], way: FlowWay, head = true): string {
   const all = points.filter((point, index) => !index || Math.hypot(point[0] - points[index - 1][0], point[1] - points[index - 1][1]) > 0.5)
     .filter((point, index, list) => {
       const a = list[index - 1], b = list[index + 1];
@@ -313,9 +414,50 @@ function drawLine(points: Point[], way: FlowWay): string {
     const round = Math.min(8, Math.hypot(b[0] - a[0], b[1] - a[1]) / 2, Math.hypot(c[0] - b[0], c[1] - b[1]) / 2);
     path += ` L ${put(toward(b, a, round))} Q ${put(b)} ${put(toward(b, c, round))}`;
   }
+  if (!head) return `${path} L ${put(all[all.length - 1])}`;
   const end = all[all.length - 1], back = toward(end, all[all.length - 2] ?? end, 7);
   const [aside, along] = [(end[1] - back[1]) * 0.62, (end[0] - back[0]) * 0.62];
   return `${path} L ${put(end)} M ${put([back[0] + aside, back[1] - along])} L ${put(end)} L ${put([back[0] - aside, back[1] + along])}`;
+}
+
+/** A dashed arrow has its head drawn by the view, or its dashes would run on into it. */
+const hasHead = (arrow: FlowArrow) => !arrow.open && !arrow.dashed;
+
+/** The picture as it was when a step began to be dragged. */
+export interface HeldFrame { frame: FlowLayout; moved: string }
+
+/** The layout of a chart with places given by hand. While a step is dragged the frame is held, so that nothing moves under the pointer. */
+function layoutPlaced(chart: Flowchart, sizeOf: (id: string) => Size, { frame: held, moved }: Partial<HeldFrame> = {}): FlowLayout {
+  const boxes = new Map(chart.steps.map((step): [string, RouteBox] => [step.id, { x: step.x!, y: step.y!, ...sizeOf(step.id), question: step.kind === "question", point: step.kind === "join" }]));
+  // Only the arrows of the step that is dragged look for a new way meanwhile.
+  const kept = new Map(!held ? [] : chart.arrows.filter((arrow) => arrow.from !== moved && arrow.to !== moved).map((arrow): [FlowArrow, RoutePoint[]] =>
+    [arrow, held.links.find((link) => link.to === arrowId(arrow))!.points.map(([x, y]) => [x - held.origin.x, y - held.origin.y])]));
+  const lines = routeArrows(boxes, chart.arrows, chart.way, kept);
+  const taken = [...boxes.values()];
+  const words = new Map(chart.arrows.map((arrow): [string, RouteBox] => {
+    const size = sizeOf(arrowId(arrow));
+    const [x, y] = wordsOn(lines.get(arrow)!, size, arrow.text ? taken : []);
+    const box = { x, y, ...size };
+    if (arrow.text) taken.push(box);
+    return [arrowId(arrow), box];
+  }));
+  const points = [...lines.values()].flat();
+  taken.push(...words.values());
+  const left = held ? -held.origin.x : Math.min(...taken.map((box) => box.x - box.width / 2), ...points.map((point) => point[0]));
+  const top = held ? -held.origin.y : Math.min(...taken.map((box) => box.y - box.height / 2), ...points.map((point) => point[1]));
+  const width = Math.max(...taken.map((box) => box.x + box.width / 2), ...points.map((point) => point[0])) - left;
+  const height = Math.max(...taken.map((box) => box.y + box.height / 2), ...points.map((point) => point[1])) - top;
+  const card = (id: string, tone: number, box: RouteBox): FlowCard => ({ id, tone, x: box.x - box.width / 2 - left, y: box.y - box.height / 2 - top, width: box.width, height: box.height });
+  return {
+    cards: [...chart.steps.map((step) => card(step.id, TONE[step.kind], boxes.get(step.id)!)), ...chart.arrows.map((arrow) => card(arrowId(arrow), -1, words.get(arrowId(arrow))!))],
+    links: chart.arrows.map((arrow) => {
+      const line = lines.get(arrow)!.map(([x, y]): RoutePoint => [x - left, y - top]);
+      return { from: arrow.from, to: arrowId(arrow), tone: -1, path: drawLine(line, "down", hasHead(arrow)), points: line };
+    }),
+    width: held?.width ?? Math.ceil(width),
+    height: Math.max(held?.height ?? 0, Math.ceil(height)),
+    origin: { x: -left, y: -top },
+  };
 }
 
 /**
@@ -327,7 +469,12 @@ function drawLine(points: Point[], way: FlowWay): string {
  * It is worked out for a chart that grows down; one that grows to the right is
  * the same with across and down changed round.
  */
-export function layoutFlowchart(chart: Flowchart, sizeOf: (id: string) => { width: number; height: number }): FlowLayout {
+export function layoutFlowchart(chart: Flowchart, sizeOf: (id: string) => Size, held?: HeldFrame): FlowLayout {
+  if (isPlaced(chart)) {
+    // One written into the text by hand has no place yet.
+    for (const step of chart.steps) if (step.x === undefined) givePlace(chart, step.id, sizeOf);
+    return layoutPlaced(chart, sizeOf, held);
+  }
   const down = chart.way === "down";
   const measured = (id: string) => { const { width, height } = sizeOf(id); return down ? { size: width, deep: height } : { size: height, deep: width }; };
   const cells = new Map<string, Cell>(chart.steps.map((step) => {
@@ -606,18 +753,22 @@ export function layoutFlowchart(chart: Flowchart, sizeOf: (id: string) => { widt
   const high = Math.min(...boxes.map((box) => box.deep - box.high / 2), ...points.map((point) => point[1]));
   const low = Math.max(...boxes.map((box) => box.deep + box.high / 2), ...points.map((point) => point[1]));
   const turned = (at: number, along: number, size: number, across: number) => (down ? { x: at, y: along, width: size, height: across } : { x: along, y: at, width: across, height: size });
+  const first = turned(boxes[0].at - left, boxes[0].deep - high, 0, 0);
   return {
     cards: boxes.map(({ id, tone, at, deep: middle, size, high: tall }) => ({ id, tone, ...turned(Math.round(at - size / 2 - left), Math.round(middle - tall / 2 - high), size, tall) })),
-    links: chart.arrows.map((arrow) => ({ from: arrow.from, to: arrowId(arrow), tone: -1, path: drawLine(lines.get(arrow)!.map(([at, along]): Point => [at - left, along - high]), chart.way) })),
+    links: chart.arrows.map((arrow) => ({ from: arrow.from, to: arrowId(arrow), tone: -1, path: drawLine(lines.get(arrow)!.map(([at, along]): Point => [at - left, along - high]), chart.way, hasHead(arrow)), points: lines.get(arrow)!.map(([at, along]): RoutePoint => (down ? [at - left, along - high] : [along - high, at - left])) })),
     width: Math.ceil(down ? right - left : low - high),
     height: Math.ceil(down ? low - high : right - left),
+    origin: { x: first.x, y: first.y },
   };
 }
 
 /** Everything the chart says, for a reader who is not looking at the picture. */
 export function flowchartWords(chart: Flowchart): string {
-  return chart.steps.map((step) => {
-    const next = outOf(chart, step.id).map((arrow) => `${arrow.text ? `${arrow.text}: ` : ""}${stepAt(chart, arrow.to)!.text}`).join(", ");
+  /** The steps an arrow leads to, through the points where it runs into others. */
+  const ends = (id: string, past: string[] = []): string[] => stepAt(chart, id)!.kind !== "join" ? [stepAt(chart, id)!.text] : past.includes(id) ? [] : outOf(chart, id).flatMap((arrow) => ends(arrow.to, [...past, id]));
+  return chart.steps.filter((step) => step.kind !== "join").map((step) => {
+    const next = outOf(chart, step.id).map((arrow) => `${arrow.text ? `${arrow.text}: ` : ""}${ends(arrow.to).join(" and ")}`).join(", ");
     return next ? `${step.text}, then ${next}` : step.text;
   }).join(". ");
 }

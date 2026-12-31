@@ -82,7 +82,7 @@ import {
   type LinkMarkTarget,
 } from "./utils/noteExtensions";
 import { TEMPLATE_FOLDER, isTemplatePath } from "./utils/templates";
-import { moveWithSurface as moveEntry, noteSurfacePath, remapWithSurface, renameWithSurface as renameEntry, surfaceExists, surfaceNotePath, withNoteCard, writeNoteSurface } from "./utils/noteSurface";
+import { followMoved, moveWithSurface as moveEntry, noteSurfacePath, onFollowed, remapWithSurface, renameWithSurface as renameEntry, surfaceExists, surfaceNotePath, withNoteCard, writeNoteSurface } from "./utils/noteSurface";
 import { clearOldTrash, listTrash, moveToTrash, restoreFromTrash, restoredMarks, TRASH_DAYS, type TrashedItem } from "./utils/trash";
 import { TrashView } from "./TrashView";
 import { noteRelativeHref } from "./utils/triggerItems";
@@ -1211,6 +1211,8 @@ function App() {
   }, [flushAll, persistSession]);
   const syncChangedRef = useRef(syncChanged);
   syncChangedRef.current = syncChanged;
+  // What is open and shows a file that got another name is read again too.
+  useEffect(() => onFollowed((vault, paths) => syncChangedRef.current(vault, paths)), []);
   useEffect(() => {
     if (!desktopAvailable) return;
     let active = true;
@@ -1672,7 +1674,7 @@ function App() {
     if (to === draft.path) return;
     try {
       await saveQueue.current!.move(draft.path, to, async () => {
-        await renameEntry(draft.vault, draft.path, to);
+        await renameEntry(draft.vault, draft.path, to, false);
         if (vaultRef.current === draft.vault) selectedRef.current = remapWithSurface(draft.vault, selectedRef.current, draft.path, to);
       });
       if (vaultRef.current !== draft.vault) return;
@@ -1680,6 +1682,7 @@ function App() {
       if (isSamplePath(draft.vault)) saveSampleSelection(selectedRef.current);
       else persistSession(draft.vault, surfaceNotePath(draft.vault, selectedRef.current) ?? selectedRef.current);
       await remapOpenPaths(draft.path, to);
+      await followMoved(draft.vault, draft.path, to);
     } catch { /* it was deleted or could not be renamed: the words are saved either way, under "Untitled" */ }
   };
   // Leaving a note that is only one line long names it too.
@@ -2379,11 +2382,13 @@ function App() {
         if (isSamplePath(vaultRef.current)) saveSampleSelection(selected); else persistSession(vaultRef.current, selected);
       }
       await refresh(vaultRef.current);
+      // A note that moved has other ways to its files now: it is read again.
+      if (selectedRef.current && isPathInside(selectedRef.current, next)) await syncChangedRef.current(vault, [selectedRef.current]);
       const surface = remapWithSurface(vault, selectedRef.current, source, next);
       if (selectedRef.current && surface !== selectedRef.current) await selectNote(surface);
       setExpanded((previous) => new Set([...previous, folder]));
       setMoveDialog(null);
-      setNotice(`Moved to ${folder === vaultRef.current ? "workspace" : fileName(folder)}. Links in other notes are unchanged.`);
+      setNotice(`Moved to ${folder === vaultRef.current ? "workspace" : fileName(folder)}.`);
       return next;
     } catch (error) { const message = errorMessage(error); if (reportError) reportError(message); else setNotice(`Couldn't move: ${message}`); return null; }
   }, [commitMeta, flushAll, persistSession, recordAppAction, refresh, remapNavigation, remapOpenPaths, selectNote, settleIn]);
@@ -3694,7 +3699,7 @@ function App() {
       {renameNode && <div className="modal-backdrop" onMouseDown={() => !dialogBusy && setRenameNode(null)}>
         <form className="modal" role="dialog" aria-modal="true" aria-labelledby="rename-title" onSubmit={(event) => void submitRename(event)} onMouseDown={(event) => event.stopPropagation()}>
           <div className="modal-icon"><Pencil size={20} /></div><button className="modal-close icon-button" type="button" onClick={() => setRenameNode(null)} aria-label="Close dialog" disabled={dialogBusy}><X size={18} /></button>
-          <h2 id="rename-title">Rename {renameNode.kind === "folder" ? "folder" : "file"}</h2><p>Choose a new name for <strong>{renameNode.name}</strong>. Links in other notes won't be updated automatically.</p>
+          <h2 id="rename-title">Rename {renameNode.kind === "folder" ? "folder" : "file"}</h2><p>Choose a new name for <strong>{renameNode.name}</strong>. Notes and edgeless that show or link to it follow.</p>
           <label className="modal-label" htmlFor="rename-name">Name</label><input id="rename-name" autoFocus value={entryName} onChange={(event) => { setEntryName(event.target.value); setDialogError(""); }} autoComplete="off" />
           {renameNode.kind === "file" && <span className="input-hint">{/\.(?:url|comet-todo|comet-whiteboard|canva|edgeless|mindmap|flowchart)$/i.test(renameNode.name) ? "The shortcut or board format is kept automatically." : "Your file extension is kept automatically unless you include a new one."}</span>}
           {dialogError && <div className="dialog-error" role="alert"><AlertCircle size={15} /> {dialogError}</div>}

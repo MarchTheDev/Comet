@@ -292,6 +292,7 @@ console.log('\na phone: making, renaming, marking and removing');
   await app.settle(900);
   const moved = parseDoc('organization', await device.read('Notes', '.comet/organization.json'));
   check('renaming a folder moves its files', await device.read('Notes', 'Journeys/Rome.md') !== null && await device.read('Notes', 'Trips/Rome.md') === null && app.files().includes('Journeys'));
+  check('and a note that links into it still leads there', (await device.read('Notes', 'Welcome.md')).includes('](Journeys/') && !(await device.read('Notes', 'Welcome.md')).includes('](Trips/'));
   check('and the favorite inside it stays a favorite, here and in the file', await favorites() === 'Rome,Shopping list' && moved.records['item:Journeys/Rome.md']?.value?.favorite === true && !moved.records['item:Trips/Rome.md']?.value);
 
   await app.tap('More for Shopping list');
@@ -319,7 +320,7 @@ console.log('\na phone: making, renaming, marking and removing');
 
   const found = () => app.all('.quick-item strong').map((item) => item.textContent);
   await app.tap('Search');
-  check('before anything is typed, the search offers what was last worked on', found()[0] === 'Untitled' || found()[0] === 'Shopping list');
+  check('before anything is typed, the search offers what was last worked on', ['Untitled', 'Shopping list', 'Welcome'].includes(found()[0]));
   await app.type(app.all('.quick input')[0], 'eggs');
   await app.settle(320);
   check('search finds a note by its text and shows the line, and offers to make one', found().join() === 'Shopping list,New note "eggs"' && app.all('.quick-item small')[0]?.textContent.includes('eggs'));

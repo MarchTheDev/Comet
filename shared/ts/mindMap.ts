@@ -81,9 +81,7 @@ const TREE_GAP = 6;
 /** How far a row of the tree stands in from its parent's, and where in that step its line runs. */
 const TREE_STEP = 34;
 const TREE_LINE = 16;
-/** A map in columns: the height from which one is worth it, how much wider
- * than tall it wants to be, and the room beside the centre, between families, between columns, and over a row of columns. */
-const TALL = 640;
+/** A map in columns: how much wider than tall it wants to be, and the room beside the centre, between families, between columns, and over a row of columns. */
 const WIDE_SHAPE = 1.7;
 const CENTRE_GAP = 96;
 const FAMILY_GAP = 26;
@@ -169,23 +167,25 @@ function branchesInOrder(root: MindMapBranch): MindMapBranch[] {
  * outline, from 0. A map shown the usual way is a bare ` ```mindmap `; `usual`
  * is the side that stands for, which is not the same in a note and in a file.
  */
-export function readMapOptions(options: string, root: MindMapBranch, usual: MindMapSide = "right"): { side: MindMapSide; look: MindMapLook; scale: string } {
+export function readMapOptions(options: string, root: MindMapBranch, usual: MindMapSide = "right"): { side: MindMapSide; columns: boolean; look: MindMapLook; scale: string } {
   const words = options.split(/\s+/);
   const folded = words.find((word) => word.startsWith("folded="))?.slice(7).split(",").map(Number) ?? [];
   const branches = branchesInOrder(root);
   for (const line of folded) if (line > 0 && branches[line]?.children.length) branches[line].folded = true;
+  // `spread` is what columns on both sides were called for a day.
+  const side = MIND_MAP_SIDES.find((one) => words.includes(one)) ?? (words.includes("spread") ? "both" : usual);
   return {
-    // `spread` was a view of its own for a day; both sides do what it did.
-    side: MIND_MAP_SIDES.find((side) => words.includes(side)) ?? (words.includes("spread") ? "both" : usual),
+    side,
+    columns: side !== "tree" && (words.includes("columns") || words.includes("spread")),
     look: MIND_MAP_LOOKS.find((look) => words.includes(look)) ?? "color",
     // How large the edgeless draws it; a note always draws it at its own size.
     scale: words.find((word) => /^scale=[\d.]+$/.test(word)) ?? "",
   };
 }
 
-export function writeMapOptions(side: MindMapSide, look: MindMapLook, root: MindMapBranch, scale = "", usual: MindMapSide = "right"): string {
+export function writeMapOptions(side: MindMapSide, look: MindMapLook, root: MindMapBranch, scale = "", usual: MindMapSide = "right", columns = false): string {
   const folded = branchesInOrder(root).flatMap((branch, line) => (branch.folded && branch.children.length ? [line] : []));
-  return [side === usual ? "" : side, look === "color" ? "" : look, folded.length ? `folded=${folded.join(",")}` : "", scale].filter(Boolean).join(" ");
+  return [side === usual ? "" : side, columns && side !== "tree" ? "columns" : "", look === "color" ? "" : look, folded.length ? `folded=${folded.join(",")}` : "", scale].filter(Boolean).join(" ");
 }
 
 /** A map as the fence a note keeps it in; a `.mindmap` file holds this and nothing else. */
@@ -275,14 +275,14 @@ function guessedSize(branch: MindMapBranch): { width: number; height: number } {
  * Where every card of the map stands, and the curve that joins it to the
  * branch it grew from. The arrangement is AFFiNE's: a branch takes as much
  * height as its family needs and stands in the middle of it, one step out
- * from its parent, to the right, to the left, or half on each side. A map
- * that would be tall and narrow that way is put in columns (`planColumns`).
+ * from its parent, to the right, to the left, or half on each side. With a
+ * `plan` (`planColumns`) it is put in columns instead.
  */
 export function layoutMindMap(
   root: MindMapBranch,
   side: MindMapSide = "right",
   sizeOf: (branch: MindMapBranch, id: string) => { width: number; height: number } = guessedSize,
-  plan: MindMapColumns | null = planColumns(root, side),
+  plan: MindMapColumns | null = null,
 ): MindMapLayout {
   if (side === "tree") return layoutRows(root, sizeOf);
   if (plan) return layoutColumns(root, sizeOf, plan);
@@ -402,7 +402,7 @@ function gather(branch: MindMapBranch, id: string, size: SizeOf, cut: (id: strin
 const reach = (families: Family[]) => (families.length ? CENTRE_GAP + Math.max(...families.map((family) => family.width)) : 0);
 
 /**
- * Whether a map is better in columns, and which. Every first-level branch then
+ * The columns of a map that is shown in them. Every first-level branch
  * heads a block with its family in it, the blocks stand beside the centre, and
  * a list too long for its block goes on in a column beside the first. How long
  * is too long is what brings the map nearest to the shape of a screen, and
@@ -422,8 +422,6 @@ export function planColumns(map: MindMapBranch, side: MindMapSide, room = Infini
     width: Math.min(240, 70 + 84 * Math.floor(Math.max(text.length, note.length) / 12)),
     height: 30 + 19 * Math.floor(text.length / 34) + (note ? note.split("\n").reduce((tall, line) => tall + 17 * (1 + Math.floor(line.length / 36)), 8) : 0),
   });
-  const curves = layoutMindMap(root, side, roughly, null);
-  if (curves.height < TALL || curves.width > curves.height * 1.2) return null;
 
   const plan = (limit: number) => {
     const cuts = new Map<string, number[]>();
@@ -438,15 +436,15 @@ export function planColumns(map: MindMapBranch, side: MindMapSide, room = Infini
     const tall = (count: number) => Math.max(stacked(families.slice(0, count), FAMILY_GAP), stacked(families.slice(count), FAMILY_GAP));
     let toRight = side === "left" ? 0 : families.length;
     if (side === "both") for (let count = families.length - 1; count > 0; count -= 1) if (tall(count) < tall(toRight)) toRight = count;
-    const width = reach(families.slice(0, toRight)) + 160 + reach(families.slice(toRight)), height = tall(toRight);
-    return { cuts, toRight, height, off: Math.abs(Math.log(width / height / WIDE_SHAPE)) + 5 * Math.max(0, width / room - 1) };
+    const width = reach(families.slice(0, toRight)) + 160 + reach(families.slice(toRight)), height = Math.max(44, tall(toRight));
+    return { cuts, toRight, off: Math.abs(Math.log(width / height / WIDE_SHAPE)) + 5 * Math.max(0, width / room - 1) };
   };
   let best = plan(4000);
   for (let limit = 3000; limit > 90; limit /= 1.25) {
     const next = plan(limit);
     if (next.off < best.off - 0.001) best = next;
   }
-  return best.height < curves.height * 0.85 ? best : null;
+  return best;
 }
 
 function layoutColumns(root: MindMapBranch, sizeOf: SizeOf, plan: MindMapColumns): MindMapLayout {

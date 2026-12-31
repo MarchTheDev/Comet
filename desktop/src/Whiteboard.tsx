@@ -876,7 +876,7 @@ interface AddOptions {
 }
 /** The size a new card has when it is only put down. */
 const placedSize = (type: PlacedType) => {
-  if (type === "mindmap") return { width: 498, height: 180 };
+  if (type === "mindmap") return { width: 525, height: 180 };
   if (type === "flowchart") return { width: 648, height: 330 };
   const { width, height } = newWhiteboardItem(type, 0, 0);
   return { width, height };

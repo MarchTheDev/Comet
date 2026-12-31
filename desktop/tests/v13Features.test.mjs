@@ -47,23 +47,27 @@ console.log('\na mind map is an outline, drawn');
   check('the tree is one branch to a row, in the order it is read, each a step in from its parent', rows.map((card) => card.id).join() === shownIds(root).join() && !overlaps(rows) && rows.every((card, index) => index === 0 || (card.y > rows[index - 1].y && card.x > rows.find((other) => other.id === card.id.slice(0, card.id.lastIndexOf('.'))).x)));
   // Twelve branches of seven, every third of those with four more: 133 cards.
   const large = parseOutline(['Roadmap', ...Array.from({ length: 12 }, (_, a) => [`  Part ${a}`, ...Array.from({ length: 7 }, (_, b) => [`    Step ${b} of this part`, ...(b % 3 ? [] : ['a', 'b', 'c', 'd'].map((c) => `      ${c}`))])])].flat(3).join('\n'));
-  const spread = layoutMindMap(large, 'both');
+  const inColumns = (map, side, sizeOf, room) => layoutMindMap(map, side, sizeOf, planColumns(map, side, room));
+  const spread = inColumns(large, 'both');
   const middle = spread.cards.find((card) => card.id === '0');
-  check('a large map spreads out: wider than tall, on both sides, no card on another', spread.cards.length === shownIds(large).length && spread.links.length === spread.cards.length - 1 && !overlaps(spread.cards)
-    && spread.width > spread.height * 1.3 && spread.width < spread.height * 2.3 && layoutMindMap(large, 'both', undefined, null).height > spread.height * 2 && spread.cards.some((card) => card.x < middle.x) && spread.cards.some((card) => card.x > middle.x)
+  check('a large map in columns is wider than tall, on both sides, with no card on another', spread.cards.length === shownIds(large).length && spread.links.length === spread.cards.length - 1 && !overlaps(spread.cards)
+    && spread.width > spread.height * 1.3 && spread.width < spread.height * 2.3 && layoutMindMap(large, 'both').height > spread.height * 2 && spread.cards.some((card) => card.x < middle.x) && spread.cards.some((card) => card.x > middle.x)
     && spread.cards.every((card) => card.x >= 0 && card.y >= 0 && card.x + card.width <= spread.width && card.y + card.height <= spread.height));
-  check('and a small one, or only a centre, is laid out the same way', ['A', 'A\n  B', outline].every((text) => { const one = layoutMindMap(parseOutline(text), 'both'); return one.cards.length === parseOutline(text).children.length + 1 + (text === outline ? 1 : 0) && !overlaps(one.cards) && one.width > 0 && one.height > 0; }));
-  const places = (width) => layoutMindMap(large, 'both', (_branch, id) => ({ width: id === '0.3.2' ? width : 120, height: 28 })).cards.map((card) => card.y).join();
+  check('and a small one, or only a centre, is laid out the same way', ['A', 'A\n  B', outline].every((text) => { const one = inColumns(parseOutline(text), 'both'); return one.cards.length === parseOutline(text).children.length + 1 + (text === outline ? 1 : 0) && !overlaps(one.cards) && one.width > 0 && one.height > 0; }));
+  const places = (width) => inColumns(large, 'both', (_branch, id) => ({ width: id === '0.3.2' ? width : 120, height: 28 })).cards.map((card) => card.y).join();
   check('a card growing under the pen sends no other to a new column', places(120) === places(160));
   // What Marco sent: five branches with thirty between them, growing to the right.
   const exam = parseOutline(['CompTIA A+ Core 1 exam', ...[6, 8, 7, 3, 6].flatMap((count, a) => [`  Hardware and networks ${a}`, ...Array.from({ length: count }, (_, b) => `    Configuration and function of ${b}`)])].join('\n'));
-  const toRight = layoutMindMap(exam, 'right'), toLeft = layoutMindMap(exam, 'left');
-  check('a map that grows one way takes the width as well, and still grows that way', [toRight, toLeft].every((one) => one.width > one.height && !overlaps(one.cards)) && toRight.cards.every((card) => card.x >= toRight.cards[0].x) && toLeft.cards.every((card) => card.x <= toLeft.cards[0].x));
-  check('no wider than the note it is in, when there is an edge', layoutMindMap(exam, 'right', undefined, planColumns(exam, 'right', 1000)).width <= 1000);
+  const toRight = inColumns(exam, 'right'), toLeft = inColumns(exam, 'left');
+  check('in columns a map that grows one way takes the width as well, and still grows that way', [toRight, toLeft].every((one) => one.width > one.height && !overlaps(one.cards)) && toRight.cards.every((card) => card.x >= toRight.cards[0].x) && toLeft.cards.every((card) => card.x <= toLeft.cards[0].x));
+  check('no wider than the note it is in, when there is an edge', inColumns(exam, 'right', undefined, 1000).width <= 1000);
   const some = structuredClone(exam); some.children[1].folded = true;
   const xs = (one) => one.cards.filter((card) => !card.id.startsWith('0.1.')).map((card) => card.x).join();
-  check('folding a branch leaves the others in their columns', xs(layoutMindMap(some, 'right')) === xs(toRight));
-  check('a small map keeps its curves', planColumns(root, 'right') === null);
+  check('folding a branch leaves the others in their columns', xs(inColumns(some, 'right')) === xs(toRight));
+  const tall = layoutMindMap(exam, 'right');
+  check('but a map nobody put in columns keeps its view and grows taller, however large', tall.height > tall.width && tall.links.every((link) => link.path.includes(' C ')));
+  const chosen = readMapOptions('right columns folded=1', parseOutline(outline), 'both');
+  check('columns are a view that is kept in the fence', chosen.side === 'right' && chosen.columns && writeMapOptions('right', 'color', root, '', 'both', true) === 'right columns' && !readMapOptions('right', root).columns && readMapOptions('spread', root).columns && !readMapOptions('tree columns', root).columns);
   check('a file grows to both sides unless it says otherwise, a note grows to the right', readMapOptions('', root, 'both').side === 'both' && readMapOptions('spread', root).side === 'both' && readMapOptions('', root).side === 'right' && writeMapOptions('right', 'color', root, '', 'both') === 'right');
   const closed = parseOutline(outline); foldAll(closed);
   const shut = shownIds(closed).length; foldAll(closed);
@@ -220,7 +224,7 @@ console.log('\nthe mind map block holds its words as a fence');
   let saved = null;
   dom.window.addEventListener('comet-save-mind-map', (event) => { saved = event.detail; }, { once: true });
   map.view.dom.querySelector('.comet-mindmap-keep').click();
-  check('a map can be handed over as a file of its own', saved?.name === 'Root' && saved.text === map.getMarkdown().trim());
+  check('a map can be handed over as a file of its own', saved?.name === 'Root' && saved.text === map.getMarkdown().trim().replace('```mindmap', '```mindmap right'));
 
   card(map, '0.0').querySelector('.comet-mindmap-fold').click();
   map.view.dom.querySelector('[data-side="both"]').click();

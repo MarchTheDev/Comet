@@ -87,7 +87,7 @@ function settle(before: EditorState, state: EditorState): Transaction | null {
   const now = listOf(tr.doc);
   if (now?.childCount !== items.length || items.some((item, index) => item !== now.child(index))) {
     const at = bodyEnd(tr.doc);
-    if (items.length) tr.replaceWith(at, tr.doc.content.size, footnotes.create({ folded: Boolean(now?.attrs.folded) }, items));
+    if (items.length) tr.replaceWith(at, tr.doc.content.size, footnotes.create({ folded: now ? Boolean(now.attrs.folded) : true }, items));
     else if (now) tr.delete(at, tr.doc.content.size);
   }
   // Something to write in stands between a table, a list or a map and the footnotes.
@@ -267,7 +267,8 @@ const FootnoteRef = Node.create({
         // The caret is never somewhere that can't be seen. Gone to, the list opens; pressed beside, writing goes on in the text.
         const { doc, selection } = now, end = bodyEnd(doc);
         if (!listOf(doc)?.attrs.folded || !(selection instanceof TextSelection) || !selection.empty || selection.head <= end) return null;
-        return done.some((one) => one.getMeta("pointer")) ? now.tr.setSelection(TextSelection.near(doc.resolve(end), -1)) : now.tr.setNodeAttribute(end, "folded", false).setMeta("addToHistory", false);
+        // A text that was only just loaded nobody has gone to.
+        return done.some((one) => one.getMeta("pointer") || one.getMeta("preventUpdate") !== undefined) ? now.tr.setSelection(TextSelection.near(doc.resolve(end), -1)) : now.tr.setNodeAttribute(end, "folded", false).setMeta("addToHistory", false);
       },
       props: {
         decorations: (now) => key.getState(now)?.drawn,

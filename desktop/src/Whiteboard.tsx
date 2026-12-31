@@ -490,7 +490,7 @@ function WhiteboardRichText({
         const at = focusAt.current;
         focusAt.current = null;
         const pressed = at && editor.view.posAtCoords({ left: at.x, top: at.y });
-        editor.commands.focus(pressed ? pressed.pos : "end", { scrollIntoView: false });
+        editor.commands.focus(pressed ? pressed.pos : writingEnd(editor.state.doc), { scrollIntoView: false });
       }
     } catch {
       editor.view.dom.focus();
@@ -2974,8 +2974,8 @@ export function Whiteboard({
                   key={item.id}
                   onPointerDownCapture={(event) => {
                     if (event.button === 0) bringToFront(item.id);
-                    // A map's own tools are used on a map that is being written.
-                    if (map && !isEditing && (event.target as Element).closest(".comet-mindmap-head")) { setPicked([item.id]); setEditing(item.id); }
+                    // A map's own tools are used on a map that is being written, and footnotes on a card that is.
+                    if (!isEditing && (event.target as Element).closest(map ? ".comet-mindmap-head, .comet-footnotes-head, .comet-footnote-ref" : ".comet-footnotes-head, .comet-footnote-ref")) { setPicked([item.id]); setEditing(item.id); }
                   }}
                   onPointerDown={(event) => {
                     if (event.button !== 0) return;

@@ -38,7 +38,7 @@ const numbers = (editor) => [...editor.view.dom.querySelectorAll('sup')].map((re
 
 console.log('\nfootnotes in a file');
 same('a number and its note', 'One[^1] and two[^2].\n\n[^1]: First\n[^2]: Second **bold** [link](https://a.example/b)');
-same('minimized', 'One[^1]\n\n<!-- footnotes: closed -->\n[^1]: First');
+same('opened', 'One[^1]\n\n<!-- footnotes: open -->\n[^1]: First');
 same('more than a line, a list and code in a note', 'One[^a]\n\n[^a]: First\n\n    - one\n    - two\n\n    ```js\n    const a = 1;\n    ```');
 same('in a heading, a list, a callout and beside bold words', '## Head[^1]\n\n- item[^2]\n\n> [!note] Title[^4]\n> text\n\n**bold**[^5]\n\n[^1]: a\n[^2]: b\n[^4]: d\n[^5]: e');
 check('in a table', /\| a\[\^3\] +\|/.test(saved(open('| a[^3] | b |\n| --- | --- |\n| c | d |\n\n[^3]: c'))));
@@ -83,8 +83,14 @@ console.log('\nwriting them');
   is('a press on a number shows its note', card()?.querySelector('.comet-footnote-card-text')?.textContent, 'First');
   card().querySelector('[aria-label=Remove]').click();
   is('it can be removed there', saved(editor), 'One two[^2] end\n\n[^2]: Second');
+  const folded = () => editor.view.dom.querySelector('.comet-footnotes').classList.contains('is-folded');
+  check('the list is minimized at first', folded());
+  editor.commands.focus(); editor.commands.setContent(saved(editor), { contentType: 'markdown' });
+  check('also when the text is loaded anew', folded());
   editor.view.dom.querySelector('.comet-footnotes-head').click();
-  check('the list is minimized, and that is kept', saved(editor).includes('<!-- footnotes: closed -->') && editor.view.dom.querySelector('.comet-footnotes').classList.contains('is-folded'));
+  check('it is opened, and that is kept', saved(editor).includes('<!-- footnotes: open -->') && !folded());
+  editor.view.dom.querySelector('.comet-footnotes-head').click();
+  check('and minimized again', !saved(editor).includes('<!--') && folded());
   caret(editor, 'Second');
   check('it opens when the caret goes there', !editor.view.dom.querySelector('.is-folded'));
   const note = editor.state.selection.head;
@@ -138,14 +144,27 @@ for (const [name, [text, other]] of Object.entries(graphs)) {
   check('it is changed there', saved(editor).includes('[^b]: Changed'));
   card().querySelector('[aria-label=Remove]').click();
   check('and removed, with its number', !saved(editor).includes('[^b]') && saved(editor).includes('[^1]: Hotel') && graph().querySelectorAll('sup').length === 1);
+  check('the list is minimized at first', graph().querySelector('.comet-footnotes').classList.contains('is-folded'));
   graph().querySelector('.comet-footnotes-head').click();
-  check('the list is minimized, and that is kept', saved(editor).includes('<!-- footnotes: closed -->') && graph().querySelector('.comet-footnotes').classList.contains('is-folded'));
-  editor.commands.undo();
+  check('it is opened, and that is kept', saved(editor).includes('<!-- footnotes: open -->') && !graph().querySelector('.comet-footnotes').classList.contains('is-folded'));
   const box = [...graph().querySelectorAll('[data-mindmap-card]')].find((one) => one.querySelector('.comet-mindmap-text').textContent === other);
   box.focus(); graph().querySelector('.comet-mindmap-numbered').click(); write('Cold');
   check('one is added to the chosen box', saved(editor).includes(`${other}[^2]`) && saved(editor).includes('[^2]: Cold'));
   box.focus(); graph().querySelector('.comet-mindmap-numbered').click(); card().querySelector('textarea').dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   check('left empty it goes again', !saved(editor).includes('[^3]') && saved(editor).includes(`${other}[^2]`));
+  // While the words or the note of a box are written.
+  const type = (on, how) => on.dispatchEvent(new dom.window.KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...how }));
+  const last = () => [...graph().querySelectorAll('[data-mindmap-card]')].find((one) => one.querySelector('.comet-mindmap-text').textContent.startsWith(other));
+  const field = () => graph().querySelector('textarea');
+  last().focus(); type(last(), { key: 'Enter', ctrlKey: true });
+  field().value = 'Fjord'; field().setSelectionRange(5, 5); field().dispatchEvent(new dom.window.Event('input'));
+  type(field(), { key: 'ƒ', code: 'KeyF', ctrlKey: true, altKey: true }); write('Deep');
+  check('one is added in the note of a box', saved(editor).includes('Fjord[^3]') && saved(editor).includes('[^3]: Deep'));
+  type(card().querySelector('textarea'), { key: 'Escape' });
+  check('and writing goes on behind it', field()?.value === 'Fjord[^3]' && field().selectionEnd === 9);
+  type(field(), { key: 'Escape' }); type(last(), { key: 'F2' });
+  field().value = `${other}[^2] is[^7]`; field().dispatchEvent(new dom.window.Event('input')); write('Typed');
+  check('[^7] typed in a box is one too', saved(editor).includes(' is[^7]') && saved(editor).includes('[^7]: Typed'));
   editor.destroy();
 }
 {

@@ -75,6 +75,8 @@
 .whiteboard .whiteboard-title-row .whiteboard-title-input { width: 0; min-width: 100%; }
 /* Words wait until the card is written in, so a press anywhere on it can move it. */
 .whiteboard .whiteboard-item:not(.is-editing) > :is(.whiteboard-text-body, .shape-content), .whiteboard .whiteboard-item > img { pointer-events: none; }
+/* Except its footnotes: a number opens its note, and the list opens and closes. */
+.whiteboard .whiteboard-item:not(.is-editing) :is(.comet-footnotes-head, .comet-footnote-ref) { pointer-events: auto; }
 .whiteboard .shape-content textarea { position: relative; field-sizing: content; flex: 0 1 auto; width: 82%; max-height: 90%; text-align: center; font-size: calc(13px * var(--interface-text-scale, 1)); }
 .whiteboard .whiteboard-shape:not(.is-editing) .shape-content textarea { overflow: hidden; }
 /* The name of a card is part of it; an unnamed note says so only when it is pointed at. */

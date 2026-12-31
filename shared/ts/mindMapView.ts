@@ -17,6 +17,7 @@ import type { JSONContent } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
 import { icon, make, MapBlockView, PLUS, press, undoRedoKey, type CardElement } from "./mapBlock";
+import { withoutRefs } from "./footnotes";
 import {
   branchAt, foldAll, formatOutline, layoutMindMap, mindMapFence, mindMapWords, moveBranch, parentId, parseOutline, pastedBranches, placeBranch, planColumns,
   readMapOptions, shownIds, takeBranch, writeMapOptions, MIND_MAP_LANGUAGE, MIND_MAP_SIDES, MIND_MAP_START, NEW_BRANCH,
@@ -73,8 +74,8 @@ class MindMapView extends MapBlockView<MindMapLayout> {
       this.glides = true;
       this.save(true);
     });
-    const file = () => ({ text: mindMapFence(writeMapOptions(this.side, this.look, this.root, "", "both", this.packed), formatOutline(this.root)), name: this.root.text || "Mind map", ending: ".mindmap" });
-    this.head.append(add, this.buildNote(), sides, fold, this.buildLooks(), ...this.buildEnd("mind map", file));
+    const file = () => ({ text: mindMapFence(writeMapOptions(this.side, this.look, this.root, "", "both", this.packed), this.withFootnotes(formatOutline(this.root))), name: withoutRefs(this.root.text) || "Mind map", ending: ".mindmap" });
+    this.head.append(add, this.buildNote(), this.buildFootnote(), sides, fold, this.buildLooks(), ...this.buildEnd("mind map", file));
     if (!this.touch) return;
     // A finger writes nothing by being put on a card: that, and taking a branch away, have buttons of their own.
     const rename = press(this.doc, "comet-mindmap-press", "Rename the chosen card", icon('<path d="M4 20l4-1 11-11-3-3L5 16z"/>'), () => this.write(this.chosen() || "0", "all"));
@@ -84,7 +85,7 @@ class MindMapView extends MapBlockView<MindMapLayout> {
 
 
   protected read(node: ProseMirrorNode): void {
-    this.root = parseOutline(node.textContent);
+    this.root = parseOutline(this.takeFootnotes(node.textContent));
     const { side, columns, look, scale } = readMapOptions(String(node.attrs.options ?? ""), this.root, this.usual);
     this.side = side;
     this.packed = columns;
@@ -99,6 +100,11 @@ class MindMapView extends MapBlockView<MindMapLayout> {
 
   protected subject(id: string) { return branchAt(this.root, id); }
   protected near(id: string) { return parentId(id); }
+  protected all() {
+    const all: MindMapBranch[] = [], walk = (branch: MindMapBranch) => { all.push(branch); branch.children.forEach(walk); };
+    walk(this.root);
+    return all;
+  }
 
   private makeCard(id: string): CardElement {
     const dom = make(this.doc, "div", "comet-mindmap-card");
@@ -147,8 +153,7 @@ class MindMapView extends MapBlockView<MindMapLayout> {
       fold!.textContent = branch.folded ? String(count) : "–";
       fold!.title = branch.folded ? `Show ${count === 1 ? "its branch" : `its ${count} branches`}` : "Fold its branches away";
       fold!.setAttribute("aria-label", fold!.title);
-      if (this.writing?.id !== id) words.textContent = branch.text || "Central idea";
-      else if (this.writing.note) words.textContent = branch.text || "Central idea";
+      if (this.writing?.id !== id || this.writing.note) this.fill(words, branch.text || "Central idea");
       else if (this.writing.field.value.replace(/\s+/g, " ").trim() !== branch.text.replace(/\s+/g, " ") && this.writing.field.value.trim()) {
         // Undone, or changed somewhere else, while it was being written.
         this.writing.field.value = words.textContent = branch.text;
@@ -160,7 +165,7 @@ class MindMapView extends MapBlockView<MindMapLayout> {
     const view = this.packed ? "columns" : this.side;
     this.dom.dataset.side = view;
     for (const button of this.head.querySelectorAll<HTMLElement>("[data-side]")) button.setAttribute("aria-pressed", String(button.dataset.side === view));
-    this.map.setAttribute("aria-label", `Mind map: ${mindMapWords(this.root)}`);
+    this.map.setAttribute("aria-label", `Mind map: ${withoutRefs(mindMapWords(this.root))}`);
     return shown;
   }
 
@@ -300,7 +305,9 @@ class MindMapView extends MapBlockView<MindMapLayout> {
     if (!id || !event.clipboardData) return;
     event.stopPropagation();
     if (event.type === "paste") {
-      const branches = pastedBranches(event.clipboardData.getData("text/plain"));
+      const brought = this.bringFootnotes(event);
+      if (brought === null) return;
+      const branches = pastedBranches(brought);
       // One line, pasted while writing, is simply words.
       if (!branches.length || (this.writing && branches.length === 1 && !branches[0].children.length)) return;
       event.preventDefault();
@@ -310,7 +317,7 @@ class MindMapView extends MapBlockView<MindMapLayout> {
     const branch = branchAt(this.root, id);
     if (this.writing || !branch) return;
     event.preventDefault();
-    event.clipboardData.setData("text/plain", formatOutline(branch));
+    event.clipboardData.setData("text/plain", this.withFootnotes(formatOutline(branch)));
     if (event.type === "cut") this.remove(id);
   }
 

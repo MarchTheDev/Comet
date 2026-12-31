@@ -14,6 +14,7 @@
  * so that every reader shows it; `s2 note` in that same line says it is one. Both are pure calculations, checked without a window.
  */
 import { routeArrows, wordsOn, type FlowSide, type RouteBox, type RoutePoint } from "./flowRoute";
+import { splitGraphFootnotes } from "./footnotes";
 import { MIND_MAP_LOOKS, tidyNote, type MindMapLook } from "./mindMap";
 
 /** `join` is no step: it is the point where an arrow runs into another one. */
@@ -52,7 +53,7 @@ const READ: [string, string, StepKind][] = [["([", "])", "end"], ["[/", "/]", "i
 
 /** The flowchart a Mermaid text describes, or null when there is anything in it that Comet does not draw. */
 export function parseFlowchart(source: string): Flowchart | null {
-  const text = source.replace(/\r\n?/g, "\n");
+  const text = splitGraphFootnotes(source, true).body.replace(/\r\n?/g, "\n");
   let at = 0;
   const take = (pattern: RegExp): RegExpExecArray | null => {
     const sticky = new RegExp(pattern.source, "uy");

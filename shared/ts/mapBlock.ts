@@ -12,6 +12,9 @@ import type { Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
+import { openFootnoteCard } from "./footnoteCard";
+import { FOOTNOTE_REF, freshFootnote, inOrder, joinGraphFootnotes, refsIn, splitFootnotes, splitGraphFootnotes, type Footnote } from "./footnotes";
+import { parseInline } from "./markdown";
 import { MIND_MAP_LOOKS, tidyNote, type MindMapLook } from "./mindMap";
 
 export const undoRedoKey = (event: KeyboardEvent): "undo" | "redo" | null => {
@@ -78,7 +81,9 @@ export function press(page: Document, className: string, label: string, html: st
   return button;
 }
 
+const FOOTNOTE_SPLIT = new RegExp(FOOTNOTE_REF, "g");
 /** The sign of a note. */
+const FOOTNOTE = icon('<path d="M4 19L13 7M4 7l9 12M17 6.5L19.500 5v7"/>');
 const NOTE = icon('<path d="M4 6h16M4 12h16M4 18h9"/>');
 interface Size { width: number; height: number }
 
@@ -122,6 +127,9 @@ export abstract class MapBlockView<Layout extends MapLayout> {
   protected doc: Document;
   protected head: HTMLElement;
   protected map: HTMLElement;
+  /** The map and what floats on it; its footnotes stand under this. */
+  protected frame: HTMLElement;
+  protected foot: HTMLElement;
   /** As large as the map is on screen; the canvas inside it may be scaled. */
   protected sizer: HTMLElement;
   protected canvas: HTMLElement;
@@ -174,9 +182,14 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     this.canvas.append(this.svg, this.mark);
     this.sizer.append(this.canvas);
     this.map.append(this.sizer);
-    this.dom.append(this.head, this.map);
-    this.map.addEventListener("keydown", (event) => { if (!this.onNoteKey(event)) this.onKey(event); });
-    this.map.addEventListener("pointerdown", (event) => { this.signed = this.onSign(event); this.onPointerDown(event); });
+    this.frame = make(this.doc, "div", "comet-mindmap-frame");
+    this.foot = make(this.doc, "section", "comet-footnotes comet-mindmap-footnotes");
+    this.foot.setAttribute("aria-label", "Footnotes");
+    this.frame.append(this.map);
+    this.dom.append(this.head, this.frame);
+    this.dom.addEventListener("click", (event) => this.onNumber(event));
+    this.map.addEventListener("keydown", (event) => { if (!this.onNoteKey(event) && !this.onFootnoteKey(event)) this.onKey(event); });
+    this.map.addEventListener("pointerdown", (event) => { if (this.numberAt(event)) return; this.signed = this.onSign(event); this.onPointerDown(event); });
     this.map.addEventListener("mousedown", (event) => { if (!(event.target instanceof HTMLTextAreaElement)) event.preventDefault(); });
     this.map.addEventListener("focusin", () => this.onFocus());
     for (const type of ["copy", "cut", "paste"] as const) this.map.addEventListener(type, (event) => { if (this.writing?.note) event.stopPropagation(); else this.onClipboard(event); });
@@ -195,9 +208,13 @@ export abstract class MapBlockView<Layout extends MapLayout> {
       });
       this.resize.observe(this.dom);
     }
+    this.editor.on("update", this.allowed);
     // The cards are as wide as their words, which the real font decides.
     void this.doc.fonts?.ready.then(() => { if (this.dom.isConnected) this.draw(); });
   }
+
+  /** A note that was only read can be written in now, or the other way round. */
+  private allowed = () => { if (this.dom.classList.contains("is-read-only") === this.editor.isEditable) this.draw(); };
 
   protected abstract buildHead(): void;
   protected abstract read(node: ProseMirrorNode): void;
@@ -264,8 +281,10 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     // Undone, or changed somewhere else, while it was being written.
     if (writing && tidyNote(writing.field.value) !== (note ?? "")) writing.field.value = note ?? "";
     // Its last line has to be as high as the others, also while there is nothing in it.
-    card.note.text.firstChild?.nodeType === 3 || card.note.text.prepend("");
-    card.note.text.firstChild!.nodeValue = writing ? writing.field.value.replace(/(^|\n)$/, "$1\u200b") : note ?? "";
+    if (writing) {
+      for (const child of [...card.note.text.childNodes]) if (child !== writing.field) child.remove();
+      card.note.text.prepend(writing.field.value.replace(/(^|\n)$/, "$1\u200b"));
+    } else this.fill(card.note.text, note ?? "");
     card.note.sign.title = shut ? "Show the note" : "Minimize the note";
     card.note.sign.setAttribute("aria-label", card.note.sign.title);
     card.note.sign.setAttribute("aria-expanded", String(!shut));
@@ -339,6 +358,192 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     return true;
   }
 
+  // --- footnotes ---------------------------------------------------------------------
+
+  /** What the numbers in the words and the notes of the cards stand for, kept at the end of the block's text. */
+  private footnotes: Footnote[] = [];
+  private footnotesShut = false;
+  /** The number each is shown with. */
+  private numbers = new Map<string, number>();
+  /** Everything on the map that has words, in the order it is read. */
+  protected abstract all(): Noted[];
+
+  protected takeFootnotes(source: string): string {
+    const { body, notes, folded } = splitGraphFootnotes(source, this.kind === "flowchart");
+    this.footnotes = notes;
+    this.footnotesShut = folded;
+    return body;
+  }
+  protected withFootnotes(words: string, mermaid = this.kind === "flowchart"): string { return joinGraphFootnotes(words, this.footnotes, this.footnotesShut, mermaid); }
+
+  /** The words that are pasted. Footnotes they come with are kept, under names that are free here. Null when it is done already. */
+  protected bringFootnotes(event: ClipboardEvent): string | null {
+    const { body, notes } = splitFootnotes(event.clipboardData!.getData("text/plain"));
+    if (!notes.length || !this.editor.isEditable) return body;
+    const names = new Map<string, string>();
+    for (const { id, text } of notes) {
+      const here = this.footnotes.find((one) => one.id === id);
+      const name = !here || here.text === text ? id : freshFootnote([...this.footnotes, ...notes].map((one) => one.id));
+      names.set(id, name);
+      if (!here || name !== id) this.footnotes.push({ id: name, text });
+    }
+    const words = body.replace(new RegExp(FOOTNOTE_REF, "g"), (all, id: string) => (names.has(id) ? `[^${names.get(id)}]` : all));
+    if (!this.writing || words.trim().includes("\n")) return words;
+    event.preventDefault();
+    const { field } = this.writing;
+    field.setRangeText(words.trim(), field.selectionStart, field.selectionEnd, "end");
+    field.dispatchEvent(new this.doc.defaultView!.Event("input"));
+    return null;
+  }
+
+  /** Words as they are read: with a small number where a footnote is. */
+  protected fill(place: HTMLElement, text: string): void {
+    if (!text.includes("[^")) { place.textContent = text; return; }
+    // Split by a pattern with one group: every second part is the name of a footnote.
+    place.replaceChildren(...text.split(FOOTNOTE_SPLIT).map((part, index) => {
+      if (index % 2 === 0) return this.doc.createTextNode(part);
+      const number = this.numbers.get(part);
+      if (!number) return this.doc.createTextNode(`[^${part}]`);
+      // What it is in the text stays in it, unseen, so that places in the words can still be counted.
+      const ref = make(this.doc, "sup", "comet-footnote-ref");
+      ref.append(make(this.doc, "i", ""));
+      ref.firstElementChild!.textContent = `[^${part}]`;
+      ref.dataset.n = String(number);
+      ref.dataset.footnote = part;
+      return ref;
+    }));
+  }
+
+  private countFootnotes(): void {
+    const words = this.all().map(({ text, note }) => `${text}\n${note ?? ""}`).join("\n");
+    this.numbers = new Map(refsIn(words, (id) => this.footnotes.some((one) => one.id === id)).map((id, index) => [id, index + 1]));
+  }
+
+  /** The list under the map. */
+  private listFootnotes(): void {
+    const notes = inOrder([...this.numbers.keys()], this.footnotes.filter(({ id }) => this.numbers.has(id)), ({ id }) => id);
+    if (!notes.length) { this.foot.remove(); return; }
+    if (this.foot.parentNode !== this.dom) this.dom.append(this.foot);
+    const shut = this.footnotesShut;
+    const head = press(this.doc, "comet-footnotes-head", shut ? "Show" : "Minimize", `${icon('<path d="m6 9 6 6 6-6"/>')}<span>Footnotes</span><small>${notes.length}</small>`, () => {
+      this.finish();
+      this.footnotesShut = !this.footnotesShut;
+      this.save(false);
+    });
+    head.setAttribute("aria-label", "Footnotes");
+    head.setAttribute("aria-expanded", String(!shut));
+    const list = make(this.doc, "div", "comet-footnotes-list");
+    list.setAttribute("role", "list");
+    list.append(...notes.map(({ id, text }) => {
+      const item = make(this.doc, "div", "comet-footnote"), body = make(this.doc, "div", "comet-footnote-body");
+      item.setAttribute("role", "listitem");
+      item.dataset.footnote = id;
+      item.style.setProperty("--footnote", `"${this.numbers.get(id)}"`);
+      body.append(this.said(text));
+      item.append(press(this.doc, "comet-footnote-number", "Go to its number", "", () => this.refOf(id)?.closest<HTMLElement>("[data-mindmap-card]")?.focus()), body);
+      return item;
+    }));
+    this.foot.classList.toggle("is-folded", shut);
+    const pressed = this.foot.contains(this.doc.activeElement);
+    this.foot.replaceChildren(head, list);
+    if (pressed) head.focus({ preventScroll: true });
+  }
+
+  /** The text of a footnote with its links and emphasis. */
+  private said(text: string): DocumentFragment {
+    const all = this.doc.createDocumentFragment();
+    text.split("\n").forEach((line, index) => {
+      if (index) all.append(make(this.doc, "br", ""));
+      for (const part of parseInline(line)) {
+        if (part.kind === "br" || part.kind === "footnote") continue;
+        const tag = ({ strong: "strong", strongEm: "strong", em: "em", strike: "s", underline: "u", code: "code", link: "a" } as Record<string, string>)[part.kind];
+        const piece = tag ? this.doc.createElement(tag) : null;
+        if (part.kind === "link" && piece) Object.assign(piece, { href: part.href, target: "_blank", rel: "noreferrer noopener" });
+        if (piece) piece.textContent = part.text;
+        all.append(piece ?? part.text);
+      }
+    });
+    return all;
+  }
+
+  private refOf(id: string): HTMLElement | undefined { return [...this.canvas.querySelectorAll<HTMLElement>(".comet-footnote-ref")].find((ref) => ref.dataset.footnote === id && ref.getClientRects().length); }
+  private itemOf(id: string): HTMLElement | undefined { return [...this.foot.querySelectorAll<HTMLElement>(".comet-footnote")].find((item) => item.dataset.footnote === id); }
+  private numberAt(event: Event): HTMLElement | null { return event.target instanceof Element ? event.target.closest<HTMLElement>(".comet-footnote-ref") : null; }
+
+  /** A press on a number, or on a note in the list, opens the note. */
+  private onNumber(event: Event): void {
+    const ref = this.numberAt(event), on = event.target as Element;
+    if (ref) { event.stopPropagation(); event.preventDefault(); this.openFootnote(ref.dataset.footnote!); return; }
+    if (!this.foot.contains(on)) return;
+    if (!on.closest("a")) event.stopPropagation();
+    const item = on.closest("button, a") ? null : on.closest<HTMLElement>(".comet-footnote");
+    if (item && this.editor.isEditable) this.openFootnote(item.dataset.footnote!, { inList: true });
+  }
+
+  private openFootnote(id: string, { fresh = false, inList = false, card = "" } = {}): void {
+    const at = () => this.footnotes.find((one) => one.id === id);
+    if (!at()) return;
+    this.finish();
+    openFootnoteCard(this.doc, {
+      anchor: () => (inList ? this.itemOf(id)?.lastElementChild : this.refOf(id)) ?? null,
+      number: String(this.numbers.get(id) ?? ""), text: at()!.text, fresh,
+      shown: () => {
+        const words = make(this.doc, "div", "comet-mindmap-said");
+        words.append(this.said(at()?.text ?? ""));
+        // A link is followed by the app, which knows how: the press goes to the same link in the list.
+        words.addEventListener("click", (event) => {
+          const link = event.target instanceof Element ? event.target.closest("a") : null;
+          if (!link) return;
+          event.preventDefault();
+          this.itemOf(id)?.querySelectorAll("a")[[...words.querySelectorAll("a")].indexOf(link)]?.click();
+        });
+        return words;
+      },
+      ...(inList ? {} : { list: () => { this.footnotesShut = false; this.save(false); this.itemOf(id)?.scrollIntoView?.({ block: "nearest" }); } }),
+      ...(this.editor.isEditable ? {
+        change: (text: string) => { const note = at(); if (note) { note.text = text; this.save(false); } },
+        remove: () => {
+          for (const one of this.all()) {
+            one.text = one.text.split(`[^${id}]`).join("");
+            if (one.note) { one.note = one.note.split(`[^${id}]`).join(""); if (!one.note.trim()) delete one.note; }
+          }
+          this.save(!fresh);
+        },
+        back: () => { if (card) this.focusCard(card); },
+      } : {}),
+    });
+  }
+
+  /** For the head: a footnote behind the words of the chosen card, or where they are being written. */
+  protected buildFootnote(): HTMLButtonElement {
+    return press(this.doc, "comet-mindmap-press comet-mindmap-numbered", "Add a footnote (Ctrl+Alt+F)", FOOTNOTE, () => this.addFootnote());
+  }
+
+  private addFootnote(): void {
+    const id = this.chosen() || this.layout.cards[0]?.id, writing = this.writing, key = writing?.note ? "note" : "text";
+    // The point where arrows meet has no words.
+    if (!id || !this.editor.isEditable || !(this.takesNote(id) || id.includes(">"))) return;
+    const caret = writing?.id === id ? writing.field.selectionEnd : Infinity;
+    this.finish();
+    const of = this.subject(id);
+    if (!of) return;
+    const words = of[key] ?? "", name = freshFootnote([...this.footnotes.map((one) => one.id), ...refsIn(this.all().map(({ text, note }) => `${text} ${note ?? ""}`).join(" "), () => true)]);
+    // Behind the word the caret is in.
+    const at = Math.min(caret, words.length), to = at + /^[\p{L}\p{N}]*/u.exec(words.slice(at))![0].length;
+    of[key] = `${words.slice(0, to)}[^${name}]${words.slice(to)}`;
+    this.footnotes.push({ id: name, text: "" });
+    this.save(true);
+    this.openFootnote(name, { fresh: true, card: id });
+  }
+
+  private onFootnoteKey(event: KeyboardEvent): boolean {
+    if (!(event.ctrlKey || event.metaKey) || !event.altKey || event.key.toLowerCase() !== "f" || !this.chosen()) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    this.addFootnote();
+    return true;
+  }
+
   /** A second press on a card writes what was pressed: its words, or its note. */
   protected writeAt(id: string, target: EventTarget | null): void {
     if (target instanceof Element && target.closest(".comet-mindmap-note")) this.writeNote(id); else this.write(id, "end");
@@ -376,7 +581,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     bar.append(press(this.doc, "comet-mindmap-press", "Zoom out", icon('<path d="M5 12h14"/>'), () => this.zoomTo(this.zoom / 1.3)),
       this.percent = press(this.doc, "comet-mindmap-press comet-mindmap-percent", "Show all of it", "", () => this.zoomTo(1)),
       press(this.doc, "comet-mindmap-press", "Zoom in", PLUS, () => this.zoomTo(this.zoom * 1.3)));
-    this.dom.append(bar);
+    this.frame.append(bar);
     let from: { apart: number; zoom: number } | null = null;
     const apart = (event: TouchEvent) => Math.hypot(event.touches[0].clientX - event.touches[1].clientX, event.touches[0].clientY - event.touches[1].clientY);
     this.map.addEventListener("touchstart", (event) => { from = event.touches.length === 2 ? { apart: apart(event), zoom: this.zoom } : null; }, { passive: true });
@@ -426,7 +631,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     if (!this.editor.isEditable || !at) { this.draw(); return; }
     const now = this.written();
     if (!now) return;
-    const { words, options } = now;
+    const { options } = now, words = this.withFootnotes(now.words);
     if (words === at.node.textContent && options === at.node.attrs.options) { this.draw(); return; }
     const { state, view } = this.editor;
     const tr = step ? closeHistory(state.tr) : state.tr;
@@ -443,7 +648,9 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     this.stopGlide?.();
     const leaving = new Map<string, HTMLElement>();
     const chosen = this.chosen();
+    this.countFootnotes();
     const shown = this.show();
+    this.listFootnotes();
     // The keyboard goes to the nearest card that is still there.
     if (chosen && !shown.has(chosen)) {
       let next = chosen;
@@ -625,6 +832,8 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     field.setAttribute("aria-label", this.fieldLabel);
     field.value = how === "replace" ? "" : branch.text;
     this.writing = { id, field, before: branch.text, fresh };
+    // A number is written as it is in the text, which takes more room.
+    if (branch.text.includes("[^")) { card.words.textContent = branch.text; this.arrange(); }
     card.dom.classList.add("is-writing");
     card.dom.append(field);
     field.addEventListener("input", () => {
@@ -702,6 +911,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
   }
 
   destroy(): void {
+    this.editor.off("update", this.allowed);
     this.stopDrag?.();
     this.stopGlide?.();
     this.writing = null;

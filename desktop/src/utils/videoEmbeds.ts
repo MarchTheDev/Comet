@@ -90,7 +90,7 @@ function decorations(doc: ProseMirrorNode, getScope: () => string, refresh: () =
   doc.descendants((node, pos) => {
     if (node.type.name === "codeBlock") return false;
     // A footnote stays small: its links are links.
-    if (node.type.name === "footnotes") return false;
+    if (/^(?:footnotes|mindMap|flowchart)$/.test(node.type.name)) return false;
     if (!node.isTextblock) return;
     for (const { line, end } of embedGroups(node, lineHasBox(scope))) {
       const place = boxPlace(node, pos, end);

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { createPortal } from "react-dom";
 import type { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
-import { BetweenHorizontalStart, BetweenVerticalStart, BookPlus, ClipboardPaste, ClipboardType, Copy, ExternalLink, ImageIcon, Link2, Pencil, Plus, Scissors, TextSelect, Trash2 } from "lucide-react";
+import { BetweenHorizontalStart, BetweenVerticalStart, BookPlus, ClipboardPaste, ClipboardType, Copy, ExternalLink, ImageIcon, Link2, Pencil, Plus, Scissors, Superscript, TextSelect, Trash2 } from "lucide-react";
 import { openExternalWebUrl } from "./utils/linkEmbeds";
 import { correctionsFor, MARKED_FIELDS, wordAt } from "./utils/spelling";
 import { caretSpot, deleteLine, insertLine } from "./utils/tableActions";
@@ -111,14 +111,17 @@ function cardTarget(card: HTMLElement, event: MouseEvent): Target {
   const field = () => { press("F2"); return card.querySelector("textarea"); };
   const words = card.querySelector(".comet-mindmap-text");
   const caret = caretAt(event.clientX, event.clientY);
-  const found = words && caret && words.contains(caret.node) ? wordAt(words.textContent ?? "", caret.offset) : null;
+  // Counted from the first of the words: a footnote's number stands between them as a piece of its own.
+  const before = words && caret && words.contains(caret.node) ? document.createRange() : null;
+  if (before) { before.setStart(words!, 0); before.setEnd(caret!.node, caret!.offset); }
+  const found = before ? wordAt(words!.textContent ?? "", before.toString().length) : null;
   const flow = Boolean(card.closest(".is-flow"));
   const more = card.querySelector<HTMLButtonElement>(".comet-mindmap-more");
   return {
     word: found?.word,
     replace: found ? (word) => { const open = field(); if (open) { writeIn(open, found.start, found.end, word); open.blur(); card.focus({ preventScroll: true }); } } : undefined,
     groups: [
-      [...(more ? [{ label: flow ? "Add next step" : "Add branch", icon: <Plus size={SIZE} />, run: () => more.click() }] : []), { label: "Rename", icon: <Pencil size={SIZE} />, run: () => void field() }],
+      [...(more ? [{ label: flow ? "Add next step" : "Add branch", icon: <Plus size={SIZE} />, run: () => more.click() }] : []), { label: "Rename", icon: <Pencil size={SIZE} />, run: () => void field() }, ...(card.closest(".is-read-only") ? [] : [{ label: "Add footnote", icon: <Superscript size={SIZE} />, run: () => { card.focus({ preventScroll: true }); card.closest(".comet-mindmap")?.querySelector<HTMLButtonElement>(".comet-mindmap-numbered")?.click(); } }])],
       [copyItem(card), pasteItem(card)],
       card.classList.contains("is-root") ? [] : [{ label: flow ? "Delete step" : "Delete branch", icon: <Trash2 size={SIZE} />, keys: "Del", danger: true, run: () => { card.focus({ preventScroll: true }); press("Delete"); } }],
     ],

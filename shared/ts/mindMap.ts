@@ -10,6 +10,7 @@
  * map in Comet. The drawing is a pure calculation (`layoutMindMap`), so it can
  * be checked without a window.
  */
+import { splitGraphFootnotes } from "./footnotes";
 
 export interface MindMapBranch {
   text: string;
@@ -119,7 +120,7 @@ export function outlineLines(text: string): OutlineLine[] {
  * that starts indented still draws.
  */
 export function parseOutline(text: string): MindMapBranch {
-  const lines = outlineLines(text);
+  const lines = outlineLines(splitGraphFootnotes(text, false).body);
   const root: MindMapBranch = { text: (lines[0]?.text ?? "").replace(/^\\(?=\\*>)/, ""), children: [] };
   const stack: { indent: number; branch: MindMapBranch }[] = [{ indent: -1, branch: root }];
   for (const line of lines.slice(1)) {

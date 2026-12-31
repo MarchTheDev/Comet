@@ -80,16 +80,17 @@ export function freshFootnote(taken: Iterable<string>): string {
 
 /** Mermaid passes over what begins with this, so its notes stand behind it. */
 const REMARK = "%% ";
+const UNDER = /^(?:\[\^[^\]\s[\\^]+\]:|<!-- footnotes: closed -->)/;
 const REMARKED = /^[ \t]*%%[ \t]+(?:\[\^[^\]\s[\\^]+\]:|<!-- footnotes: closed -->)/;
 
 /** The notes at the end of a graph's text: as they are in a mind map's outline, as remarks in Mermaid. */
 export function splitGraphFootnotes(source: string, mermaid: boolean): FootnoteText {
-  if (!mermaid) return splitFootnotes(source);
-  const lines = source.replace(/\r\n?/g, "\n").split("\n"), at = lines.findIndex((line) => REMARKED.test(line));
+  // Branches stand further in than these, except the first, which is the centre.
+  const lines = source.replace(/\r\n?/g, "\n").split("\n"), at = lines.findIndex((line, index) => (mermaid ? REMARKED : UNDER).test(line) && (mermaid || index > 0));
   if (at < 0) return { body: source, notes: [], folded: false };
-  let end = at;
+  let end = mermaid ? at : lines.length;
   while (end < lines.length && /^[ \t]*%%(?![ \t]*comet[ \t])/.test(lines[end])) end += 1;
-  const { notes, folded } = splitFootnotes(lines.slice(at, end).map((line) => line.replace(/^[ \t]*%% ?/, "")).join("\n"));
+  const { notes, folded } = splitFootnotes(lines.slice(at, end).map((line) => (mermaid ? line.replace(/^[ \t]*%% ?/, "") : line)).join("\n"));
   return { body: [...lines.slice(0, at), ...lines.slice(end)].join("\n"), notes, folded };
 }
 

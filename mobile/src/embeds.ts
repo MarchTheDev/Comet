@@ -123,7 +123,7 @@ export const PhoneEmbeds = Extension.create<{ host: EmbedHost }>({
       doc.descendants((node, pos) => {
         if (node.type.spec.code) return false;
         // A footnote stays small: its links are links.
-        if (node.type.name === "footnotes") return false;
+        if (/^(?:footnotes|mindMap|flowchart)$/.test(node.type.name)) return false;
         if (!node.isTextblock) return true;
         for (const { line, end } of embedGroups(node, boxed(host.scope()))) {
           const { at, side } = boxPlace(node, pos, end);

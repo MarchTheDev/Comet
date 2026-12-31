@@ -9,13 +9,16 @@ import { DRAWINGS, drawingContent, drawingDocument, type DrawingKind } from "../
 import { keepPlace, readPlace } from "../../shared/ts/lastPlace";
 import { MIND_MAP_ARRANGED, stillPoint } from "../../shared/ts/mapBlock";
 
+import { useApp } from "./App";
 import { More as Art } from "./icons";
+import { openInBrowser } from "./LinkSheet";
 
 const SMALLEST = 0.3, LARGEST = 2;
 
 export function MindMapPage({ place = "", kind, text, revision, onChange, inNote = false }: { /** Under what its last place is remembered. */ place?: string; kind: DrawingKind; text: string; revision: number; /** It is a card of an edgeless, not a file. */ inNote?: boolean; onChange: (text: string) => void }) {
   const stage = useRef<HTMLDivElement>(null), made = useRef<Editor | null>(null), written = useRef(text), change = useRef(onChange);
   const [steps, setSteps] = useState({ undo: false, redo: false });
+  const app = useRef(useApp());
   change.current = onChange;
   // A new name for the file is no reason to draw it anew.
   const seat = useRef(place); seat.current = place;
@@ -58,6 +61,9 @@ export function MindMapPage({ place = "", kind, text, revision, onChange, inNote
     };
     el.addEventListener(MIND_MAP_ARRANGED, arranged);
     el.addEventListener("focusin", reveal);
+    /** A link in a footnote. */
+    const follow = (event: MouseEvent) => { const link = (event.target as Element).closest("a"); if (link) { event.preventDefault(); openInBrowser(app.current, link.href); } };
+    el.addEventListener("click", follow);
     const editor = new Editor({
       element: el,
       content: drawingContent(kind, written.current),
@@ -82,7 +88,7 @@ export function MindMapPage({ place = "", kind, text, revision, onChange, inNote
     const fingers = new Map<number, { x: number; y: number }>();
     const down = (event: PointerEvent) => {
       const on = event.target as Element;
-      if (on.closest(".comet-mindmap-head, textarea, button")) return;
+      if (on.closest(".comet-mindmap-head, .comet-mindmap-footnotes, textarea, button")) return;
       fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     };
     const move = (event: PointerEvent) => {
@@ -102,7 +108,7 @@ export function MindMapPage({ place = "", kind, text, revision, onChange, inNote
     const up = (event: PointerEvent) => { fingers.delete(event.pointerId); };
     el.addEventListener("pointerdown", down); el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up); el.addEventListener("pointerleave", up);
     return () => {
-      el.removeEventListener(MIND_MAP_ARRANGED, arranged); el.removeEventListener("focusin", reveal);
+      el.removeEventListener(MIND_MAP_ARRANGED, arranged); el.removeEventListener("focusin", reveal); el.removeEventListener("click", follow);
       el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); el.removeEventListener("pointerleave", up);
       made.current = null; editor.destroy();
     };

@@ -195,7 +195,7 @@ function Drawing({ kind, options, text }: { kind: DrawingKind; options: string; 
 
 export function NoteView(given: NoteViewProps) {
   const { body, notes, folded } = splitFootnotes(given.text);
-  const order = refsIn([body, ...notes.map((note) => note.text)].join("\n"), (id) => notes.some((note) => note.id === id));
+  const order = refsIn([body.replace(/^ {0,3}(`{3,}|~{3,})[^]*?^ {0,3}\1.*$/gm, ""), ...notes.map((note) => note.text)].join("\n"), (id) => notes.some((note) => note.id === id));
   const listed = inOrder(order, notes, (note) => note.id);
   const props = { ...given, numbers: given.numbers ?? new Map(listed.map((note, index) => [note.id, index + 1])) };
   const blocks = parseBlocks(forReading(body));

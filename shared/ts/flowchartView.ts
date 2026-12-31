@@ -12,6 +12,7 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
 import { ALONE, icon, make, MapBlockView, PLUS, press, SVG_NS, undoRedoKey, type CardElement } from "./mapBlock";
 import { nearestOn, sideOf, type FlowSide, type RoutePoint } from "./flowRoute";
+import { withoutRefs } from "./footnotes";
 import {
   addStep, answersLeft, arrangeAgain, arrowAt, arrowId, branchOff, flowchartFence, flowchartWords, formatFlowchart, givePlace, insertStep, isPlaced, join, keepPlaces, kindOf, layoutFlowchart, leadArrow, makeRoom,
   parseFlowchart, pointOn, readFlowOptions, removeArrow, removeStep, setKind, stepAt, turnArrow, writeFlowOptions, ANSWERS, FLOWCHART_LANGUAGE, FLOWCHART_START, NEW_QUESTION, NEW_STEP, STEP_KINDS,
@@ -113,8 +114,8 @@ class FlowchartView extends MapBlockView<FlowLayout> {
       button.dataset.way = way;
       return button;
     }));
-    const file = () => ({ text: flowchartFence(writeFlowOptions(this.look), formatFlowchart(this.chart)), name: this.name(), ending: ".flowchart" });
-    this.head.append(add, this.buildNote(), kinds, lines, ways, this.buildLooks(), ...this.buildEnd("flowchart", file));
+    const file = () => ({ text: flowchartFence(writeFlowOptions(this.look), this.withFootnotes(formatFlowchart(this.chart))), name: this.name(), ending: ".flowchart" });
+    this.head.append(add, this.buildNote(), this.buildFootnote(), kinds, lines, ways, this.buildLooks(), ...this.buildEnd("flowchart", file));
     if (!this.touch) return;
     // A finger writes nothing by being put on a step: that, and taking it away, have buttons of their own.
     const rename = press(this.doc, "comet-mindmap-press", "Write in the chosen step or arrow", icon('<path d="M4 20l4-1 11-11-3-3L5 16z"/>'), () => { const id = this.chosen(); if (id) this.write(id, "all"); });
@@ -125,12 +126,12 @@ class FlowchartView extends MapBlockView<FlowLayout> {
   /** What a copy of it is called: its first question says more than "Start". */
   private name(): string {
     const { steps } = this.chart;
-    return (steps.find((step) => step.kind === "question") ?? steps.find((step) => step.kind !== "end") ?? steps[0])?.text.replace(/[?？]+$/, "") || "Flowchart";
+    return withoutRefs((steps.find((step) => step.kind === "question") ?? steps.find((step) => step.kind !== "end") ?? steps[0])?.text ?? "").replace(/[?？]+$/, "") || "Flowchart";
   }
   private lastId(): string { return this.chart.steps[this.chart.steps.length - 1]?.id ?? ""; }
 
   protected read(node: ProseMirrorNode): void {
-    this.chart = parseFlowchart(node.textContent.trim() ? node.textContent : FLOWCHART_START) ?? { way: "down", steps: [], arrows: [] };
+    this.chart = parseFlowchart(this.takeFootnotes(node.textContent.trim() ? node.textContent : FLOWCHART_START)) ?? { way: "down", steps: [], arrows: [] };
     const { look, scale } = readFlowOptions(String(node.attrs.options ?? ""));
     this.look = look;
     this.scale = scale;
@@ -142,6 +143,8 @@ class FlowchartView extends MapBlockView<FlowLayout> {
   }
 
   protected subject(id: string) { return isArrow(id) ? arrowAt(this.chart, id) : stepAt(this.chart, id); }
+
+  protected all() { return [...this.chart.steps, ...this.chart.arrows]; }
 
   protected near(id: string): string {
     // An arrow that is gone leaves the keyboard to the step it came from, and a step to what it hung from.
@@ -192,7 +195,7 @@ class FlowchartView extends MapBlockView<FlowLayout> {
         this.cards.set(id, card);
         this.canvas.append(card.dom);
       }
-      if (this.writing?.id !== id || this.writing.note) card.words.textContent = text;
+      if (this.writing?.id !== id || this.writing.note) this.fill(card.words, text);
       else if (this.writing.field.value.replace(/\s+/g, " ").trim() !== text && this.writing.field.value.trim()) {
         // Undone, or changed somewhere else, while it was being written.
         this.writing.field.value = card.words.textContent = text;
@@ -205,7 +208,7 @@ class FlowchartView extends MapBlockView<FlowLayout> {
       this.showNote(id, card);
       const left: string[] = answersLeft(this.chart, id);
       for (const answer of dom.querySelectorAll<HTMLElement>("[data-said]")) answer.hidden = !left.includes(answer.dataset.said!);
-      dom.setAttribute("aria-label", `${KINDS[kind][0]}${text ? `: ${text}` : ""}${note ? `. Note: ${note}` : ""}`);
+      dom.setAttribute("aria-label", `${KINDS[kind][0]}${text ? `: ${withoutRefs(text)}` : ""}${note ? `. Note: ${withoutRefs(note)}` : ""}`);
     }
     for (const arrow of this.chart.arrows) {
       const { dom } = show(arrowId(arrow), arrow.text);
@@ -216,7 +219,7 @@ class FlowchartView extends MapBlockView<FlowLayout> {
     for (const [id, { dom }] of this.cards) dom.tabIndex = id === this.chart.steps[0]?.id ? 0 : -1;
     this.dom.dataset.side = this.chart.way;
     for (const button of this.head.querySelectorAll<HTMLElement>("[data-way]")) button.setAttribute("aria-pressed", String(button.dataset.way === this.chart.way && !isPlaced(this.chart)));
-    this.map.setAttribute("aria-label", `Flowchart: ${flowchartWords(this.chart)}`);
+    this.map.setAttribute("aria-label", `Flowchart: ${withoutRefs(flowchartWords(this.chart))}`);
     this.mind();
     return shown;
   }
@@ -433,7 +436,9 @@ class FlowchartView extends MapBlockView<FlowLayout> {
     if (!id || !event.clipboardData) return;
     event.stopPropagation();
     if (event.type === "paste") {
-      const lines = event.clipboardData.getData("text/plain").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+      const brought = this.bringFootnotes(event);
+      if (brought === null) return;
+      const lines = brought.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
       // One line, pasted while writing, is simply words.
       if (!lines.length || isArrow(id) || (this.writing && lines.length === 1)) return;
       event.preventDefault();
@@ -442,7 +447,7 @@ class FlowchartView extends MapBlockView<FlowLayout> {
     }
     if (this.writing) return;
     event.preventDefault();
-    event.clipboardData.setData("text/plain", this.subject(id)?.text ?? "");
+    event.clipboardData.setData("text/plain", this.withFootnotes(this.subject(id)?.text ?? "", false));
     if (event.type === "cut") this.remove(id);
   }
 

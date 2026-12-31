@@ -534,7 +534,7 @@ function buildLinkEmbedDecorations(
   doc.descendants((node, pos) => {
     if (node.type.name === "codeBlock") return false;
     // A footnote stays small: its links are links.
-    if (node.type.name === "footnotes") return false;
+    if (/^(?:footnotes|mindMap|flowchart)$/.test(node.type.name)) return false;
     if (!node.isTextblock) return true;
     // Video links are rendered by VideoEmbeds instead so they don't duplicate.
     const seen = new Set<string>();

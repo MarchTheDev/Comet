@@ -5,6 +5,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { DRAWINGS, drawingContent, drawingDocument, type DrawingKind } from "../../shared/ts/drawingFile";
 import { MIND_MAP_ARRANGED, stillPoint } from "../../shared/ts/mapBlock";
 import { keepPlace, readPlace } from "../../shared/ts/lastPlace";
+import { openExternalWebUrl } from "./utils/linkEmbeds";
 import { undoRedoKey } from "./utils/undoHistory";
 import { useFullScreen } from "./utils/useFullScreen";
 
@@ -156,7 +157,10 @@ export function MindMapPage({ path = "", kind, text, name, saveState, actions, o
     // The card with the keyboard is brought into view, so a map that opens somewhere else has it on no card yet.
     (left ? editor.view.dom : el.querySelector<HTMLElement>('[data-mindmap-card]'))?.focus({ preventScroll: true });
 
+    /** A link in a footnote. */
+    const follow = (event: MouseEvent) => { const link = (event.target as Element).closest("a"); if (link) { event.preventDefault(); openExternalWebUrl(link.href); } };
     const wheel = (event: WheelEvent) => {
+      if ((event.target as Element).closest(".comet-mindmap-footnotes")) return;
       event.preventDefault();
       const lines = event.deltaMode === 1 ? 32 : 1;
       if (event.ctrlKey || event.metaKey) {
@@ -174,7 +178,7 @@ export function MindMapPage({ path = "", kind, text, name, saveState, actions, o
     let endDrag = () => {};
     const down = (event: PointerEvent) => {
       const target = event.target as Element;
-      if (target.closest(".comet-mindmap-head") || (event.button === 0 && target.closest('button, textarea, [data-mindmap-card]:not([data-mindmap-card="0"]), .comet-flow-hits, .comet-flow-end')) || event.button > 2) return;
+      if (target.closest(".comet-mindmap-head, .comet-mindmap-footnotes") || (event.button === 0 && target.closest('button, textarea, .comet-footnote-ref, [data-mindmap-card]:not([data-mindmap-card="0"]), .comet-flow-hits, .comet-flow-end')) || event.button > 2) return;
       endDrag();
       const start = at(event.clientX, event.clientY), from = view.current;
       dragged = false;
@@ -201,6 +205,7 @@ export function MindMapPage({ path = "", kind, text, name, saveState, actions, o
     // The middle button would start the browser's own scrolling.
     const middle = (event: MouseEvent) => { if (event.button === 1) event.preventDefault(); };
     const menu = (event: MouseEvent) => { if (dragged) { event.preventDefault(); event.stopPropagation(); dragged = false; } };
+    el.addEventListener("click", follow);
     el.addEventListener("wheel", wheel, { passive: false });
     el.addEventListener("pointerdown", press, true);
     el.addEventListener("pointerdown", down);
@@ -213,6 +218,7 @@ export function MindMapPage({ path = "", kind, text, name, saveState, actions, o
       el.removeEventListener(MIND_MAP_ARRANGED, arranged);
       el.removeEventListener("focusin", reveal);
       sized?.disconnect();
+      el.removeEventListener("click", follow);
       el.removeEventListener("wheel", wheel);
       el.removeEventListener("pointerdown", press, true);
       el.removeEventListener("pointerdown", down);

@@ -117,4 +117,42 @@ for (const mermaid of [false, true]) {
   check(`${mermaid ? 'a flowchart' : 'a mind map'} keeps its notes at its end`, rest === body && folded && notes.map((note) => note.text).join('|') === 'a "x"|b\nmore');
 }
 
+console.log('\nfootnotes in mind maps and flowcharts');
+// Nothing has a size on this page, and a number out of sight has no card.
+dom.window.Element.prototype.getClientRects = () => [1];
+const press = (on) => on.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+const graphs = {
+  'a mind map': ['```mindmap\nTrip\n  Rome[^b]\n    > Two nights[^1]\n  Oslo\n[^b]: Capital, see [this](https://a.example/b)\n[^1]: Hotel\n```', 'Oslo'],
+  'a flowchart': ['```mermaid\nflowchart TD\n  s1["Start[^b]<br>First[^1]"]\n  s2["Oslo"]\n  s1 -->|"go"| s2\n  %% comet s1 note\n%% [^b]: Capital, see [this](https://a.example/b)\n%% [^1]: Hotel\n```', 'Oslo'],
+};
+for (const [name, [text, other]] of Object.entries(graphs)) {
+  const editor = open(text), graph = () => editor.view.dom.querySelector('.comet-mindmap');
+  is(`${name} is saved with them as it was`, saved(editor).trim(), text);
+  is('the numbers follow the order of the words', [...graph().querySelectorAll('sup')].map((ref) => ref.dataset.n).join(), '1,2');
+  is('the notes are listed under it', [...graph().querySelectorAll('.comet-footnote-body')].map((one) => one.textContent).join('|'), 'Capital, see this|Hotel');
+  const sup = graph().querySelector('sup');
+  press(sup);
+  is('a press on a number opens its note', card()?.querySelector('.comet-footnote-card-text')?.textContent, 'Capital, see this');
+  check('and writes nothing on the card', !graph().querySelector('textarea'));
+  card().querySelector('[aria-label=Edit]').click(); write('Changed');
+  check('it is changed there', saved(editor).includes('[^b]: Changed'));
+  card().querySelector('[aria-label=Remove]').click();
+  check('and removed, with its number', !saved(editor).includes('[^b]') && saved(editor).includes('[^1]: Hotel') && graph().querySelectorAll('sup').length === 1);
+  graph().querySelector('.comet-footnotes-head').click();
+  check('the list is minimized, and that is kept', saved(editor).includes('<!-- footnotes: closed -->') && graph().querySelector('.comet-footnotes').classList.contains('is-folded'));
+  editor.commands.undo();
+  const box = [...graph().querySelectorAll('[data-mindmap-card]')].find((one) => one.querySelector('.comet-mindmap-text').textContent === other);
+  box.focus(); graph().querySelector('.comet-mindmap-numbered').click(); write('Cold');
+  check('one is added to the chosen box', saved(editor).includes(`${other}[^2]`) && saved(editor).includes('[^2]: Cold'));
+  box.focus(); graph().querySelector('.comet-mindmap-numbered').click(); card().querySelector('textarea').dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  check('left empty it goes again', !saved(editor).includes('[^3]') && saved(editor).includes(`${other}[^2]`));
+  editor.destroy();
+}
+{
+  const editor = open('Rome[^1]\n\nOslo\n\n[^1]: Capital **city**');
+  editor.commands.setTextSelection({ from: 1, to: editor.state.doc.child(0).nodeSize + 4 }); editor.commands.turnIntoMindMap();
+  is('lines turned into a mind map bring theirs', saved(editor).trim().split('```')[1], 'mindmap\nRome[^1]\n  Oslo\n[^1]: Capital **city**\n');
+  check('and leave none behind', !editor.view.dom.querySelector(':scope > .comet-footnotes'));
+}
+
 globalThis.__cometFailures = (globalThis.__cometFailures ?? 0) + failures;

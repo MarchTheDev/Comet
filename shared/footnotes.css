@@ -37,3 +37,25 @@ button.comet-footnote-number:hover { text-decoration: underline; }
   .comet-footnote-press { width: 40px; height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) { .comet-footnotes-head svg { transition: none; } }
+
+/* In a mind map or a flowchart (mapBlock.ts): on its cards, and the list under it. */
+.comet-mindmap-frame { position: relative; }
+:is(.is-mindmap:not(.comet-document), .mindmap-page, .map-stage, .drawing-view) .comet-mindmap-frame { position: static; }
+.comet-mindmap-canvas .comet-footnote-ref { padding: 0 .2em; color: inherit; opacity: .85; }
+.comet-mindmap-canvas .comet-footnote-ref > i { display: none; }
+.comet-mindmap-canvas .comet-footnote-ref:hover { background: color-mix(in srgb, currentColor 18%, transparent); opacity: 1; }
+.comet-mindmap-head .comet-mindmap-numbered { margin-right: auto; }
+.comet-mindmap-numbered svg { width: 15px; height: 15px; }
+.comet-mindmap-footnotes { margin: 0 14px; padding: 6px 0 10px; font-size: 13px; }
+.comet-mindmap:not(.is-read-only) .comet-mindmap-footnotes .comet-footnote-body { cursor: text; }
+.comet-mindmap-footnotes .comet-footnote-body { overflow-wrap: anywhere; }
+.comet-mindmap-footnotes a { color: var(--accent-ink); text-decoration: underline; }
+/* A map with a page to itself keeps them in its corner, over the surface. */
+:is(.mindmap-page, .map-stage) .comet-mindmap-footnotes { position: absolute; z-index: 5; left: 14px; bottom: 74px; box-sizing: border-box; width: max-content; max-width: min(320px, calc(100% - 28px)); max-height: 40%; margin: 0; padding: 6px 12px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: var(--radius-l, 12px); background: var(--panel); cursor: default; }
+.map-stage .comet-mindmap-footnotes { touch-action: pan-y; max-height: 32%; bottom: calc(var(--foot) - 4px); max-width: calc(100% - 130px); }
+.board-drawing .comet-mindmap-footnotes { bottom: calc(16px + var(--bottom, 0px)); }
+/* A card of the edgeless is as wide as its map, however long a note is. */
+.whiteboard .is-mindmap .comet-mindmap-footnotes { box-sizing: border-box; width: 0; min-width: calc(100% - 28px); }
+.drawing-view .comet-mindmap-footnotes { display: none; }
+/* Drawings that are only looked at are not pressed, but their notes can be read. */
+:is(.comet-document-drawing, .note-drawing) :is(.comet-footnote-ref, .comet-mindmap-footnotes) { pointer-events: auto; }

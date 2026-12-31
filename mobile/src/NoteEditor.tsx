@@ -267,7 +267,7 @@ export function NoteEditor(props: NoteEditorProps) {
       // A tapped link asks what to do with it, also while the note is being written.
       event.preventDefault();
       const href = link.getAttribute("href") ?? "";
-      if (!props.writing || !editor || !openable(href)) { props.onLink(href); return; }
+      if (!props.writing || !editor || !openable(href) || link.closest(".comet-mindmap")) { props.onLink(href); return; }
       const inside = editor.view.posAtDOM(link, 0) + 1;
       editor.commands.setTextSelection(inside);
       editor.view.dom.blur();

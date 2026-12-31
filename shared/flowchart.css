@@ -159,7 +159,7 @@
 .comet-mindmap.is-flow :is([data-kind="question"], [data-kind="circle"]).has-note .comet-mindmap-text { margin-inline: auto; }
 .comet-mindmap.is-flow .is-shut:is([data-kind="question"], [data-kind="circle"]) :is(.comet-mindmap-text, .comet-mindmap-note) { margin: 0; }
 /* Beside the button that adds a box; an arrow has no note. */
-.comet-mindmap-head .comet-mindmap-noted { padding: 0 8px 0 5px; margin-right: auto; }
+.comet-mindmap-head .comet-mindmap-noted { padding: 0 8px 0 5px; margin-right: 0; }
 .comet-mindmap-head .comet-mindmap-noted svg { width: 14px; height: 14px; }
 .comet-mindmap-head .comet-mindmap-add { margin-right: 0; }
 .comet-mindmap.has-arrow .comet-mindmap-noted { visibility: hidden; }

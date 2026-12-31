@@ -11,6 +11,7 @@ import { Extension, InputRule, type CommandProps } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection, TextSelection, type Transaction } from "@tiptap/pm/state";
+import { joinGraphFootnotes, type Footnote } from "./footnotes";
 import { flowchartOfLines, formatFlowchart } from "./flowchart";
 import { formatOutline, MIND_MAP_START, parseOutline } from "./mindMap";
 
@@ -26,6 +27,13 @@ declare module "@tiptap/core" {
     };
   }
 }
+
+/** The words of a line for a graph, whose numbers are written out in them, and the notes these stand for. */
+const wordsWithNumbers = (line: Fragment) => line.textBetween(0, line.size, undefined, (leaf) => (leaf.type.name === "footnoteRef" ? `[^${leaf.attrs.id}]` : ""));
+const footnotesOf = ({ state, editor }: CommandProps): Footnote[] => {
+  const list = state.doc.lastChild;
+  return list?.type.name !== "footnotes" ? [] : list.children.map((note) => ({ id: String(note.attrs.id), text: editor.markdown?.serialize({ type: "doc", content: note.toJSON().content }).trim() ?? note.textContent }));
+};
 
 const isBreak = (node: ProseMirrorNode | null | undefined) => node?.type.name === "hardBreak";
 const isItem = (node: ProseMirrorNode | null | undefined) => node?.type.name === "listItem" || node?.type.name === "taskItem";
@@ -208,9 +216,9 @@ export const CometNoteLines = Extension.create({
         const { mindMap } = props.state.schema.nodes;
         if (!mindMap) return false;
         const at = replaceLines(props, (lines) => {
-          const words = lines.map((line) => "  ".repeat(line.depth) + line.content.textBetween(0, line.content.size).trim());
+          const words = lines.map((line) => "  ".repeat(line.depth) + wordsWithNumbers(line.content).trim());
           const outline = words.length > 1 ? formatOutline(parseOutline(words.join("\n"))) : MIND_MAP_START.replace(/^.*/, () => words[0].trim());
-          return mindMap.create(null, props.state.schema.text(outline));
+          return mindMap.create(null, props.state.schema.text(joinGraphFootnotes(outline, footnotesOf(props), false, false)));
         });
         if (at === null) return false;
         if (props.dispatch) props.tr.setSelection(NodeSelection.create(props.tr.doc, at)).scrollIntoView();
@@ -219,7 +227,7 @@ export const CometNoteLines = Extension.create({
       turnIntoFlowchart: () => (props) => {
         const { flowchart } = props.state.schema.nodes;
         const at = flowchart ? replaceLines(props, (lines) =>
-          flowchart.create(null, props.state.schema.text(formatFlowchart(flowchartOfLines(lines.map((line) => line.content.textBetween(0, line.content.size).trim())))))) : null;
+          flowchart.create(null, props.state.schema.text(joinGraphFootnotes(formatFlowchart(flowchartOfLines(lines.map((line) => wordsWithNumbers(line.content).trim()))), footnotesOf(props), false, true)))) : null;
         if (at === null) return false;
         if (props.dispatch) props.tr.setSelection(NodeSelection.create(props.tr.doc, at)).scrollIntoView();
         return true;

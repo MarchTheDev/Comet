@@ -9,6 +9,7 @@
  * single file name. Nothing is written beside the note, so a workspace never
  * shows a note twice.
  */
+import { followFiles } from "../../../shared/ts/followFiles";
 import { APP_FOLDER, createNote, isAppData, listVault, moveEntry, readNote, renameEntry, writeNote } from "./vaultBridge";
 import { isPathInside, relativePath, remapPath } from "./vault";
 import { FILE_PREVIEW_SIZE, newWhiteboardItem, parseWhiteboard, serializeWhiteboard, type WhiteboardDocument } from "./whiteboard";
@@ -122,13 +123,36 @@ export async function moveNoteSurface(vault: string, from: string, to: string): 
   }
 }
 
-/** What happens to a file of the workspace, with its surface taken along. */
-export async function renameWithSurface(vault: string, path: string, destination: string): Promise<void> {
+/** Told which files were written because what they show or link to moved. */
+const followedListeners = new Set<(vault: string, paths: string[]) => void | Promise<void>>();
+export function onFollowed(listener: (vault: string, paths: string[]) => void | Promise<void>): () => void {
+  followedListeners.add(listener);
+  return () => { followedListeners.delete(listener); };
+}
+
+/** Every note and edgeless that shows or links to what moved goes along with it. */
+export async function followMoved(vault: string, from: string, to: string): Promise<void> {
+  if (isAppData(vault, from) || isAppData(vault, to) || from === to) return;
+  try {
+    const paths = new Map<string, string>();
+    for (const entry of await listVault(vault)) paths.set(relativePath(entry.path, vault), entry.path);
+    for (const surface of await listNoteSurfaces(vault)) paths.set(relativePath(surface, vault), surface);
+    const written = await followFiles({ read: (place) => readNote(vault, paths.get(place)!), write: (place, text) => writeNote(vault, paths.get(place)!, text) }, [...paths.keys()], relativePath(from, vault), relativePath(to, vault));
+    if (written.length) await Promise.all([...followedListeners].map((listener) => listener(vault, written.map((place) => paths.get(place)!))));
+  } catch {
+    // The file has its new name either way.
+  }
+}
+
+/** What happens to a file of the workspace, with its surface taken along, and what shows it. */
+export async function renameWithSurface(vault: string, path: string, destination: string, follow = true): Promise<void> {
   await renameEntry(vault, path, destination);
   await moveNoteSurface(vault, path, destination);
+  if (follow) await followMoved(vault, path, destination);
 }
 export async function moveWithSurface(vault: string, path: string, folder: string): Promise<string> {
   const next = await moveEntry(vault, path, folder);
   await moveNoteSurface(vault, path, next);
+  await followMoved(vault, path, next);
   return next;
 }

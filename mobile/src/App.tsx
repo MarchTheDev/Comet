@@ -9,6 +9,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { onCalloutStudio } from "../../shared/ts/callouts";
 import type { DuplicateAnswer } from "../../shared/ts/duplicates";
+import { followFiles } from "../../shared/ts/followFiles";
 import { movePlaces, remembersPlaces } from "../../shared/ts/lastPlace";
 import type { SyncStatus } from "../../shared/ts/lanSync";
 import { SAVE_MIND_MAP } from "../../shared/ts/mapBlock";
@@ -347,6 +348,17 @@ export function App({ device }: { device: Device }) {
       goTo(afterRename(navRef.current, name, from, to));
       setFilesVersion((version) => version + 1); setMarksVersion((version) => version + 1);
       device.poke(name);
+      // What shows the file or links to it goes along, and what is open is read again.
+      void saveAll().then(() => device.all(name)).then((entries) => {
+        // A note's own edgeless is kept by the desktop app under the note's place, out of the lists.
+        const places = entries.map((entry) => entry.path), own = places.filter((path) => fileKind(path) === "note").map((path) => `.comet/edgeless/${encodeURIComponent(path)}.edgeless`);
+        return followFiles({ read: (path) => device.read(name, path), write: (path, text) => device.write(name, path, text) }, [...places, ...own], from, to);
+      }).then((paths) => {
+        if (!paths.length) return;
+        setFilesVersion((version) => version + 1);
+        setLastSync((last) => ({ workspace: name, paths, count: last.count + 1 }));
+        device.poke(name);
+      }).catch(() => undefined);
     },
     removed: (name, path) => {
       if (path) { changeMarks(name, (records) => afterRemoval(records, path)); device.poke(name); }

@@ -203,14 +203,18 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
       last = resize ? { ...last, ...sizeOf(found, found.width + dx, found.height + dy) } : { ...last, x: Math.max(0, found.x + dx), y: Math.max(0, found.y + dy) };
       setMoved({ id: found.id, ...last });
     };
+    // A second finger means the board is being zoomed: the card stays where it was.
+    const second = (other: PointerEvent) => { if (other.pointerType === "touch" && other.pointerId !== pointer) { went = false; end(new PointerEvent("pointercancel", { pointerId: pointer })); } };
     const end = (ending: PointerEvent) => {
       if (ending.pointerId !== pointer) return;
+      window.removeEventListener("pointerdown", second, true);
       element.removeEventListener("pointermove", move); element.removeEventListener("pointerup", end); element.removeEventListener("pointercancel", end);
       setMoved(null);
       const kept = went && resize && found.type === "text" && drawingIn(found.text) ? asLarge(found, last) : { width: last.width, height: last.height };
       if (went && ending.type === "pointerup") put(resize ? withItem(board, found.id, kept) : withItemAt(board, found.id, last.x, last.y), true);
     };
     element.addEventListener("pointermove", move); element.addEventListener("pointerup", end); element.addEventListener("pointercancel", end);
+    window.addEventListener("pointerdown", second, true);
   };
 
   /** A drawing of the board's own keeps its proportions: it is drawn as large as fits, and the card closes round it. */

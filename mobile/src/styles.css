@@ -860,12 +860,11 @@ small { font-size: 13px; color: var(--text-secondary); }
 .card-shape[data-filled] * { fill: color-mix(in srgb, currentColor 24%, transparent); }
 .card-shape-text { position: relative; max-width: 80%; text-align: center; font-weight: 650; overflow-wrap: anywhere; }
 /* in the top of the page, beside its last button: over the board it would lie on the first card */
-.app:not(.is-wide) .page.is-file .board-zoom button:not([aria-label="Show the whole surface"]) { display: none; }
 .board-zoom { position: absolute; z-index: 4; top: calc(11px + var(--top)); right: calc(66px + var(--right)); display: flex; border-radius: 999px; overflow: hidden; }
 .app.is-wide .board-zoom { top: 8px; }
 .is-brain .board-zoom { right: calc(12px + var(--right)); }
 .page:has(> .board-zoom) .bar-title { padding-right: 132px; }
-.app:not(.is-wide) .page.is-file:has(> .board-zoom) .bar-title { padding-right: 54px; }
+.app:not(.is-wide) .page.is-file:has(> .board-zoom) .bar-title { padding-right: 126px; }
 .board-zoom button { min-width: 36px; height: 36px; padding: 0 7px; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: var(--text-secondary); }
 .board-zoom button + button { border-left: 1px solid var(--border); }
 .board-zoom button:active { background: var(--accent-soft); }

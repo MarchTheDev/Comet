@@ -1058,6 +1058,10 @@ console.log('\na phone: embeds, and what @ can link to');
   await app.line('Lists');
   await app.settle(120);
   check('links are links in to-do rows and inside bold words too', app.all('.card-on-board .note-link').map((link) => link.textContent).join() === 'Site,Bold,www.example.org');
+  const before = document.querySelector('.board-layer').style.transform;
+  await app.tap('Larger');
+  const after = document.querySelector('.board-layer').style.transform;
+  check('the surface is made larger on the page at once, and says so', after !== before && document.querySelector('[aria-label="Show the whole surface"]').textContent === `${Math.round(Number(after.slice(6, -1)) * 100)}%`);
   await app.close();
 }
 

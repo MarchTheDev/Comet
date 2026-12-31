@@ -165,6 +165,14 @@ for (const [name, [text, other]] of Object.entries(graphs)) {
   type(field(), { key: 'Escape' }); type(last(), { key: 'F2' });
   field().value = `${other}[^2] is[^7]`; field().dispatchEvent(new dom.window.Event('input')); write('Typed');
   check('[^7] typed in a box is one too', saved(editor).includes(' is[^7]') && saved(editor).includes('[^7]: Typed'));
+  if (!field()) { last().focus(); type(last(), { key: 'F2' }); }
+  const offer = () => graph().querySelector('.comet-mindmap-offer');
+  const choose = (from, to) => { field().setSelectionRange(from, to); field().dispatchEvent(new dom.window.Event('select')); };
+  check('no button stands at a box without selected words', !offer());
+  choose(0, 2); check('selected words of a box bring the button', Boolean(offer()));
+  choose(2, 2); check('and it goes with the selection', !offer());
+  choose(0, other.length); offer().click(); write('Offered');
+  check('pressed, the words have a footnote', saved(editor).includes(`${other}[^8]`) && saved(editor).includes('[^8]: Offered') && !offer());
   editor.destroy();
 }
 {

@@ -340,6 +340,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
       if (note) now.note = note; else delete now.note;
     }));
     field.addEventListener("input", () => { this.typedFootnote(); });
+    this.offerFootnote(card.dom, field);
     field.addEventListener("blur", () => { if (this.writing?.field === field) this.finish(); });
     field.focus({ preventScroll: true });
     field.setSelectionRange(field.value.length, field.value.length);
@@ -527,7 +528,21 @@ export abstract class MapBlockView<Layout extends MapLayout> {
 
   /** For the head: a footnote behind the words of the chosen card, or where they are being written. */
   protected buildFootnote(): HTMLButtonElement {
-    return press(this.doc, "comet-mindmap-press comet-mindmap-numbered", "Add a footnote (Ctrl+Alt+F)", FOOTNOTE, () => this.addFootnote());
+    return press(this.doc, "comet-mindmap-press comet-mindmap-numbered", "Add a footnote (Ctrl+Alt+F)", `${FOOTNOTE}<span>Footnote</span>`, () => this.addFootnote());
+  }
+
+  private offer?: HTMLElement;
+  /** With words selected in a box, the button stands right under them, as it does in a note. */
+  private offerFootnote(card: HTMLElement, field: HTMLTextAreaElement): void {
+    const button = this.offer = this.buildFootnote();
+    button.classList.add("comet-mindmap-offer");
+    button.tabIndex = -1;
+    button.addEventListener("pointerdown", (event) => event.stopPropagation());
+    const look = () => {
+      // The words a new box comes with are selected to be written over.
+      if (this.writing?.field === field && !this.writing.fresh && field.selectionStart !== field.selectionEnd) card.append(button); else button.remove();
+    };
+    for (const on of ["select", "keyup", "pointerup", "input"]) field.addEventListener(on, look);
   }
 
   private addFootnote(): void {
@@ -879,6 +894,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
       else this.arrange();
     });
     field.addEventListener("blur", () => { if (this.writing?.field === field) this.finish(); });
+    this.offerFootnote(card.dom, field);
     field.focus({ preventScroll: true });
     if (how === "all") field.select();
     else field.setSelectionRange(field.value.length, field.value.length);
@@ -889,6 +905,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     const writing = this.writing;
     if (!writing) return;
     this.writing = null;
+    this.offer?.remove();
     const card = this.cards.get(writing.id);
     const branch = this.subject(writing.id);
     if (writing.note) {

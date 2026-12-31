@@ -12,6 +12,7 @@ import { DRAWINGS, drawingDocument, type DrawingKind } from "../../shared/ts/dra
 import { parseFlowchart } from "../../shared/ts/flowchart";
 import { CometFlowchart } from "../../shared/ts/flowchartView";
 import { CometMindMap } from "../../shared/ts/mindMapView";
+import { inOrder, refsIn, splitFootnotes } from "../../shared/ts/footnotes";
 import { parseBlocks, parseInline, type Block, type Inline, type ListItem } from "../../shared/ts/markdown";
 import { calloutAttributes } from "../../shared/ts/calloutBlocks";
 import { calloutName, styleCallouts } from "../../shared/ts/callouts";
@@ -62,6 +63,8 @@ export interface NoteViewProps {
   loadPicture: (path: string) => Promise<Uint8Array>;
   /** Draws a link's video or card under its block, as in a note. */
   embeds?: EmbedHost;
+  /** What the number of each footnote is; the note itself says so. */
+  numbers?: Map<string, number>;
 }
 
 /** The boxes of some links, the same ones a note has. */
@@ -140,7 +143,7 @@ function inlines(written: Inline[], props: NoteViewProps): ReactNode[] {
         : <button key={index} type="button" className="note-link" onClick={follow(item.href)}>{item.text || "Picture on the web"}</button>);
       return;
     }
-    const within = (words: string) => (/\]\(|https?:\/\/|www\./i.test(words) ? inlines(parseInline(words), props) : words);
+    const within = (words: string) => (/\[\^|\]\(|https?:\/\/|www\./i.test(words) ? inlines(parseInline(words), props) : words);
     switch (item.kind) {
       case "text": out.push(plain(item.text, index)); break;
       case "br": out.push(<br key={index} />); break;
@@ -151,6 +154,7 @@ function inlines(written: Inline[], props: NoteViewProps): ReactNode[] {
       case "strike": out.push(<s key={index}>{within(item.text)}</s>); break;
       case "spoiler": out.push(<Spoiler key={index} text={item.text} />); break;
       case "code": out.push(<code key={index}>{item.text}</code>); break;
+      case "footnote": { const number = props.numbers?.get(item.id); out.push(number ? <Ref key={index} number={number} /> : `[^${item.id}]`); break; }
       case "link": out.push(<button key={index} type="button" className="note-link" onClick={follow(item.href)}>{item.text}</button>); break;
     }
   });
@@ -161,6 +165,15 @@ function inlines(written: Inline[], props: NoteViewProps): ReactNode[] {
 export function Line(props: Pick<NoteViewProps, "text" | "path" | "onLink" | "loadPicture">) {
   return <>{inlines(parseInline(props.text), props)}</>;
 }
+
+/** The number of a footnote: a tap goes to it in the list below. */
+const Ref = ({ number }: { number: number }) => <sup className="comet-footnote-ref" data-n={number} onClick={(event) => {
+  event.stopPropagation();
+  const list = event.currentTarget.closest(".note-reading")?.querySelector<HTMLDetailsElement>(":scope > .comet-footnotes");
+  if (!list) return;
+  list.open = true;
+  list.querySelectorAll(".comet-footnote")[number - 1]?.scrollIntoView({ block: "nearest" });
+}} />;
 
 /** The mind map or flowchart a piece of code stands for, if it does. */
 const drawingOf = (language: string, text: string): DrawingKind | null => (language === "mindmap" ? "mindmap" : language === "mermaid" && parseFlowchart(text) ? "flowchart" : null);
@@ -180,8 +193,12 @@ function Drawing({ kind, options, text }: { kind: DrawingKind; options: string; 
   return <div ref={place} className="note-drawing" style={scale === 1 ? undefined : { zoom: scale }} />;
 }
 
-export function NoteView(props: NoteViewProps) {
-  const blocks = parseBlocks(forReading(props.text));
+export function NoteView(given: NoteViewProps) {
+  const { body, notes, folded } = splitFootnotes(given.text);
+  const order = refsIn([body, ...notes.map((note) => note.text)].join("\n"), (id) => notes.some((note) => note.id === id));
+  const listed = inOrder(order, notes, (note) => note.id);
+  const props = { ...given, numbers: given.numbers ?? new Map(listed.map((note, index) => [note.id, index + 1])) };
+  const blocks = parseBlocks(forReading(body));
   let task = 0;
   useEffect(() => styleCallouts(document), []);
   const quote = (list: Inline[], index: number) => {
@@ -229,5 +246,10 @@ export function NoteView(props: NoteViewProps) {
     const urls = props.embeds ? webLinks(entry) : [];
     return urls.length ? <Fragment key={index}>{block(entry, index)}<Boxes urls={urls} host={props.embeds!} /></Fragment> : block(entry, index);
   };
-  return <div className="note-reading">{blocks.map(boxed)}</div>;
+  return <div className="note-reading">{blocks.map(boxed)}{listed.length ? (
+    <details className="comet-footnotes" open={!folded} onClick={(event) => event.stopPropagation()}>
+      <summary className="comet-footnotes-head"><span>Footnotes</span><small>{listed.length}</small></summary>
+      <div className="comet-footnotes-list">{listed.map((note, index) => <div key={note.id} className="comet-footnote" style={{ "--footnote": `"${index + 1}"` } as CSSProperties}><span className="comet-footnote-number" /><div className="comet-footnote-body"><NoteView {...props} text={note.text} onToggleTask={undefined} /></div></div>)}</div>
+    </details>
+  ) : null}</div>;
 }

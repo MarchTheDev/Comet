@@ -20,8 +20,9 @@ import { Editor, type NodeViewRendererProps } from "@tiptap/core";
 import Image from "@tiptap/extension-image";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
+import { bodyEnd, writingEnd } from "../../shared/ts/footnoteBlocks";
 import { cleanNoteMarkdown } from "../../shared/ts/markdown";
-import { cometLinkExtension, noteBlockExtensions } from "../../shared/ts/noteExtensions";
+import { NOTE_KIT, cometLinkExtension, noteBlockExtensions } from "../../shared/ts/noteExtensions";
 import { CometTriggerMenus, type MentionItem } from "../../shared/ts/triggerMenus";
 import { PhoneEmbeds, type EmbedHost } from "./embeds";
 import { CometFlowchart } from "../../shared/ts/flowchartView";
@@ -179,7 +180,7 @@ function extensions(props: { current: NoteEditorProps }, held: { current: Editor
     },
   }).configure({ allowBase64: true });
   return [
-    StarterKit.configure({ paragraph: false, heading: false, codeBlock: false, bulletList: false, orderedList: false, link: false }),
+    StarterKit.configure(NOTE_KIT),
     cometLinkExtension,
     // While reading, a box can still be ticked: the note is changed as if it had been ticked while writing.
     // The handle beside each block is for a mouse; here the gamepad moves and removes a block.
@@ -235,7 +236,7 @@ export function NoteEditor(props: NoteEditorProps) {
     setMade({ editor });
     const { begin } = live.current;
     // During the tap itself: only then does the keyboard of an iPhone come up.
-    if (begin !== undefined) editor.commands.focus((begin && editor.view.posAtCoords({ left: begin.x, top: begin.y })?.pos) ?? "end", { scrollIntoView: false });
+    if (begin !== undefined) editor.commands.focus((begin && editor.view.posAtCoords({ left: begin.x, top: begin.y })?.pos) ?? writingEnd(editor.state.doc), { scrollIntoView: false });
     return () => { editorRef.current = null; editor.destroy(); };
   }, []);
 
@@ -256,7 +257,7 @@ export function NoteEditor(props: NoteEditorProps) {
     if (!editor || editor.isEditable === props.writing) return;
     editor.setEditable(props.writing);
     editor.view.dom.setAttribute("aria-readonly", String(!props.writing));
-    if (props.writing) editor.commands.focus("end"); else editor.commands.blur();
+    if (props.writing) editor.commands.focus(writingEnd(editor.state.doc)); else editor.commands.blur();
   }, [props.writing]);
 
   // A link is never followed by the page itself: the app is told, and decides.
@@ -275,7 +276,7 @@ export function NoteEditor(props: NoteEditorProps) {
     }
     if (props.writing || !editor || target?.closest("label, input, img, .note-media, .comet-mindmap") || !(window.getSelection()?.isCollapsed ?? true)) return;
     // The keyboard of an iPhone only comes up when the note takes the caret during the tap itself.
-    const at = editor.view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? editor.state.doc.content.size;
+    const at = editor.view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? bodyEnd(editor.state.doc);
     editor.setEditable(true);
     editor.view.dom.setAttribute("aria-readonly", "false");
     // First the focus, then the caret: in one step, the focus moved the caret itself and the step was refused.

@@ -63,6 +63,7 @@ const checks = [
   'tests/spelling.test.mjs',
   'tests/noteMedia.test.mjs',
   'tests/callouts.test.mjs',
+  'tests/footnotes.test.mjs',
   'tests/codeBlocks.test.mjs',
   'tests/flowchart.test.mjs',
 ];

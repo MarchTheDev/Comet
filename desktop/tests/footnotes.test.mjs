@@ -1,0 +1,108 @@
+import { JSDOM } from 'jsdom';
+import { Editor } from '@tiptap/core';
+import { Slice } from '@tiptap/pm/model';
+import StarterKit from '@tiptap/starter-kit';
+import { Markdown } from '@tiptap/markdown';
+import { cometLinkExtension, CometFlowchart, CometMindMap, NOTE_KIT, noteBlockExtensions } from '../src/utils/noteExtensions.ts';
+import { richTextExtensions } from '../src/utils/richText.ts';
+import { CometTriggerMenus } from '../../shared/ts/triggerMenus.ts';
+import { addFootnote, insertMarkdown, writingEnd } from '../../shared/ts/footnoteBlocks.ts';
+import { splitFootnotes } from '../../shared/ts/footnotes.ts';
+import { countWords, parseBlocks } from '../../shared/ts/markdown.ts';
+
+let failures = 0;
+const check = (name, ok) => { if (ok) console.log(`  ok   ${name}`); else { failures += 1; console.log(`  FAIL ${name}`); } };
+const is = (name, got, wanted) => { check(name, got === wanted); if (got !== wanted) console.log(`${JSON.stringify(got)}\n${JSON.stringify(wanted)}`); };
+
+const dom = new JSDOM('<!doctype html><html><body></body></html>', { pretendToBeVisual: true });
+for (const key of ['document', 'Node', 'HTMLElement', 'HTMLTextAreaElement', 'Element', 'MouseEvent', 'DOMRect', 'Range', 'MutationObserver', 'getComputedStyle']) globalThis[key] = dom.window[key];
+globalThis.window = dom.window;
+globalThis.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window);
+globalThis.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window);
+dom.window.Range.prototype.getClientRects = () => [];
+dom.window.Range.prototype.getBoundingClientRect = () => new dom.window.DOMRect();
+Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true });
+
+const open = (content) => new Editor({
+  element: document.body.appendChild(document.createElement('div')),
+  extensions: [StarterKit.configure(NOTE_KIT), cometLinkExtension, ...noteBlockExtensions, CometMindMap, CometFlowchart, CometTriggerMenus, ...richTextExtensions, Markdown],
+  content, contentType: 'markdown',
+});
+const saved = (editor) => editor.getMarkdown();
+const same = (name, text) => is(name, saved(open(text)), text);
+const card = () => document.querySelector('.comet-footnote-card');
+const write = (text) => { const field = card().querySelector('textarea'); field.value = text; field.dispatchEvent(new dom.window.Event('input')); };
+const key = (editor, name) => editor.view.someProp('handleKeyDown', (handle) => handle(editor.view, new dom.window.KeyboardEvent('keydown', { key: name, cancelable: true, bubbles: true })));
+const caret = (editor, words) => { let at = 0; editor.state.doc.descendants((node, pos) => { if (node.isText && node.text.includes(words)) at = pos + node.text.indexOf(words) + words.length; }); editor.commands.setTextSelection(at); };
+const numbers = (editor) => [...editor.view.dom.querySelectorAll('sup')].map((ref) => ref.dataset.n).join();
+
+console.log('\nfootnotes in a file');
+same('a number and its note', 'One[^1] and two[^2].\n\n[^1]: First\n[^2]: Second **bold** [link](https://a.example/b)');
+same('minimized', 'One[^1]\n\n<!-- footnotes: closed -->\n[^1]: First');
+same('more than a line, a list and code in a note', 'One[^a]\n\n[^a]: First\n\n    - one\n    - two\n\n    ```js\n    const a = 1;\n    ```');
+same('in a heading, a list, a callout and beside bold words', '## Head[^1]\n\n- item[^2]\n\n> [!note] Title[^4]\n> text\n\n**bold**[^5]\n\n[^1]: a\n[^2]: b\n[^4]: d\n[^5]: e');
+check('in a table', /\| a\[\^3\] +\|/.test(saved(open('| a[^3] | b |\n| --- | --- |\n| c | d |\n\n[^3]: c'))));
+same('empty lines in front of them stay', 'One[^1]\n\n\n\n[^1]: First');
+same('in aligned text', '<p style="text-align:center">Middle<sup data-footnote="1"></sup></p>\n\n[^1]: First');
+is('notes in the middle of a file go to its end', saved(open('One[^x]\n\n[^x]: First\nwent on\n\nThree')), 'One[^x]\n\nThree\n\n[^x]: First\n    went on');
+is('they are in the order of the numbers', saved(open('A[^b] B[^a]\n\n[^a]: one\n[^b]: two\n')), 'A[^b] B[^a]\n\n[^b]: two\n[^a]: one');
+is('and counted that way', numbers(open('A[^b] B[^a] C[^b]\n\n[^a]: one\n[^b]: two')), '1,2,1');
+same('a note nobody points at stays', 'One\n\n[^z]: Alone');
+same('one is no footnote in code', '```\na[^1]\n[^1]: no\n```\n\n`b[^1]` c[^1]\n\n[^1]: yes');
+check('brackets without a note are words', open('match [^a-z] here').state.doc.textContent === 'match [^a-z] here');
+is('no word is counted twice', String(countWords('One[^1] two\n\n[^1]: three four')), '4');
+check('the reading view has them apart', splitFootnotes('One[^1]\n\n[^1]: x').body === 'One' + '[^1]' && parseBlocks('One[^1]\n\n[^1]: x').length === 1);
+
+console.log('\nwriting them');
+{
+  const editor = open('One two\n\n```\ncode\n```');
+  caret(editor, 'One');
+  check('one is added behind the caret, and its card asks for the note', addFootnote(editor) && !!card()?.querySelector('textarea'));
+  write('A **note**');
+  is('it is in the note at once', saved(editor), 'One[^1] two\n\n```\ncode\n```\n\n[^1]: A **note**');
+  card().querySelector('textarea').dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  check('Enter closes it, and writing goes on behind the number', !card() && editor.state.selection.head === 5);
+  check('there is a line to write in between code and list', editor.state.doc.child(editor.state.doc.childCount - 2).type.name === 'paragraph');
+  check('writing at the end begins there', editor.state.doc.resolve(writingEnd(editor.state.doc)).depth === 1);
+  editor.commands.setTextSelection(1); editor.commands.insertContent('x '); editor.commands.setTextSelection(2);
+  addFootnote(editor); write('Before');
+  is('one before it takes its number', numbers(editor), '1,2');
+  check('and its place', /\[\^2\]: Before\n\[\^1\]: A/.test(saved(editor)));
+  document.dispatchEvent(new dom.window.Event('pointerdown'));
+  addFootnote(editor); document.dispatchEvent(new dom.window.Event('pointerdown'));
+  is('one left empty goes again', numbers(editor), '1,2');
+  editor.commands.setTextSelection(3); key(editor, 'Backspace');
+  check('a number deleted takes its note along', numbers(editor) === '1' && !saved(editor).includes('Before'));
+  editor.commands.undo();
+  check('and undo brings both back', numbers(editor) === '1,2' && saved(editor).includes('[^2]: Before'));
+}
+{
+  const editor = open('One[^1] two[^2] end\n\n[^1]: First\n[^2]: Second');
+  const sup = editor.view.dom.querySelector('sup');
+  sup.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+  is('a press on a number shows its note', card()?.querySelector('.comet-footnote-card-text')?.textContent, 'First');
+  card().querySelector('[aria-label=Remove]').click();
+  is('it can be removed there', saved(editor), 'One two[^2] end\n\n[^2]: Second');
+  editor.view.dom.querySelector('.comet-footnotes-head').click();
+  check('the list is minimized, and that is kept', saved(editor).includes('<!-- footnotes: closed -->') && editor.view.dom.querySelector('.comet-footnotes').classList.contains('is-folded'));
+  caret(editor, 'Second');
+  check('it opens when the caret goes there', !editor.view.dom.querySelector('.is-folded'));
+  const note = editor.state.selection.head;
+  editor.commands.deleteRange({ from: note - 6, to: note }); key(editor, 'Backspace');
+  is('an emptied note goes with its number', saved(editor), 'One two end');
+}
+{
+  const editor = open('One[^1]\n\n[^1]: First'), other = open('Mine[^1] too\n\n[^1]: Mine');
+  const slice = editor.state.doc.slice(1, 5);
+  editor.view.someProp('transformCopied', (change) => { change(slice, editor.view); });
+  let pasted; other.view.someProp('transformPasted', (change) => { pasted = change(Slice.fromJSON(other.schema, slice.toJSON()), other.view, false); });
+  other.view.dispatch(other.state.tr.replaceRange(other.state.doc.child(0).nodeSize - 1, other.state.doc.child(0).nodeSize - 1, pasted));
+  is('words brought to another note bring their note', saved(other), 'Mine[^1] tooOne[^2]\n\n[^1]: Mine\n[^2]: First');
+  caret(other, 'Mine'); other.commands.setTextSelection(1);
+  insertMarkdown(other, 'T[^1]\n\n[^1]: Template');
+  check('so does a template', /T\[\^3\]/.test(saved(other)) && saved(other).includes('[^3]: Template') && saved(other).includes('[^1]: Mine'));
+  other.commands.selectAll(); other.commands.deleteSelection();
+  is('deleting everything deletes them', saved(other).trim(), '');
+}
+
+globalThis.__cometFailures = (globalThis.__cometFailures ?? 0) + failures;

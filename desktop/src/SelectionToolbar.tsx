@@ -17,6 +17,7 @@ import {
   Link2,
   MoreHorizontal,
   Strikethrough,
+  Superscript,
   Table2,
   Network,
   Underline,
@@ -24,6 +25,7 @@ import {
 import type { Editor } from "@tiptap/core";
 import { ColorMenu } from "./ColorMenu";
 import { blockIcon, iconForLabel } from "../../shared/ts/blockIcons";
+import { addFootnote } from "../../shared/ts/footnoteBlocks";
 import { openCalloutMenu } from "../../shared/ts/calloutBlocks";
 
 /**
@@ -332,6 +334,9 @@ export function SelectionToolbar({ editor, formatting, disabled, onAddLink, onCo
 
       <BarButton label="Make a callout" disabled={blocked} onClick={() => { if (editor) openCalloutMenu(editor); }}>
         <Lightbulb size={16} />
+      </BarButton>
+      <BarButton label="Add a footnote (Ctrl+Alt+F)" disabled={blocked} onClick={() => { if (editor) addFootnote(editor); }}>
+        <Superscript size={16} />
       </BarButton>
 
       <span className="format-divider" />

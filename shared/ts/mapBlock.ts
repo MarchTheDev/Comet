@@ -343,7 +343,8 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     field.addEventListener("blur", () => { if (this.writing?.field === field) this.finish(); });
     field.focus({ preventScroll: true });
     field.setSelectionRange(field.value.length, field.value.length);
-    card.dom.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    // A surface of its own is not moved by scrolling it.
+    if (!this.dom.closest(ALONE)) card.dom.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }
 
   /** Ctrl+Enter goes into the note of a card and out again; in it, Enter is a new line. */

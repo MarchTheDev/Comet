@@ -1846,10 +1846,12 @@ export function Whiteboard({
   /** The right button pressed and let go without moving the surface: the words under it get their menu, as if the card was being written. */
   const menuShown = useRef(false);
   const wordsMenu = (clientX: number, clientY: number) => {
-    const id = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>("[data-whiteboard-id]")?.dataset.whiteboardId;
+    const pressed = document.elementFromPoint(clientX, clientY), id = pressed?.closest<HTMLElement>("[data-whiteboard-id]")?.dataset.whiteboardId;
     const item = latest.current.items.find((other) => other.id === id);
-    if (item?.type !== "text" || isSubject(item)) return;
-    flushSync(() => { setPicked([item.id]); setEditing(item.id); });
+    // A to-do is written in the field under its words.
+    const todo = item?.type === "todo" && pressed!.closest(".whiteboard-todo-field")?.querySelector("textarea");
+    if (!item || (!todo && item.type !== "text") || isSubject(item)) return;
+    flushSync(() => { setPicked([item.id]); setEditing(todo ? "" : item.id); if (todo) todo.focus({ preventScroll: true }); });
     menuShown.current = true;
     document.elementFromPoint(clientX, clientY)?.dispatchEvent(new window.MouseEvent("contextmenu", { clientX, clientY, button: 2, bubbles: true, cancelable: true }));
   };

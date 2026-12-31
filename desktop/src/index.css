@@ -266,6 +266,9 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 ::highlight(comet-spelling) { text-decoration: underline wavy var(--danger) 1px; text-decoration-skip-ink: none; }
 /* On a box filled with the strong colour its words are the panel's colour, and the line leans to it. */
 .comet-mindmap :is(.is-root, [data-kind="end"]) :is(.comet-mindmap-text, .comet-mindmap-note-text)::highlight(comet-spelling) { text-decoration-color: color-mix(in srgb, var(--danger) 55%, var(--panel)); }
+/* WebKit (Linux) draws no line on words that can't be selected, and a map's can't. They can be here, without it ever showing: a press on a box moves it. */
+.comet-mindmap :is(.comet-mindmap-text, .comet-mindmap-note-text, .comet-footnote-body) { user-select: text; -webkit-user-select: text; }
+:root[data-theme] .comet-mindmap :is(.comet-mindmap-text, .comet-mindmap-note-text)::selection { color: inherit; background: transparent; }
 .modal-backdrop { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; padding: 20px; background: #243b4b66; backdrop-filter: blur(3px); }
 .modal { position: relative; width: min(100%, 450px); max-height: calc(100vh - 40px); overflow: auto; padding: 28px; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--panel); box-shadow: 0 25px 70px #243a4d33; }
 .modal-icon { display: grid; place-items: center; width: 39px; height: 39px; color: var(--text-muted); border-radius: var(--radius-l); background: var(--accent-soft); }

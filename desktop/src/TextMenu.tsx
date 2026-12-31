@@ -4,7 +4,8 @@ import type { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import { BetweenHorizontalStart, BetweenVerticalStart, BookPlus, ClipboardPaste, ClipboardType, Copy, ExternalLink, ImageIcon, Link2, Pencil, Plus, Scissors, Superscript, TextSelect, Trash2 } from "lucide-react";
 import { openExternalWebUrl } from "./utils/linkEmbeds";
-import { correctionsFor, MARKED_FIELDS, wordAt } from "./utils/spelling";
+import { closeFootnoteCard } from "../../shared/ts/footnoteCard";
+import { correctionsFor, MARKED_FIELDS, spellWords, wordAt } from "./utils/spelling";
 import { caretSpot, deleteLine, insertLine } from "./utils/tableActions";
 
 interface Item { label: string; icon?: ReactNode; keys?: string; danger?: boolean; correction?: boolean; run?: () => void }
@@ -129,6 +130,25 @@ function cardTarget(card: HTMLElement, event: MouseEvent): Target {
   };
 }
 
+/** A footnote in the list under a map or a flowchart. It is written in the card its press opens, so that card makes the correction. */
+function footnoteTarget(note: HTMLElement, event: MouseEvent): Target {
+  const body = note.querySelector(".comet-footnote-body"), caret = caretAt(event.clientX, event.clientY);
+  if (!body || !caret || !body.contains(caret.node)) return { groups: [] };
+  const before = document.createRange(), text = body.textContent ?? "";
+  before.setStart(body, 0); before.setEnd(caret.node, caret.offset);
+  const found = wordAt(text, before.toString().length);
+  // Bold and links are written with signs the list doesn't show, so the word is found by its turn among its likes.
+  const alike = (within: string) => spellWords(within).filter((word) => word.word === found?.word);
+  const turn = found ? alike(text).findIndex((word) => word.start === found.start) : -1;
+  return { groups: [], word: found?.word, replace: (word) => {
+    note.click();
+    document.querySelector<HTMLButtonElement>(".comet-footnote-card [aria-label='Edit']")?.click();
+    const field = document.querySelector<HTMLTextAreaElement>(".comet-footnote-card textarea"), at = field && alike(field.value)[turn];
+    if (at) writeIn(field, at.start, at.end, word);
+    closeFootnoteCard();
+  } };
+}
+
 async function copyPicture(image: HTMLImageElement): Promise<void> {
   const png = async () => {
     const bitmap = await createImageBitmap(await (await fetch(image.currentSrc || image.src)).blob());
@@ -151,6 +171,8 @@ function targetOf(event: MouseEvent): Target | null {
   const word = grow && document.elementsFromPoint(event.clientX, event.clientY).find((element) => element.matches(".comet-flow-word"));
   const card = (word ?? on).closest<HTMLElement>(`${map} [data-mindmap-card]`);
   if (card) return cardTarget(card, event);
+  const footnote = on.closest<HTMLElement>(`${map} .comet-mindmap-footnotes .comet-footnote`);
+  if (footnote) return footnoteTarget(footnote, event);
   const picture = on.closest("img");
   const link = on.closest<HTMLAnchorElement>("a[href^='http']");
   const groups: Item[][] = [];

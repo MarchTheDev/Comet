@@ -188,7 +188,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     this.frame.append(this.map);
     this.dom.append(this.head, this.frame);
     this.dom.addEventListener("click", (event) => this.onNumber(event));
-    this.map.addEventListener("keydown", (event) => { if (!this.onNoteKey(event) && !this.onFootnoteKey(event)) this.onKey(event); });
+    this.map.addEventListener("keydown", (event) => { if (!this.onFootnoteKey(event) && !this.onNoteKey(event)) this.onKey(event); });
     this.map.addEventListener("pointerdown", (event) => { if (this.numberAt(event)) return; this.signed = this.onSign(event); this.onPointerDown(event); });
     this.map.addEventListener("mousedown", (event) => { if (!(event.target instanceof HTMLTextAreaElement)) event.preventDefault(); });
     this.map.addEventListener("focusin", () => this.onFocus());
@@ -330,6 +330,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
       const note = tidyNote(field.value);
       if (note) now.note = note; else delete now.note;
     }));
+    field.addEventListener("input", () => { this.typedFootnote(); });
     field.addEventListener("blur", () => { if (this.writing?.field === field) this.finish(); });
     field.focus({ preventScroll: true });
     field.setSelectionRange(field.value.length, field.value.length);
@@ -362,7 +363,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
 
   /** What the numbers in the words and the notes of the cards stand for, kept at the end of the block's text. */
   private footnotes: Footnote[] = [];
-  private footnotesShut = false;
+  private footnotesShut = true;
   /** The number each is shown with. */
   private numbers = new Map<string, number>();
   /** Everything on the map that has words, in the order it is read. */
@@ -480,7 +481,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     if (item && this.editor.isEditable) this.openFootnote(item.dataset.footnote!, { inList: true });
   }
 
-  private openFootnote(id: string, { fresh = false, inList = false, card = "" } = {}): void {
+  private openFootnote(id: string, { fresh = false, inList = false, back = () => {} } = {}): void {
     const at = () => this.footnotes.find((one) => one.id === id);
     if (!at()) return;
     this.finish();
@@ -509,7 +510,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
           }
           this.save(!fresh);
         },
-        back: () => { if (card) this.focusCard(card); },
+        back,
       } : {}),
     });
   }
@@ -533,11 +534,31 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     of[key] = `${words.slice(0, to)}[^${name}]${words.slice(to)}`;
     this.footnotes.push({ id: name, text: "" });
     this.save(true);
-    this.openFootnote(name, { fresh: true, card: id });
+    this.openFootnote(name, { fresh: true, back: this.backTo(id, writing && writing.id === id ? key : "", to + name.length + 3) });
+  }
+
+  /** After its footnote was written: on in the words it stands in, where these were being written, or to the card. */
+  private backTo(id: string, writing: "text" | "note" | "", caret: number): () => void {
+    return () => {
+      if (!writing) { this.focusCard(id); return; }
+      if (writing === "note") this.writeNote(id); else this.write(id, "end");
+      this.writing?.field.setSelectionRange(caret, caret);
+    };
+  }
+
+  /** `[^1]` typed in a card, as it is in a file, is a footnote too. */
+  private typedFootnote(): boolean {
+    const writing = this.writing, caret = writing?.field.selectionEnd ?? 0;
+    const name = /\[\^(\d{1,4})\]$/.exec(writing?.field.value.slice(0, caret) ?? "")?.[1];
+    if (!writing || !name || this.footnotes.some((one) => one.id === name)) return false;
+    this.footnotes.push({ id: name, text: "" });
+    this.finish();
+    this.openFootnote(name, { fresh: true, back: this.backTo(writing.id, writing.note ? "note" : "text", caret) });
+    return true;
   }
 
   private onFootnoteKey(event: KeyboardEvent): boolean {
-    if (!(event.ctrlKey || event.metaKey) || !event.altKey || event.key.toLowerCase() !== "f" || !this.chosen()) return false;
+    if (!(event.ctrlKey || event.metaKey) || !event.altKey || (event.code !== "KeyF" && event.key.toLowerCase() !== "f") || !this.chosen()) return false;
     event.preventDefault();
     event.stopPropagation();
     this.addFootnote();
@@ -843,7 +864,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
       const now = this.subject(id);
       // A card with nothing in it is not written into the note: an outline has
       // no such line, and its branches would lose their parent.
-      if (now && field.value.trim()) { now.text = field.value.replace(/\s+/g, " ").trim(); this.save(false); }
+      if (now && field.value.trim()) { now.text = field.value.replace(/\s+/g, " ").trim(); if (!this.typedFootnote()) this.save(false); }
       else this.arrange();
     });
     field.addEventListener("blur", () => { if (this.writing?.field === field) this.finish(); });

@@ -190,7 +190,7 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
   // A chosen card follows the finger; it is put down where the finger leaves it.
   const drag = (event: ReactPointerEvent<HTMLElement>, found: WhiteboardItem, resize = false) => {
     dragged.current = false;
-    if (tool || chosen !== found.id || editing?.id === found.id || (event.target instanceof Element && event.target.closest("button, a, input"))) return;
+    if (tool || chosen !== found.id || editing?.id === found.id || (event.target instanceof Element && event.target.closest("button, a, input, summary, .comet-footnote-ref"))) return;
     const element = event.currentTarget, start = { x: event.clientX, y: event.clientY }, pointer = event.pointerId;
     let last = { x: found.x, y: found.y, width: found.width, height: found.height }, went = false;
     if (resize) event.stopPropagation();

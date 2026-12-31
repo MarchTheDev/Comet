@@ -218,7 +218,7 @@ export const CometNoteLines = Extension.create({
         const at = replaceLines(props, (lines) => {
           const words = lines.map((line) => "  ".repeat(line.depth) + wordsWithNumbers(line.content).trim());
           const outline = words.length > 1 ? formatOutline(parseOutline(words.join("\n"))) : MIND_MAP_START.replace(/^.*/, () => words[0].trim());
-          return mindMap.create(null, props.state.schema.text(joinGraphFootnotes(outline, footnotesOf(props), false, false)));
+          return mindMap.create(null, props.state.schema.text(joinGraphFootnotes(outline, footnotesOf(props), true, false)));
         });
         if (at === null) return false;
         if (props.dispatch) props.tr.setSelection(NodeSelection.create(props.tr.doc, at)).scrollIntoView();
@@ -227,7 +227,7 @@ export const CometNoteLines = Extension.create({
       turnIntoFlowchart: () => (props) => {
         const { flowchart } = props.state.schema.nodes;
         const at = flowchart ? replaceLines(props, (lines) =>
-          flowchart.create(null, props.state.schema.text(joinGraphFootnotes(formatFlowchart(flowchartOfLines(lines.map((line) => wordsWithNumbers(line.content).trim()))), footnotesOf(props), false, true)))) : null;
+          flowchart.create(null, props.state.schema.text(joinGraphFootnotes(formatFlowchart(flowchartOfLines(lines.map((line) => wordsWithNumbers(line.content).trim()))), footnotesOf(props), true, true)))) : null;
         if (at === null) return false;
         if (props.dispatch) props.tr.setSelection(NodeSelection.create(props.tr.doc, at)).scrollIntoView();
         return true;

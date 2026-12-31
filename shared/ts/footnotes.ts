@@ -15,22 +15,24 @@ export interface FootnoteText { body: string; notes: Footnote[]; folded: boolean
 /** A number in the text. */
 export const FOOTNOTE_REF = /\[\^([^\]\s[\\^]+)\]/;
 const DEFINITION = /^ {0,3}\[\^([^\]\s[\\^]+)\]:[ \t]*(.*)$/;
-/** The list was minimized. A comment, so that no reader of the file shows it. */
-const FOLDED = "<!-- footnotes: closed -->";
+/** The list is minimized unless this stands before it. A comment, so that no reader of the file shows it. */
+const OPEN = "<!-- footnotes: open -->";
+/** Written by the first version with footnotes, which opened every other list. */
+const CLOSED = "<!-- footnotes: closed -->";
 /** A line that begins something of its own, so it doesn't carry on the note above it. */
 const OWN_LINE = /^ {0,3}(?:[-*+]\s|\d+[.)]\s|#{1,6}\s|>|`{3}|~{3}|\||<|-{3,}|\*{3,}|_{3,})/;
 
 /** Take the notes out of a file's text. What is left reads as if they had never been in it. */
 export function splitFootnotes(markdown: string): FootnoteText {
-  if (!markdown.includes("[^")) return { body: markdown, notes: [], folded: false };
+  if (!markdown.includes("[^")) return { body: markdown, notes: [], folded: true };
   const lines = markdown.replace(/\r\n?/g, "\n").split("\n"), out: string[] = [], notes: Footnote[] = [], seen = new Set<string>();
-  let fence = "", folded = false, justTook = false;
+  let fence = "", folded = true, justTook = false;
   for (let at = 0; at < lines.length; at += 1) {
     const line = lines[at], mark = /^\s*(?:>\s?)*(`{3,}|~{3,})/.exec(line)?.[1];
     if (mark && (!fence || (mark[0] === fence[0] && mark.length >= fence.length && /^[\s>]*[`~]+\s*$/.test(line)))) fence = fence ? "" : mark;
     const found = fence || mark ? null : DEFINITION.exec(line);
     if (!found || seen.has(found[1])) {
-      if (!fence && line.trim() === FOLDED) { folded = true; continue; }
+      if (!fence && (line.trim() === OPEN || line.trim() === CLOSED)) { folded = line.trim() === CLOSED; continue; }
       out.push(line);
       justTook = false;
       continue;
@@ -39,7 +41,7 @@ export function splitFootnotes(markdown: string): FootnoteText {
     let next = at + 1;
     for (let end = next; end < lines.length; end += 1) {
       if (!lines[end].trim()) continue;
-      const inside = /^(?: {4}|\t)/.test(lines[end]), goesOn = end === next && lines[end - 1].trim() && !DEFINITION.test(lines[end]) && !OWN_LINE.test(lines[end]) && lines[end].trim() !== FOLDED;
+      const inside = /^(?: {4}|\t)/.test(lines[end]), goesOn = end === next && lines[end - 1].trim() && !DEFINITION.test(lines[end]) && !OWN_LINE.test(lines[end]) && lines[end].trim() !== OPEN && lines[end].trim() !== CLOSED;
       if (!inside && !goesOn) break;
       for (; next <= end; next += 1) text.push(lines[next].replace(/^(?: {1,4}|\t)/, ""));
     }
@@ -51,13 +53,13 @@ export function splitFootnotes(markdown: string): FootnoteText {
     at = next - 1;
     if (!lines.slice(next).some((rest) => rest.trim())) break;
   }
-  return { body: out.join("\n"), notes, folded: folded && notes.length > 0 };
+  return { body: out.join("\n"), notes, folded };
 }
 
 /** The notes as they stand at the end of the file. */
-export function writeFootnotes(notes: readonly Footnote[], folded = false): string {
+export function writeFootnotes(notes: readonly Footnote[], folded = true): string {
   const written = notes.map(({ id, text }) => `[^${id}]: ${text.trim().split("\n").map((line, index) => (index && line.trim() ? `    ${line}` : line.trimEnd())).join("\n")}`.trimEnd());
-  return [...(folded && written.length ? [FOLDED] : []), ...written].join("\n");
+  return [...(!folded && written.length ? [OPEN] : []), ...written].join("\n");
 }
 
 /** Every number in a text that has a note, in the order they are met. */
@@ -80,14 +82,14 @@ export function freshFootnote(taken: Iterable<string>): string {
 
 /** Mermaid passes over what begins with this, so its notes stand behind it. */
 const REMARK = "%% ";
-const UNDER = /^(?:\[\^[^\]\s[\\^]+\]:|<!-- footnotes: closed -->)/;
-const REMARKED = /^[ \t]*%%[ \t]+(?:\[\^[^\]\s[\\^]+\]:|<!-- footnotes: closed -->)/;
+const UNDER = /^(?:\[\^[^\]\s[\\^]+\]:|<!-- footnotes: (?:open|closed) -->)/;
+const REMARKED = /^[ \t]*%%[ \t]+(?:\[\^[^\]\s[\\^]+\]:|<!-- footnotes: (?:open|closed) -->)/;
 
 /** The notes at the end of a graph's text: as they are in a mind map's outline, as remarks in Mermaid. */
 export function splitGraphFootnotes(source: string, mermaid: boolean): FootnoteText {
   // Branches stand further in than these, except the first, which is the centre.
   const lines = source.replace(/\r\n?/g, "\n").split("\n"), at = lines.findIndex((line, index) => (mermaid ? REMARKED : UNDER).test(line) && (mermaid || index > 0));
-  if (at < 0) return { body: source, notes: [], folded: false };
+  if (at < 0) return { body: source, notes: [], folded: true };
   let end = mermaid ? at : lines.length;
   while (end < lines.length && /^[ \t]*%%(?![ \t]*comet[ \t])/.test(lines[end])) end += 1;
   const { notes, folded } = splitFootnotes(lines.slice(at, end).map((line) => (mermaid ? line.replace(/^[ \t]*%% ?/, "") : line)).join("\n"));

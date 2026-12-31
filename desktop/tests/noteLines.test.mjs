@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
@@ -174,6 +175,14 @@ console.log('\nthe controls beside one line of a paragraph');
   const listed = at('two');
   choose(listed, 'Bulleted list');
   check('as a list it has its words on the first line, and the caret there', saved(type(listed, 'X')) === 'one\n\n- Xtwo\n\nthree');
+}
+
+console.log('\nthe style the lines are drawn with');
+{
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const theirs = /const style = `([^`]*)`;/.exec(read('../node_modules/@tiptap/core/dist/index.js'))?.[1];
+  check("shared/editor.css still holds all of Tiptap's own", Boolean(theirs) && read('../../shared/editor.css').includes(theirs));
+  check('and both apps load it', read('../src/index.css').includes('shared/editor.css') && read('../../mobile/src/main.tsx').includes('shared/editor.css'));
 }
 
 performance.now = realNow;

@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { loadDevice } from "./device";
 import { followSystem } from "./settings";
+import "../../shared/editor.css";
 import "../../shared/callouts.css";
 import "../../shared/codeBlocks.css";
 import "../../shared/flowchart.css";

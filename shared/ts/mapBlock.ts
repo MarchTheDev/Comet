@@ -290,6 +290,12 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     card.note.sign.setAttribute("aria-expanded", String(!shut));
   }
 
+  /** Let the rest of the map make room for a card that became another size, smoothly. */
+  private makeWay(id: string, before: Size, after: Size): void {
+    if (before.width === after.width && before.height === after.height) return;
+    this.resized(id, before, after);
+    this.glides = true;
+  }
   /** Change a note, and let the rest of the map make room for it, as one thing. */
   private changeNote(id: string, step: boolean, run: (of: Noted) => void): void {
     const of = this.subject(id), card = this.cards.get(id);
@@ -300,7 +306,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     this.showNote(id, card);
     const after = this.measure(id);
     if (writing) writing.size = after;
-    this.resized(id, before, after);
+    this.makeWay(id, before, after);
     this.save(step);
   }
 
@@ -322,10 +328,13 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     field.setAttribute("aria-label", `Note of ${of.text}`);
     field.placeholder = "Note";
     field.value = of.note ?? "";
-    this.writing = { id, field, before: of.note ?? "", fresh: false, note: { size: this.measure(id) } };
+    const before = this.measure(id);
+    this.writing = { id, field, before: of.note ?? "", fresh: false, note: { size: before } };
     this.showNote(id, card);
     card.note!.text.append(field);
-    this.arrange();
+    const size = (this.writing.note!.size = this.measure(id));
+    this.makeWay(id, before, size);
+    this.draw();
     field.addEventListener("input", () => this.changeNote(id, false, (now) => {
       const note = tidyNote(field.value);
       if (note) now.note = note; else delete now.note;
@@ -654,7 +663,8 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     // The keyboard goes to the nearest card that is still there.
     if (chosen && !shown.has(chosen)) {
       let next = chosen;
-      while (!shown.has(next)) next = this.near(next);
+      // A flowchart may lead round in a ring, and one that can't be read has no card at all.
+      for (let hops = 0; next && !shown.has(next) && hops < 100; hops += 1) next = this.near(next);
       this.focusCard(next);
     }
     for (const [id, card] of this.cards) {
@@ -863,7 +873,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
       const before = writing.note.size;
       writing.field.remove();
       if (card) this.showNote(writing.id, card);
-      this.resized(writing.id, before, this.measure(writing.id));
+      this.makeWay(writing.id, before, this.measure(writing.id));
       this.save(false);
       return;
     }
@@ -894,8 +904,12 @@ export abstract class MapBlockView<Layout extends MapLayout> {
 
   // --- what the editor asks of a block's view ------------------------------------
 
+  private shown: ProseMirrorNode | null = null;
   update(node: ProseMirrorNode): boolean {
     if (node.type.name !== this.kind) return false;
+    // Only marked anew by the editor: the places made for a note that has no words yet are not in it.
+    if (node === this.shown && this.writing?.note) return true;
+    this.shown = node;
     this.read(node);
     return true;
   }

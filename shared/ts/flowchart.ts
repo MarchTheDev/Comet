@@ -68,10 +68,12 @@ export function parseFlowchart(source: string): Flowchart | null {
 
   /** Each label as it was last read, with its line breaks: a note may be in it. */
   const labels = new Map<string, string>();
-  let raw = "";
+  let raw = "", inQuotes = false;
   /** Words in quotes, or without them as far as they are plain. Undefined when they are neither. */
   const words = (close: string): string | undefined => {
-    const found = take(/\s*"([^"]*)"\s*/) ?? take(new RegExp(`([^"[\\](){}|<>\\n;\`]*?)(?=${close.replace(/[[\](){}|/.]/g, "\\$&")})`));
+    const label = take(/\s*"([^"]*)"\s*/);
+    inQuotes = Boolean(label);
+    const found = label ?? take(new RegExp(`([^"[\\](){}|<>\\n;\`]*?)(?=${close.replace(/[[\](){}|/.]/g, "\\$&")})`));
     if (!found || /^\s*`/.test(found[1]) || !text.startsWith(close, at)) return undefined;
     at += close.length;
     raw = found[1];
@@ -86,8 +88,8 @@ export function parseFlowchart(source: string): Flowchart | null {
     if (form) {
       at += form[0].length;
       const said = words(form[1]);
-      // `[/words\]` and the like are other shapes.
-      if (said === undefined || /^[/\\]|[/\\]$/.test(said)) return null;
+      // `[/words\]` and the like are other shapes. In quotes a stroke is one of the words.
+      if (said === undefined || (!inQuotes && /^[/\\]|[/\\]$/.test(said))) return null;
       labels.set(id, raw);
       known.kind = form[2] === "circle" && !said ? "join" : form[2];
       known.text = said || (known.kind === "join" ? "" : id);
@@ -379,17 +381,18 @@ export function givePlace(chart: Flowchart, id: string, sizeOf: (id: string) => 
 /**
  * A step with a place of its own became larger or smaller: its upper edge stays
  * where it is, what stands under it moves down or up with its lower one, and
- * what stands beside it moves out or in.
+ * what stands to its sides, in any row, moves out or in. So everything keeps
+ * its side of everything else, and the arrows their ways.
  */
 export function makeRoom(chart: Flowchart, id: string, before: Size, after: Size): void {
   const step = stepAt(chart, id);
   if (step?.x === undefined) return;
   const dy = after.height - before.height, dx = (after.width - before.width) / 2;
-  const top = step.y! - before.height / 2, low = step.y! + before.height / 2;
+  const low = step.y! + before.height / 2;
   for (const other of chart.steps) {
     if (other === step || other.x === undefined) continue;
     if (other.y! > low) other.y! += dy;
-    else if (other.y! > top) other.x += Math.sign(other.x - step.x) * dx;
+    if (Math.abs(other.x - step.x) > before.width / 2) other.x += Math.sign(other.x - step.x) * dx;
   }
   step.y! += dy / 2;
 }

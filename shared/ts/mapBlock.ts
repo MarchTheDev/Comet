@@ -12,7 +12,7 @@ import type { Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
-import { MIND_MAP_LOOKS, type MindMapLook } from "./mindMap";
+import { MIND_MAP_LOOKS, tidyNote, type MindMapLook } from "./mindMap";
 
 export const undoRedoKey = (event: KeyboardEvent): "undo" | "redo" | null => {
   if ((!event.ctrlKey && !event.metaKey) || event.altKey) return null;
@@ -78,6 +78,10 @@ export function press(page: Document, className: string, label: string, html: st
   return button;
 }
 
+/** The sign of a note. */
+const NOTE = icon('<path d="M4 6h16M4 12h16M4 18h9"/>');
+interface Size { width: number; height: number }
+
 /** Heard by the app: the map as a file of its own, under the name of its centre. */
 export const SAVE_MIND_MAP = "comet-save-mind-map";
 /** Heard by the page of a mind map file: the cards have been put in their places. */
@@ -97,7 +101,11 @@ export interface CardElement {
   words: HTMLElement;
   /** Of a mind map's card: its fold. */
   fold?: HTMLButtonElement;
+  /** Its note, under the words. Made when there is one. */
+  note?: { dom: HTMLElement; sign: HTMLButtonElement; text: HTMLElement };
 }
+/** What a card can carry beside its words. */
+export interface Noted { text: string; note?: string; shut?: true }
 
 /** Where the cards and the lines between them stand, whatever the block draws. */
 export interface MapLayout<Card extends MapCard = MapCard> {
@@ -132,7 +140,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
   protected lines = new Map<string, Line>();
   protected paths = new Map<string, SVGPathElement>();
   /** The card being written: its field, and the words it had before. */
-  protected writing: { id: string; field: HTMLTextAreaElement; before: string; fresh: boolean } | null = null;
+  protected writing: { id: string; field: HTMLTextAreaElement; before: string; fresh: boolean; /** Its note is written, not its words. `size` is what the card last took up. */ note?: { size: Size } } | null = null;
   protected stopDrag: (() => void) | null = null;
   protected resize: ResizeObserver | null = null;
   protected width = -1;
@@ -167,11 +175,11 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     this.sizer.append(this.canvas);
     this.map.append(this.sizer);
     this.dom.append(this.head, this.map);
-    this.map.addEventListener("keydown", (event) => this.onKey(event));
-    this.map.addEventListener("pointerdown", (event) => this.onPointerDown(event));
+    this.map.addEventListener("keydown", (event) => { if (!this.onNoteKey(event)) this.onKey(event); });
+    this.map.addEventListener("pointerdown", (event) => { this.signed = this.onSign(event); this.onPointerDown(event); });
     this.map.addEventListener("mousedown", (event) => { if (!(event.target instanceof HTMLTextAreaElement)) event.preventDefault(); });
     this.map.addEventListener("focusin", () => this.onFocus());
-    for (const type of ["copy", "cut", "paste"] as const) this.map.addEventListener(type, (event) => this.onClipboard(event));
+    for (const type of ["copy", "cut", "paste"] as const) this.map.addEventListener(type, (event) => { if (this.writing?.note) event.stopPropagation(); else this.onClipboard(event); });
   }
 
   /** The rest of the making, once the block has everything of its own. */
@@ -196,7 +204,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
   /** What the block holds now, as it is saved. */
   protected abstract written(): { words: string; options: string } | null;
   /** The thing whose words a card shows. */
-  protected abstract subject(id: string): { text: string } | undefined;
+  protected abstract subject(id: string): Noted | undefined;
   /** Make and fill the cards that belong on the canvas, and say which those are. */
   protected abstract show(): Set<string>;
   protected abstract lay(room: number): Layout;
@@ -205,6 +213,136 @@ export abstract class MapBlockView<Layout extends MapLayout> {
   protected abstract onKey(event: KeyboardEvent): void;
   protected abstract onPointerDown(event: PointerEvent): void;
   protected abstract onClipboard(event: ClipboardEvent): void;
+
+  // --- the notes of cards ----------------------------------------------------------
+
+  /** The last press was on the sign of a note. A browser takes a finger beside a small button for one on it. */
+  protected signed = true;
+  private onSign(event: PointerEvent): boolean {
+    const box = event.target instanceof Element && event.target.closest(".comet-mindmap-note-sign")?.getBoundingClientRect();
+    return Boolean(box) && (event.pointerType !== "touch" || Math.hypot(event.clientX - (box as DOMRect).left - (box as DOMRect).width / 2, event.clientY - (box as DOMRect).top - (box as DOMRect).height / 2) < 16);
+  }
+
+  /** Whether a card can have a note. */
+  protected takesNote(id: string): boolean { return Boolean(this.subject(id)); }
+  /** How large a card is now. */
+  protected measure(id: string): Size {
+    const dom = this.cards.get(id)?.dom;
+    return { width: dom?.offsetWidth ?? 0, height: dom?.offsetHeight ?? 0 };
+  }
+  /** A card became another size because of its note, before that is saved. */
+  protected resized(_id: string, _before: Size, _after: Size): void {}
+
+  /** For the head: a note for the chosen card, or for the first. */
+  protected buildNote(): HTMLButtonElement {
+    return press(this.doc, "comet-mindmap-press comet-mindmap-noted", "Write a note in the chosen box (Ctrl+Enter)", `${NOTE}<span>Note</span>`, () => {
+      const id = this.chosen() || this.layout.cards[0]?.id;
+      if (id) this.writeNote(id);
+    });
+  }
+
+  /** Put the note of a card on the page, or take it off. */
+  protected showNote(id: string, card: CardElement): void {
+    const { note, shut } = this.subject(id) ?? {};
+    const writing = this.writing?.id === id && this.writing.note ? this.writing : null;
+    if (!note && !writing) {
+      card.note?.dom.remove();
+      card.note = undefined;
+    } else if (!card.note) {
+      const dom = make(this.doc, "div", "comet-mindmap-note");
+      const sign = press(this.doc, "comet-mindmap-note-sign", "", NOTE, () => { if (this.signed) this.shutNote(id); });
+      const text = make(this.doc, "span", "comet-mindmap-note-text");
+      sign.tabIndex = -1;
+      dom.append(sign, text);
+      card.words.after(dom);
+      card.note = { dom, sign, text };
+    }
+    card.dom.classList.toggle("has-note", Boolean(card.note));
+    card.dom.classList.toggle("is-noting", Boolean(writing));
+    card.dom.classList.toggle("is-shut", Boolean(card.note && shut && !writing));
+    if (!card.note) return;
+    // Undone, or changed somewhere else, while it was being written.
+    if (writing && tidyNote(writing.field.value) !== (note ?? "")) writing.field.value = note ?? "";
+    // Its last line has to be as high as the others, also while there is nothing in it.
+    card.note.text.firstChild?.nodeType === 3 || card.note.text.prepend("");
+    card.note.text.firstChild!.nodeValue = writing ? writing.field.value.replace(/(^|\n)$/, "$1\u200b") : note ?? "";
+    card.note.sign.title = shut ? "Show the note" : "Minimize the note";
+    card.note.sign.setAttribute("aria-label", card.note.sign.title);
+    card.note.sign.setAttribute("aria-expanded", String(!shut));
+  }
+
+  /** Change a note, and let the rest of the map make room for it, as one thing. */
+  private changeNote(id: string, step: boolean, run: (of: Noted) => void): void {
+    const of = this.subject(id), card = this.cards.get(id);
+    if (!of || !card) return;
+    const writing = this.writing?.note;
+    const before = writing?.size ?? this.measure(id);
+    run(of);
+    this.showNote(id, card);
+    const after = this.measure(id);
+    if (writing) writing.size = after;
+    this.resized(id, before, after);
+    this.save(step);
+  }
+
+  protected shutNote(id: string): void {
+    this.finish();
+    this.glides = true;
+    this.changeNote(id, true, (of) => { if (of.shut) delete of.shut; else of.shut = true; });
+  }
+
+  /** Write the note of a card, where it stands. One that is put away opens for it. */
+  protected writeNote(id: string): void {
+    if (!this.editor.isEditable || !this.takesNote(id) || (this.writing?.id === id && this.writing.note)) return;
+    this.finish();
+    if (this.subject(id)?.shut) this.shutNote(id);
+    const of = this.subject(id), card = this.cards.get(id);
+    if (!of || !card) return;
+    const field = make(this.doc, "textarea", "comet-mindmap-field") as HTMLTextAreaElement;
+    field.rows = 1;
+    field.setAttribute("aria-label", `Note of ${of.text}`);
+    field.placeholder = "Note";
+    field.value = of.note ?? "";
+    this.writing = { id, field, before: of.note ?? "", fresh: false, note: { size: this.measure(id) } };
+    this.showNote(id, card);
+    card.note!.text.append(field);
+    this.arrange();
+    field.addEventListener("input", () => this.changeNote(id, false, (now) => {
+      const note = tidyNote(field.value);
+      if (note) now.note = note; else delete now.note;
+    }));
+    field.addEventListener("blur", () => { if (this.writing?.field === field) this.finish(); });
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(field.value.length, field.value.length);
+    card.dom.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }
+
+  /** Ctrl+Enter goes into the note of a card and out again; in it, Enter is a new line. */
+  private onNoteKey(event: KeyboardEvent): boolean {
+    const id = this.chosen();
+    if (!id || event.isComposing) return false;
+    const go = event.key === "Enter" && (event.ctrlKey || event.metaKey);
+    if (!this.writing?.note) {
+      if (!go || !this.takesNote(id)) return false;
+      event.preventDefault();
+      event.stopPropagation();
+      this.writeNote(id);
+      return true;
+    }
+    if (undoRedoKey(event)) return false;
+    if (go || event.key === "Escape" || event.key === "Tab") {
+      event.preventDefault();
+      event.stopPropagation();
+      this.finish();
+      this.focusCard(id);
+    } else if (!event.ctrlKey && !event.metaKey && !event.altKey) event.stopPropagation();
+    return true;
+  }
+
+  /** A second press on a card writes what was pressed: its words, or its note. */
+  protected writeAt(id: string, target: EventTarget | null): void {
+    if (target instanceof Element && target.closest(".comet-mindmap-note")) this.writeNote(id); else this.write(id, "end");
+  }
 
   /** The three looks, for the head. */
   protected buildLooks(): HTMLElement {
@@ -480,7 +618,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
   protected write(id: string, how: "all" | "end" | "replace", fresh = false): void {
     const branch = this.subject(id);
     const card = this.cards.get(id);
-    if (!branch || !card || !this.editor.isEditable || this.writing?.id === id) return;
+    if (!branch || !card || !this.editor.isEditable || (this.writing?.id === id && !this.writing.note)) return;
     this.finish();
     const field = make(this.doc, "textarea", "comet-mindmap-field") as HTMLTextAreaElement;
     field.rows = 1;
@@ -512,6 +650,14 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     this.writing = null;
     const card = this.cards.get(writing.id);
     const branch = this.subject(writing.id);
+    if (writing.note) {
+      const before = writing.note.size;
+      writing.field.remove();
+      if (card) this.showNote(writing.id, card);
+      this.resized(writing.id, before, this.measure(writing.id));
+      this.save(false);
+      return;
+    }
     if (branch && !writing.field.value.trim()) branch.text = writing.before;
     writing.field.remove();
     card?.dom.classList.remove("is-writing");

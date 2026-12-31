@@ -98,14 +98,14 @@
 .whiteboard .is-mindmap .comet-mindmap { position: static; margin: 0; border: 0; background: none; }
 .whiteboard .is-mindmap .comet-mindmap-map { padding: 0; overflow: visible; cursor: inherit; }
 .whiteboard .is-mindmap .comet-mindmap-head > button:last-child { display: none; }
-.whiteboard .is-mindmap { min-width: 470px; }
-.whiteboard .is-flowchart { min-width: 620px; }
+.whiteboard .is-mindmap { min-width: 498px; }
+.whiteboard .is-flowchart { min-width: 648px; }
 .whiteboard .is-mindmap > .whiteboard-title-row { box-sizing: border-box; width: 0; min-width: 100%; }
 .whiteboard .is-mindmap .comet-mindmap-head { position: absolute; z-index: 6; top: -26px; right: 92px; display: none; gap: 1px; padding: 0 6px 0 0; border-right: 1px solid var(--border); pointer-events: auto; }
 .whiteboard .is-mindmap:is(.is-alone, .is-editing) .comet-mindmap-head { display: flex; }
 .whiteboard .is-mindmap:has(> .is-deleting) .comet-mindmap-head { display: none; }
-.whiteboard .is-mindmap .comet-mindmap-add span { display: none; }
-.whiteboard .is-mindmap .comet-mindmap-add { padding: 0 5px; }
+.whiteboard .is-mindmap :is(.comet-mindmap-add, .comet-mindmap-noted) span { display: none; }
+.whiteboard .is-mindmap :is(.comet-mindmap-add, .comet-mindmap-noted) { padding: 0 5px; }
 .whiteboard .is-subject .whiteboard-rich-editor { padding: 34px 64px 44px 0; }
 .whiteboard .is-subject:not(.is-editing) .comet-block-handle { display: none; }
 
@@ -117,8 +117,8 @@
 .whiteboard .whiteboard-item > .whiteboard-item-header .whiteboard-delete-confirm { color: var(--danger, #c0392b); }
 .whiteboard .whiteboard-item > .is-deleting > :not(.whiteboard-delete-confirm, .whiteboard-delete-confirm + button) { display: none; }
 .whiteboard :is(.is-alone, .is-editing) > .whiteboard-title-row { padding-right: 96px; }
-.whiteboard .is-mindmap:is(.is-alone, .is-editing) > .whiteboard-title-row { padding-right: 375px; }
-.whiteboard .is-flowchart:is(.is-alone, .is-editing) > .whiteboard-title-row { padding-right: 505px; }
+.whiteboard .is-mindmap:is(.is-alone, .is-editing) > .whiteboard-title-row { padding-right: 402px; }
+.whiteboard .is-flowchart:is(.is-alone, .is-editing) > .whiteboard-title-row { padding-right: 532px; }
 /* Over a picture or a shape the buttons need something under them to be read; a box too small for them has them on its edge. */
 .whiteboard :is(.whiteboard-image, .whiteboard-shape, .is-small) > .whiteboard-item-header { background: color-mix(in srgb, var(--panel-raised) 90%, transparent); box-shadow: 0 0 0 1px var(--border); }
 .whiteboard .is-small > .whiteboard-item-header { top: auto; right: auto; bottom: calc(100% + 28px / var(--z)); left: 50%; transform: translateX(-50%) scale(calc(1 / var(--z))); transform-origin: bottom center; }

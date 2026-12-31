@@ -16,7 +16,15 @@ export interface MindMapBranch {
   children: MindMapBranch[];
   /** Its branches are put away behind a count. */
   folded?: boolean;
+  /** Written under its words, inside the card; it may have several lines. `shut`: put away behind a sign. */
+  note?: string;
+  shut?: true;
 }
+
+/** What a card's note is kept as: no empty line at either end, no more than one space in a row. */
+export const tidyNote = (text: string) => text.split(/\r\n?|\n/).map((line) => line.replace(/\s+/g, " ").trim()).join("\n").replace(/^\n+|\n+$/g, "");
+/** A line of the outline that is part of the note of the branch above it: `> words`, or `>- words` where the first of them is put away. */
+const NOTE_LINE = /^>(-?)(?: (.*))?$/;
 
 /** Which way the map grows from its centre, or `tree`: one branch to a row,
  * each a step in from its parent. */
@@ -114,12 +122,20 @@ export function outlineLines(text: string): OutlineLine[] {
  */
 export function parseOutline(text: string): MindMapBranch {
   const lines = outlineLines(text);
-  const root: MindMapBranch = { text: lines[0]?.text ?? "", children: [] };
+  const root: MindMapBranch = { text: (lines[0]?.text ?? "").replace(/^\\(?=\\*>)/, ""), children: [] };
   const stack: { indent: number; branch: MindMapBranch }[] = [{ indent: -1, branch: root }];
   for (const line of lines.slice(1)) {
+    const note = NOTE_LINE.exec(line.text);
+    if (note) {
+      const { branch } = stack[stack.length - 1];
+      if (branch.note === undefined && note[1]) branch.shut = true;
+      branch.note = branch.note === undefined ? note[2] ?? "" : `${branch.note}\n${note[2] ?? ""}`;
+      continue;
+    }
     while (stack.length > 1 && stack[stack.length - 1].indent >= line.indent) stack.pop();
     const parent = stack[stack.length - 1].branch;
-    const branch: MindMapBranch = { text: line.text, children: [] };
+    // Words that begin as a note does are written with a stroke before them.
+    const branch: MindMapBranch = { text: line.text.replace(/^\\(?=\\*>)/, ""), children: [] };
     parent.children.push(branch);
     stack.push({ indent: line.indent, branch });
   }
@@ -132,8 +148,10 @@ export function formatOutline(root: MindMapBranch): string {
   const walk = (branch: MindMapBranch, depth: number) => {
     // A line with no words would not be read back, and its branches would
     // land under someone else; a line of backticks would end the fence.
-    const text = branch.text.replace(/\s+/g, " ").trim().replace(/^`{3,}$/, "");
+    const text = branch.text.replace(/\s+/g, " ").trim().replace(/^`{3,}$/, "").replace(/^(?=\\*>)/, "\\");
     lines.push("  ".repeat(depth) + (text || (depth ? NEW_BRANCH : "Central idea")));
+    const note = tidyNote(branch.note ?? "");
+    if (note) note.split("\n").forEach((line, index) => lines.push(`${"  ".repeat(depth + 1)}>${branch.shut && !index ? "-" : ""}${line && ` ${line}`}`));
     branch.children.forEach((child) => walk(child, depth + 1));
   };
   walk(root, 0);
@@ -244,7 +262,8 @@ export function moveBranch(root: MindMapBranch, id: string, target: string, plac
 /** Branches out of pasted text: an indented list, with or without bullets. */
 export function pastedBranches(text: string): MindMapBranch[] {
   const plain = text.replace(/^([ \t]*)(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/gm, "$1");
-  return parseOutline(`-\n${plain}`).children;
+  // A quoted line has no branch above it to be the note of.
+  return parseOutline(`-\n${plain.replace(/^\s*(?=>)/, "$&\\")}`).children;
 }
 
 /** A card's size when there is no page to measure it on. */
@@ -397,9 +416,12 @@ const reach = (families: Family[]) => (families.length ? CENTRE_GAP + Math.max(.
  */
 export function planColumns(map: MindMapBranch, side: MindMapSide, room = Infinity): MindMapColumns | null {
   if (side === "tree") return null;
-  const opened = (branch: MindMapBranch): MindMapBranch => ({ text: branch.text, children: branch.children.map(opened) });
+  const opened = (branch: MindMapBranch): MindMapBranch => ({ text: branch.text, note: branch.note, children: branch.children.map(opened) });
   const root = opened(map);
-  const roughly: SizeOf = (branch) => ({ width: Math.min(240, 70 + 84 * Math.floor(branch.text.length / 12)), height: 30 + 19 * Math.floor(branch.text.length / 34) });
+  const roughly: SizeOf = ({ text, note = "" }) => ({
+    width: Math.min(240, 70 + 84 * Math.floor(Math.max(text.length, note.length) / 12)),
+    height: 30 + 19 * Math.floor(text.length / 34) + (note ? note.split("\n").reduce((tall, line) => tall + 17 * (1 + Math.floor(line.length / 36)), 8) : 0),
+  });
   const curves = layoutMindMap(root, side, roughly, null);
   if (curves.height < TALL || curves.width > curves.height * 1.2) return null;
 
@@ -503,6 +525,7 @@ export function mindMapWords(root: MindMapBranch): string {
   const words: string[] = [];
   const walk = (branch: MindMapBranch) => {
     if (branch.text) words.push(branch.text);
+    if (branch.note) words.push(branch.note);
     branch.children.forEach(walk);
   };
   walk(root);

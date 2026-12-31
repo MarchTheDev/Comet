@@ -10,18 +10,19 @@
  * A chart arranges itself (`layoutFlowchart`) until something in it is put
  * somewhere by hand. From then on every step has a place of its own, kept in a
  * `%% comet` line that Mermaid passes over, and only the arrows find their way
- * (`flowRoute.ts`). Both are pure calculations, checked without a window.
+ * (`flowRoute.ts`). The note of a step is the rest of its label, after a `<br>`,
+ * so that every reader shows it; `s2 note` in that same line says it is one. Both are pure calculations, checked without a window.
  */
 import { routeArrows, wordsOn, type FlowSide, type RouteBox, type RoutePoint } from "./flowRoute";
-import { MIND_MAP_LOOKS, type MindMapLook } from "./mindMap";
+import { MIND_MAP_LOOKS, tidyNote, type MindMapLook } from "./mindMap";
 
 /** `join` is no step: it is the point where an arrow runs into another one. */
 export type StepKind = "step" | "question" | "end" | "input" | "data" | "part" | "ready" | "circle" | "join";
 export const STEP_KINDS: readonly StepKind[] = ["step", "question", "end", "input", "data", "part", "ready", "circle"];
 export type FlowWay = "down" | "right";
 
-/** `x` and `y` are its middle, from the first step as it stood when the chart was last arranged. */
-export interface FlowStep { id: string; text: string; kind: StepKind; x?: number; y?: number }
+/** `note` stands under its words, inside the shape; `shut` puts it away behind a sign. `x` and `y` are its middle, from the first step as it stood when the chart was last arranged. */
+export interface FlowStep { id: string; text: string; kind: StepKind; x?: number; y?: number; note?: string; shut?: true }
 /** `open` has no head. `out` and `into` are the sides it was pulled from and to; without them it chooses. */
 export interface FlowArrow { from: string; to: string; text: string; dashed?: true; open?: true; out?: FlowSide; into?: FlowSide }
 export interface Flowchart { way: FlowWay; steps: FlowStep[]; arrows: FlowArrow[] }
@@ -40,7 +41,7 @@ export const arrowAt = (chart: Flowchart, id: string) => chart.arrows.find((arro
 // --- the text ------------------------------------------------------------------
 
 const MARKS: Record<string, string> = { '"': "#quot;", "#": "#35;", "<": "#lt;", ">": "#gt;", "`": "#96;" };
-const quoted = (text: string) => `"${text.replace(/\s+/g, " ").trim().replace(/["#<>`]|&(?=\w+;)/g, (mark) => MARKS[mark] ?? "#amp;")}"`;
+const quoted = (text: string) => text.replace(/\s+/g, " ").trim().replace(/["#<>`]|&(?=\w+;)/g, (mark) => MARKS[mark] ?? "#amp;");
 const NAMES: Record<string, string> = { quot: '"', lt: "<", gt: ">", amp: "&" };
 const plain = (text: string) =>
   text.replace(/<br\s*\/?>/gi, " ").replace(/#(?:(\d{1,6})|(quot|lt|gt|amp));/g, (all, code: string, name: string) => (name ? NAMES[name] : Number(code) > 31 && Number(code) < 0x110000 ? String.fromCodePoint(Number(code)) : all)).replace(/\s+/g, " ").trim();
@@ -64,12 +65,16 @@ export function parseFlowchart(source: string): Flowchart | null {
   if (!head) return null;
   const chart: Flowchart = { way: head[1] === "LR" ? "right" : "down", steps: [], arrows: [] };
 
+  /** Each label as it was last read, with its line breaks: a note may be in it. */
+  const labels = new Map<string, string>();
+  let raw = "";
   /** Words in quotes, or without them as far as they are plain. Undefined when they are neither. */
   const words = (close: string): string | undefined => {
     const found = take(/\s*"([^"]*)"\s*/) ?? take(new RegExp(`([^"[\\](){}|<>\\n;\`]*?)(?=${close.replace(/[[\](){}|/.]/g, "\\$&")})`));
     if (!found || /^\s*`/.test(found[1]) || !text.startsWith(close, at)) return undefined;
     at += close.length;
-    return plain(found[1]);
+    raw = found[1];
+    return plain(raw);
   };
   const step = (): string | null => {
     const id = take(/[\p{L}\p{N}_]+(?:-[\p{L}\p{N}_]+)*/u)?.[0];
@@ -82,6 +87,7 @@ export function parseFlowchart(source: string): Flowchart | null {
       const said = words(form[1]);
       // `[/words\]` and the like are other shapes.
       if (said === undefined || /^[/\\]|[/\\]$/.test(said)) return null;
+      labels.set(id, raw);
       known.kind = form[2] === "circle" && !said ? "join" : form[2];
       known.text = said || (known.kind === "join" ? "" : id);
     }
@@ -113,6 +119,13 @@ export function parseFlowchart(source: string): Flowchart | null {
   for (const place of places) {
     const [id, a, b] = place.trim().split(/\s+/);
     const step = stepAt(chart, id), arrow = arrowAt(chart, id);
+    if (step && a === "note") {
+      const [text, ...lines] = (labels.get(id) ?? "").split(/<br\s*\/?>/i).map(plain);
+      const note = tidyNote(lines.join("\n"));
+      if (!text || !note) continue;
+      Object.assign(step, { text, note });
+      if (b === "-") step.shut = true;
+    }
     if (step && Math.abs(Number(a)) < 1e5 && Math.abs(Number(b)) < 1e5) { step.x = Number(a); step.y = Number(b); }
     if (arrow && /^[trbl]$/.test(a)) arrow.out = a as FlowSide;
     if (arrow && /^[trbl]$/.test(b)) arrow.into = b as FlowSide;
@@ -121,14 +134,17 @@ export function parseFlowchart(source: string): Flowchart | null {
 }
 
 export function formatFlowchart(chart: Flowchart): string {
+  const noted = new Map(chart.steps.map((step) => [step.id, step.kind === "join" ? "" : tidyNote(step.note ?? "")]));
+  const kept = [
+    ...chart.steps.filter((step) => step.x !== undefined).map(({ id, x, y }) => `${id} ${x} ${y}`),
+    ...(isPlaced(chart) ? chart.arrows.filter((arrow) => arrow.out || arrow.into).map((arrow) => `${arrowId(arrow)} ${arrow.out ?? "-"} ${arrow.into ?? "-"}`) : []),
+    ...chart.steps.filter((step) => noted.get(step.id)).map((step) => `${step.id} note${step.shut ? " -" : ""}`),
+  ];
   return [
     `flowchart ${chart.way === "right" ? "LR" : "TD"}`,
-    ...chart.steps.map(({ id, text, kind }) => `  ${id}${FORMS[kind][0]}${kind === "join" ? '" "' : quoted(text || NEW_STEP)}${FORMS[kind][1]}`),
-    ...chart.arrows.map(({ from, to, text, dashed, open }) => `  ${from} ${dashed ? "-.-" : open ? "---" : "--"}${open ? "" : ">"}${text ? `|${quoted(text)}|` : ""} ${to}`),
-    ...(isPlaced(chart) ? [`  %% comet ${[
-      ...chart.steps.filter((step) => step.x !== undefined).map(({ id, x, y }) => `${id} ${x} ${y}`),
-      ...chart.arrows.filter((arrow) => arrow.out || arrow.into).map((arrow) => `${arrowId(arrow)} ${arrow.out ?? "-"} ${arrow.into ?? "-"}`),
-    ].join(", ")}`] : []),
+    ...chart.steps.map(({ id, text, kind }) => `  ${id}${FORMS[kind][0]}${kind === "join" ? '" "' : `"${[text || NEW_STEP, ...(noted.get(id) ? noted.get(id)!.split("\n") : [])].map(quoted).join("<br>")}"`}${FORMS[kind][1]}`),
+    ...chart.arrows.map(({ from, to, text, dashed, open }) => `  ${from} ${dashed ? "-.-" : open ? "---" : "--"}${open ? "" : ">"}${text ? `|"${quoted(text)}"|` : ""} ${to}`),
+    ...(kept.length ? [`  %% comet ${kept.join(", ")}`] : []),
   ].join("\n");
 }
 
@@ -357,6 +373,24 @@ export function givePlace(chart: Flowchart, id: string, sizeOf: (id: string) => 
     if (free(at[0], at[1]) || away === 899) { [x, y] = at; break; }
   }
   step.x = Math.round(x); step.y = Math.round(y);
+}
+
+/**
+ * A step with a place of its own became larger or smaller: its upper edge stays
+ * where it is, what stands under it moves down or up with its lower one, and
+ * what stands beside it moves out or in.
+ */
+export function makeRoom(chart: Flowchart, id: string, before: Size, after: Size): void {
+  const step = stepAt(chart, id);
+  if (step?.x === undefined) return;
+  const dy = after.height - before.height, dx = (after.width - before.width) / 2;
+  const top = step.y! - before.height / 2, low = step.y! + before.height / 2;
+  for (const other of chart.steps) {
+    if (other === step || other.x === undefined) continue;
+    if (other.y! > low) other.y! += dy;
+    else if (other.y! > top) other.x += Math.sign(other.x - step.x) * dx;
+  }
+  step.y! += dy / 2;
 }
 
 // --- where everything stands -------------------------------------------------------
@@ -768,7 +802,8 @@ export function flowchartWords(chart: Flowchart): string {
   /** The steps an arrow leads to, through the points where it runs into others. */
   const ends = (id: string, past: string[] = []): string[] => stepAt(chart, id)!.kind !== "join" ? [stepAt(chart, id)!.text] : past.includes(id) ? [] : outOf(chart, id).flatMap((arrow) => ends(arrow.to, [...past, id]));
   return chart.steps.filter((step) => step.kind !== "join").map((step) => {
+    const said = step.note ? `${step.text} (${step.note})` : step.text;
     const next = outOf(chart, step.id).map((arrow) => `${arrow.text ? `${arrow.text}: ` : ""}${ends(arrow.to).join(" and ")}`).join(", ");
-    return next ? `${step.text}, then ${next}` : step.text;
+    return next ? `${said}, then ${next}` : said;
   }).join(". ");
 }

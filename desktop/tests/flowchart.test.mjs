@@ -1,6 +1,6 @@
 /** Flowcharts: the text they are kept in, what is done to them, where everything stands, and the block in a note. */
 import { JSDOM } from 'jsdom';
-import { addStep, answersLeft, arrangeAgain, arrowId, branchOff, flowchartFence, flowchartOfLines, flowchartWords, FLOWCHART_START, formatFlowchart, insertStep, isPlaced, join, keepPlaces, layoutFlowchart, leadArrow, parseFlowchart, pointOn, readFlowchartFile, removeArrow, removeStep, setKind, stepAt, STEP_KINDS, turnArrow } from '../../shared/ts/flowchart.ts';
+import { addStep, answersLeft, arrangeAgain, arrowId, branchOff, flowchartFence, flowchartOfLines, flowchartWords, FLOWCHART_START, formatFlowchart, insertStep, isPlaced, join, keepPlaces, layoutFlowchart, leadArrow, makeRoom, parseFlowchart, pointOn, readFlowchartFile, removeArrow, removeStep, setKind, stepAt, STEP_KINDS, turnArrow } from '../../shared/ts/flowchart.ts';
 import { displayEntryName } from '../src/utils/vault.ts';
 import { fileKind, fileKindLabel, isPageFile } from '../src/utils/fileTypes.ts';
 
@@ -24,6 +24,14 @@ console.log('\nflowcharts: the text');
   check('and written so that it is read again', JSON.stringify(parseFlowchart(formatFlowchart(all))) === JSON.stringify(all));
   const placed = parseFlowchart('flowchart TD\n a-->b\n %% comet a 0 0, b -40 120, a>b l t, gone 3 3, b x 1');
   check('places given by hand are kept in a line that Mermaid passes over', placed.steps[1].x === -40 && placed.arrows[0].out === 'l' && placed.arrows[0].into === 't' && JSON.stringify(parseFlowchart(formatFlowchart(placed))) === JSON.stringify(placed));
+  const noted = parseFlowchart('flowchart TD\n a["Call<br>Ask <b>who</b><br/><br/>#quot;now#quot;"]-->b["Two<br>lines"]\n %% comet a note -, b x');
+  check('a note is the rest of a label, only where the chart says so', noted.steps[0].text === 'Call' && noted.steps[0].note === 'Ask <b>who</b>\n\n"now"' && noted.steps[0].shut && noted.steps[1].text === 'Two lines' && !('note' in noted.steps[1]));
+  check('and is read as it was written, whatever is in it, also with places', same(parseFlowchart(formatFlowchart(noted)), noted) && (() => { const chart = { way: 'down', steps: [{ id: 's1', text: 'A', kind: 'question', x: 3, y: -4, note: 'x <br> "y" | %% [z]\n#1; `' }, { id: 's2', text: 'B', kind: 'end', x: 0, y: 90 }], arrows: [{ from: 's1', to: 's2', text: 'Yes', out: 'b' }] }; return same(parseFlowchart(formatFlowchart(chart)), chart); })());
+  const room = parseFlowchart('flowchart TD\n a-->b\n a-->c\n %% comet a 0 0, b 0 100, c 120 5'), small = { width: 80, height: 40 }, large = { width: 120, height: 100 };
+  makeRoom(room, 'a', small, large);
+  check('a step that grows by its note moves the others out of its way', room.steps.map(({ x, y }) => `${x} ${y}`).join() === '0 30,0 160,140 5');
+  makeRoom(room, 'a', large, small);
+  check('and they come back when it is minimized', room.steps.map(({ x, y }) => `${x} ${y}`).join() === '0 0,0 100,120 5');
   check('a file is the fence a note holds, and an empty one is a new chart', readFlowchartFile(flowchartFence('outline', FLOWCHART_START))?.options === 'outline' && readFlowchartFile('')?.body === FLOWCHART_START && readFlowchartFile('hello') === null);
   check('and it is a kind of file with a name of its own', fileKind('A.flowchart') === 'flowchart' && fileKindLabel('A.flowchart') === 'Flowchart' && isPageFile('A.flowchart') && displayEntryName('A.flowchart') === 'A');
 }
@@ -150,6 +158,12 @@ console.log('\nflowcharts: in a note');
   check('a step added on a side stands there, and every place is kept', /%% comet .*s7>s8 r -/.test(note.getMarkdown()));
   note.view.dom.querySelector('[data-way="down"]').click();
   check('one press arranges it again', !note.getMarkdown().includes('%% comet') && card('s8'));
+  card('s4').focus(); key('Enter', { ctrlKey: true }); type('Ask Anna\nfirst');
+  check('Ctrl+Enter writes a note under the words of a step, with lines of its own', note.getMarkdown().includes('s4["Fix it<br>Ask Anna<br>first"]') && note.getMarkdown().includes('%% comet s4 note'));
+  key('Escape'); card('s4').querySelector('.comet-mindmap-note-sign').click();
+  check('it is put away behind its sign, and that is kept', document.activeElement === card('s4') && card('s4').classList.contains('is-shut') && note.getMarkdown().includes('%% comet s4 note -'));
+  key('Enter', { ctrlKey: true }); type(''); key('Escape');
+  check('and emptied, it is gone', !card('s4').querySelector('.comet-mindmap-note') && note.getMarkdown().includes('s4["Fix it"]') && !note.getMarkdown().includes('%% comet'));
   card('s2>s4').focus(); key('Enter'); type('Not yet'); key('Enter');
   check('an arrow is written on the same way', note.getMarkdown().includes('s2 -->|"Not yet"| s4') && document.activeElement === card('s2>s4'));
   key('Delete');

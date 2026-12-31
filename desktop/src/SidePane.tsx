@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type MutableRefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type MutableRefObject } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import { AlertCircle, ArrowLeftRight, CheckCircle2, LoaderCircle, MoreHorizontal, Search, X } from "lucide-react";
 import { cleanNoteMarkdown } from "../../shared/ts/markdown";
+import { holdPlace } from "../../shared/ts/lastPlace";
 import { FileIcon } from "./FileIcon";
 import { FindBar } from "./FindBar";
 import { MediaView } from "./MediaView";
@@ -55,6 +56,13 @@ export function SidePane(props: Props) {
     const stop = onNoteWritten((written, next) => { if (written === path && file.current && next !== file.current.content && queue.unsaved !== path) load(next); });
     return () => { current = false; stop(); file.current = null; };
   }, [path, vault]);
+
+  const opened = content !== null;
+  useLayoutEffect(() => {
+    const host = scroller.current;
+    // Plain text scrolls inside its own field.
+    if (host && opened) return holdPlace(host.querySelector<HTMLElement>(".split-side-source") ?? host, path);
+  }, [path, opened]);
 
   const change = (next: string) => {
     if (!file.current || next === file.current.content) return;

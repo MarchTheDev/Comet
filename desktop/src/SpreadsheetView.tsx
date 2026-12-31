@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { holdPlace, keepPlace, readPlace } from "../../shared/ts/lastPlace";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { unzipSync } from "fflate";
 import { Copy, ExternalLink, WrapText } from "lucide-react";
 import { parseSpreadsheet, searchSpreadsheet, columnLetter, type SpreadsheetBook } from "../../shared/ts/spreadsheet";
@@ -26,7 +27,7 @@ export function SpreadsheetView({ url, path, sample, onOpenExternal }: { url: st
 
   useEffect(() => {
     let active = true;
-    setBook(null); setError(""); setSheetIndex(0); setSelected(null); setQuery(""); setCopied(false);
+    setBook(null); setError(""); setSelected(null); setQuery(""); setCopied(false);
     void (async () => {
       try {
         const response = await fetch(url);
@@ -40,17 +41,19 @@ export function SpreadsheetView({ url, path, sample, onOpenExternal }: { url: st
         const parsed = parseSpreadsheet(new Map(Object.entries(entries)), fileName(path));
         if (!active) return;
         setBook(parsed);
-        const first = parsed.sheets[0]?.rows.find((row) => row.some(Boolean));
-        if (first) {
-          const col = first.findIndex(Boolean);
-          setSelected({ row: parsed.sheets[0].rows.indexOf(first), col: Math.max(col, 0) });
-        }
+        const index = Math.max(0, Math.min(parsed.sheets.length - 1, Math.round(readPlace(`${path}\nsheet`)?.sheet ?? 0)));
+        setSheetIndex(index);
+        const rows = parsed.sheets[index]?.rows ?? [], row = rows.findIndex((cells) => cells.some(Boolean));
+        if (row >= 0) setSelected({ row, col: rows[row].findIndex(Boolean) });
       } catch (reason: unknown) {
         if (active) setError(reason instanceof Error ? reason.message : "Couldn't read this spreadsheet.");
       }
     })();
     return () => { active = false; };
   }, [url, path]);
+
+  useEffect(() => { if (book) keepPlace(`${path}\nsheet`, { sheet: sheetIndex }); }, [book, path, sheetIndex]);
+  useLayoutEffect(() => { if (book && gridRef.current) return holdPlace(gridRef.current, `${path}\ngrid`); }, [book, path]);
 
   const sheet = book?.sheets[Math.min(sheetIndex, (book?.sheets.length ?? 1) - 1)] ?? null;
   const matches = useMemo(() => (book && query.trim() ? searchSpreadsheet(book, query) : []), [book, query]);

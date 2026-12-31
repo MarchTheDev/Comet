@@ -14,6 +14,7 @@ import { createPortal } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { blockIcon, iconForItemId } from "../../shared/ts/blockIcons";
 import { insideDocument, showDocument } from "../../shared/ts/documentView";
+import { holdPlace } from "../../shared/ts/lastPlace";
 import { documentKind, readMedia, writeMedia, type DocumentKind } from "../../shared/ts/noteMedia";
 import { Editor, type NodeViewRendererProps } from "@tiptap/core";
 import Image from "@tiptap/extension-image";
@@ -39,6 +40,8 @@ export interface NoteEditorProps {
   /** The note's place in its workspace: pictures and links are found from it. */
   path: string;
   writing: boolean;
+  /** Under what its last place is remembered; a text that scrolls with something else has none. */
+  place?: string;
   label: string;
   /** What stands above the text and scrolls with it. */
   head?: ReactNode;
@@ -206,7 +209,7 @@ function extensions(props: { current: NoteEditorProps }, held: { current: Editor
 }
 
 export function NoteEditor(props: NoteEditorProps) {
-  const host = useRef<HTMLDivElement>(null);
+  const host = useRef<HTMLDivElement>(null), scroller = useRef<HTMLDivElement>(null);
   const live = useRef(props);
   live.current = props;
   const editorRef = useRef<Editor | null>(null);
@@ -235,6 +238,9 @@ export function NoteEditor(props: NoteEditorProps) {
     if (begin !== undefined) editor.commands.focus((begin && editor.view.posAtCoords({ left: begin.x, top: begin.y })?.pos) ?? "end", { scrollIntoView: false });
     return () => { editorRef.current = null; editor.destroy(); };
   }, []);
+
+  // After the editor above was made: there is something to scroll.
+  useEffect(() => { if (props.place && scroller.current) return holdPlace(scroller.current, props.place); }, [props.place]);
 
   // The file was read again (a sync changed it): the editor shows what the file holds, without that counting as typing.
   useEffect(() => {
@@ -280,7 +286,7 @@ export function NoteEditor(props: NoteEditorProps) {
 
   return (
     <>
-      <div className="scroll note-scroll">
+      <div className="scroll note-scroll" ref={scroller}>
         {props.head}
         <div className={props.writing ? "note-host is-writing" : "note-host"} ref={host} onClick={onClick} />
       </div>

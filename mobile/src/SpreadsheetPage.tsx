@@ -1,32 +1,36 @@
 /** A workbook, read on the phone: sheets as chips, the grid you can scroll sideways, and the tapped cell's words above it. Reading only, like the desktop viewer. */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { unzipSync } from "fflate";
+import { holdPlace, keepPlace, readPlace } from "../../shared/ts/lastPlace";
 import { parseSpreadsheet, columnLetter, type SpreadsheetBook } from "../../shared/ts/spreadsheet";
 import { nameOf } from "./paths";
 import { Empty } from "./ui";
 
 const SHOWN_ROWS = 200;
 
-export function SpreadsheetPage({ path, bytes }: { path: string; bytes: Uint8Array }) {
+export function SpreadsheetPage({ path, place, bytes }: { path: string; place: string; bytes: Uint8Array }) {
   const [book, setBook] = useState<SpreadsheetBook | null>(null);
   const [error, setError] = useState("");
   const [sheetIndex, setSheetIndex] = useState(0);
   const [selected, setSelected] = useState<{ row: number; col: number } | null>(null);
 
   useEffect(() => {
-    setBook(null); setError(""); setSheetIndex(0); setSelected(null);
+    setBook(null); setError(""); setSelected(null);
     try {
       if (bytes.byteLength > 32 * 1024 * 1024) throw new Error("That spreadsheet is too large to preview safely (over 32 MB).");
       const parsed = parseSpreadsheet(new Map(Object.entries(unzipSync(bytes))), nameOf(path));
       setBook(parsed);
-      const firstRow = parsed.sheets[0]?.rows.findIndex((row) => row.some(Boolean)) ?? -1;
-      if (firstRow >= 0 && parsed.sheets[0]) {
-        setSelected({ row: firstRow, col: Math.max(parsed.sheets[0].rows[firstRow].findIndex(Boolean), 0) });
-      }
+      const index = Math.max(0, Math.min(parsed.sheets.length - 1, Math.round(readPlace(`${place}\nsheet`)?.sheet ?? 0)));
+      setSheetIndex(index);
+      const rows = parsed.sheets[index]?.rows ?? [], row = rows.findIndex((cells) => cells.some(Boolean));
+      if (row >= 0) setSelected({ row, col: rows[row].findIndex(Boolean) });
     } catch (reason: unknown) {
       setError(reason instanceof Error ? reason.message : "Couldn't read this spreadsheet.");
     }
   }, [bytes, path]);
+  const grid = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (book) keepPlace(`${place}\nsheet`, { sheet: sheetIndex }); }, [book, place, sheetIndex]);
+  useLayoutEffect(() => { if (book && grid.current) return holdPlace(grid.current, `${place}\ngrid`); }, [book, place]);
 
   const sheet = book?.sheets[Math.min(sheetIndex, (book?.sheets.length ?? 1) - 1)] ?? null;
   const cell = selected && sheet ? sheet.rows[selected.row]?.[selected.col] ?? null : null;
@@ -53,7 +57,7 @@ export function SpreadsheetPage({ path, bytes }: { path: string; bytes: Uint8Arr
             }}>{one.name}</button>
         ))}
       </div>
-      <div className="sheet-grid-wrap">
+      <div className="sheet-grid-wrap" ref={grid}>
         <table className="sheet-grid">
           <thead>
             <tr><th className="sheet-corner" aria-hidden="true" />{Array.from({ length: sheet.width }, (_, col) => <th key={col}>{columnLetter(col)}</th>)}</tr>

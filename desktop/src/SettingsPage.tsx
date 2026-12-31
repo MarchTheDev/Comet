@@ -140,6 +140,10 @@ export function SettingsPage({ settings, persisted, isSample, modifier, desktop,
             <input className="setting-toggle" type="checkbox" aria-label="Reopen last workspace" checked={settings.reopenWorkspace} onChange={(event) => onChange({ reopenWorkspace: event.target.checked })} />
           </label>
           <label className="setting-row">
+            <span className="setting-copy"><strong>Open documents where you left off</strong><small>Notes, boards, PDFs and other files open at the place you last looked at.</small></span>
+            <input className="setting-toggle" type="checkbox" aria-label="Open documents where you left off" checked={settings.rememberPlace} onChange={(event) => onChange({ rememberPlace: event.target.checked })} />
+          </label>
+          <label className="setting-row">
             <span className="setting-copy"><strong>To-do connection arrowheads</strong><small>Show an arrow at the end of each connection.</small></span>
             <input className="setting-toggle" type="checkbox" aria-label="To-do connection arrowheads" checked={settings.todoArrowheads} onChange={(event) => onChange({ todoArrowheads: event.target.checked })} />
           </label>

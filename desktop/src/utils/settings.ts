@@ -38,6 +38,8 @@ export interface Settings {
   spellWords: string[];
   /** Letters settle in over a tenth of a second while typing, so fast writing reads as one motion. */
   reopenWorkspace: boolean;
+  /** A document opens where it was last looked at. */
+  rememberPlace: boolean;
   startInTray: boolean;
   closeToTray: boolean;
   /** Show the payments of the Subscriptions tool on the calendar. */
@@ -60,6 +62,7 @@ export const DEFAULT_SETTINGS: Settings = {
   spellLanguages: systemLanguages(),
   spellWords: [],
   reopenWorkspace: true,
+  rememberPlace: true,
   startInTray: false,
   closeToTray: false,
   subscriptionsOnCalendar: false,
@@ -103,6 +106,7 @@ export function readSettings(store: SettingsStorage | undefined = storage()): Se
       spellLanguages: readSpellLanguages(value.spellLanguages),
       spellWords: readSpellWords(value.spellWords),
       reopenWorkspace: typeof value.reopenWorkspace === "boolean" ? value.reopenWorkspace : DEFAULT_SETTINGS.reopenWorkspace,
+      rememberPlace: typeof value.rememberPlace === "boolean" ? value.rememberPlace : DEFAULT_SETTINGS.rememberPlace,
       startInTray: typeof value.startInTray === "boolean" ? value.startInTray : DEFAULT_SETTINGS.startInTray,
       closeToTray: typeof value.closeToTray === "boolean" ? value.closeToTray : DEFAULT_SETTINGS.closeToTray,
       subscriptionsOnCalendar: typeof value.subscriptionsOnCalendar === "boolean" ? value.subscriptionsOnCalendar : DEFAULT_SETTINGS.subscriptionsOnCalendar,

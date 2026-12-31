@@ -6,24 +6,35 @@ import { useEffect, useRef } from "react";
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { DRAWINGS, drawingContent, drawingDocument, type DrawingKind } from "../../shared/ts/drawingFile";
+import { keepPlace, readPlace } from "../../shared/ts/lastPlace";
 import { MIND_MAP_ARRANGED, stillPoint } from "../../shared/ts/mapBlock";
 
 const SMALLEST = 0.3, LARGEST = 2;
 
-export function MindMapPage({ kind, text, revision, onChange }: { kind: DrawingKind; text: string; revision: number; onChange: (text: string) => void }) {
+export function MindMapPage({ place, kind, text, revision, onChange }: { /** Under what its last place is remembered. */ place: string; kind: DrawingKind; text: string; revision: number; onChange: (text: string) => void }) {
   const stage = useRef<HTMLDivElement>(null), made = useRef<Editor | null>(null), written = useRef(text), change = useRef(onChange);
   change.current = onChange;
+  // A new name for the file is no reason to draw it anew.
+  const seat = useRef(place); seat.current = place;
 
   useEffect(() => {
     const el = stage.current!;
     let x = 0, y = 0, zoom = 1, stood: { x: number; y: number; side?: string } | null = null;
     const show = () => { el.style.setProperty("--pan-x", `${x}px`); el.style.setProperty("--pan-y", `${y}px`); el.style.setProperty("--map-scale", String(zoom)); };
+    /** From the middle of the stage to the centre of the map: neither the screen nor the map need be as large next time. */
+    const keep = () => { if (stood && el.clientWidth) keepPlace(seat.current, { x: x + stood.x * zoom - el.clientWidth / 2, y: y + stood.y * zoom - el.clientHeight / 2, zoom }); };
+    const left = readPlace(seat.current);
     const centre = () => el.querySelector<HTMLElement>('[data-mindmap-card]');
     // The first time the centre comes to the middle; after that it stays where it is while the map grows round it.
     const arranged = () => {
       const card = centre(), canvas = el.querySelector<HTMLElement>(".comet-mindmap-canvas");
       if (!card?.offsetWidth || !canvas) return;
       const now = stillPoint(card);
+      if (!stood && left) {
+        zoom = Math.max(SMALLEST, Math.min(LARGEST, left.zoom || 1));
+        x = el.clientWidth / 2 + left.x - now.x * zoom; y = el.clientHeight / 2 + left.y - now.y * zoom;
+        stood = now; show(); return;
+      }
       if (!stood || stood.side !== now.side) {
         zoom = Math.max(0.8, Math.min(1, (el.clientWidth - 24) / canvas.offsetWidth, (el.clientHeight - 140) / canvas.offsetHeight));
         x = canvas.offsetWidth * zoom <= el.clientWidth ? (el.clientWidth - canvas.offsetWidth * zoom) / 2 : el.clientWidth / 2 - (card.offsetLeft + card.offsetWidth / 2) * zoom;
@@ -40,7 +51,7 @@ export function MindMapPage({ kind, text, revision, onChange }: { kind: DrawingK
       const own = card.getBoundingClientRect(), room = el.getBoundingClientRect();
       const into = (from: number, to: number, low: number, high: number) => (from < low ? low - from : to > high ? Math.max(low - from, high - to) : 0);
       const dx = into(own.left, own.right, room.left + 16, room.right - 16), dy = into(own.top, own.bottom, room.top + 64, room.bottom - 96);
-      if (dx || dy) { x += dx; y += dy; show(); }
+      if (dx || dy) { x += dx; y += dy; show(); keep(); }
     };
     el.addEventListener(MIND_MAP_ARRANGED, arranged);
     el.addEventListener("focusin", reveal);
@@ -82,7 +93,7 @@ export function MindMapPage({ kind, text, revision, onChange }: { kind: DrawingK
         const px = (now.x + other.x) / 2 - box.left, py = (now.y + other.y) / 2 - box.top;
         x = px - ((px - x) * next) / zoom + (now.x - was.x) / 2; y = py - ((py - y) * next) / zoom + (now.y - was.y) / 2; zoom = next;
       } else { x += now.x - was.x; y += now.y - was.y; }
-      fingers.set(event.pointerId, now); show();
+      fingers.set(event.pointerId, now); show(); keep();
     };
     const up = (event: PointerEvent) => { fingers.delete(event.pointerId); };
     el.addEventListener("pointerdown", down); el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up); el.addEventListener("pointerleave", up);

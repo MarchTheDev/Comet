@@ -3,6 +3,8 @@
  * on this device only (a phone and a computer need not look alike), and a
  * setting that can't be read falls back to what the app starts with.
  */
+import { rememberPlaces } from "../../shared/ts/lastPlace";
+
 export const THEMES = [
   { id: "system", label: "Like the system", hint: "Light by day, dark by night", dark: null },
   { id: "light", label: "Light", hint: "A brighter space", dark: false },
@@ -36,8 +38,10 @@ export interface Settings {
   iconsOnline: boolean;
   /** Pages, sheets and lists move when they appear. Off leaves the reduced-motion behaviour for everyone. */
   animations: boolean;
+  /** A document opens where it was last looked at. */
+  rememberPlace: boolean;
 }
-export const DEFAULTS: Settings = { theme: "system", mountain: true, noteSize: 17, start: "last", iconsOnline: true, animations: true };
+export const DEFAULTS: Settings = { theme: "system", mountain: true, noteSize: 17, start: "last", iconsOnline: true, animations: true, rememberPlace: true };
 
 const KEY = "comet-mobile:settings";
 /** Where version 0.2 kept the one thing it let be chosen. */
@@ -62,6 +66,7 @@ export function readSettings(store: Store | undefined = storage()): Settings {
     start: oneOf(["last", "home", "feeds", "calendar", "tools"] as const, kept.start, DEFAULTS.start),
     iconsOnline: flag(kept.iconsOnline, DEFAULTS.iconsOnline),
     animations: flag(kept.animations, DEFAULTS.animations),
+    rememberPlace: flag(kept.rememberPlace, DEFAULTS.rememberPlace),
   };
 }
 /** Says whether it could be kept; if not, the choice lasts until the app is closed. */
@@ -76,8 +81,9 @@ export function isDark(theme: ThemeId, systemDark: boolean): boolean {
 }
 const systemDark = () => typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
 
-/** Put the look on the page: light or dark, the palette, and the size of a note's text. */
+/** Say whether places are remembered, and put the look on the page: light or dark, the palette, and the size of a note's text. */
 export function applySettings(settings: Settings): void {
+  rememberPlaces(settings.rememberPlace);
   if (typeof document === "undefined") return;
   const root = document.documentElement;
   root.dataset.theme = isDark(settings.theme, systemDark()) ? "dark" : "light";

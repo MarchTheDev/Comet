@@ -16,7 +16,7 @@ import { LinkSheet } from "./LinkSheet";
 import { SpreadsheetPage } from "./SpreadsheetPage";
 import type { MentionItem } from "../../shared/ts/triggerMenus";
 import { TodoPage } from "./TodoPage";
-import { Empty, Header, IconButton, NameSheet } from "./ui";
+import { Empty, Header, Held, IconButton, NameSheet } from "./ui";
 import { useFile } from "./useFile";
 import { WhiteboardPage } from "./WhiteboardPage";
 
@@ -60,6 +60,8 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
   const app = useApp();
   const { device } = app;
   const kind = fileKind(path);
+  /** Under what its last place is remembered. */
+  const seat = `${workspace}/${path}`;
   const board = kind === "todo" || kind === "whiteboard" || kind === "mindmap" || kind === "flowchart";
   const writable = kind === "note" || kind === "text";
   const [sheet, setSheet] = useState<Sheets>(null);
@@ -191,29 +193,29 @@ export function FilePage({ workspace, path }: { workspace: string; path: string 
           text === null ? <div className="scroll note-scroll" /> : (
             <>
               {kind === "note"
-                ? <NoteEditor text={text} revision={file.revision} path={path} writing={writing} onWriting={write} head={head} label={`Text of ${title}`} onChange={file.change} onLink={follow} loadPicture={loadPicture} loadAddress={loadAddress} mentions={mentions} templates={templates} embeds={embeds} />
+                ? <NoteEditor text={text} revision={file.revision} path={path} place={seat} writing={writing} onWriting={write} head={head} label={`Text of ${title}`} onChange={file.change} onLink={follow} loadPicture={loadPicture} loadAddress={loadAddress} mentions={mentions} templates={templates} embeds={embeds} />
                 : (
-                  <div className="scroll note-scroll">
+                  <Held className="scroll note-scroll" place={seat}>
                     {head}
                     {writing
                       // Nothing is written into an empty file for the person: no words stand where theirs will.
                       ? <textarea className="note-editor" value={text} onChange={(event) => file.change(event.target.value)} onBlur={() => void file.save()} autoCapitalize="sentences" spellCheck aria-label={`Text of ${title}`} />
                       : <pre className="note-plain">{text}</pre>}
-                  </div>
+                  </Held>
                 )}
               <p className={file.saving === "failed" ? "save-state is-failed" : "save-state"} role="status">{state}</p>
             </>
           )
-        ) : kind === "todo" ? (text === null ? <div className="scroll" /> : <TodoPage text={text} revision={file.revision} onChange={file.change} state={state} failed={file.saving === "failed"} />)
+        ) : kind === "todo" ? (text === null ? <div className="scroll" /> : <TodoPage place={seat} text={text} revision={file.revision} onChange={file.change} state={state} failed={file.saving === "failed"} />)
         : kind === "whiteboard" ? (text === null ? <div className="scroll" /> : <WhiteboardPage text={text} revision={file.revision} onChange={file.change} state={state} failed={file.saving === "failed"} workspace={workspace} path={path} onLink={follow} />)
         : kind === "flowchart" && text !== null && !readFlowchartFile(text) ? <div className="scroll"><pre className="note-plain">{text}</pre></div>
-        : kind === "mindmap" || kind === "flowchart" ? (text === null ? <div className="scroll" /> : <MindMapPage kind={kind} text={text} revision={file.revision} onChange={file.change} />)
+        : kind === "mindmap" || kind === "flowchart" ? (text === null ? <div className="scroll" /> : <MindMapPage place={seat} kind={kind} text={text} revision={file.revision} onChange={file.change} />)
         : kind === "image" ? (
           <div className="scroll picture-scroll">{picture ? <img className="picture" src={picture} alt={title} onError={() => setOtherProblem("This device can't show this kind of picture.")} /> : null}</div>
         ) : kind === "spreadsheet" ? (
-          whole ? <SpreadsheetPage path={path} bytes={whole} /> : <div className="scroll"><p className="notice">Opening spreadsheet…</p></div>
+          whole ? <SpreadsheetPage place={seat} path={path} bytes={whole} /> : <div className="scroll"><p className="notice">Opening spreadsheet…</p></div>
         ) : kind === "pdf" ? (
-          <Suspense fallback={<div className="scroll" />}>{whole ? <PdfPage bytes={whole} wanted={wanted} onPlace={(page, of) => setLeaf({ page, of })} onProblem={setOtherProblem} /> : <div className="scroll" />}</Suspense>
+          <Suspense fallback={<div className="scroll" />}>{whole ? <PdfPage place={seat} bytes={whole} wanted={wanted} onPlace={(page, of) => setLeaf({ page, of })} onProblem={setOtherProblem} /> : <div className="scroll" />}</Suspense>
         ) : kind === "video" || kind === "audio" ? <MediaPage workspace={workspace} path={path} kind={kind} onProblem={setOtherProblem} /> : (
           <div className="scroll">
             <Empty title={nameOf(path)} text={`${kindLabel(path)}${size === null ? "" : `, ${sizeText(size)}`}`}>

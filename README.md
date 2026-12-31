@@ -145,7 +145,8 @@ Files are named in them by their place inside the workspace, so the workspace
 can sit in a different folder on each computer.
 
 What stays on the device: the articles fetched from your feeds and which ones
-you read or saved, the theme and the other settings, window layout, and which
+you read or saved, the theme and the other settings, window layout, the place
+you last looked at in each document, and which
 workspaces you opened.
 
 ## Sync between your computers

@@ -4,6 +4,7 @@ import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { DRAWINGS, drawingContent, drawingDocument, type DrawingKind } from "../../shared/ts/drawingFile";
 import { MIND_MAP_ARRANGED, stillPoint } from "../../shared/ts/mapBlock";
+import { keepPlace, readPlace } from "../../shared/ts/lastPlace";
 import { undoRedoKey } from "./utils/undoHistory";
 import { useFullScreen } from "./utils/useFullScreen";
 
@@ -18,7 +19,8 @@ const EDGE = { top: 76, right: 48, bottom: 90, left: 48 };
  * wheel. The editor under it holds that one block and nothing else, so the
  * map is written, undone and saved by the same code in both places.
  */
-export function MindMapPage({ kind, text, name, saveState, actions, onChange, onRename, onRetry }: {
+export function MindMapPage({ path = "", kind, text, name, saveState, actions, onChange, onRename, onRetry }: {
+  path?: string;
   kind: DrawingKind;
   text: string;
   name: string;
@@ -36,16 +38,21 @@ export function MindMapPage({ kind, text, name, saveState, actions, onChange, on
   const written = useRef(text);
   const view = useRef({ x: 0, y: 0, zoom: 1 });
   const [zoom, setZoom] = useState(1);
+  /** Where the centre stood when the map was last arranged, and which way it grew. */
+  const stood = useRef<{ x: number; y: number; side?: string } | null>(null);
   const [fullScreen, toggleFullScreen] = useFullScreen("panel");
 
-  const show = useCallback((x: number, y: number, scale: number) => {
+  const show = useCallback((x: number, y: number, scale: number, kept = true) => {
     view.current = { x, y, zoom: scale };
     const style = stage.current?.style;
     style?.setProperty("--pan-x", `${x}px`);
     style?.setProperty("--pan-y", `${y}px`);
     style?.setProperty("--map-scale", String(scale));
     setZoom(scale);
-  }, []);
+    // Kept from the middle of the stage to the centre of the map: neither the window nor the map need be as large next time.
+    const el = stage.current, still = stood.current;
+    if (kept && el?.clientWidth && still) keepPlace(path, { x: x + still.x * scale - el.clientWidth / 2, y: y + still.y * scale - el.clientHeight / 2, zoom: scale });
+  }, [path]);
   /** Zoom round a place of the stage; what is there stays there. */
   const zoomAt = useCallback((wanted: number, px?: number, py?: number) => {
     const el = stage.current;
@@ -71,9 +78,9 @@ export function MindMapPage({ kind, text, name, saveState, actions, onChange, on
   useEffect(() => {
     const el = stage.current;
     if (!el) return;
-    /** Where the centre stood when the map was last arranged, and which way it grew. */
-    let stood: { x: number; y: number; side?: string } | null = null;
     let pressed = false;
+    const left = readPlace(path);
+    stood.current = null;
     // The page itself may be scaled in Settings.
     const at = (clientX: number, clientY: number) => {
       const box = el.getBoundingClientRect(), scale = box.width / (el.offsetWidth || 1) || 1;
@@ -96,15 +103,28 @@ export function MindMapPage({ kind, text, name, saveState, actions, onChange, on
       const centre = el.querySelector<HTMLElement>('[data-mindmap-card]');
       if (!centre?.offsetWidth) return;
       const now = stillPoint(centre);
-      const before = stood;
-      stood = now;
-      if (!before || before.side !== now.side) { fit(0.6); return; }
+      const before = stood.current;
+      // The first look is not kept: a map nobody moved is shown whole again next time.
+      if (!before && !left) fit(0.6);
+      stood.current = now;
+      if (!before && left) { const scale = Math.min(LARGEST, Math.max(SMALLEST, left.zoom || 1)); show(el.clientWidth / 2 + left.x - now.x * scale, el.clientHeight / 2 + left.y - now.y * scale, scale); }
+      if (!before) return;
+      if (before.side !== now.side) { fit(0.6); return; }
       const { x, y, zoom: scale } = view.current;
       if (before.x !== now.x || before.y !== now.y) show(x + (before.x - now.x) * scale, y + (before.y - now.y) * scale, scale);
       reveal();
     };
     el.addEventListener(MIND_MAP_ARRANGED, arranged);
     el.addEventListener("focusin", reveal);
+    // What is in the middle stays there when the stage gets another size, as it does on its way in.
+    let wide = el.clientWidth, high = el.clientHeight;
+    const sized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+      const { x, y, zoom: scale } = view.current, dx = (el.clientWidth - wide) / 2, dy = (el.clientHeight - high) / 2;
+      if (!el.clientWidth || (!dx && !dy)) return;
+      wide = el.clientWidth; high = el.clientHeight;
+      show(x + dx, y + dy, scale, false);
+    });
+    sized?.observe(el);
 
     const editor = new Editor({
       element: el,
@@ -133,7 +153,8 @@ export function MindMapPage({ kind, text, name, saveState, actions, onChange, on
       },
     });
     editorRef.current = editor;
-    el.querySelector<HTMLElement>('[data-mindmap-card]')?.focus({ preventScroll: true });
+    // The card with the keyboard is brought into view, so a map that opens somewhere else has it on no card yet.
+    (left ? editor.view.dom : el.querySelector<HTMLElement>('[data-mindmap-card]'))?.focus({ preventScroll: true });
 
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
@@ -191,6 +212,7 @@ export function MindMapPage({ kind, text, name, saveState, actions, onChange, on
       endDrag();
       el.removeEventListener(MIND_MAP_ARRANGED, arranged);
       el.removeEventListener("focusin", reveal);
+      sized?.disconnect();
       el.removeEventListener("wheel", wheel);
       el.removeEventListener("pointerdown", press, true);
       el.removeEventListener("pointerdown", down);
@@ -201,7 +223,7 @@ export function MindMapPage({ kind, text, name, saveState, actions, onChange, on
       editorRef.current = null;
       editor.destroy();
     };
-  }, [fit, kind, show, zoomAt]);
+  }, [fit, kind, path, show, zoomAt]);
 
   // Changed on another computer.
   useEffect(() => {

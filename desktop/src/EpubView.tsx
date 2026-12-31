@@ -2,6 +2,7 @@ import { AppSelect } from "./AppSelect";
 import { useEffect, useRef, useState } from "react";
 import ePub, { type Book, type Rendition, type Location, type NavItem } from "epubjs";
 import { BookOpen, ChevronLeft, ChevronRight, ExternalLink, Minus, Plus, Settings2 } from "lucide-react";
+import { remembersPlaces } from "../../shared/ts/lastPlace";
 import { boundedEpubResponse, resolveEpubSection, validateEpubArchive } from "./utils/epubSafety";
 
 const positionKey = (path: string) => `comet:epub-position:v1:${encodeURIComponent(path)}`;
@@ -98,7 +99,7 @@ export function EpubView({ url, path, sample, onOpenExternal }: { url: string; p
         if (displayed && Number.isFinite(displayed.page) && Number.isFinite(displayed.total)) setPage({ current: displayed.page, total: displayed.total, atStart: !!location.atStart, atEnd: !!location.atEnd });
         if (typeof location.start?.cfi === "string" && location.start.cfi.length < 2000) { try { localStorage.setItem(positionKey(path), location.start.cfi); } catch { /* Position is optional. */ } }
       });
-      let saved = ""; try { saved = localStorage.getItem(positionKey(path)) ?? ""; } catch {}
+      let saved = ""; try { if (remembersPlaces()) saved = localStorage.getItem(positionKey(path)) ?? ""; } catch {}
       try { await reader.display(saved && /^epubcfi\(/.test(saved) ? saved : undefined); } catch { await reader.display(); }
       if (active) setReady(true);
     })().catch((reason: unknown) => { if (active && !controller.signal.aborted) setError(reason instanceof Error ? reason.message : "This EPUB could not be opened."); });

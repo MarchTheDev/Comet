@@ -11,25 +11,27 @@ import { routeConnection } from "./utils/connectionRoute";
 import { beginListReorder, movedInList } from "./utils/arrange";
 import type { SaveState } from "./utils/saveQueue";
 import { isStandaloneTextInput, UndoHistory, undoRedoKey } from "./utils/undoHistory";
+import { holdPlace, keepPlace, readPlace } from "../../shared/ts/lastPlace";
 import { trackConnectorDots } from "./utils/connectorDot";
 
-interface Props { board: TodoDocument; name: string; onRename?: () => void; saveState: SaveState; arrowheads?: boolean; onChange: (board: TodoDocument) => boolean; onRetry: () => void }
+interface Props { path?: string; board: TodoDocument; name: string; onRename?: () => void; saveState: SaveState; arrowheads?: boolean; onChange: (board: TodoDocument) => boolean; onRetry: () => void }
 type LinkDraft = { from: string; end: Point };
 const CARD_WIDTH = 270;
 const connectionKey = (from: string, to: string) => JSON.stringify([from, to]);
 const clamp = (value: number) => Math.max(0, Math.min(TODO_MAX_COORD, Math.round(value)));
 const scaleOf = (element: HTMLElement) => element.offsetWidth ? element.getBoundingClientRect().width / element.offsetWidth || 1 : 1;
 
-export function TodoBoard({ board, name, onRename, saveState, arrowheads = false, onChange, onRetry }: Props) {
+export function TodoBoard({ path = "", board, name, onRename, saveState, arrowheads = false, onChange, onRetry }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const latest = useRef(board);
   latest.current = board;
   const historyRef = useRef(new UndoHistory<TodoDocument>(100, 500));
   const pan = useRef<{ pointer: number; x: number; y: number; left: number; top: number } | null>(null);
-  const zoomRef = useRef(1);
+  const [first] = useState(() => Math.max(.35, Math.min(2, readPlace(`${path}\nzoom`)?.zoom || 1)));
+  const zoomRef = useRef(first);
   const activeDrag = useRef<(() => void) | null>(null);
   const zoomAnchor = useRef<{ x: number; y: number; worldX: number; worldY: number } | null>(null);
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(first);
   const [clearOpen, setClearOpen] = useState(false);
   const [panning, setPanning] = useState(false);
   const [moving, setMoving] = useState(false);
@@ -72,6 +74,8 @@ export function TodoBoard({ board, name, onRename, saveState, arrowheads = false
     const element = stage.current, anchor = zoomAnchor.current; if (!element || !anchor) return;
     element.scrollLeft = anchor.worldX * zoom - anchor.x; element.scrollTop = anchor.worldY * zoom - anchor.y; zoomAnchor.current = null;
   }, [zoom]);
+  useLayoutEffect(() => { if (path && stage.current) return holdPlace(stage.current, path); }, [path]);
+  useEffect(() => { if (path) keepPlace(`${path}\nzoom`, { zoom }); }, [path, zoom]);
   const changeZoom = (value: number, cursor?: Point) => {
     const element = stage.current; if (!element) return;
     const next = Math.max(.35, Math.min(2, Math.round(value * 100) / 100));

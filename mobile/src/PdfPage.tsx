@@ -4,6 +4,7 @@
  * pages near the one that is read are kept drawn.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { holdPlace } from "../../shared/ts/lastPlace";
 import { pageNumbers } from "../../shared/ts/noteMedia";
 import { GlobalWorkerOptions, getDocument, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist/legacy/build/pdf.mjs";
 import PdfWorker from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker&inline";
@@ -46,7 +47,7 @@ function Page({ pdf, number, zoom, shape }: { pdf: PDFDocumentProxy; number: num
   return <div ref={box} className="pdf-page" style={{ aspectRatio: `1 / ${ratio}` }}><canvas ref={canvas} role="img" aria-label={`Page ${number}`} />{failed ? <p>This page can't be shown.</p> : null}</div>;
 }
 
-export function PdfPage({ bytes, only = "", wanted, onPlace, onProblem }: { bytes: Uint8Array; /** The pages to show, as written in a note ("2-5,8"); all of them when empty. */ only?: string; /** The page that was last asked for. */ wanted: { page: number } | null; onPlace: (page: number, of: number) => void; onProblem: (text: string) => void }) {
+export function PdfPage({ bytes, place = "", only = "", wanted, onPlace, onProblem }: { bytes: Uint8Array; /** Under what its last place is remembered; the pages in a note have none. */ place?: string; /** The pages to show, as written in a note ("2-5,8"); all of them when empty. */ only?: string; /** The page that was last asked for. */ wanted: { page: number } | null; onPlace: (page: number, of: number) => void; onProblem: (text: string) => void }) {
   const [opened, setOpened] = useState<{ pdf: PDFDocumentProxy; shape: number } | null>(null);
   const [zoom, setZoom] = useState(1);
   const view = useRef<HTMLDivElement>(null), sheet = useRef<HTMLDivElement>(null), now = useRef(1);
@@ -66,6 +67,7 @@ export function PdfPage({ bytes, only = "", wanted, onPlace, onProblem }: { byte
   }, [bytes]);
 
   useEffect(() => { if (opened && wanted) sheet.current?.children[wanted.page - 1]?.scrollIntoView({ block: "start" }); }, [opened, wanted]);
+  useLayoutEffect(() => { if (opened && place && view.current) return holdPlace(view.current, place); }, [opened, place]);
   const seen = useRef(1);
   const onScroll = () => {
     const pages = sheet.current?.children, box = view.current?.getBoundingClientRect();

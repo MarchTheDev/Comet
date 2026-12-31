@@ -65,6 +65,7 @@ import { useFullScreen } from "./utils/useFullScreen";
 import { inlineLinkAt, insertInlineLink, removeInlineLink } from "./utils/inlineLinks";
 import { droppedBrowserLink } from "./utils/links";
 import { noteTypingEvent } from "./utils/typingLog";
+import { keepPlace, readPlace, remembersPlaces } from "../../shared/ts/lastPlace";
 import { cleanNoteMarkdown } from "../../shared/ts/markdown";
 import { FLOWCHART_START, parseFlowchart } from "../../shared/ts/flowchart";
 import { MIND_MAP_ARRANGED } from "../../shared/ts/mapBlock";
@@ -917,8 +918,10 @@ function readLayers(path: string): string[] {
 
 const viewKey = (path: string) => `comet:edgeless-view:v1:${encodeURIComponent(path)}`;
 function readView(path: string): { x: number; y: number; zoom: number } | null {
+  if (!remembersPlaces()) return null;
   try {
-    const value = JSON.parse(localStorage.getItem(viewKey(path)) || "null");
+    // A board last seen in an earlier Comet has its view under a key of its own.
+    const value = readPlace(path) ?? JSON.parse(localStorage.getItem(viewKey(path)) || "null");
     return value && [value.x, value.y, value.zoom].every(Number.isFinite) ? { ...value, zoom: clampZoom(value.zoom) } : null;
   } catch {
     return null;
@@ -1332,7 +1335,7 @@ export function Whiteboard({
     saveView.current = window.setTimeout(() => {
       const now = currentView();
       // As the file has it: how far everything was moved over in this sitting is already in the places.
-      try { localStorage.setItem(viewKey(path), JSON.stringify({ ...now, zoom: frameRef.current.zoom })); } catch { /* it opens on the cards instead */ }
+      keepPlace(path, { ...now, zoom: frameRef.current.zoom });
     }, 250);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, showView]);

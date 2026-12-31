@@ -9,7 +9,7 @@ import { parseTodo, serializeTodo, todoId, type TodoDocument, type TodoTask } fr
 import { todoGroups, todoTally, withNewTask, withSubtask, withTask, withoutTask } from "./boards";
 import { Icon } from "./icons";
 import { TEXT_COLOURS } from "./WritingBar";
-import { ConfirmSheet, Empty, Sheet, TextField } from "./ui";
+import { ConfirmSheet, Empty, Held, Sheet, TextField } from "./ui";
 
 export interface BoardProps { text: string; revision: number; onChange(text: string, soon?: boolean): void; state: string; failed: boolean }
 
@@ -17,7 +17,7 @@ function Tick({ done, label, onChange }: { done: boolean; label: string; onChang
   return <button type="button" role="checkbox" aria-checked={done} aria-label={label} className={done ? "tick is-done" : "tick"} onClick={(event) => { event.stopPropagation(); onChange(!done); }}>{done ? Icon.check() : null}</button>;
 }
 
-export function TodoPage({ text, revision, onChange, state, failed }: BoardProps) {
+export function TodoPage({ place, text, revision, onChange, state, failed }: BoardProps & { place: string }) {
   // The board is read when the file was (first, or after a sync); between those, this page is what changes it.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const read = useMemo(() => parseTodo(text), [revision]);
@@ -37,7 +37,7 @@ export function TodoPage({ text, revision, onChange, state, failed }: BoardProps
 
   return (
     <>
-      <div className="scroll todo">
+      <Held className="scroll todo" place={place}>
         <form className="todo-add" onSubmit={add}>
           <input className="field-box" value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={500} aria-label="New to-do" enterKeyHint="done" />
           <button type="submit" className="button is-main" disabled={!draft.trim()}>Add</button>
@@ -83,7 +83,7 @@ export function TodoPage({ text, revision, onChange, state, failed }: BoardProps
           <button type="button" className="text-button" onClick={() => setSheet({ kind: "category", id: null })}>New category</button>
           {doneCount ? <button type="button" className="text-button" onClick={() => setSheet({ kind: "clear" })}>Remove the done ones</button> : null}
         </div>
-      </div>
+      </Held>
       <p className={failed ? "save-state is-failed" : "save-state"} role="status">{state}</p>
       {task ? <TaskSheet board={board} task={task} put={put} onClose={() => setOpen(null)} /> : null}
       {sheet?.kind === "category" ? <CategorySheet board={board} id={sheet.id} put={put} onClose={() => setSheet(null)} /> : null}

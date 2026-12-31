@@ -1,3 +1,4 @@
+import { holdPlace, keepPlace, readPlace } from "../../shared/ts/lastPlace";
 import { AppSelect } from "./AppSelect";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, Minus, Plus } from "lucide-react";
@@ -62,14 +63,15 @@ export function PdfPage({ document: pdf, page, zoom }: { document: PDFDocumentPr
 }
 
 /** PDF.js is bundled with its worker and resources; documents stay local. */
-export function PdfView({ url, sample, onOpenExternal }: { url: string; sample: boolean; onOpenExternal: () => void }) {
+export function PdfView({ url, path = "", sample, onOpenExternal }: { url: string; /** Whose place is remembered; without it a PDF opens on its first page. */ path?: string; sample: boolean; onOpenExternal: () => void }) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
+  const [left] = useState(() => readPlace(`${path}\npage`));
   const [page, setPage] = useState(1);
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(() => Math.max(.1, Math.min(4, left?.zoom || 1)));
   const [zoomDraft, setZoomDraft] = useState("100");
   const editingZoom = useRef(false), cancelZoom = useRef(false);
   useEffect(() => { if (!editingZoom.current) setZoomDraft(String(Math.round(zoom * 100))); }, [zoom]);
-  const [layout, setLayout] = useState<"single" | "spread">("single");
+  const [layout, setLayout] = useState<"single" | "spread">(left?.spread ? "spread" : "single");
   const [error, setError] = useState("");
   const [panning, setPanning] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
@@ -81,9 +83,11 @@ export function PdfView({ url, sample, onOpenExternal }: { url: string; sample: 
     let active = true;
     setPdf(null); setPage(1); setError("");
     const { document: opened, close } = loadPdf(url);
-    void opened.then((result) => { if (active) setPdf(result); }).catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : "Couldn't read this PDF."); });
+    void opened.then((result) => { if (!active) return; setPdf(result); setPage(Math.max(1, Math.min(result.numPages, Math.round(left?.page || 1)))); }).catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : "Couldn't read this PDF."); });
     return () => { active = false; close(); };
   }, [url]);
+  useEffect(() => { if (pdf && path) keepPlace(`${path}\npage`, { page, zoom, spread: layout === "spread" ? 1 : 0 }); }, [pdf, path, page, zoom, layout]);
+  useLayoutEffect(() => { if (pdf && path && stage.current) return holdPlace(stage.current, `${path}\npages`); }, [pdf, path]);
   const changeZoom = (value: number, cursor?: Point) => {
     const next = Math.max(.1, Math.min(4, Math.round(value * 100) / 100));
     if (next === zoomRef.current) return;

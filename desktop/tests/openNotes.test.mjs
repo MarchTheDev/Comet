@@ -4,6 +4,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { endFind, findState, FindInNote, replaceAllMatches, replaceMatch, setFind, stepFind } from '../src/utils/findInNote.ts';
 import { findBacklinks } from '../src/utils/backlinks.ts';
 import { readOpenTabs, saveOpenTabs } from '../src/utils/session.ts';
+import { keepPlace, movePlaces, readPlace, rememberPlaces, savePlaces } from '../../shared/ts/lastPlace.ts';
 import { sampleVault, SAMPLE_ROOT } from '../src/utils/sampleVault.ts';
 
 let failures = 0;
@@ -58,5 +59,21 @@ console.log('\nthe open tabs, remembered');
   check('a place outside the workspace is not opened', readOpenTabs() === null);
   saveOpenTabs(null);
   check('and nothing is kept when reopening is off', readOpenTabs() === null);
+}
+
+console.log('\nwhere a document was left');
+{
+  const kept = () => Object.keys(JSON.parse(localStorage.getItem('comet:places:v1') ?? '{}'));
+  keepPlace('/work/a.md', { top: 900, block: 12, part: 0.5 }); keepPlace('/work/a.pdf\npage', { page: 7 }); savePlaces();
+  check('a place is kept on this device', readPlace('/work/a.md')?.block === 12 && kept().length === 2);
+  movePlaces((path) => path.replace('/work/', '/home/'));
+  check('a renamed file keeps its places', readPlace('/home/a.md')?.top === 900 && readPlace('/home/a.pdf\npage')?.page === 7 && !readPlace('/work/a.md'));
+  rememberPlaces(false); keepPlace('/work/b.md', { top: 5 });
+  check('turned off, nothing is kept and everything opens at its start', readPlace('/home/a.md') === undefined);
+  rememberPlaces(true);
+  check('and what was looked at meanwhile is not known', readPlace('/work/b.md') === undefined);
+  for (let index = 0; index < 600; index += 1) keepPlace(`/work/${index}.md`, { top: index + 1 });
+  savePlaces();
+  check('the oldest places are let go', kept().length === 500 && !readPlace('/home/a.md') && readPlace('/work/599.md')?.top === 600);
 }
 globalThis.__cometFailures = (globalThis.__cometFailures ?? 0) + failures;

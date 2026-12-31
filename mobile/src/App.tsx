@@ -9,6 +9,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { onCalloutStudio } from "../../shared/ts/callouts";
 import type { DuplicateAnswer } from "../../shared/ts/duplicates";
+import { movePlaces, remembersPlaces } from "../../shared/ts/lastPlace";
 import type { SyncStatus } from "../../shared/ts/lanSync";
 import { CalloutPage, CalloutsPage } from "./CalloutsPage";
 import { CalendarPage } from "./CalendarPage";
@@ -339,6 +340,8 @@ export function App({ device }: { device: Device }) {
     filesChanged: () => setFilesVersion((version) => version + 1),
     marksChanged: (name) => { data.touched(name); setMarksVersion((version) => version + 1); },
     renamed: (name, from, to) => {
+      const old = `${name}/${from}`;
+      movePlaces((path) => (path === old || path.startsWith(`${old}/`) ? `${name}/${to}${path.slice(old.length)}` : path));
       changeMarks(name, (records) => marksAfterRename(records, from, to));
       goTo(afterRename(navRef.current, name, from, to));
       setFilesVersion((version) => version + 1); setMarksVersion((version) => version + 1);
@@ -389,6 +392,8 @@ export function App({ device }: { device: Device }) {
     const top = Math.max(0, Math.min(element.scrollTop, element.scrollHeight - element.clientHeight)), by = top - last.current;
     if (Math.abs(by) < 6) return;
     last.current = top;
+    // It is only being brought to where it was left.
+    if (element.dataset.held !== undefined) return;
     depths.current.set(place.id, top);
     // Once the name of a note is out of sight, the top of the page says it.
     // The bar at the bottom steps aside while reading on, and is back at the first move up.
@@ -397,7 +402,8 @@ export function App({ device }: { device: Device }) {
   useEffect(() => {
     last.current = 0;
     const wanted = depths.current.get(place.id);
-    if (!wanted) return;
+    // A file finds its last place itself.
+    if (!wanted || (place.route.kind === "file" && remembersPlaces())) return;
     // The page is as long as it was only once its file has been read.
     let tries = 40, timer = 0;
     const back = () => {

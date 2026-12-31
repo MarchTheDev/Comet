@@ -1,6 +1,7 @@
 /** The few building blocks every page of the app is made of. */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { holdPlace } from "../../shared/ts/lastPlace";
 import { useApp } from "./App";
 import { FolderPicker } from "./marks";
 import { restingPlace } from "./drawers";
@@ -242,6 +243,12 @@ export function ConfirmSheet({ title, text, action, danger, run, onClose }: { ti
   );
 }
 
+/** What scrolls on the page of a file: it opens where it was left, and `place` is what that is remembered under. */
+export function Held({ className, place, children }: { className: string; place: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => holdPlace(box.current!, place), [place]);
+  return <div ref={box} className={className}>{children}</div>;
+}
 export function Empty({ title, text, children }: { title: string; text?: string; children?: ReactNode }) {
   return <div className="empty"><h2>{title}</h2>{text ? <p>{text}</p> : null}{children}</div>;
 }

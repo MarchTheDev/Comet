@@ -64,6 +64,7 @@ export function SettingsPage() {
             </div>
             <p className="size-sample" style={{ fontSize: settings.noteSize }}>A note reads like this.</p>
           </div>
+          <div className="setting"><div><strong>Open where you left off</strong><small>Notes, boards, PDFs and other files open at the place you last looked at.</small></div><Switch label="Open where you left off" on={settings.rememberPlace} onChange={(rememberPlace) => set({ rememberPlace })} /></div>
         </div>
 
         <ul className="rows settings-rows"><li className="row"><button type="button" className="row-main" onClick={() => app.open({ kind: "callouts" })}><span className="row-icon">{More.callout()}</span><span className="row-text"><span className="row-title">Callouts</span><span className="row-meta">Their types, colours and icons</span></span><span className="row-chevron">{Icon.chevron()}</span></button></li></ul>

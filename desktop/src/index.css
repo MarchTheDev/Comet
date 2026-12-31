@@ -4658,7 +4658,8 @@ button.whiteboard-file-head { touch-action: none; }
   -webkit-user-select: none;
 }
 .comet-mindmap.ProseMirror-selectednode { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); outline: 0; }
-.comet-mindmap-head { display: flex; align-items: center; gap: 4px; padding: 6px 8px; color: var(--text-muted); }
+.comet-mindmap-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 8px; color: var(--text-muted); }
+.comet-mindmap-head > * { flex: 0 0 auto; }
 .comet-mindmap-press { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 26px; height: 26px; padding: 0 5px; color: var(--text-secondary); border: 0; border-radius: var(--radius); background: none; font: inherit; font-size: calc(12px * var(--interface-text-scale, 1)); font-weight: 600; line-height: 1; cursor: pointer; }
 .comet-mindmap-press svg { width: 16px; height: 16px; }
 .comet-mindmap-press:hover { color: var(--text); background: color-mix(in srgb, var(--accent) 14%, transparent); }

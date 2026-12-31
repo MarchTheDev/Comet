@@ -111,3 +111,12 @@
 .whiteboard-item:not(.is-editing) .comet-flow-hits path { pointer-events: none; }
 /* The step itself shows that it is being written. */
 .comet-mindmap.is-flow .comet-mindmap-field, .comet-flow-word .comet-mindmap-field { outline: 0; }
+
+/* a flowchart or mind map file that is only looked at (drawingView.ts): fitted into its place, and a press belongs to what it lies in */
+.drawing-view { display: grid; place-items: center; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; pointer-events: none; }
+.drawing-view > * { min-width: 0; outline: 0; }
+.drawing-view .comet-mindmap { margin: 0; border: 0; background: none; }
+.drawing-view .comet-mindmap-map { padding: 0; overflow: visible; }
+.drawing-view .comet-flow-word { background: var(--drawing-ground, var(--panel)); }
+.drawing-view :is(.comet-mindmap-head, .comet-mindmap-grow, .comet-mindmap-zoom) { display: none; }
+.drawing-measure { position: absolute; left: 0; top: 0; width: 10px; height: 10px; overflow: hidden; visibility: hidden; pointer-events: none; }

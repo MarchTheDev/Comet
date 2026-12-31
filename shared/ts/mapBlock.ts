@@ -318,7 +318,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
   protected arrange(glide?: { from: DOMRect; leaving: Map<string, HTMLElement> }): void {
     this.stopGlide?.();
     // On the edgeless a map lies on the surface itself: as large as its branches, with nothing to be cut off at its sides.
-    const free = Boolean(this.dom.closest(".is-mindmap"));
+    const free = Boolean(this.dom.closest(".is-mindmap, .drawing-view"));
     this.layout = this.lay(free || !this.map.clientWidth ? Infinity : this.map.clientWidth / SMALLEST - PAD_X * 2);
     const padX = (this.padX = free ? 12 : PAD_X);
     const padY = (this.padY = free ? 12 : PAD_Y);

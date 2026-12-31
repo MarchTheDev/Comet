@@ -2615,7 +2615,7 @@ function App() {
   const dragStart = (event: DragEvent, entry: Entry) => {
     dragSourceRef.current = entry.path;
     event.dataTransfer.setData("application/x-comet-entry", JSON.stringify({ vault: vaultRef.current, path: entry.path, paths: dragPaths(entry.path) }));
-    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.effectAllowed = "linkMove"; // moved in the sidebar, linked from an edgeless
     // No see-through copy under the pointer: the row itself shows where it will land.
     hideDragGhost(event.dataTransfer);
   };

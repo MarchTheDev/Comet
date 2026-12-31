@@ -160,7 +160,7 @@ async function draw(page: Page, kind: DocumentKind, alive: () => boolean, before
   } else {
     // As wide as the note lets it be and as high as that makes it; a very tall one is scrolled.
     const place = page.add(page.place, "div", "comet-document-drawing");
-    page.gone.push(showDrawing(place, kind, text, ({ width, height }) => { place.style.height = `${Math.ceil(height * Math.min(1, place.clientWidth / width))}px`; }));
+    page.gone.push(showDrawing(place, kind, text, { sized: ({ width, height }) => { place.style.height = `${Math.ceil(height * Math.min(1, place.clientWidth / width))}px`; } }));
   }
   return { text, words };
 }

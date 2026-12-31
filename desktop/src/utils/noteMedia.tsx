@@ -5,7 +5,7 @@ import { Fragment, Slice, type Node as ProseMirrorNode } from "@tiptap/pm/model"
 import { Plugin, TextSelection, type EditorState } from "@tiptap/pm/state";
 import { dropPoint } from "@tiptap/pm/transform";
 import { createRoot } from "react-dom/client";
-import { mediaKind, noteFilePlace, readMedia, writeMedia, type NoteMedia, type NoteMediaKind } from "../../../shared/ts/noteMedia";
+import { documentKind, mediaKind, noteFilePlace, readMedia, shownKind, writeMedia, type DocumentKind, type NoteMedia, type NoteMediaKind } from "../../../shared/ts/noteMedia";
 import { isolateLines } from "../../../shared/ts/noteLines";
 import type { MediaMenuItem } from "../../../shared/ts/triggerMenus";
 import { NoteMediaBlock } from "../NoteMediaBlock";
@@ -91,7 +91,7 @@ class NoteMediaView {
   private message: HTMLElement | null = null;
   private blobUrl = "";
   private media: NoteMedia;
-  private kind: NoteMediaKind;
+  private kind: NoteMediaKind | DocumentKind;
   private node: ProseMirrorNode;
 
   constructor(private props: NodeViewRendererProps, private where: () => Where, private files?: () => NoteFiles | undefined) {
@@ -118,7 +118,7 @@ class NoteMediaView {
   }
 
   private read = (node: ProseMirrorNode) => readMedia(String(node.attrs.src || ""), String(node.attrs.alt || ""));
-  private kindOf = (media: NoteMedia): NoteMediaKind => media.file.startsWith("data:") ? "image" : mediaKind(media.file) ?? "image";
+  private kindOf = (media: NoteMedia) => media.file.startsWith("data:") ? "image" : shownKind(media.file) ?? "image";
   private path = () => /^[a-z][a-z0-9+.-]+:/i.test(this.media.file) ? null : noteAsset(this.where(), String(this.node.attrs.src || ""));
 
   private show() {
@@ -137,8 +137,8 @@ class NoteMediaView {
       return;
     }
     const files = this.files?.();
-    this.root!.render(<NoteMediaBlock kind={this.kind as Exclude<NoteMediaKind, "image">} media={media} url={url} path={path ?? ""} vault={this.where().vault} name={path ? fileName(path) : media.label}
-      editable={this.props.editor.isEditable} onChange={(change) => this.change(change)} onOpen={files && path ? () => files.open(path) : undefined} />);
+    this.root!.render(<NoteMediaBlock kind={this.kind as Exclude<NoteMediaKind | DocumentKind, "image">} media={media} url={url} path={path ?? ""} vault={this.where().vault} name={path ? (documentKind(path) ? labelOf(path) : fileName(path)) : media.label}
+      editable={this.props.editor.isEditable} onChange={(change) => this.change(change)} onOpen={files && path ? (to = path) => files.open(to) : undefined} />);
   }
 
   private clearMessage() {

@@ -6,6 +6,7 @@ import { followSystem } from "./settings";
 import "../../shared/callouts.css";
 import "../../shared/codeBlocks.css";
 import "../../shared/flowchart.css";
+import "../../shared/documents.css";
 import "./styles.css";
 
 followSystem();

@@ -52,7 +52,8 @@ hidden `.comet/files` folder, so they sync but stay out of the file list.
 
 **Blocks and links:** Notes carry tables, to-do lists, equations and mind
 maps, and two menus that appear as you type: `/` for blocks (headings, lists, quotes, tables,
-mind maps, code, dividers) and `@` for linking other notes, tags and dates. A
+mind maps, code, dividers) and `@` for linking other files, tags and dates, or for showing a file in the
+note itself (a flowchart, an edgeless, a mind map, a picture, a PDF, another note). A
 note can begin from a template, and has its own edgeless surface, one press
 away in its top bar (Page and Edgeless): the note itself sits in the middle, still written in place, and
 what you put around it — notes, mind maps, shapes, lines, pictures, files —

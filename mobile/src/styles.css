@@ -503,6 +503,19 @@ small { font-size: 13px; color: var(--text-secondary); }
 .note-file i { flex: 0 0 auto; padding: 5px 7px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-ink); font-size: 12px; font-style: normal; font-weight: 600; }
 .note-file span { min-width: 0; overflow-wrap: anywhere; }
 .note-file small { display: block; font-size: 13px; color: var(--text-secondary); }
+/* A document of the workspace: its name and the arrow on one line, what it holds under them. */
+.note-media.is-document { overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+.note-document-bar { display: flex; align-items: center; background: var(--panel-soft); }
+.note-document-bar .note-file { flex: 1 1 auto; min-width: 0; border: 0; border-radius: 0; background: none; font-size: 15px; }
+.note-document-bar i { display: grid; padding: 6px; }
+.note-document-bar i svg { width: 18px; height: 18px; }
+.note-document-fold { flex: 0 0 auto; display: grid; place-items: center; width: 48px; height: 56px; color: var(--text-secondary); }
+.note-document-fold svg { width: 20px; height: 20px; transition: transform .16s ease-out; }
+.is-folded .note-document-fold svg { transform: rotate(180deg); }
+.note-media.is-document > .comet-document { border-top: 1px solid var(--border); }
+.comet-document .note-reading { min-height: 0; padding: 0; font-size: 15px; line-height: 1.5; }
+.comet-document-card .note-reading { font-size: 14px; line-height: 1.45; }
+@media (prefers-reduced-motion: reduce) { .note-document-fold svg { transition: none; } }
 .picture-scroll { display: grid; place-items: center; padding: 12px 12px calc(12px + var(--foot)); }
 .picture { max-width: 100%; height: auto; border-radius: 12px; }
 

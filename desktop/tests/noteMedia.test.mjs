@@ -1,6 +1,6 @@
 // Pictures, PDFs and media in a note, and the paths that lead to files.
 import { JSDOM } from 'jsdom';
-import { mediaKind, newNoteFileFolder, noteFilePlace, pageNumbers, readMedia, writeMedia, writePages } from '../../shared/ts/noteMedia.ts';
+import { mediaKind, newNoteFileFolder, noteFilePlace, documentKind, shownKind, pageNumbers, readMedia, writeMedia, writePages } from '../../shared/ts/noteMedia.ts';
 import { linkForPath, noteAsset } from '../src/utils/noteMedia.tsx';
 import { findKnownPaths, findSystemPaths } from '../src/utils/systemPaths.ts';
 import { workspaceMentionItems } from '../src/utils/triggerItems.ts';
@@ -14,6 +14,7 @@ const read = readMedia('../a%20b.pdf#page=2-5,8&min', 'Plan|420');
 check('the pages, the width and a folded player are read from the Markdown and written back the same', same(read, { file: '../a%20b.pdf', pages: '2-5,8', folded: true, label: 'Plan', width: 420 }) && same(writeMedia(read), { src: '../a%20b.pdf#page=2-5,8&min', alt: 'Plan|420' }));
 check('an ordinary picture is left as it was written', same(writeMedia(readMedia('x.png', 'a | b')), { src: 'x.png', alt: 'a | b' }) && readMedia('data:image/png;base64,AA#x', '').file.endsWith('#x'));
 check('the ending of the name says what is shown', ['a.PNG', 'b.pdf#page=2', 'c.mp4', 'd.mp3', 'e.md'].map(mediaKind).join() === 'image,pdf,video,audio,');
+check('documents of the workspace can be shown too, and an old .xls or a program can not', ['a%20b.flowchart#min', 'b.mindmap', 'c.edgeless', 'd.comet-todo', 'e.xlsx', 'f.md', 'g.xls', 'h.exe'].map(documentKind).join() === 'flowchart,mindmap,board,todo,sheet,note,,' && shownKind('a.png') === 'image');
 check('pages are kept inside the document, once each and in order', same(pageNumbers('8, 2-4,3,99', 9), [2, 3, 4, 8]) && same(pageNumbers('5-3', 4), [3, 4]) && pageNumbers('nonsense', 3).length === 3 && pageNumbers('1-999999999', 3).length === 3 && writePages([2, 3, 4, 8]) === '2-4,8');
 
 console.log('\npaths to files');
@@ -62,6 +63,42 @@ console.log('\npictures read from Markdown');
   editor.commands.undo();
   check('one replaced by words comes back with undo', gone && editor.getMarkdown() === samples[0]);
   for (const one of editors) one.destroy();
+  const { CometTriggerMenus } = await import('../../shared/ts/triggerMenus.ts');
+  const mentions = [{ id: '1', label: 'Rome', href: 'Rome.md' }, { id: '2', label: 'Plan [v1]', href: 'Work/Plan%20(v1).flowchart' }, { id: '3', label: 'Old', href: 'Old.exe' }];
+  const typing = (content) => {
+    const element = document.body.appendChild(document.createElement('div'));
+    const editor = new Editor({ element, content, contentType: 'markdown', extensions: [StarterKit.configure({ paragraph: false, heading: false, codeBlock: false, bulletList: false, orderedList: false }), ...noteBlockExtensions, noteMedia(() => ({ vault, note: `${vault}/Home.md` })), CometTriggerMenus.configure({ getMentions: () => mentions }), Markdown] });
+    const type = (text) => { for (const sign of text) editor.view.dispatch(editor.state.tr.insertText(sign)); };
+    const key = (name) => editor.view.someProp('handleKeyDown', (handle) => handle(editor.view, new window.KeyboardEvent('keydown', { key: name })));
+    const rows = () => [...document.querySelectorAll('.comet-trigger-label')].map((row) => row.textContent).join();
+    return { editor, type, key, rows };
+  };
+  {
+    const { editor, type, key, rows } = typing('');
+    type('@');
+    const all = rows();
+    key('Tab');
+    check('@ can show a file instead of linking to it: only those Comet can draw, notes last', all.endsWith('Rome,Plan [v1],Old') && rows() === 'Plan [v1],Rome');
+    type('zz');
+    const none = rows() === '' && document.querySelector('.comet-trigger-none');
+    editor.view.dispatch(editor.state.tr.delete(editor.state.selection.from - 2, editor.state.selection.from));
+    type('plan'); key('Enter');
+    check('a typing slip does not lose the choice, and the file stands on the empty line', none && valid(editor) && editor.getMarkdown().trim() === '![Plan v1](Work/Plan%20%28v1%29.flowchart)');
+    editor.destroy();
+  }
+  {
+    const { editor, type, key } = typing('- one');
+    editor.commands.setTextSelection(editor.state.doc.content.size - 3);
+    type(' @rome'); key('Tab'); key('Enter');
+    check('under a line with words, and in a list too, the words stay', valid(editor) && /one[^]*!\[Rome\]\(Rome\.md\)/.test(editor.getMarkdown()));
+    editor.destroy();
+  }
+  {
+    const { editor, type, key } = typing('');
+    type('@rome'); key('Enter');
+    check('Enter alone still makes a link', editor.getMarkdown().trim() === '[Rome](Rome.md)');
+    editor.destroy();
+  }
   await new Promise((resolve) => setTimeout(resolve, 20));
   for (const [name, was] of before) if (was) Object.defineProperty(globalThis, name, was); else delete globalThis[name];
 }

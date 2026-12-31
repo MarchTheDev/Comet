@@ -41,6 +41,8 @@
 
 /* Block, heading or in the text: above both lists of types. */
 .comet-callout-forms { display: grid; flex: 0 0 auto; grid-template-columns: repeat(3, 1fr); gap: 2px; margin: 6px 6px 2px; padding: 3px; border-radius: var(--radius, 8px); background: var(--panel-soft); }
+.comet-callout-forms.is-two { grid-template-columns: 1fr 1fr; }
+.comet-trigger-none { margin: 0; padding: 8px; color: var(--text-secondary); font-size: 13px; }
 .comet-trigger-menu .comet-callout-forms { position: sticky; top: 0; z-index: 1; margin: 0 0 4px; }
 .comet-callout-forms ~ .comet-trigger-item { scroll-margin-top: 52px; }
 .comet-callout-menu .comet-callout-forms button, .comet-callout-forms button { display: block; min-height: 28px; padding: 0 4px; border: 0; border-radius: var(--radius-s, 6px); background: none; color: var(--text-secondary); font: inherit; font-size: 12px; text-align: center; white-space: nowrap; cursor: pointer; }

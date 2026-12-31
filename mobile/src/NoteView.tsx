@@ -17,8 +17,8 @@ import { calloutAttributes } from "../../shared/ts/calloutBlocks";
 import { calloutName, styleCallouts } from "../../shared/ts/callouts";
 import { safeWebUrl } from "../../shared/ts/webAddress";
 import { box, close, closed, type EmbedHost } from "./embeds";
-import { noteFilePlace } from "../../shared/ts/noteMedia";
-import { fileKind, mediaType, nameOf, parentOf } from "./paths";
+import { documentKind, noteFilePlace } from "../../shared/ts/noteMedia";
+import { fileKind, mediaType, parentOf, shownTitle } from "./paths";
 
 /** The desktop editor writes a few things that are not Markdown: spaces that don't break, and some marks as tags. For reading they are taken out; the file is not changed. */
 export function forReading(text: string): string {
@@ -40,8 +40,8 @@ export function pictureInWorkspace(notePath: string, source: string): string | n
   return parts.length ? parts.join("/") : null;
 }
 
-/** A film, music or a PDF, which a note holds as it holds a picture. */
-export const isMedia = (path: string) => ["video", "audio", "pdf"].includes(fileKind(path));
+/** A film, music, a PDF or a document of the workspace, which a note holds as it holds a picture. */
+export const isMedia = (path: string) => ["video", "audio", "pdf"].includes(fileKind(path)) || documentKind(path) !== null;
 /** The desktop app writes how wide something is shown after its words: "Trip|420". */
 export const pictureWords = (alt: string) => { const [, words, width] = /^(.*?)(?:\|(\d+))?$/s.exec(alt)!; return { words, width: width ? Number(width) : null }; };
 
@@ -134,7 +134,7 @@ function inlines(written: Inline[], props: NoteViewProps): ReactNode[] {
     const before = list[index - 1];
     if (item.kind === "link" && before?.kind === "text" && before.text.endsWith("!")) {
       const place = pictureInWorkspace(props.path, item.href);
-      if (place && isMedia(place)) { out.push(<button key={index} type="button" className="note-link" onClick={follow(item.href)}>{nameOf(place)}</button>); return; }
+      if (place && isMedia(place)) { out.push(<button key={index} type="button" className="note-link" onClick={follow(item.href)}>{shownTitle(place)}</button>); return; }
       out.push(place
         ? <Picture key={index} path={place} label={pictureWords(item.text).words} load={props.loadPicture} />
         : <button key={index} type="button" className="note-link" onClick={follow(item.href)}>{item.text || "Picture on the web"}</button>);

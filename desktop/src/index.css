@@ -2,6 +2,7 @@
 @import "../../shared/callouts.css";
 @import "../../shared/codeBlocks.css";
 @import "../../shared/flowchart.css";
+@import "../../shared/documents.css";
 
 :root {
   font-family: "Manrope Variable", Manrope, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;

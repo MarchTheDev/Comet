@@ -7,6 +7,7 @@
  *   ![Trip|420](../Attachments/trip%201.jpg)      420 pixels wide
  *   ![Report](report.pdf#page=2-5,8)              only these pages
  *   ![Song](song.mp3#min)                         the player folded to one line
+ *   ![Plan](Plan.flowchart)                       a document of the workspace, drawn in the note
  *
  * What is shown is decided by the ending of the file's name.
  */
@@ -24,6 +25,20 @@ export function mediaKind(path: string): NoteMediaKind | null {
   const extension = /\.([a-z0-9]+)$/i.exec(path.replace(/[?#].*$/, ""))?.[1].toLowerCase() ?? "";
   return (Object.keys(MEDIA_EXTENSIONS) as NoteMediaKind[]).find((kind) => MEDIA_EXTENSIONS[kind].includes(extension)) ?? null;
 }
+
+/**
+ * The documents of a workspace a note can hold as it holds a picture, written
+ * the same way (`![Plan](Plan.flowchart)`). They are shown for looking only
+ * (documentView.ts); the file stays where it is.
+ */
+export type DocumentKind = "flowchart" | "mindmap" | "board" | "todo" | "sheet" | "note";
+const DOCUMENT_EXTENSIONS: Record<string, DocumentKind> = {
+  flowchart: "flowchart", mindmap: "mindmap", edgeless: "board", canva: "board", "comet-whiteboard": "board", "comet-todo": "todo",
+  xlsx: "sheet", xlsm: "sheet", ods: "sheet", md: "note", markdown: "note",
+};
+export const documentKind = (path: string): DocumentKind | null => DOCUMENT_EXTENSIONS[/\.([a-z0-9-]+)$/i.exec(path.replace(/[?#].*$/, ""))?.[1].toLowerCase() ?? ""] ?? null;
+/** What a file can be shown as in a note at all. */
+export const shownKind = (path: string): NoteMediaKind | DocumentKind | null => mediaKind(path) ?? documentKind(path);
 
 export interface NoteMedia {
   /** The address without what follows the `#`. */

@@ -16,6 +16,8 @@
  *   written-out day. Comet has no accounts and no people directory — it is
  *   a local folder, not a service — so there is no `@person` to offer, and
  *   inventing one would be a lie the file could not keep.
+ *   Two tabs on top say what a chosen file becomes: a link to it, or the file
+ *   itself shown in the note (a flowchart, an edgeless, a picture, a PDF...).
  *
  * Both menus are one ProseMirror plugin with a small floating DOM list. The
  * host app only supplies the `@` items; the `/` items and the dates are the
@@ -34,6 +36,7 @@ import { MIND_MAP_START } from "./mindMap";
 import { convertFenceRangeToCodeBlock } from "./noteExtensions";
 import { joinLists } from "./noteIndent";
 import { isolateLines } from "./noteLines";
+import { shownKind } from "./noteMedia";
 
 export interface MentionItem {
   id: string;
@@ -88,6 +91,8 @@ interface ActiveTrigger {
   indexSource?: "keys" | "hover";
   /** The list is of callout types, and the chosen one gets this form. */
   form?: CalloutForm;
+  /** Of an `@` list: whether the chosen file is shown in the note instead of linked to. Undefined where nothing can be shown. */
+  show?: boolean;
 }
 
 type Opened = { from: number; kind: ActiveTrigger["kind"] | "callout"; form?: CalloutForm };
@@ -179,8 +184,12 @@ export function mentionDates(now = new Date()): MentionItem[] {
   ];
 }
 
-function mentionsFor(query: string, supplied: MentionItem[], most = 8): MenuItem[] {
-  const dates = mentionDates();
+const canShow = (item: MentionItem) => Boolean(item.href && shownKind(item.href));
+
+function mentionsFor(query: string, supplied: MentionItem[], most = 8, show = false): MenuItem[] {
+  // Only what can be shown, and the notes after what is usually wanted in one.
+  if (show) supplied = supplied.filter(canShow).sort((a, b) => Number(shownKind(a.href!) === "note") - Number(shownKind(b.href!) === "note"));
+  const dates = show ? [] : mentionDates();
   // Accents, the two ways a Mac and a phone spell them, and curly apostrophes don't hide a file.
   const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").replace(/[‘’]/g, "'").toLowerCase();
   const needle = plain(query.trim()), words = needle.split(/\s+/);
@@ -194,6 +203,13 @@ function mentionsFor(query: string, supplied: MentionItem[], most = 8): MenuItem
   const when = dates.filter(matches);
   // With nothing typed yet, the dates come first: they are what `@` is usually for.
   return (needle ? [...docs, ...when] : [...when, ...docs]).slice(0, most);
+}
+
+/** The `@` list for what is typed. While it is to show files it stays open without a match, so that the choice is not lost to a typing slip. */
+function mentionList(state: EditorState, query: string, supplied: MentionItem[], most: number | undefined, wanted: boolean): Pick<ActiveTrigger, "items" | "show"> | null {
+  const show = state.schema.nodes.image && supplied.some(canShow) ? wanted : undefined;
+  const items = mentionsFor(query, supplied, most, show);
+  return items.length || show ? { items, show } : null;
 }
 
 /** The callout types, as rows: for `[!`, and in the `/` menu once something is typed. */
@@ -231,7 +247,7 @@ const MENTION = /(?:^|[\s\ufffc([{])(@)([^\n\ufffc@]{0,80})$/u;
 const flattened = (active: ActiveTrigger | null, flat?: boolean): ActiveTrigger | null =>
   (active && flat ? { ...active, items: active.items.flatMap((item) => item.submenu ?? [item]) } : active);
 
-function findTrigger(state: EditorState, getMentions?: () => MentionItem[], getTemplates?: () => MenuItem[], most?: number): ActiveTrigger | null {
+function findTrigger(state: EditorState, getMentions?: () => MentionItem[], getTemplates?: () => MenuItem[], most?: number, show = false): ActiveTrigger | null {
   const { selection } = state;
   if (!selection.empty) return null;
   const $head = selection.$head;
@@ -255,9 +271,8 @@ function findTrigger(state: EditorState, getMentions?: () => MentionItem[], getT
     if (!items.length) return null;
     return { kind: "slash", from, to, query, items, index: 0 };
   }
-  const items = mentionsFor(query, getMentions?.() ?? [], most);
-  if (!items.length) return null;
-  return { kind: "mention", from, to, query, items, index: 0 };
+  const list = mentionList(state, query, getMentions?.() ?? [], most, show);
+  return list && { kind: "mention", from, to, query, ...list, index: 0 };
 }
 
 /**
@@ -268,7 +283,7 @@ function findTrigger(state: EditorState, getMentions?: () => MentionItem[], getT
  * same as one summoned by typing, without leaving a `/` in the note. Moving
  * away, writing a line break, or choosing closes it.
  */
-function openedTrigger(state: EditorState, opened: Opened, getTemplates?: () => MenuItem[], getMentions?: () => MentionItem[], most?: number): ActiveTrigger | null {
+function openedTrigger(state: EditorState, opened: Opened, getTemplates?: () => MenuItem[], getMentions?: () => MentionItem[], most?: number, show = false): ActiveTrigger | null {
   const { selection } = state;
   if (!selection.empty) return null;
   const $head = selection.$head;
@@ -281,9 +296,13 @@ function openedTrigger(state: EditorState, opened: Opened, getTemplates?: () => 
   // A line break ends the invitation: the writer has moved on.
   if (/\n/.test(typed) || typed.length > 60) return null;
   const query = typed.trim();
-  const items = opened.kind === "callout" ? calloutsFor(query) : opened.kind === "mention" ? mentionsFor(query, getMentions?.() ?? [], most) : slashFor(query, Boolean(state.schema.nodes.table), getTemplates?.() ?? []);
+  if (opened.kind === "mention") {
+    const list = mentionList(state, query, getMentions?.() ?? [], most, show);
+    return list && { kind: "mention", from, to: $head.pos, query, ...list, index: 0 };
+  }
+  const items = opened.kind === "callout" ? calloutsFor(query) : slashFor(query, Boolean(state.schema.nodes.table), getTemplates?.() ?? []);
   if (!items.length) return null;
-  return { kind: opened.kind === "mention" ? "mention" : "slash", form: opened.form, from, to: $head.pos, query, items, index: 0 };
+  return { kind: "slash", form: opened.form, from, to: $head.pos, query, items, index: 0 };
 }
 
 /** The templates of the host, as rows of the `/` menu. */
@@ -381,6 +400,16 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
   if (active.kind === "mention") {
     let text = item.text ?? item.label;
     if (!text) return false;
+    if (active.show && item.href) {
+      tr.delete(active.from, active.to);
+      const { parent } = tr.doc.resolve(active.from), start = tr.doc.resolve(active.from).start();
+      // Only spaces left: the line is an empty one, and gives up its place.
+      if (parent.childCount && !parent.textBetween(0, parent.content.size, "", "\ufffc").trim()) { tr.delete(start, start + parent.content.size); active = { ...active, from: start, to: start }; }
+      const alt = text.replace(/[\s[\]\\|]+/g, " ").trim(), src = item.href.replace(/\(/g, "%28").replace(/\)/g, "%29");
+      const placed = putBlock(tr, isolateLines(tr, active.from, active.from).from, schema.nodes.image.create({ src, alt }));
+      tr.scrollIntoView();
+      return done(placed + 2);
+    }
     // A menu opened by a button can stand right after a word: the link doesn't run into it.
     if (/[^\s([{]$/.test(state.doc.textBetween(state.doc.resolve(active.from).start(), active.from, "", " "))) {
       tr.insertText(" ", active.from);
@@ -681,11 +710,20 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
 
 // --- the floating list ------------------------------------------------------------
 
-/** The tile sign for an `@` item: a clock for a date, `#` for a tag, a page for everything else. */
-function mentionGlyph(item: MenuItem): string {
-  if (item.id.startsWith("date:")) return "◷";
-  if (item.label.startsWith("#")) return "#";
-  return "▤";
+/** The picture of an `@` item: a day, or the kind of file it is. A tag has its sign instead. */
+const mentionIcon = (item: MenuItem): string | null => (item.id.startsWith("date:") ? blockIcon("date") : item.href ? blockIcon(iconForItemId(shownKind(item.href) ?? "file")) : null);
+
+/** What a chosen file becomes. */
+function showTabs(page: Document, on: boolean, pick: (show: boolean) => void): HTMLElement {
+  const tabs = page.createElement("div");
+  tabs.className = "comet-callout-forms is-two"; tabs.setAttribute("role", "group"); tabs.setAttribute("aria-label", "What the file becomes"); tabs.title = "Tab goes to the other one";
+  for (const [words, show] of [["Link", false], ["Show in note", true]] as const) {
+    const button = page.createElement("button");
+    button.type = "button"; button.textContent = words; button.setAttribute("aria-pressed", String(show === on));
+    button.addEventListener("click", (event) => { event.stopPropagation(); pick(show); });
+    tabs.append(button);
+  }
+  return tabs;
 }
 
 /** The menu on screen, so a key press can open the side menu of a row. There
@@ -715,7 +753,7 @@ class TriggerPopup {
   }
 
   update(active: ActiveTrigger | null) {
-    if (!active || !active.items.length) {
+    if (!active || (!active.items.length && !active.show)) {
       this.destroy();
       return;
     }
@@ -755,7 +793,7 @@ class TriggerPopup {
       this.keysPoint = { ...this.lastMouse };
       this.mouseTravelled = false;
     }
-    const signature = `${active.kind}:${active.from}:${active.query}:${active.form}:${active.items.map((i) => i.id).join(",")}`;
+    const signature = `${active.kind}:${active.from}:${active.query}:${active.form}:${active.show}:${active.items.map((i) => i.id).join(",")}`;
     this.dom.classList.toggle("is-slash", active.kind === "slash");
     if (signature !== this.signature) {
       this.signature = signature;
@@ -783,6 +821,8 @@ class TriggerPopup {
       dom.append(formTabs(this.ownerDocument(), active.form, (form) => { this.view.dispatch(this.view.state.tr.setMeta(pluginKey, { form })); }));
       dom.lastElementChild!.setAttribute("title", "Tab goes to the next one");
     }
+    if (active.show !== undefined) dom.append(showTabs(this.ownerDocument(), active.show, (show) => { this.view.dispatch(this.view.state.tr.setMeta(pluginKey, { show })); }));
+    if (!active.items.length) dom.append(Object.assign(this.ownerDocument().createElement("p"), { className: "comet-trigger-none", textContent: "No file that can be shown has this name" }));
     active.items.forEach((item, index) => {
       if (active.kind === "slash" && item.group && item.group !== lastGroup) {
         const group = this.ownerDocument().createElement("div");
@@ -808,12 +848,13 @@ class TriggerPopup {
         }
       });
       const icon = this.ownerDocument().createElement("span");
-      icon.className = active.kind === "slash" ? "comet-trigger-icon is-drawn" : "comet-trigger-icon";
+      const drawn = active.kind === "slash" ? itemIcon(item.id) : mentionIcon(item);
+      icon.className = drawn ? "comet-trigger-icon is-drawn" : "comet-trigger-icon";
       // The `/` menu's blocks are drawn (shared/ts/blockIcons.ts): the same
       // pictures as the menu behind a block's line and the Turn into list in
-      // the selection bar. The `@` menu keeps its typed signs.
-      if (active.kind === "slash") icon.innerHTML = itemIcon(item.id);
-      else icon.textContent = item.glyph ?? mentionGlyph(item);
+      // the selection bar.
+      if (drawn) icon.innerHTML = drawn;
+      else icon.textContent = "#";
       button.appendChild(icon);
       const label = this.ownerDocument().createElement("span");
       label.className = "comet-trigger-label";
@@ -1010,15 +1051,15 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
     const flat = this.options.flat;
     // A list that a finger scrolls holds far more than one that is stepped through with the arrow keys.
     const most = flat ? 100 : 8;
-    const find = (state: EditorState) => flattened(findTrigger(state, getMentions, getTemplates, most), flat);
-    const openedAt = (state: EditorState, opened: Opened) => flattened(openedTrigger(state, opened, getTemplates, getMentions, most), flat);
+    const find = (state: EditorState, show?: boolean) => flattened(findTrigger(state, getMentions, getTemplates, most, show), flat);
+    const openedAt = (state: EditorState, opened: Opened, show?: boolean) => flattened(openedTrigger(state, opened, getTemplates, getMentions, most, show), flat);
     return [
       new Plugin<TriggerState>({
         key: pluginKey,
         state: {
           init: (): TriggerState => ({ active: null, dismissedFrom: null, opened: null }),
           apply(tr: Transaction, prev: TriggerState, _oldState: EditorState, newState: EditorState) {
-            const meta = tr.getMeta(pluginKey) as { index?: number; source?: "keys" | "hover"; dismissedFrom?: number | null; openSlash?: number; openMention?: number; openCallout?: number; form?: CalloutForm } | undefined;
+            const meta = tr.getMeta(pluginKey) as { index?: number; source?: "keys" | "hover"; dismissedFrom?: number | null; openSlash?: number; openMention?: number; openCallout?: number; form?: CalloutForm; show?: boolean } | undefined;
             if (meta && typeof meta === "object" && "dismissedFrom" in meta) {
               if (meta.dismissedFrom === null) return { active: find(newState), dismissedFrom: null, opened: null };
               return { active: null, dismissedFrom: meta.dismissedFrom ?? null, opened: null };
@@ -1029,9 +1070,10 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
               return { active: openedAt(newState, opened), dismissedFrom: null, opened };
             }
             // A menu opened by a button stays while the caret stays with it.
-            const kept = prev.opened ? openedAt(newState, prev.opened) : null;
+            const show = meta?.show ?? prev.active?.show;
+            const kept = prev.opened ? openedAt(newState, prev.opened, show) : null;
             const opened = kept ? prev.opened : null;
-            let active = kept ?? find(newState);
+            let active = kept ?? find(newState, show);
             // Only writing opens a menu. Text that arrives from another device, or a caret put beside a sign, doesn't.
             if (active && !kept && active.from !== prev.active?.from && active.from !== prev.dismissedFrom && (!tr.docChanged || tr.getMeta("preventUpdate"))) active = null;
             // The form that was chosen stays while the word is typed.
@@ -1045,7 +1087,7 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
               return { active: { ...active, index: Math.max(0, Math.min(meta.index, active.items.length - 1)), indexSource: meta.source ?? "hover" }, dismissedFrom: null, opened };
             }
             if (active && prev.active && prev.active.from === active.from && prev.active.kind === active.kind) {
-              return { active: { ...active, index: Math.min(prev.active.index, active.items.length - 1) }, dismissedFrom: null, opened };
+              return { active: { ...active, index: Math.max(0, Math.min(prev.active.index, active.items.length - 1)) }, dismissedFrom: null, opened };
             }
             return { active, dismissedFrom: null, opened };
           },
@@ -1053,7 +1095,9 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
         props: {
           handleKeyDown(view, event) {
             const current = triggerState(view.state)?.active;
-            if (!current || !current.items.length) return false;
+            if (!current) return false;
+            // Nothing found to show: the tabs can still be changed, and every other key is the note's.
+            if (!current.items.length && event.key !== "Tab" && event.key !== "Escape") return false;
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
               event.preventDefault();
               const next = event.key === "ArrowDown"
@@ -1066,6 +1110,11 @@ export const CometTriggerMenus = Extension.create<TriggerMenuOptions>({
               event.preventDefault();
               const forms = Object.keys(CALLOUT_FORMS) as CalloutForm[], step = event.shiftKey ? forms.length - 1 : 1;
               view.dispatch(view.state.tr.setMeta(pluginKey, { form: forms[(forms.indexOf(current.form) + step) % forms.length] }));
+              return true;
+            }
+            if (current.show !== undefined && event.key === "Tab") {
+              event.preventDefault();
+              view.dispatch(view.state.tr.setMeta(pluginKey, { show: !current.show }));
               return true;
             }
             if (event.key === "ArrowRight" || event.key === "Enter" || event.key === "Tab") {

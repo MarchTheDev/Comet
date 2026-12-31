@@ -38,3 +38,9 @@
 .note-media-missing { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--text-secondary); font-size: calc(12px * var(--interface-text-scale, 1)); }
 .note-media-missing button { height: 28px; padding: 0 12px; color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--panel); font: inherit; cursor: pointer; }
 .note-media-missing button:hover { background: var(--panel-soft); }
+
+/* The text of a note, or of a card of an edgeless, shown in another note. */
+.comet-document .comet-editor-prose { min-height: 0; padding: 0; font-size: calc(14px * var(--interface-text-scale, 1)); line-height: 1.55; outline: 0; }
+.comet-document-card .comet-editor-prose { font-size: 13px; line-height: 1.45; }
+.comet-document .comet-editor-prose > :first-child { margin-top: 0; }
+.comet-document .comet-editor-prose > :last-child { margin-bottom: 0; }

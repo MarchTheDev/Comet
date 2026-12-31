@@ -6,7 +6,7 @@ import { pageOf, useApp } from "./App";
 import { boardBounds } from "./boards";
 import type { Route } from "./nav";
 import { NoteView, isMedia, pictureInWorkspace } from "./NoteView";
-import { fileKind, nameOf, parentOf, shownTitle } from "./paths";
+import { fileKind, parentOf, shownTitle } from "./paths";
 import { routeIcon, routeTitle } from "./Tabs";
 
 /** So much of a note fills any screen. */
@@ -16,7 +16,7 @@ const shownBefore = new Map<string, string>();
 /** The pictures of a note by their place in the workspace; a film, music or a PDF only by its name. */
 const placed = (text: string, from: string) => text.replace(/!\[([^\]\n]*)\]\(([^)\s]*)\)/g, (_, words: string, address: string) => {
   const place = pictureInWorkspace(from, address);
-  return !place ? words : isMedia(place) ? `**${nameOf(place)}**` : `![${words}](/${place.split("/").map(encodeURIComponent).join("/")})`;
+  return !place ? words : isMedia(place) ? `**${shownTitle(place)}**` : `![${words}](/${place.split("/").map(encodeURIComponent).join("/")})`;
 });
 function Surface({ text }: { text: string }) {
   const board = parseWhiteboard(text), box = board && boardBounds(board);

@@ -1,17 +1,24 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, FileText, Film, Music2, Pause, Play } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { pageNumbers, writePages, type NoteMedia } from "../../shared/ts/noteMedia";
+import { insideDocument, showDocument } from "../../shared/ts/documentView";
+import { pageNumbers, writePages, type DocumentKind, type NoteMedia } from "../../shared/ts/noteMedia";
+import { entryIcon } from "./FileIcon";
 import { AudioPlayer, VideoPlayer } from "./MediaPlayer";
+import { NoteReadOnly } from "./NoteReadOnly";
+import { openExternalWebUrl } from "./utils/linkEmbeds";
+import { fileName, resolveVaultAsset } from "./utils/vault";
+import { onNoteWritten, readNote } from "./utils/vaultBridge";
 
 const PdfPage = lazy(() => import("./PdfView").then((module) => ({ default: module.PdfPage })));
 
 interface Props {
-  kind: "pdf" | "video" | "audio"; media: NoteMedia; url: string; path: string; vault: string; name: string; editable: boolean;
-  onChange: (change: Partial<NoteMedia>) => void; onOpen?: () => void;
+  kind: "pdf" | "video" | "audio" | DocumentKind; media: NoteMedia; url: string; path: string; vault: string; name: string; editable: boolean;
+  onChange: (change: Partial<NoteMedia>) => void; onOpen?: (path?: string) => void;
 }
 
-/** A PDF, a film or a song inside a note: a thin bar with its name, and the reader or player below it until it is folded. */
+/** A PDF, a film, a song or a document of the workspace inside a note: a thin bar with its name, and the reader or player below it until it is folded. */
 export function NoteMediaBlock({ kind, media, url, path, vault, name, editable, onChange, onOpen }: Props) {
   const [folded, setFolded] = useState(media.folded);
   const [playing, setPlaying] = useState(false);
@@ -34,15 +41,15 @@ export function NoteMediaBlock({ kind, media, url, path, vault, name, editable, 
 
   const pages = pdf ? pageNumbers(media.pages, pdf.numPages) : [];
   const at = Math.max(0, pages.findIndex((number) => number >= page)), shown = pages[at] ?? 1;
-  const Icon = kind === "pdf" ? FileText : kind === "video" ? Film : Music2;
+  const Icon = kind === "pdf" ? FileText : kind === "video" ? Film : kind === "audio" ? Music2 : entryIcon({ path, name, kind: "file" });
   const fold = () => { setFolded(!folded); onChange({ folded: !folded }); };
   // The player keeps going while it is folded, so its button is the player's own media element.
   const toggle = () => { const player = body.current?.querySelector<HTMLMediaElement>("audio, video"); if (player) void (player.paused ? player.play().catch(() => undefined) : player.pause()); };
 
   return <>
     <div className="note-media-bar">
-      {folded && kind !== "pdf" ? <button type="button" aria-label={playing ? `Pause ${name}` : `Play ${name}`} title={playing ? "Pause" : "Play"} onClick={toggle}>{playing ? <Pause size={15} /> : <Play size={15} />}</button> : <Icon size={15} aria-hidden="true" />}
-      {onOpen ? <button type="button" className="note-media-name" title={`Open ${name}`} onClick={onOpen}>{media.label || name}</button> : <span className="note-media-name">{media.label || name}</span>}
+      {folded && (kind === "video" || kind === "audio") ? <button type="button" aria-label={playing ? `Pause ${name}` : `Play ${name}`} title={playing ? "Pause" : "Play"} onClick={toggle}>{playing ? <Pause size={15} /> : <Play size={15} />}</button> : <Icon size={15} aria-hidden="true" />}
+      {onOpen ? <button type="button" className="note-media-name" title={`Open ${name}`} onClick={() => onOpen()}>{media.label || name}</button> : <span className="note-media-name">{media.label || name}</span>}
       {pdf && !folded && <>
         {pages.length > 1 && <>
           <button type="button" aria-label="Previous page" title="Previous page" disabled={at === 0} onClick={() => setPage(pages[at - 1])}><ChevronLeft size={15} /></button>
@@ -60,9 +67,39 @@ export function NoteMediaBlock({ kind, media, url, path, vault, name, editable, 
       {!url || error ? <p className="note-media-error" role="alert">{error || `${name} is not in this workspace.`}</p>
         : kind === "video" ? <VideoPlayer url={url} name={name} embedded />
         : kind === "audio" ? <AudioPlayer url={url} name={name} path={path} vault={vault} autoCoverArt={false} embedded />
+        : kind !== "pdf" ? <DocumentBody kind={kind} url={url} path={path} vault={vault} onOpen={onOpen} />
         : !folded && (pdf ? <FittedPage pdf={pdf} page={shown} /> : <span className="pdf-loading">Opening PDF…</span>)}
     </div>
   </>;
+}
+
+/** What a document of the workspace holds. It follows the file: when Comet saves it, and when the window is come back to. */
+function DocumentBody({ kind, url, path, vault, onOpen }: { kind: DocumentKind; url: string; path: string; vault: string; onOpen?: (path?: string) => void }) {
+  const place = useRef<HTMLDivElement>(null);
+  const open = useRef(onOpen); open.current = onOpen;
+  useEffect(() => {
+    const element = place.current!;
+    if (insideDocument(element)) { element.className = "comet-document"; element.textContent = `Open ${fileName(path)} to see it.`; return; }
+    const shown = showDocument(element, kind, {
+      text: () => readNote(vault, path),
+      bytes: async () => { const answer = await fetch(url); if (!answer.ok) throw new Error("This file can't be read. It may have been moved or deleted."); return new Uint8Array(await answer.arrayBuffer()); },
+      note: (into, markdown) => { const root = createRoot(into); root.render(<NoteReadOnly vault={vault} path={path} markdown={markdown} />); return () => { setTimeout(() => root.unmount()); }; },
+    });
+    // A link in the document starts from the document, not from the note it is shown in.
+    const follow = (event: MouseEvent) => {
+      const href = (event.target as Element).closest("a")?.getAttribute("href");
+      if (!href) return;
+      event.preventDefault(); event.stopPropagation();
+      if (/^(?:https?|mailto):/i.test(href)) { openExternalWebUrl(href); return; }
+      const to = resolveVaultAsset(vault, path, href.replace(/#.*$/, ""));
+      if (to) open.current?.(to);
+    };
+    element.addEventListener("click", follow);
+    const stop = onNoteWritten((written) => { if (written === path) shown.again(); });
+    window.addEventListener("focus", shown.again);
+    return () => { element.removeEventListener("click", follow); stop(); window.removeEventListener("focus", shown.again); shown.destroy(); };
+  }, [kind, url, path, vault]);
+  return <div ref={place} />;
 }
 
 /** One page, as wide as the block. */

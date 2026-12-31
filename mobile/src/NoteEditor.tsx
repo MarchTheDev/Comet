@@ -12,8 +12,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { readMedia } from "../../shared/ts/noteMedia";
-import { Editor } from "@tiptap/core";
+import { blockIcon, iconForItemId } from "../../shared/ts/blockIcons";
+import { insideDocument, showDocument } from "../../shared/ts/documentView";
+import { documentKind, readMedia, writeMedia, type DocumentKind } from "../../shared/ts/noteMedia";
+import { Editor, type NodeViewRendererProps } from "@tiptap/core";
 import Image from "@tiptap/extension-image";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
@@ -24,8 +26,8 @@ import { PhoneEmbeds, type EmbedHost } from "./embeds";
 import { CometFlowchart } from "../../shared/ts/flowchartView";
 import { CometMindMap } from "../../shared/ts/mindMapView";
 import { richTextExtensions } from "../../shared/ts/richText";
-import { isMedia, pictureInWorkspace, pictureWords } from "./NoteView";
-import { fileKind, mediaType, nameOf } from "./paths";
+import { NoteView, isMedia, pictureInWorkspace, pictureWords } from "./NoteView";
+import { fileKind, kindLabel, mediaType, nameOf, noteRelativeHref, shownTitle } from "./paths";
 import { useApp } from "./App";
 import { LinkSheet, openable } from "./LinkSheet";
 import { WritingBar } from "./WritingBar";
@@ -63,6 +65,50 @@ export interface NoteEditorProps {
 /** The text of a note as its file holds it. */
 export const noteMarkdown = (editor: Editor) => cleanNoteMarkdown(editor.getMarkdown());
 
+/** A document of the workspace, shown in the note: its name opens it, the arrow folds it to that name. */
+function documentIn(kind: DocumentKind, file: string, { node, editor, getPos }: NodeViewRendererProps, props: { current: NoteEditorProps }) {
+  const dom = document.createElement("div"), bar = document.createElement("div"), name = document.createElement("button"), mark = document.createElement("i"), words = document.createElement("span"), small = document.createElement("small"), fold = document.createElement("button"), place = document.createElement("div");
+  dom.className = "note-media is-document"; dom.contentEditable = "false";
+  bar.className = "note-document-bar"; name.type = fold.type = "button"; name.className = "note-file"; fold.className = "note-document-fold";
+  mark.innerHTML = blockIcon(iconForItemId(kind)); small.textContent = kindLabel(file); words.append(shownTitle(file), small); name.append(mark, words);
+  fold.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>';
+  bar.append(name, fold); dom.append(bar, place);
+  name.addEventListener("click", (event) => { event.stopPropagation(); props.current.onLink(noteRelativeHref(props.current.path, file)); });
+  let now = node, folded: boolean | null = null, shown: ReturnType<typeof showDocument> | null = null;
+  const media = () => readMedia(String(now.attrs.src || ""), String(now.attrs.alt || ""));
+  const show = (hide: boolean) => {
+    if (hide === folded) return;
+    folded = hide; dom.classList.toggle("is-folded", hide); place.hidden = hide;
+    fold.setAttribute("aria-expanded", String(!hide)); fold.setAttribute("aria-label", `${hide ? "Show" : "Minimize"} ${shownTitle(file)}`);
+    if (hide || shown || insideDocument(dom)) return;
+    const read = props.current.loadPicture;
+    shown = showDocument(place, kind, {
+      bytes: () => read(file), text: async () => new TextDecoder().decode(await read(file)),
+      // A link in the document starts from the document, not from the note it is shown in.
+      note: (into, markdown) => {
+        const root = createRoot(into), follow = (address: string) => { const to = pictureInWorkspace(file, address); props.current.onLink(to ? noteRelativeHref(props.current.path, to) : address); };
+        root.render(<NoteView text={markdown} path={file} onLink={follow} loadPicture={read} />);
+        return () => { setTimeout(() => root.unmount()); };
+      },
+    });
+  };
+  fold.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const next = !folded, at = getPos();
+    // Only while the note is written in is that kept in it.
+    if (editor.isEditable && at !== undefined) editor.view.dispatch(editor.state.tr.setNodeMarkup(at, undefined, { ...now.attrs, ...writeMedia({ ...media(), folded: next }) }));
+    show(next);
+  });
+  show(media().folded);
+  return {
+    dom, destroy: () => shown?.destroy(), stopEvent: () => true, ignoreMutation: () => true,
+    update: (next: typeof node) => {
+      if (next.type !== now.type || pictureInWorkspace(props.current.path, String(next.attrs.src || "")) !== file) return false;
+      now = next; show(media().folded); return true;
+    },
+  };
+}
+
 /** A film or music in a note plays where it stands; a PDF is named there, and a tap opens it. */
 function mediaIn(file: string, node: { type: unknown; attrs: Record<string, unknown> }, props: { current: NoteEditorProps }) {
   const kind = fileKind(file), dom = document.createElement("div");
@@ -99,8 +145,9 @@ function extensions(props: { current: NoteEditorProps }, held: { current: Editor
   // A picture of the workspace is read from its file; one on the web is never fetched.
   const picture = Image.extend({
     addNodeView() {
-      return ({ node }) => {
-        const file = pictureInWorkspace(props.current.path, String(node.attrs.src || ""));
+      return (view) => {
+        const { node } = view, file = pictureInWorkspace(props.current.path, String(node.attrs.src || "")), shownAs = file && documentKind(file);
+        if (shownAs) return documentIn(shownAs, file, view, props);
         if (file && isMedia(file)) return mediaIn(file, node, props);
         const image = document.createElement("img");
         image.className = "note-picture";

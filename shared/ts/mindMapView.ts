@@ -28,10 +28,13 @@ export { MIND_MAP_ARRANGED, SAVE_MIND_MAP } from "./mapBlock";
 /** Two presses closer than this are one double press. */
 const DOUBLE = 400;
 
-const SIDES: Record<MindMapSide, [string, string]> = {
+/** The views to choose from, in the order of their buttons. */
+const VIEWS = [...MIND_MAP_SIDES.slice(0, 3), "columns", "tree"] as const;
+const SIDES: Record<MindMapSide | "columns", [string, string]> = {
   left: ["Grow to the left", icon('<rect x="15" y="9" width="6" height="6" rx="1.5"/><path d="M15 12h-3M3 6h4c3 0 2 6 5 6M3 18h4c3 0 2-6 5-6"/>')],
   both: ["Grow to both sides", icon('<rect x="9" y="9" width="6" height="6" rx="1.5"/><path d="M2 6h2c3 0 2 6 5 6M2 18h2c3 0 2-6 5-6M22 6h-2c-3 0-2 6-5 6M22 18h-2c-3 0-2-6-5-6"/>')],
   right: ["Grow to the right", icon('<rect x="3" y="9" width="6" height="6" rx="1.5"/><path d="M9 12h3M21 6h-4c-3 0-2 6-5 6M21 18h-4c-3 0-2-6-5-6"/>')],
+  columns: ["Columns: long lists side by side", icon('<path d="M5 8V4.5h14V8M12 4.5V8M3 10h4M10 10h4M17 10h4M3 15h4M10 15h4M17 15h4M3 20h4M10 20h4"/>')],
   tree: ["Tree: one branch to a row", icon('<rect x="3" y="3" width="8" height="5" rx="1.5"/><path d="M6 8v10a1.5 1.5 0 0 0 1.5 1.5H11M6 12.5h5M14 12.5h7M14 19.5h7"/>')],
 };
 
@@ -39,7 +42,7 @@ class MindMapView extends MapBlockView<MindMapLayout> {
   protected kind = "mindMap";
   protected root: MindMapBranch = { text: "", children: [] };
   protected side: MindMapSide = "right";
-  /** Set in columns, because it would be too tall otherwise. */
+  /** Shown in columns, growing the way `side` says. Only when that view is chosen: a map never changes its view by itself. */
   protected packed = false;
   /** The press before this one, for the tree's double press. */
   protected pressed = { id: "", at: 0 };
@@ -54,9 +57,15 @@ class MindMapView extends MapBlockView<MindMapLayout> {
   protected buildHead(): void {
     const add = press(this.doc, "comet-mindmap-press comet-mindmap-add", "Add a branch to the chosen card, or to the centre", `${PLUS}<span>Branch</span>`, () => this.add(this.chosen() || "0", "into"));
     const sides = make(this.doc, "div", "comet-mindmap-choice");
-    sides.append(...MIND_MAP_SIDES.map((side) => {
-      const button = press(this.doc, "comet-mindmap-press", SIDES[side][0], SIDES[side][1], () => { this.side = side; this.glides = true; this.save(true); });
-      button.dataset.side = side;
+    sides.append(...VIEWS.map((view) => {
+      const button = press(this.doc, "comet-mindmap-press", SIDES[view][0], SIDES[view][1], () => {
+        this.packed = view === "columns";
+        if (view !== "columns") this.side = view;
+        else if (this.side === "tree") this.side = this.usual;
+        this.glides = true;
+        this.save(true);
+      });
+      button.dataset.side = view;
       return button;
     }));
     const fold = press(this.doc, "comet-mindmap-press", "Fold every branch, or open them all", icon('<path d="M7 20l5-5 5 5M7 4l5 5 5-5"/>'), () => {
@@ -64,7 +73,7 @@ class MindMapView extends MapBlockView<MindMapLayout> {
       this.glides = true;
       this.save(true);
     });
-    const file = () => ({ text: mindMapFence(writeMapOptions(this.side, this.look, this.root), formatOutline(this.root)), name: this.root.text || "Mind map", ending: ".mindmap" });
+    const file = () => ({ text: mindMapFence(writeMapOptions(this.side, this.look, this.root, "", "both", this.packed), formatOutline(this.root)), name: this.root.text || "Mind map", ending: ".mindmap" });
     this.head.append(add, sides, fold, this.buildLooks(), ...this.buildEnd("mind map", file));
     if (!this.touch) return;
     // A finger writes nothing by being put on a card: that, and taking a branch away, have buttons of their own.
@@ -76,15 +85,16 @@ class MindMapView extends MapBlockView<MindMapLayout> {
 
   protected read(node: ProseMirrorNode): void {
     this.root = parseOutline(node.textContent);
-    const { side, look, scale } = readMapOptions(String(node.attrs.options ?? ""), this.root, this.usual);
+    const { side, columns, look, scale } = readMapOptions(String(node.attrs.options ?? ""), this.root, this.usual);
     this.side = side;
+    this.packed = columns;
     this.look = look;
     this.scale = scale;
     this.draw();
   }
 
   protected written() {
-    return { words: formatOutline(this.root), options: writeMapOptions(this.side, this.look, this.root, this.scale, this.usual) };
+    return { words: formatOutline(this.root), options: writeMapOptions(this.side, this.look, this.root, this.scale, this.usual, this.packed) };
   }
 
   protected subject(id: string) { return branchAt(this.root, id); }
@@ -145,15 +155,15 @@ class MindMapView extends MapBlockView<MindMapLayout> {
       if (!branch.folded) branch.children.forEach((child, index) => show(child, `${id}.${index}`));
     };
     show(this.root, "0");
-    this.dom.dataset.side = this.side;
-    for (const button of this.head.querySelectorAll<HTMLElement>("[data-side]")) button.setAttribute("aria-pressed", String(button.dataset.side === this.side));
+    const view = this.packed ? "columns" : this.side;
+    this.dom.dataset.side = view;
+    for (const button of this.head.querySelectorAll<HTMLElement>("[data-side]")) button.setAttribute("aria-pressed", String(button.dataset.side === view));
     this.map.setAttribute("aria-label", `Mind map: ${mindMapWords(this.root)}`);
     return shown;
   }
 
   protected lay(room: number): MindMapLayout {
-    const columns = planColumns(this.root, this.side, room);
-    this.packed = Boolean(columns);
+    const columns = this.packed ? planColumns(this.root, this.side, room) : null;
     // Before measuring: cards in columns are lower.
     this.dom.toggleAttribute("data-packed", this.packed);
     return layoutMindMap(this.root, this.side, (_branch, id) => {

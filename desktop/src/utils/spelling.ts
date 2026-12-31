@@ -44,6 +44,8 @@ const NOT_WORDS = /[\d_@\\#<>{}=]|:\/\/|[\p{L}]\.[\p{L}]{2}/u;
 /** The words of a text that a dictionary can judge, and where they stand. */
 export function spellWords(text: string): SpellWord[] {
   const words: SpellWord[] = [];
+  // The number of a footnote ends the word it stands behind, and is not a part of it.
+  text = text.replace(/\[\^[^\]\s]+\]/g, (ref) => "\0".repeat(ref.length));
   for (const chunk of text.matchAll(/[^\s\0]+/g)) {
     if (NOT_WORDS.test(chunk[0])) continue;
     for (const found of chunk[0].matchAll(WORD)) {
@@ -94,11 +96,11 @@ export async function correctionsFor(word: string): Promise<string[] | null> {
 // --- drawing the line ---------------------------------------------------------
 
 const EDITORS = ".ProseMirror[contenteditable='true']";
-/** Where the words are on the page. The last two lie under a text field that shows the same words while it is written in. */
-const PLACES = `${EDITORS}, ${EDITORS} .comet-mindmap-text, .whiteboard-todo-shown:not(.is-empty)`;
+/** Where the words are on the page. Those of the cards of mind maps and flowcharts, and of to-dos, lie under a text field that shows the same words while it is written in. */
+const PLACES = `${EDITORS}, ${EDITORS} :is(.comet-mindmap-text, .comet-mindmap-note-text, .comet-mindmap-footnotes .comet-footnote-body), .whiteboard-todo-shown:not(.is-empty)`;
 export const MARKED_FIELDS = ".comet-mindmap-field, .whiteboard-todo-input";
 const SKIP = "code, pre, a, button, [contenteditable='false']";
-const BLOCK = "p, h1, h2, h3, h4, h5, h6, li, td, th, div, summary, .comet-mindmap-text";
+const BLOCK = "p, h1, h2, h3, h4, h5, h6, li, td, th, div, summary, .comet-mindmap-text, .comet-mindmap-note-text";
 
 interface Run { text: string; parts: { node: Text; start: number }[] }
 

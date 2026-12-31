@@ -49,6 +49,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { ClearBoardDialog } from "./ClearBoardDialog";
 import { ColorMenu } from "./ColorMenu";
 import { LinkDialog } from "./LinkDialog";
@@ -1842,6 +1843,16 @@ export function Whiteboard({
       window.setTimeout(() => stage.current?.querySelector<HTMLTextAreaElement>(`[data-whiteboard-id="${escapeAttr(item.id)}"] .shape-content textarea`)?.focus(), 0);
     } else setPendingCardFocusId(item.id);
   };
+  /** The right button pressed and let go without moving the surface: the words under it get their menu, as if the card was being written. */
+  const menuShown = useRef(false);
+  const wordsMenu = (clientX: number, clientY: number) => {
+    const id = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>("[data-whiteboard-id]")?.dataset.whiteboardId;
+    const item = latest.current.items.find((other) => other.id === id);
+    if (item?.type !== "text" || isSubject(item)) return;
+    flushSync(() => { setPicked([item.id]); setEditing(item.id); });
+    menuShown.current = true;
+    document.elementFromPoint(clientX, clientY)?.dispatchEvent(new window.MouseEvent("contextmenu", { clientX, clientY, button: 2, bubbles: true, cancelable: true }));
+  };
   /**
    * A press on a card or a pen stroke. It selects it (Shift adds to what is
    * selected) and, if the hand moves, everything selected moves with it. A
@@ -2672,10 +2683,13 @@ export function Whiteboard({
         }}
         // The right button moves the surface, so its menu stays away, except where words are being written.
         onContextMenu={(event) => {
-          if (!(event.target as Element).closest(WRITING)) event.preventDefault();
+          // The menu of this press is open already.
+          if (menuShown.current && event.nativeEvent.isTrusted) { event.preventDefault(); event.stopPropagation(); }
+          else if (!(event.target as Element).closest(WRITING)) event.preventDefault();
         }}
         onPointerDown={(event) => {
           // The middle and right buttons move the surface around, whatever is under them.
+          menuShown.current = false;
           const drags = event.button === 1 || (event.button === 2 && !(event.target as Element).closest(WRITING));
           if (drags) event.preventDefault();
           else if (
@@ -2768,7 +2782,9 @@ export function Whiteboard({
             if (shapeRef.current) {
               shapeRef.current = { ...shapeRef.current, end: canvasPoint(event.clientX, event.clientY) };
             }
+            const from = pan.current;
             finishCanvas();
+            if (event.button === 2 && from && Math.hypot(event.clientX - from.x, event.clientY - from.y) < 5) wordsMenu(event.clientX, event.clientY);
           }
         }}
         onPointerCancel={(event) => {

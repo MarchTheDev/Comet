@@ -45,16 +45,24 @@ export function useZoomView(bounds: Box | null, ready: boolean, least = 0.2, nam
   const [room, setRoom] = useState({ width: 360, height: 560 });
   const keep = useCallback((value: number) => Math.max(least, Math.min(ZOOM_MOST, value)), [least]);
 
-  const zoomTo = useCallback((next: number, at?: { x: number; y: number }) => {
-    const element = view.current, before = now.current, after = keep(next);
-    if (after === before) return;
-    const point = at ?? { x: (element?.clientWidth ?? 0) / 2, y: (element?.clientHeight ?? 0) / 2 };
-    const world = { x: ((element?.scrollLeft ?? 0) + point.x) / before, y: ((element?.scrollTop ?? 0) + point.y - topOf(element)) / before };
+  /**
+   * The surface made larger or smaller around a point of the window, on the page itself and all at once. Fingers
+   * report faster than the page is drawn anew, and a window moved a frame later loses the point between them.
+   */
+  const scale = useCallback((next: number, at?: { x: number; y: number }) => {
+    const element = view.current, space = element?.querySelector<HTMLElement>(".board-space"), layer = space?.querySelector<HTMLElement>(".board-layer");
+    const before = now.current, after = keep(next);
+    if (!element || !space || !layer || after === before) return;
+    const point = at ?? { x: element.clientWidth / 2, y: element.clientHeight / 2 };
+    const world = { x: (element.scrollLeft + point.x) / before, y: (element.scrollTop + point.y - topOf(element)) / before };
     now.current = after;
-    setZoom(after);
-    // The window is moved once the surface has its new size, so the point stays under the fingers.
-    requestAnimationFrame(() => { if (element) { element.scrollLeft = world.x * after - point.x; element.scrollTop = world.y * after - point.y + topOf(element); } });
+    space.style.width = `${Math.max((Number.parseFloat(layer.style.width) || 0) * after, element.clientWidth)}px`;
+    space.style.height = `${Math.max((Number.parseFloat(layer.style.height) || 0) * after, element.clientHeight)}px`;
+    layer.style.transform = `scale(${after})`;
+    element.scrollLeft = world.x * after - point.x;
+    element.scrollTop = world.y * after - point.y + topOf(element);
   }, [keep]);
+  const zoomTo = useCallback((next: number, at?: { x: number; y: number }) => { scale(next, at); setZoom(now.current); }, [scale]);
 
   const latest = useRef(bounds);
   latest.current = bounds;
@@ -109,7 +117,13 @@ export function useZoomView(bounds: Box | null, ready: boolean, least = 0.2, nam
     let from: { span: number; zoom: number } | null = null, middle = { x: 0, y: 0 };
     const middleOf = (event: TouchEvent) => { const box = element.getBoundingClientRect(); return { x: (event.touches[0].clientX + event.touches[1].clientX) / 2 - box.left, y: (event.touches[0].clientY + event.touches[1].clientY) / 2 - box.top }; };
     const span = (event: TouchEvent) => Math.hypot(event.touches[0].clientX - event.touches[1].clientX, event.touches[0].clientY - event.touches[1].clientY);
-    const start = (event: TouchEvent) => { from = event.touches.length === 2 ? { span: span(event) || 1, zoom: now.current } : null; if (from) middle = middleOf(event); };
+    const start = (event: TouchEvent) => {
+      from = event.touches.length === 2 ? { span: span(event) || 1, zoom: now.current } : null;
+      if (!from) return;
+      middle = middleOf(event);
+      // A first finger may already be scrolling the window: it must not go on doing so under the pinch.
+      element.style.overflow = "hidden";
+    };
     const move = (event: TouchEvent) => {
       if (!from || event.touches.length !== 2) return;
       event.preventDefault();
@@ -117,14 +131,15 @@ export function useZoomView(bounds: Box | null, ready: boolean, least = 0.2, nam
       const next = middleOf(event);
       element.scrollLeft += middle.x - next.x; element.scrollTop += middle.y - next.y;
       middle = next;
-      zoomTo(from.zoom * (span(event) / from.span), next);
+      scale(from.zoom * (span(event) / from.span), next);
     };
-    const end = () => { from = null; };
+    // The page is drawn for the new size once, when the fingers are done.
+    const end = () => { if (!from) return; from = null; element.style.overflow = ""; setZoom(now.current); };
     element.addEventListener("touchstart", start, { passive: true });
     element.addEventListener("touchmove", move, { passive: false });
     element.addEventListener("touchend", end); element.addEventListener("touchcancel", end);
     return () => { element.removeEventListener("touchstart", start); element.removeEventListener("touchmove", move); element.removeEventListener("touchend", end); element.removeEventListener("touchcancel", end); };
-  }, [zoomTo, ready]);
+  }, [scale, ready]);
 
   return { view, zoom, now, room, zoomTo, fit, show, place, least };
 }

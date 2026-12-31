@@ -8,6 +8,8 @@
  * `parseBlocks` makes of it. A change here changes both apps.
  */
 
+import { splitFootnotes } from "./footnotes";
+
 export type Inline =
   | { kind: "text"; text: string }
   | { kind: "br" }
@@ -18,7 +20,9 @@ export type Inline =
   | { kind: "strike"; text: string }
   | { kind: "spoiler"; text: string }
   | { kind: "code"; text: string }
-  | { kind: "link"; text: string; href: string };
+  | { kind: "link"; text: string; href: string }
+  /** The number of a footnote. It is no word of the text, so it has none. */
+  | { kind: "footnote"; text: ""; id: string };
 
 export interface ListItem {
   inlines: Inline[];
@@ -82,12 +86,12 @@ function tableDivider(line: string | undefined, width: number): Array<"left" | "
 
 /** Markdown markers that are common in Discord messages, ordered longest first. */
 const TOKEN =
-  /(\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\|\|[^|]+\|\||\*[^*\n]+\*|_[^_\n]+_|`[^`]+`|\[[^\]]+\]\([^)\s]+\)|<https?:\/\/[^>\s]+>|https?:\/\/[^\s<>]+)/gi;
+  /(\[\^[^\]\s[\\^]+\](?!\()|\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\|\|[^|]+\|\||\*[^*\n]+\*|_[^_\n]+_|`[^`]+`|\[[^\]]+\]\([^)\s]+\)|<https?:\/\/[^>\s]+>|https?:\/\/[^\s<>]+)/gi;
 
-/** The lines of a note, grouped into the blocks they make. */
+/** The lines of a note, grouped into the blocks they make. Its footnotes are not among them (`splitFootnotes`). */
 export function parseBlocks(text: string): Block[] {
   const out: Block[] = [];
-  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  const lines = splitFootnotes(text).body.replace(/\r\n?/g, "\n").split("\n");
   let paragraph: string[] = [];
   let fenced: { language: string; options?: string; lines: string[] } | null = null;
   let quoteAll = false;
@@ -275,6 +279,11 @@ export function toggleMarkdownTask(markdown: string, taskIndex: number): string 
 export function parseInline(text: string): Inline[] {
   const out: Inline[] = [];
   for (const piece of text.split(TOKEN).filter((part) => part !== "")) {
+    const footnote = /^\[\^([^\]]+)\]$/.exec(piece);
+    if (footnote) {
+      out.push({ kind: "footnote", text: "", id: footnote[1] });
+      continue;
+    }
     const both = /^\*\*\*(.+)\*\*\*$/.exec(piece);
     if (both) {
       out.push({ kind: "strongEm", text: both[1] });
@@ -390,6 +399,7 @@ export function countWords(markdown: string): number {
     .replace(/&(?:amp;)*(?:nbsp|#160|#xa0);/gi, " ")
     .replace(/\u00a0/g, " ")
     .replace(/<\/?(?:span|mark|u|br)\b[^>]*>/gi, " ")
+    .replace(/\[\^[^\]\s[\\^]+\]:?/g, " ")
     .replace(/\[![^\][]+\](?:[+-](?=\s|$))?(?!\()/g, " ")
     .replace(/!?\[([^\]]*)\]\([^)]+\)/g, "$1")
     .replace(/^\s*[-*+]\s+\[[ xX]\](?=\s|$)/gm, " ")

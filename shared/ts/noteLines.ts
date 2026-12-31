@@ -102,6 +102,7 @@ function linesOf(blocks: Fragment): Line[] | null {
       };
       node.forEach((child) => {
         if (isBreak(child)) end();
+        else if (child.type.name === "footnoteRef") line.push(child);
         else if (!child.isText) onlyWords = false;
         else if (node.type.spec.code) for (const [index, text] of child.text!.split("\n").entries()) { if (index) end(); if (text) line.push(node.type.schema.text(text)); }
         else line.push(child);

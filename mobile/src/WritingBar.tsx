@@ -19,6 +19,7 @@ import { useApp } from "./App";
 import { useAttach } from "./Attach";
 import { openable, openInBrowser } from "./LinkSheet";
 import { bringIn } from "./create";
+import { addFootnote } from "../../shared/ts/footnoteBlocks";
 import { openCalloutMenu } from "../../shared/ts/calloutBlocks";
 import { isMedia } from "./NoteView";
 import { nameOf, noteRelativeHref, parentOf, titleOf } from "./paths";
@@ -266,7 +267,7 @@ export function WritingBar({ editor, path, editLink, onDone }: { editor: Editor;
                 {caps("erase", key("Backspace", Art.erase(), erase))}
               </div>
               <div className="key-row">
-                {caps("links", key("Link", Art.link(), link, on("link")), key("Quote", Art.quote(), () => chain().toggleBlockquote().run(), on("blockquote")))}
+                {caps("links", key("Link", Art.link(), link, on("link")), key("Footnote", <b className="key-text">x<sup>1</sup></b>, () => addFootnote(editor)), key("Quote", Art.quote(), () => chain().toggleBlockquote().run(), on("blockquote")))}
                 {caps("more", key("Text size", Art.size(), () => setSheet("size"), !!size), key("Divider", Art.divider(), () => under().setHorizontalRule().run()))}
                 {caps("enter", key("New line", Art.enter(), enter))}
               </div>

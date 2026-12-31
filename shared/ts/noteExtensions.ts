@@ -1,4 +1,5 @@
 import { Extension, InputRule, wrappingInputRule, type Editor, type ExtendedRegExpMatchArray, type JSONContent, type MarkdownParseHelpers, type MarkdownParseResult, type MarkdownToken } from "@tiptap/core";
+import type { StarterKitOptions } from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
 import { BulletList, OrderedList, TaskItem, TaskList } from "@tiptap/extension-list";
 import { Table, TableKit } from "@tiptap/extension-table";
@@ -12,6 +13,7 @@ import { canJoin } from "@tiptap/pm/transform";
 import { CometBlockHandle } from "./blockHandle";
 import { calloutAttributes, calloutExtensions } from "./calloutBlocks";
 import { CodeBlockPlugins, CodeBlockTools } from "./codeBlocks";
+import { footnoteExtensions, readWithFootnotes, writeFootnoteList } from "./footnoteBlocks";
 import { CometIndent, guardLines, readIndent, writeIndent } from "./noteIndent";
 import { CometNoteLines, isolateLines, lineMarker } from "./noteLines";
 
@@ -684,6 +686,12 @@ function installCometMarkdownBlankLineRules(): void {
       Array.isArray(docOrContent.content)
     ) {
       const blocks = docOrContent.content.map(lowerPictures);
+      // The footnotes are the end of the file, whatever the text ends with.
+      const last = blocks[blocks.length - 1];
+      if (last?.type === "footnotes") {
+        const text = this.serialize({ ...docOrContent, content: blocks.slice(0, -1) });
+        return `${text && `${text}\n\n`}${writeFootnoteList(last, (content) => this.serialize({ type: "doc", content }))}`;
+      }
       const items = blocks.map((child, idx) => {
         const rendered = this.renderNodeToMarkdown(child, docOrContent, idx, 0);
         const isEmptyParagraph =
@@ -722,7 +730,7 @@ function installCometMarkdownBlankLineRules(): void {
     const prevRoot = this.__cometRootParseActive;
     this.__cometRootParseActive = true;
     try {
-      return liftPictures(origParse.call(this, normalizeEmptyListMarkersForParse(markdown)));
+      return readWithFootnotes(markdown, (text) => liftPictures(origParse.call(this, normalizeEmptyListMarkersForParse(text))));
     } finally {
       this.__cometRootParseActive = prevRoot;
     }
@@ -885,6 +893,7 @@ function alignedHtml(node: { content?: unknown }, fallback: () => string): strin
   for (const child of content) {
     if (unknown.value) break;
     if (child.type === "hardBreak") { parts.push("<br>"); continue; }
+    if (child.type === "footnoteRef") { parts.push(`<sup data-footnote="${escapeHtml(String((child as JSONContent).attrs?.id)).replace(/"/g, "&quot;")}"></sup>`); continue; }
     if (child.type !== "text" || typeof child.text !== "string") { unknown.value = true; break; }
     parts.push(inlineHtml(child.text, child.marks, unknown));
   }
@@ -1540,6 +1549,9 @@ export const noteTableExtensions = [
   CometTable.configure({ cellMinWidth: 48, HTMLAttributes: { class: "comet-table" } }),
 ];
 
+/** What of the starter kit a note replaces with its own. After the footnotes nothing is added: they are the end of a note. */
+export const NOTE_KIT = { document: false, paragraph: false, heading: false, codeBlock: false, bulletList: false, orderedList: false, link: false, trailingNode: { notAfter: ["footnotes"] } } satisfies Partial<StarterKitOptions>;
+
 export const noteBlockExtensions = [
   CometTypingGuards,
   CometIndent,
@@ -1558,4 +1570,5 @@ export const noteBlockExtensions = [
   CometBlockHandle,
   CometNoteLines,
   ...calloutExtensions,
+  ...footnoteExtensions,
 ];

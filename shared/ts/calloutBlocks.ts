@@ -25,6 +25,8 @@ declare module "@tiptap/core" {
 }
 
 type Fold = "" | "+" | "-";
+/** A title holds words, and the numbers of footnotes. */
+const inTitle = (type?: string) => type === "text" || type === "footnoteRef";
 const isBreak = (node: ProseMirrorNode | null | undefined) => node?.type.name === "hardBreak";
 /** What marks a callout on the page: the rule of its type finds it by the word, and one no rule knows is called by it. */
 export const calloutAttributes = (kind: string) => ({ "data-callout": calloutWord(kind), "data-callout-kind": kind, style: `--callout-word: ${cssText(calloutName(kind))}` });
@@ -43,7 +45,7 @@ export function calloutAt($at: ResolvedPos): { node: ProseMirrorNode; pos: numbe
 export function makeCallout(tr: Transaction, at: number, kind: string, fold: Fold = "", asTitle = false): number {
   const $at = tr.doc.resolve(at), { callout, calloutTitle, paragraph } = tr.doc.type.schema.nodes, line = $at.parent;
   const words: ProseMirrorNode[] = [];
-  if (asTitle) line.forEach((child) => { if (child.isText) words.push(child); });
+  if (asTitle) line.forEach((child) => { if (inTitle(child.type.name)) words.push(child); });
   const body = !asTitle && line.content.size ? [line] : [];
   const made = (rest: ProseMirrorNode[]) => callout.create({ kind, fold }, [calloutTitle.create(null, words), ...(body.length || rest.length ? [...body, ...rest] : [paragraph.create()])]);
   // `> ` has already made a quote of the line: that is the callout.
@@ -422,7 +424,7 @@ const OWN_LINE = /^\s*$|^ {0,3}(?:[-*+]\s|\d+[.)]\s|#{1,6}\s|```|~~~|\||<|-{3,}|
 
 const CalloutTitle = Node.create({
   name: "calloutTitle",
-  content: "text*",
+  content: "(text | footnoteRef)*",
   defining: true,
   parseHTML: () => [{ tag: "p.comet-callout-title", priority: 60 }],
   renderHTML: () => ["p", { class: "comet-callout-title" }, 0],
@@ -458,10 +460,10 @@ const Callout = Node.create({
   parseMarkdown: (token, helpers) => {
     const title = token.title ? helpers.parseInline(helpers.tokenizeInline!(String(token.title))) : [];
     // A picture in the title stands under it: a title holds words.
-    const rest = title.filter((part) => part.type !== "text" && part.type !== "hardBreak");
+    const rest = title.filter((part) => !inTitle(part.type) && part.type !== "hardBreak");
     const body = [...(rest.length ? [helpers.createNode("paragraph", undefined, rest)] : []), ...(helpers.parseBlockChildren ?? helpers.parseChildren)(token.tokens ?? [])];
     return helpers.createNode("callout", { kind: token.kind, fold: token.fold }, [
-      helpers.createNode("calloutTitle", undefined, title.filter((part) => part.type === "text")),
+      helpers.createNode("calloutTitle", undefined, title.filter((part) => inTitle(part.type))),
       ...(body.length ? body : [helpers.createNode("paragraph", undefined, [])]),
     ]);
   },

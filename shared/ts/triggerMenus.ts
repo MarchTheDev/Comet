@@ -34,6 +34,7 @@ import { calloutGuess, calloutIcon, calloutOf, calloutStudio, calloutTypes, crea
 import { FLOWCHART_START } from "./flowchart";
 import { MIND_MAP_START } from "./mindMap";
 import { convertFenceRangeToCodeBlock } from "./noteExtensions";
+import { addFootnote, insertMarkdown } from "./footnoteBlocks";
 import { joinLists } from "./noteIndent";
 import { isolateLines } from "./noteLines";
 import { shownKind } from "./noteMedia";
@@ -152,6 +153,7 @@ const SLASH_ITEMS: MenuItem[] = [
   { id: "task", label: "To-do list", hint: "Tickable tasks", group: "Lists", keys: "[]", keywords: "task todo checkbox checklist check" },
   { id: "quote", label: "Quote", hint: "A block quote", group: "Blocks", keys: ">", keywords: "quote blockquote cite" },
   { id: "callout", label: "Callout", hint: "Block, heading or word", group: "Blocks", keys: "[!", keywords: "callout note alert info inline" },
+  { id: "footnote", label: "Footnote", hint: "A small number with a note", group: "Blocks", keys: "[^1]", keywords: "footnote note reference number source citation" },
   { id: "code", label: "Code block", hint: "Lines of code", group: "Blocks", keys: "```", keywords: "code pre snippet" },
   { id: "equation", label: "Equation", hint: "A maths block, kept as a math code block", group: "Blocks", keywords: "equation math latex formula" },
   { id: "table", label: "Table", hint: "Rows and columns", group: "Blocks", keywords: "table grid rows columns spreadsheet" },
@@ -315,7 +317,7 @@ function templateItems(editor: Editor, list: TriggerMenuOptions["getTemplates"])
     glyph: "▤",
     group: "Templates",
     run: () => void template.load().then((markdown) => {
-      if (!editor.isDestroyed) editor.commands.insertContent(markdown, { contentType: "markdown" });
+      if (!editor.isDestroyed) insertMarkdown(editor, markdown);
     }),
   }));
 }
@@ -349,7 +351,7 @@ function insideList({ doc }: { doc: EditorState["doc"] }, pos: number, listName:
 }
 
 /** Items that write into the line instead of changing what it is. */
-const IN_THE_LINE = new Set(["headings46", "link", "image", "embed", "audio", "file", "notelink", "date"]);
+const IN_THE_LINE = new Set(["headings46", "link", "image", "embed", "audio", "file", "notelink", "date", "footnote"]);
 
 /** The line at `at` out of the list it is an item of, so that it can be something else. Says where the place is then. */
 function outOfList(tr: Transaction, at: number): number {
@@ -427,6 +429,12 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
   if (item.run) {
     done(active.from);
     item.run();
+    return true;
+  }
+  if (item.id === "footnote") {
+    done(active.from);
+    const editor = (view.dom as HTMLElement & { editor?: Editor }).editor;
+    if (editor) addFootnote(editor);
     return true;
   }
   if (item.id.startsWith("callout:")) {

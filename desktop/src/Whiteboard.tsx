@@ -66,12 +66,14 @@ import { inlineLinkAt, insertInlineLink, removeInlineLink } from "./utils/inline
 import { droppedBrowserLink } from "./utils/links";
 import { noteTypingEvent } from "./utils/typingLog";
 import { keepPlace, readPlace, remembersPlaces } from "../../shared/ts/lastPlace";
+import { writingEnd } from "../../shared/ts/footnoteBlocks";
 import { cleanNoteMarkdown } from "../../shared/ts/markdown";
 import { FLOWCHART_START } from "../../shared/ts/flowchart";
 import { MIND_MAP_ARRANGED } from "../../shared/ts/mapBlock";
 import { MIND_MAP_START } from "../../shared/ts/mindMap";
 import {
   cometLinkExtension,
+  NOTE_KIT,
   noteBlockExtensions,
   CometFlowchart,
   CometMindMap,
@@ -398,14 +400,7 @@ function WhiteboardRichText({
       content: initialTextRef.current,
       contentType: "markdown",
       extensions: [
-        StarterKit.configure({
-          paragraph: false,
-          heading: false,
-          codeBlock: false,
-          bulletList: false,
-          orderedList: false,
-          link: false,
-        }),
+        StarterKit.configure(NOTE_KIT),
         cometLinkExtension,
         ...noteBlockExtensions, CometMindMap, CometFlowchart,
         // The same `/` blocks (and `@` dates) as a note, inside a canvas text box.
@@ -563,7 +558,7 @@ function WhiteboardRichText({
           const editor = editorRef.current;
           if (editor && !editor.isDestroyed && event.target === event.currentTarget) {
             try {
-              editor.commands.focus("end", { scrollIntoView: false });
+              editor.commands.focus(writingEnd(editor.state.doc), { scrollIntoView: false });
             } catch {
               editor.view.dom.focus();
             }

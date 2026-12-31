@@ -1,0 +1,39 @@
+/* Footnotes (shared/ts/footnoteBlocks.ts, footnoteCard.ts), the same in both apps and in every kind of graph. */
+.comet-footnote-ref { position: relative; padding: 0 .12em; border-radius: var(--radius-xs, 4px); color: var(--accent-ink); font-size: .7em; font-weight: 700; line-height: 0; vertical-align: super; font-variant-numeric: tabular-nums; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.comet-footnote-ref::before { content: attr(data-n); }
+/* Easier to hit than it looks. */
+.comet-footnote-ref::after { content: ""; position: absolute; inset: -.5em -.3em; }
+.comet-footnote-ref:hover { background: var(--accent-soft); }
+
+.comet-footnotes { margin-top: 20px; padding-top: 8px; border-top: 1px solid var(--border); color: var(--text-secondary); font-size: .88em; line-height: 1.5; }
+.comet-footnotes-head { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; margin-left: -6px; padding: 0 8px 0 4px; border: 0; border-radius: var(--radius-s, 6px); background: none; color: var(--text-secondary); font: inherit; font-weight: 600; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.comet-footnotes-head:hover { background: var(--accent-soft); }
+.comet-footnotes-head svg { width: 14px; height: 14px; transition: transform .15s; }
+.comet-footnotes-head small { color: var(--text-muted); font-size: inherit; font-weight: 400; font-variant-numeric: tabular-nums; }
+.comet-footnotes.is-folded > .comet-footnotes-head svg { transform: rotate(-90deg); }
+.comet-footnotes.is-folded > .comet-footnotes-list { display: none; }
+.comet-footnote { display: grid; grid-template-columns: 24px minmax(0, 1fr); margin-top: 4px; border-radius: var(--radius-s, 6px); }
+.comet-footnote-number { align-self: start; padding: 0; border: 0; border-radius: var(--radius-xs, 4px); background: none; color: var(--accent-ink); font: inherit; font-weight: 700; text-align: left; font-variant-numeric: tabular-nums; }
+.comet-footnote-number::before { content: var(--footnote); }
+button.comet-footnote-number { cursor: pointer; }
+button.comet-footnote-number:hover { text-decoration: underline; }
+:is(.comet-footnote-body, .comet-footnote-card-text) > :first-child { margin-top: 0; }
+:is(.comet-footnote-body, .comet-footnote-card-text) > :last-child { margin-bottom: 0; }
+
+/* The card a number opens. */
+.comet-footnote-card { position: fixed; z-index: 3200; width: 320px; max-width: calc(100vw - 16px); border: 1px solid var(--border); border-radius: var(--radius-l, 12px); background: var(--panel); color: var(--text); box-shadow: 0 2px 8px #0002, 0 12px 32px #0003; font-size: 14px; line-height: 1.5; }
+.comet-footnote-card-head { display: flex; align-items: center; gap: 2px; padding: 6px 6px 0 14px; }
+.comet-footnote-card-head > span { margin-right: auto; color: var(--accent-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.comet-footnote-press { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-s, 6px); background: none; color: var(--text-secondary); cursor: pointer; }
+.comet-footnote-press:is(:hover, :focus-visible) { background: var(--accent-soft); color: var(--text); outline: 0; }
+.comet-footnote-press svg { width: 16px; height: 16px; }
+.comet-footnote-card-text { max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; padding: 2px 14px 12px; overflow-wrap: anywhere; }
+.comet-footnote-card-text a { color: var(--accent-ink); text-decoration: underline; cursor: pointer; }
+.comet-footnote-card .comet-footnote-field { display: block; box-sizing: border-box; width: 100%; max-height: 40vh; padding: 2px 14px 12px; border: 0; background: none; color: inherit; font: inherit; resize: none; outline: 0 !important; /* the whole card is the field */ }
+.comet-footnote-field::placeholder { color: var(--text-muted); }
+@media (pointer: coarse) {
+  .comet-footnotes-head { min-height: 40px; }
+  .comet-footnote-card { font-size: 16px; }
+  .comet-footnote-press { width: 40px; height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) { .comet-footnotes-head svg { transition: none; } }

@@ -3,7 +3,7 @@ import { Markdown } from "@tiptap/markdown";
 import { CometTriggerMenus } from "../../../shared/ts/triggerMenus";
 import { FindInNote } from "./findInNote";
 import { LinkEmbeds, openExternalWebUrl, SystemPaths, type SystemPathWorkspace } from "./linkEmbeds";
-import { cometLinkExtension, CometFlowchart, CometMindMap, noteBlockExtensions } from "./noteExtensions";
+import { NOTE_KIT, cometLinkExtension, CometFlowchart, CometMindMap, noteBlockExtensions } from "./noteExtensions";
 import { mediaMenuItems, noteMedia, type NoteFiles } from "./noteMedia";
 import { richTextExtensions } from "./richText";
 import { templateItems } from "./templates";
@@ -24,7 +24,7 @@ export interface NoteHost {
 
 /** The whole note editor: the note in the main pane and the one beside it are written the same way. */
 export const noteEditorExtensions = (host: NoteHost) => [
-  StarterKit.configure({ paragraph: false, heading: false, codeBlock: false, bulletList: false, orderedList: false, link: false }),
+  StarterKit.configure(NOTE_KIT),
   cometLinkExtension,
   ...noteBlockExtensions, CometMindMap, CometFlowchart,
   // `/` blocks and `@` notes/tags/dates, in the note and (through the shared

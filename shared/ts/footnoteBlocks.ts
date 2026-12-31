@@ -337,7 +337,8 @@ const FootnoteList = Node.create({
   name: "footnotes",
   content: "footnote+",
   isolating: true, defining: true, selectable: false,
-  addAttributes: () => ({ folded: { default: false, parseHTML: (element) => element.hasAttribute("data-folded"), renderHTML: ({ folded }) => (folded ? { "data-folded": "" } : {}) } }),
+  // Required, or the editor takes the list for the plain kind of block after the first one: clearing a line's format would fail.
+  addAttributes: () => ({ folded: { isRequired: true, parseHTML: (element) => element.hasAttribute("data-folded"), renderHTML: ({ folded }) => (folded ? { "data-folded": "" } : {}) } }),
   parseHTML: () => [{ tag: "section.comet-footnotes" }],
   renderHTML: ({ HTMLAttributes }) => ["section", { ...HTMLAttributes, class: "comet-footnotes" }, 0],
   addNodeView() {

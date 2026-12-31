@@ -105,6 +105,11 @@ console.log('\nwriting them');
   is('deleting everything deletes them', saved(other).trim(), '');
 }
 
+{
+  const editor = open('One\n\n## Two[^1]\n\n[^1]: First');
+  caret(editor, 'Two'); editor.commands.clearNodes();
+  is('a line after the first can lose its format', saved(editor), 'One\n\nTwo[^1]\n\n[^1]: First');
+}
 for (const mermaid of [false, true]) {
   const body = mermaid ? 'flowchart TD\n  s1["A[^1] B[^2]"]\n  %% comet s1 0 0' : 'Root\n- A[^1]\n- B[^2]';
   const text = joinGraphFootnotes(body, [{ id: '2', text: 'b\nmore' }, { id: '1', text: 'a "x"' }, { id: '9', text: 'unused' }], true, mermaid);

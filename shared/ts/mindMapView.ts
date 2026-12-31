@@ -74,7 +74,7 @@ class MindMapView extends MapBlockView<MindMapLayout> {
       this.save(true);
     });
     const file = () => ({ text: mindMapFence(writeMapOptions(this.side, this.look, this.root, "", "both", this.packed), formatOutline(this.root)), name: this.root.text || "Mind map", ending: ".mindmap" });
-    this.head.append(add, sides, fold, this.buildLooks(), ...this.buildEnd("mind map", file));
+    this.head.append(add, this.buildNote(), sides, fold, this.buildLooks(), ...this.buildEnd("mind map", file));
     if (!this.touch) return;
     // A finger writes nothing by being put on a card: that, and taking a branch away, have buttons of their own.
     const rename = press(this.doc, "comet-mindmap-press", "Rename the chosen card", icon('<path d="M4 20l4-1 11-11-3-3L5 16z"/>'), () => this.write(this.chosen() || "0", "all"));
@@ -148,10 +148,12 @@ class MindMapView extends MapBlockView<MindMapLayout> {
       fold!.title = branch.folded ? `Show ${count === 1 ? "its branch" : `its ${count} branches`}` : "Fold its branches away";
       fold!.setAttribute("aria-label", fold!.title);
       if (this.writing?.id !== id) words.textContent = branch.text || "Central idea";
+      else if (this.writing.note) words.textContent = branch.text || "Central idea";
       else if (this.writing.field.value.replace(/\s+/g, " ").trim() !== branch.text.replace(/\s+/g, " ") && this.writing.field.value.trim()) {
         // Undone, or changed somewhere else, while it was being written.
         this.writing.field.value = words.textContent = branch.text;
       }
+      this.showNote(id, card);
       if (!branch.folded) branch.children.forEach((child, index) => show(child, `${id}.${index}`));
     };
     show(this.root, "0");
@@ -316,7 +318,7 @@ class MindMapView extends MapBlockView<MindMapLayout> {
 
   protected onPointerDown(event: PointerEvent): void {
     const target = event.target instanceof Element ? event.target : null;
-    if (event.button !== 0 || !target || target.closest("button, textarea")) return;
+    if (event.button !== 0 || !target || this.signed || target.closest("button:not(.comet-mindmap-note-sign), textarea")) return;
     const id = target.closest<HTMLElement>("[data-mindmap-card]")?.dataset.mindmapCard ?? "";
     const was = this.chosen();
     // A finger may only be moving the map: a card is chosen when it lifts without having moved.
@@ -364,7 +366,7 @@ class MindMapView extends MapBlockView<MindMapLayout> {
       if (last.pointerId !== event.pointerId) return;
       stop();
       if (drop) this.move(id, drop.id, drop.place);
-      else if (!moving && id) { if (this.touch) this.focusCard(id); this.press(id, !this.touch && was === id); }
+      else if (!moving && id) { if (this.touch) this.focusCard(id); this.press(id, !this.touch && was === id, target); }
       // Elsewhere on the map: what was being written is done, and the keyboard goes.
       else if (!moving && this.touch) (this.doc.activeElement as HTMLElement | null)?.blur();
     };
@@ -383,7 +385,8 @@ class MindMapView extends MapBlockView<MindMapLayout> {
 
   /** A press on the card that is already chosen writes in it. In the tree a
    * branch with others in it opens and closes instead, and a double press writes. */
-  private press(id: string, again: boolean): void {
+  private press(id: string, again: boolean, target: Element): void {
+    if (target.closest(".comet-mindmap-note")) { if (again) this.writeNote(id); return; }
     const now = performance.now();
     const twice = this.pressed.id === id && now - this.pressed.at < DOUBLE;
     this.pressed = { id: twice ? "" : id, at: now };

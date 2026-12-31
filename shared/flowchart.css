@@ -132,3 +132,36 @@
   .comet-mindmap-zoom { opacity: 0; transition: opacity .15s ease; }
   .comet-mindmap:is(:hover, :focus-within, .ProseMirror-selectednode) .comet-mindmap-zoom { opacity: 1; }
 }
+
+/* The note of a box, in both apps: under its words, or put away as a sign beside them (mapBlock.ts). */
+.comet-mindmap-note { position: relative; z-index: 1; display: flex; gap: 6px; margin-top: 4px; font-size: calc(12px * var(--interface-text-scale, 1)); font-weight: 450; line-height: 1.4; text-align: left; }
+.comet-mindmap-note-text { position: relative; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; opacity: .82; }
+.comet-mindmap-note-sign { position: relative; display: grid; flex: 0 0 auto; place-items: center; width: 16px; height: 17px; padding: 0; color: inherit; border: 0; border-radius: 4px; background: none; opacity: .6; cursor: pointer; }
+.comet-mindmap-note-sign svg { width: 13px; height: 13px; stroke-width: 2.2; }
+.comet-mindmap-note-sign::after { position: absolute; inset: -5px; content: ""; }
+.comet-mindmap-note-sign:hover { opacity: 1; background: color-mix(in srgb, currentColor 16%, transparent); }
+.comet-mindmap-card.is-shut { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.comet-mindmap-card.is-shut .comet-mindmap-note { flex: 0 0 auto; margin: 0; }
+.comet-mindmap-card.is-shut .comet-mindmap-note-text { display: none; }
+/* The words are written over the whole card, so nothing may stand beside them meanwhile. */
+.comet-mindmap-card.is-shut.is-writing { display: block; }
+.comet-mindmap-card.is-shut.is-writing .comet-mindmap-note { display: none; }
+.comet-mindmap-card.is-noting { min-width: 200px; cursor: text; }
+.comet-mindmap-card.is-noting .comet-mindmap-note-text { min-width: 150px; color: transparent; opacity: 1; }
+.comet-mindmap-note .comet-mindmap-field { padding: 0; color: var(--text); }
+.comet-mindmap-note .comet-mindmap-field::placeholder { color: inherit; opacity: .55; }
+.comet-mindmap.is-flow[data-look="color"] .comet-mindmap-card[data-kind="end"] .comet-mindmap-note .comet-mindmap-field, .comet-mindmap .comet-mindmap-card.is-root .comet-mindmap-note .comet-mindmap-field { color: var(--panel); }
+/* A shape with a note in it is larger: round ends would cut off its corners. */
+.comet-mindmap.is-flow .comet-mindmap-card.has-note { max-width: 280px; }
+.comet-mindmap.is-flow .comet-mindmap-card.has-note[data-kind="end"]:not(.is-shut) { border-radius: 22px; }
+.comet-mindmap.is-flow .comet-mindmap-card.has-note:is([data-kind="question"], [data-kind="circle"]) { max-width: none; }
+.comet-mindmap.is-flow :is([data-kind="question"], [data-kind="circle"]) .comet-mindmap-note { width: max-content; max-width: 200px; margin-inline: auto; }
+.comet-mindmap.is-flow :is([data-kind="question"], [data-kind="circle"]).has-note .comet-mindmap-text { margin-inline: auto; }
+.comet-mindmap.is-flow .is-shut:is([data-kind="question"], [data-kind="circle"]) :is(.comet-mindmap-text, .comet-mindmap-note) { margin: 0; }
+/* Beside the button that adds a box; an arrow has no note. */
+.comet-mindmap-head .comet-mindmap-noted { padding: 0 8px 0 5px; margin-right: auto; }
+.comet-mindmap-head .comet-mindmap-noted svg { width: 14px; height: 14px; }
+.comet-mindmap-head .comet-mindmap-add { margin-right: 0; }
+.comet-mindmap.has-arrow .comet-mindmap-noted { visibility: hidden; }
+/* In a file that is only shown in a note its boxes are not pressed, but a note put away can still be read. */
+.comet-document-drawing .comet-mindmap-note-sign { pointer-events: auto; }

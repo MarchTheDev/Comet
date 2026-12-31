@@ -13,7 +13,7 @@ import { NodeSelection } from "@tiptap/pm/state";
 import { ALONE, icon, make, MapBlockView, PLUS, press, SVG_NS, undoRedoKey, type CardElement } from "./mapBlock";
 import { nearestOn, sideOf, type FlowSide, type RoutePoint } from "./flowRoute";
 import {
-  addStep, answersLeft, arrangeAgain, arrowAt, arrowId, branchOff, flowchartFence, flowchartWords, formatFlowchart, givePlace, insertStep, isPlaced, join, keepPlaces, kindOf, layoutFlowchart, leadArrow,
+  addStep, answersLeft, arrangeAgain, arrowAt, arrowId, branchOff, flowchartFence, flowchartWords, formatFlowchart, givePlace, insertStep, isPlaced, join, keepPlaces, kindOf, layoutFlowchart, leadArrow, makeRoom,
   parseFlowchart, pointOn, readFlowOptions, removeArrow, removeStep, setKind, stepAt, turnArrow, writeFlowOptions, ANSWERS, FLOWCHART_LANGUAGE, FLOWCHART_START, NEW_QUESTION, NEW_STEP, STEP_KINDS,
   type Flowchart, type FlowLayout, type HeldFrame, type FlowWay, type StepKind,
 } from "./flowchart";
@@ -114,7 +114,7 @@ class FlowchartView extends MapBlockView<FlowLayout> {
       return button;
     }));
     const file = () => ({ text: flowchartFence(writeFlowOptions(this.look), formatFlowchart(this.chart)), name: this.name(), ending: ".flowchart" });
-    this.head.append(add, kinds, lines, ways, this.buildLooks(), ...this.buildEnd("flowchart", file));
+    this.head.append(add, this.buildNote(), kinds, lines, ways, this.buildLooks(), ...this.buildEnd("flowchart", file));
     if (!this.touch) return;
     // A finger writes nothing by being put on a step: that, and taking it away, have buttons of their own.
     const rename = press(this.doc, "comet-mindmap-press", "Write in the chosen step or arrow", icon('<path d="M4 20l4-1 11-11-3-3L5 16z"/>'), () => { const id = this.chosen(); if (id) this.write(id, "all"); });
@@ -192,19 +192,20 @@ class FlowchartView extends MapBlockView<FlowLayout> {
         this.cards.set(id, card);
         this.canvas.append(card.dom);
       }
-      if (this.writing?.id !== id) card.words.textContent = text;
+      if (this.writing?.id !== id || this.writing.note) card.words.textContent = text;
       else if (this.writing.field.value.replace(/\s+/g, " ").trim() !== text && this.writing.field.value.trim()) {
         // Undone, or changed somewhere else, while it was being written.
         this.writing.field.value = card.words.textContent = text;
       }
       return card;
     };
-    for (const { id, text, kind } of this.chart.steps) {
-      const { dom } = show(id, text);
+    for (const { id, text, kind, note } of this.chart.steps) {
+      const card = show(id, text), { dom } = card;
       dom.dataset.kind = kind;
+      this.showNote(id, card);
       const left: string[] = answersLeft(this.chart, id);
       for (const answer of dom.querySelectorAll<HTMLElement>("[data-said]")) answer.hidden = !left.includes(answer.dataset.said!);
-      dom.setAttribute("aria-label", `${KINDS[kind][0]}${text ? `: ${text}` : ""}`);
+      dom.setAttribute("aria-label", `${KINDS[kind][0]}${text ? `: ${text}` : ""}${note ? `. Note: ${note}` : ""}`);
     }
     for (const arrow of this.chart.arrows) {
       const { dom } = show(arrowId(arrow), arrow.text);
@@ -247,21 +248,35 @@ class FlowchartView extends MapBlockView<FlowLayout> {
     return { width: dom?.offsetWidth || width, height: dom?.offsetHeight || height };
   };
 
-  protected lay(): FlowLayout {
-    // A question is as large as its words need inside a diamond, and a circle round them.
-    for (const { id, kind } of this.chart.steps) {
-      const card = this.cards.get(id);
-      if (!card) continue;
-      const [wide, high] = kind === "question" || kind === "circle" ? [card.words.offsetWidth, card.words.offsetHeight] : [0, 0];
-      if (!wide) { card.dom.style.padding = ""; continue; }
-      if (kind === "circle") {
-        const across = Math.max(56, Math.hypot(wide, high) + 12);
-        card.dom.style.padding = `${Math.round((across - high) / 2)}px ${Math.round((across - wide) / 2)}px`;
-        continue;
-      }
-      const tall = high * 1.55 + 24;
-      card.dom.style.padding = `${Math.round((tall - high) / 2)}px ${Math.round((wide / (1 - (high * 0.92) / tall) - wide) / 2 + 6)}px`;
+  /** A question is as large as what stands in it needs inside a diamond, and a circle round it. */
+  private pad(id: string): void {
+    const card = this.cards.get(id), kind = stepAt(this.chart, id)?.kind;
+    if (!card) return;
+    card.dom.style.padding = "";
+    if (kind !== "question" && kind !== "circle") return;
+    const { words } = card, note = card.note?.dom;
+    let wide = words.offsetWidth, high = words.offsetHeight;
+    // A note stands under the words, its sign alone beside them.
+    if (note?.offsetWidth) {
+      wide = Math.max(words.offsetLeft + wide, note.offsetLeft + note.offsetWidth) - Math.min(words.offsetLeft, note.offsetLeft);
+      high = Math.max(words.offsetTop + high, note.offsetTop + note.offsetHeight) - Math.min(words.offsetTop, note.offsetTop);
     }
+    if (!wide) return;
+    if (kind === "circle") {
+      const across = Math.max(56, Math.hypot(wide, high) + 12);
+      card.dom.style.padding = `${Math.round((across - high) / 2)}px ${Math.round((across - wide) / 2)}px`;
+      return;
+    }
+    const tall = high * 1.55 + 24;
+    card.dom.style.padding = `${Math.round((tall - high) / 2)}px ${Math.round((wide / (1 - (high * 0.92) / tall) - wide) / 2 + 6)}px`;
+  }
+
+  protected takesNote(id: string): boolean { const kind = stepAt(this.chart, id)?.kind; return Boolean(kind) && kind !== "join"; }
+  protected measure(id: string) { this.pad(id); return this.sizeOf(id); }
+  protected resized(id: string, before: { width: number; height: number }, after: { width: number; height: number }): void { makeRoom(this.chart, id, before, after); }
+
+  protected lay(): FlowLayout {
+    for (const { id } of this.chart.steps) this.pad(id);
     const layout = layoutFlowchart(this.chart, this.sizeOf, this.held);
     // What stays where it is on the page while the chart changes round it.
     this.dom.dataset.origin = `${layout.origin.x} ${layout.origin.y}`;
@@ -492,6 +507,7 @@ class FlowchartView extends MapBlockView<FlowLayout> {
     if (event.button !== 0 || !target || target.closest("textarea")) return;
     this.pulled = false;
     const id = target.closest<HTMLElement>("[data-arrow]")?.dataset.arrow ?? target.closest<HTMLElement>("[data-mindmap-card]")?.dataset.mindmapCard ?? "";
+    if (this.signed) { if (this.touch) event.stopPropagation(); return; }
     const end = target.closest<HTMLElement>(".comet-flow-end")?.dataset.end as "from" | "to" | undefined;
     const button = target.closest<HTMLElement>("button");
     if (end) { event.preventDefault(); event.stopPropagation(); this.pullEnd(event, id, end); return; }
@@ -516,7 +532,7 @@ class FlowchartView extends MapBlockView<FlowLayout> {
       if (moving) { this.map.scrollLeft = start.left - (next.clientX - start.x); this.map.scrollTop = start.top - (next.clientY - start.y); }
     }, (last) => {
       if (moving || !last) return;
-      if (id) { if (this.touch) this.focusCard(id); if (was === id) this.write(id, "end"); }
+      if (id) { if (this.touch) this.focusCard(id); if (was === id) this.writeAt(id, target); }
       // Elsewhere on the chart: what was being written is done, and the keyboard goes.
       else if (this.touch) (this.doc.activeElement as HTMLElement | null)?.blur();
     });
@@ -565,7 +581,7 @@ class FlowchartView extends MapBlockView<FlowLayout> {
       this.dom.classList.remove("is-moving");
       dom?.classList.remove("is-held");
       this.held = undefined;
-      if (!from) { if (last && again) this.write(id, "end"); return; }
+      if (!from) { if (last && again) this.writeAt(id, event.target); return; }
       if (!last) { this.chart = JSON.parse(before); this.draw(); return; }
       this.glides = true;
       this.save(true);

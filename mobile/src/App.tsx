@@ -11,9 +11,10 @@ import { onCalloutStudio } from "../../shared/ts/callouts";
 import type { DuplicateAnswer } from "../../shared/ts/duplicates";
 import { movePlaces, remembersPlaces } from "../../shared/ts/lastPlace";
 import type { SyncStatus } from "../../shared/ts/lanSync";
+import { SAVE_MIND_MAP } from "../../shared/ts/mapBlock";
 import { CalloutPage, CalloutsPage } from "./CalloutsPage";
 import { CalendarPage } from "./CalendarPage";
-import { create } from "./create";
+import { create, saveDrawing } from "./create";
 import { createData, type Data } from "./data";
 import type { Device } from "./device";
 import { DuplicateSheet, type DuplicateAsked } from "./DuplicateSheet";
@@ -379,6 +380,11 @@ export function App({ device }: { device: Device }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleSide]);
   const appRef = useRef(app); appRef.current = app;
+  useEffect(() => {
+    const save = (event: Event) => void saveDrawing(appRef.current, (event as CustomEvent<{ text: string; name: string; ending: string }>).detail);
+    window.addEventListener(SAVE_MIND_MAP, save);
+    return () => window.removeEventListener(SAVE_MIND_MAP, save);
+  }, []);
 
   /** How far down each page was, for when it is looked at again. */
   const depths = useRef(new Map<number, number>());

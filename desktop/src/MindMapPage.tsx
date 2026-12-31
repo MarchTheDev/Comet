@@ -251,7 +251,7 @@ export function MindMapPage({ path = "", kind, text, name, saveState, actions, o
           </button>
         </div>
       </header>
-      <div className="mindmap-page-stage is-mindmap" ref={stage} />
+      <div className="mindmap-page-stage" ref={stage} />
       <div className="whiteboard-toolbar" role="toolbar" aria-label="Zoom">
         <div className="whiteboard-dock whiteboard-dock-view">
           <button type="button" className="is-icon" aria-label="Zoom out" title="Zoom out" onClick={() => zoomAt(zoom / 1.2)}><Minus size={15} /></button>

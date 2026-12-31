@@ -28,6 +28,8 @@ export const PAD_X = 52;
 export const PAD_Y = 8;
 /** A wide map is drawn smaller to fit, but never too small to read; one that is only looked at (`.note-drawing`) is shown whole. */
 export const SMALLEST = 0.75;
+/** Where a map has a surface to itself, and is as large as its branches: on the edgeless, on the page of its file, and where that file is only looked at. */
+export const ALONE = ".is-mindmap, .mindmap-page-stage, .drawing-view";
 export const TONES = 6;
 /** Where in a card the lines of its branches come out of, while they open. */
 const TREE_IN = 16;
@@ -247,7 +249,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
 
   /** What is in the middle of the box stays there. */
   protected zoomTo(zoom: number): void {
-    if (this.dom.closest(".is-mindmap")) return;
+    if (this.dom.closest(ALONE)) return;
     const next = Math.max(0.5, Math.min(3, zoom));
     const middle = this.map.clientWidth / 2;
     const at = (this.map.scrollLeft + middle) / (this.zoom || 1);
@@ -318,7 +320,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
   protected arrange(glide?: { from: DOMRect; leaving: Map<string, HTMLElement> }): void {
     this.stopGlide?.();
     // On the edgeless a map lies on the surface itself: as large as its branches, with nothing to be cut off at its sides.
-    const free = Boolean(this.dom.closest(".is-mindmap, .drawing-view"));
+    const free = Boolean(this.dom.closest(ALONE));
     this.layout = this.lay(free || !this.map.clientWidth ? Infinity : this.map.clientWidth / SMALLEST - PAD_X * 2);
     const padX = (this.padX = free ? 12 : PAD_X);
     const padY = (this.padY = free ? 12 : PAD_Y);

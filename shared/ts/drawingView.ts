@@ -10,8 +10,8 @@ import { MIND_MAP_ARRANGED } from "./mapBlock";
 
 export interface Size { width: number; height: number }
 
-/** Draws it into `place` and keeps it fitted there. `sized` hears how large it is at 100%. What comes back takes it away again. */
-export function showDrawing(place: HTMLElement, kind: DrawingKind, text: string, sized?: (size: Size) => void): () => void {
+/** Draws it into `place` and keeps it fitted there, no larger than `most`. `sized` hears how large it is at 100%. What comes back takes it away again. */
+export function showDrawing(place: HTMLElement, kind: DrawingKind, text: string, { sized, most = 1, inNote = false }: { sized?: (size: Size) => void; most?: number; inNote?: boolean } = {}): () => void {
   const view = place.ownerDocument.createElement("div");
   view.className = "drawing-view";
   place.append(view);
@@ -20,13 +20,13 @@ export function showDrawing(place: HTMLElement, kind: DrawingKind, text: string,
     // Before it is on the page its words have no width, and what is made of them means nothing.
     if (!canvas?.offsetWidth || !view.querySelector<HTMLElement>("[data-mindmap-card]")?.offsetWidth) return;
     sized?.({ width: canvas.offsetWidth, height: canvas.offsetHeight });
-    if (view.clientWidth && view.clientHeight) view.style.setProperty("--map-scale", String(Math.min(1, view.clientWidth / canvas.offsetWidth, view.clientHeight / canvas.offsetHeight)));
+    if (view.clientWidth && view.clientHeight) view.style.setProperty("--map-scale", String(Math.min(most, view.clientWidth / canvas.offsetWidth, view.clientHeight / canvas.offsetHeight)));
   };
   // The page around it may be listening for a map of its own.
   view.addEventListener(MIND_MAP_ARRANGED, (event) => { event.stopPropagation(); fit(); });
   const editor = new Editor({
     element: view, editable: false,
-    extensions: [drawingDocument(kind), StarterKit.configure({ document: false, trailingNode: false }), DRAWINGS[kind].block(false)],
+    extensions: [drawingDocument(kind), StarterKit.configure({ document: false, trailingNode: false }), DRAWINGS[kind].block(false, inNote)],
     content: drawingContent(kind, text),
   });
   fit();
@@ -42,7 +42,7 @@ export function drawingSize(host: HTMLElement, kind: DrawingKind, text: string):
     place.className = "drawing-measure";
     host.append(place);
     let size: Size | null = null;
-    const away = showDrawing(place, kind, text, (now) => { size = now; });
+    const away = showDrawing(place, kind, text, { sized: (now) => { size = now; } });
     // Its first drawing is followed by one with the real widths.
     setTimeout(() => { away(); place.remove(); done(size); }, 60);
   });

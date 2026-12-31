@@ -86,6 +86,18 @@ export function withNewCard(board: WhiteboardDocument, type: "text" | "todo" | "
   const placed = withItemAt({ ...board, items: [...board.items, type === "todo" ? { ...made, todos: [] } : made] }, made.id, centre.x - made.width / 2, centre.y - made.height / 2);
   return { board: placed, id: made.id };
 }
+/** A mind map or flowchart of the surface's own: a card with that one block in it. */
+export function withDrawing(board: WhiteboardDocument, text: string, size: { width: number; height: number }, centre: { x: number; y: number }): { board: WhiteboardDocument; id: string } | null {
+  const made = withNewCard(board, "text", centre);
+  if (!made) return null;
+  return { id: made.id, board: withItemAt(withItem(made.board, made.id, { text, ...size }), made.id, Math.max(20, centre.x - size.width / 2), Math.max(20, centre.y - size.height / 2)) };
+}
+/** A file of the workspace: as an icon, or in full at this size. */
+export function withFile(board: WhiteboardDocument, place: string, full: { width: number; height: number } | null, centre: { x: number; y: number }): { board: WhiteboardDocument; id: string } | null {
+  if (board.items.length >= 1000) return null;
+  const made: WhiteboardItem = { ...newWhiteboardItem("file", 0, 0), text: place, ...(full ? { ...full, view: "preview" as const } : {}) };
+  return { board: withItemAt({ ...board, items: [...board.items, made] }, made.id, Math.max(20, centre.x - made.width / 2), Math.max(20, centre.y - made.height / 2)), id: made.id };
+}
 /** With this card moved down until it lies on none of the others. */
 export function clearOf(board: WhiteboardDocument, id: string): WhiteboardDocument {
   const item = board.items.find((found) => found.id === id);

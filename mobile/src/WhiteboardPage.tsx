@@ -15,15 +15,19 @@ import { flushSync } from "react-dom";
 import { TODO_MAX_COORD } from "../../shared/ts/todo";
 import { connectionGeometry } from "../../shared/ts/todoGeometry";
 import { newWhiteboardTodo, parseWhiteboard, serializeWhiteboard, strokeOutline, type WhiteboardDocument, type WhiteboardItem, type WhiteboardShape, type WhiteboardStroke, type WhiteboardStrokePoint } from "../../shared/ts/whiteboard";
+import { DRAWINGS, drawingIn, mapScale, withMapScale, type DrawingKind } from "../../shared/ts/drawingFile";
+import { FLOWCHART_START } from "../../shared/ts/flowchart";
+import { MIND_MAP_START } from "../../shared/ts/mindMap";
+import { FILE_ICON_SIZE } from "../../shared/ts/whiteboard";
 import { useApp } from "./App";
 import { useAttach } from "./Attach";
-import { boardBounds, cardTodos, clearOf, sizeOf, strokesAt, withCardTodos, withCopy, withItem, withItemAt, withNewCard, withoutItem, withPicture, withStroke } from "./boards";
+import { boardBounds, cardTodos, clearOf, sizeOf, strokesAt, withCardTodos, withCopy, withDrawing, withFile, withItem, withItemAt, withNewCard, withoutItem, withPicture, withStroke } from "./boards";
+import { DrawingCard, DrawingFileSheet, DrawingSheet, drawingFile, FileCard, FilePicker, fullSize, ownSize } from "./BoardFiles";
 import { BoardTodos, Words } from "./BoardTodos";
 import { Icon, More as Art } from "./icons";
 import { NoteEditor } from "./NoteEditor";
 import { TEXT_COLOURS } from "./WritingBar";
 import { Boxes, Line, NoteView } from "./NoteView";
-import { fileKind, shownTitle } from "./paths";
 import type { BoardProps } from "./TodoPage";
 import { ChoiceSheet, Empty, Menu } from "./ui";
 import { ZOOM_MOST, useZoomView, zoomToFit } from "./zoomView";
@@ -60,7 +64,11 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
   useEffect(() => { setBoard(read); }, [read]);
   const [chosen, setChosen] = useState<string | null>(null);
   const [moved, setMoved] = useState<{ id: string; x: number; y: number; width: number; height: number } | null>(null);
-  const [sheet, setSheet] = useState<"shape" | "colour" | null>(null);
+  const [sheet, setSheet] = useState<"add" | "file" | "shape" | "colour" | null>(null);
+  /** The mind map or flowchart that is drawn on: a card of the board, or the file of one. */
+  const [drawn, setDrawn] = useState<string | null>(null);
+  /** The size a file had in full when it was made an icon. */
+  const fullSizes = useRef(new Map<string, { width: number; height: number }>());
   /** The card that is written in, and where it was tapped. */
   const [editing, setEditing] = useState<{ id: string; at: { x: number; y: number } | null } | null>(null);
   const [below, setBelow] = useState<HTMLDivElement | null>(null);
@@ -173,6 +181,7 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
     show(next, soon);
   }
   const back = (from: typeof past, to: typeof future) => { const next = from.current.pop(); if (next) { to.current.push(board); changed.current = 0; setChosen(null); setEditing(null); show(next, true); } };
+  const boardNow = useRef(board); boardNow.current = board;
   const item = chosen ? board.items.find((found) => found.id === chosen) ?? null : null;
   const placeOf = (found: WhiteboardItem) => (moved?.id === found.id ? { ...found, ...moved } : found);
   const byId = new Map(board.items.map((found) => [found.id, placeOf(found)]));
@@ -198,11 +207,20 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
       if (ending.pointerId !== pointer) return;
       element.removeEventListener("pointermove", move); element.removeEventListener("pointerup", end); element.removeEventListener("pointercancel", end);
       setMoved(null);
-      if (went && ending.type === "pointerup") put(resize ? withItem(board, found.id, { width: last.width, height: last.height }) : withItemAt(board, found.id, last.x, last.y), true);
+      const kept = went && resize && found.type === "text" && drawingIn(found.text) ? asLarge(found, last) : { width: last.width, height: last.height };
+      if (went && ending.type === "pointerup") put(resize ? withItem(board, found.id, kept) : withItemAt(board, found.id, last.x, last.y), true);
     };
     element.addEventListener("pointermove", move); element.addEventListener("pointerup", end); element.addEventListener("pointercancel", end);
   };
 
+  /** A drawing of the board's own keeps its proportions: it is drawn as large as fits, and the card closes round it. */
+  const asLarge = (found: WhiteboardItem, room: { width: number; height: number }): Partial<WhiteboardItem> => {
+    const canvas = view.current?.querySelector<HTMLElement>(".is-chosen .comet-mindmap-canvas"), edges = ownSize({ width: 0, height: 0 }, 1);
+    if (!canvas?.offsetWidth) return { width: room.width, height: room.height };
+    const scale = Math.max(0.5, Math.min(3, (room.width - edges.width) / canvas.offsetWidth, (room.height - edges.height) / canvas.offsetHeight));
+    const { width, height } = ownSize({ width: canvas.offsetWidth, height: canvas.offsetHeight }, scale);
+    return { text: withMapScale(found.text, scale), ...sizeOf(found, width, height) };
+  };
   const middle = () => { const box = view.current?.getBoundingClientRect(); return place({ clientX: (box?.left ?? 0) + room.width / 2, clientY: (box?.top ?? 0) + room.height * 0.42 }); };
   grow.current = () => {
     const box = editing && view.current?.querySelector(".is-editing .card-grow"), found = editing && board.items.find((other) => other.id === editing.id);
@@ -212,6 +230,12 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
   addPicture.current = (address, wide, high) => { const made = withPicture(board, address, { width: wide, height: high }, middle()); if (made) { put(made.board, true); setChosen(made.id); } else app.say("That picture is too large for this board."); };
   /** Write in a card. It is there to be written in before the tap is over, or the keyboard of an iPhone would stay away. */
   const write = (found: WhiteboardItem, at: { x: number; y: number } | null) => {
+    if (found.type === "text" ? drawingIn(found.text) : found.type === "file" && drawingFile(found.text)) {
+      if (found.type === "text") { setChosen(found.id); setDrawn(found.id); }
+      else void there(found).then((here) => { if (here) { setChosen(found.id); setDrawn(found.id); } });
+      return;
+    }
+    if (found.type === "file") { void open(found); return; }
     if (found.type !== "text" && found.type !== "todo" && found.type !== "shape") return;
     flushSync(() => { setChosen(found.id); setEditing({ id: found.id, at }); });
     lookAt({ left: found.x, top: found.y, right: found.x + found.width, bottom: found.y + found.height });
@@ -230,6 +254,37 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
     put(made.board, true); setChosen(made.id);
     if (type !== "shape") write(made.board.items[made.board.items.length - 1], null);
   };
+  /** Done drawing: the card is as large as what is drawn now. */
+  const finishDrawing = () => {
+    const found = board.items.find((other) => other.id === drawn), canvas = found?.type === "text" && document.querySelector<HTMLElement>(".board-drawing .comet-mindmap-canvas");
+    setDrawn(null);
+    if (!found || !canvas || !canvas.offsetWidth) return;
+    const { width, height } = sizeOf(found, ...(Object.values(ownSize({ width: canvas.offsetWidth, height: canvas.offsetHeight }, mapScale(found.text))) as [number, number]));
+    if (width !== found.width || height !== found.height) put(withItem(board, found.id, { width, height }));
+  };
+  /** A new card goes under what lies there already, chosen and in sight. */
+  const lay = (made: { board: WhiteboardDocument; id: string }) => {
+    const next = clearOf(made.board, made.id), { x, y, width: wide, height: high } = next.items[next.items.length - 1];
+    flushSync(() => { put(next, true); setChosen(made.id); });
+    if (wide * zoomNow.current > room.width - 32) zoomTo((room.width - 32) / wide);
+    lookAt({ left: x, top: y, right: x + wide, bottom: y + high });
+  };
+  const addDrawing = (kind: DrawingKind) => {
+    const made = withDrawing(board, DRAWINGS[kind].fence("", kind === "flowchart" ? FLOWCHART_START : MIND_MAP_START), kind === "flowchart" ? { width: 460, height: 290 } : { width: 400, height: 190 }, middle());
+    if (!made) { app.say("This board is full."); return; }
+    lay(made); setDrawn(made.id);
+  };
+  const addFile = (place: string) => void fullSize(device, workspace, place).then((full) => {
+    const made = withFile(boardNow.current, place, full, middle());
+    if (!made) { app.say("This board is full."); return; }
+    lay(made);
+  });
+  /** A file as an icon, or all of it. */
+  const turn = async (found: WhiteboardItem) => {
+    if (found.view === "preview") { fullSizes.current.set(found.id, { width: found.width, height: found.height }); put(withItem(board, found.id, { view: "icon", ...FILE_ICON_SIZE }), true); return; }
+    const size = fullSizes.current.get(found.id) ?? await fullSize(device, workspace, found.text);
+    if (size) put(withItem(boardNow.current, found.id, { view: "preview", ...size }), true); else app.say("That file is no longer in this workspace.");
+  };
   const onCard = (event: React.MouseEvent, found: WhiteboardItem) => {
     // What was tapped may be gone by the time the board hears of it.
     event.stopPropagation();
@@ -247,13 +302,16 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
     else if (event.timeStamp - t < 350 && Math.hypot(event.clientX - x, event.clientY - y) < 30) { tapped.current.t = 0; add("text", undefined, place(event)); }
     else setChosen(null);
   };
-  const open = (found: WhiteboardItem) => device.all(workspace).then((entries) => { if (entries.some((entry) => entry.path === found.text && !entry.dir)) app.open({ kind: "file", workspace, path: found.text }); else app.say("That file is no longer in this workspace."); }, () => undefined);
+  const there = (found: WhiteboardItem) => device.all(workspace).then((entries) => { const here = entries.some((entry) => entry.path === found.text && !entry.dir); if (!here) app.say("That file is no longer in this workspace."); return here; }, () => false);
+  const open = async (found: WhiteboardItem) => { if (await there(found)) app.open({ kind: "file", workspace, path: found.text }); };
 
   const body = (found: WhiteboardItem): ReactNode => {
     if (editing?.id === found.id) {
       if (found.type === "text") return <div className="card-text card-grow"><NoteEditor text={found.text} revision={revision} path={path} writing begin={editing.at} bar={below} onWriting={(on) => { if (!on) finish(); }} label="Text of the card" onChange={(markdown) => put(withItem(board, found.id, { text: markdown.slice(0, 10_000) }))} onLink={onLink} embeds={cardEmbeds} loadPicture={loadPicture} loadAddress={(place) => device.address(workspace, place)} /></div>;
       if (found.type === "todo") return <BoardTodos item={found} change={(todos) => put(withCardTodos(board, found.id, todos))} />;
     }
+    const own = found.type === "text" ? drawingIn(found.text) : null;
+    if (own) return <DrawingCard kind={own} text={found.text} inNote most={moved?.id === found.id ? 3 : mapScale(found.text)} />;
     if (found.type === "text") return <div className="card-text"><NoteView text={found.text} path={path} onLink={onLink} embeds={cardEmbeds} loadPicture={loadPicture} /></div>;
     if (found.type === "todo") {
       const todos = cardTodos(found);
@@ -270,7 +328,7 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
     }
     if (found.type === "image") return found.image ? <img className="card-picture" src={found.image} alt={found.text || "Picture"} draggable={false} /> : null;
     if (found.type === "link") return <><ul className="card-links">{(found.links ?? []).map((link) => <li key={link.id}><button type="button" onClick={(event) => { event.stopPropagation(); onLink(link.url); }}>{link.url.replace(/^https?:\/\/(www\.)?/, "")}</button></li>)}</ul><div className="card-embeds"><Boxes urls={(found.links ?? []).map((link) => link.url)} host={cardEmbeds} /></div></>;
-    if (found.type === "file") return <div className="card-file">{fileKind(found.text) === "todo" ? Art.todo() : fileKind(found.text) === "whiteboard" ? Icon.board() : Icon.note()}<span>{shownTitle(found.text) || "File"}</span></div>;
+    if (found.type === "file") return <FileCard workspace={workspace} path={found.text} full={found.view === "preview"} />;
     return (
       <>
         <svg className="card-shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style={{ color: found.color }} data-filled={found.filled || undefined}><Outline shape={found.shape} /></svg>
@@ -281,13 +339,14 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
   // A card with boxes under its links is as tall as they need. Shown so only: the file keeps the card's own size.
   // ponytail: the lines between cards and the bar of a card still go by that size.
   const heightOf = (found: WhiteboardItem, high: number) => (found.type === "link" || found.type === "text" && /https?:\/\//.test(found.text) ? { minHeight: high } : { height: high });
-  const nameOf = (found: WhiteboardItem) => found.title || (found.type === "todo" ? "To-do" : found.type === "link" ? "Links" : found.type === "file" ? "File" : found.type === "image" ? "Picture" : found.type === "shape" ? "Shape" : "Text");
+  const nameOf = (found: WhiteboardItem) => found.title || (found.type === "todo" ? "To-do" : found.type === "link" ? "Links" : found.type === "file" ? "File" : found.type === "image" ? "Picture" : found.type === "shape" ? "Shape" : found.type === "text" && drawingIn(found.text) ? DRAWINGS[drawingIn(found.text)!].name : "Text");
 
+  const drawing = drawn ? board.items.find((found) => found.id === drawn) : undefined;
   /** The bar of a chosen card lies above it, or under it where there is no room above; never out of sight. */
   const barAt = (found: WhiteboardItem) => {
     const at = placeOf(found), seen = view.current?.scrollTop ?? 0, over = at.y * zoom - 62, under = (at.y + at.height) * zoom + 16;
     const top = over >= seen - 4 ? over : under + 60 < seen + room.height * 0.8 ? under : seen + 70;
-    return { top, left: Math.max(room.width / 2 > 130 ? 130 : room.width / 2, (at.x + at.width / 2) * zoom) };
+    return { top, left: Math.max((view.current?.scrollLeft ?? 0) + Math.min(room.width / 2, found.type === "file" ? 150 : 130), (at.x + at.width / 2) * zoom) };
   };
   return (
     <>
@@ -303,12 +362,12 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
               const at = placeOf(found);
               return (
                 <div key={found.id} role="button" tabIndex={0} aria-label={`${nameOf(found)}${chosen === found.id ? ", chosen" : ""}`} aria-pressed={chosen === found.id}
-                  className={`card-on-board is-${found.type}${chosen === found.id ? " is-chosen" : ""}${editing?.id === found.id ? " is-editing" : ""}${moved?.id === found.id ? " is-moving" : ""}`}
+                  className={`card-on-board is-${found.type}${found.type === "text" && drawingIn(found.text) ? " is-drawing-card" : ""}${chosen === found.id ? " is-chosen" : ""}${editing?.id === found.id ? " is-editing" : ""}${moved?.id === found.id ? " is-moving" : ""}`}
                   style={{ left: at.x, top: at.y, width: at.width, ...heightOf(found, at.height), "--card": found.color } as unknown as React.CSSProperties}
                   onClick={(event) => onCard(event, found)} onKeyDown={(event) => { if (event.key === "Enter" && event.target === event.currentTarget) { event.preventDefault(); if (chosen === found.id) write(found, null); else setChosen(found.id); } }} onPointerDown={(event) => drag(event, found)}>
                   {editing?.id === found.id && found.type !== "shape" ? <input className="card-title" aria-label="Title" placeholder="Title" value={found.title ?? ""} maxLength={80} autoComplete="off" onChange={(event) => put(withItem(board, found.id, { title: event.target.value }))} /> : found.type === "text" || found.type === "todo" || found.type === "link" ? (found.title || found.type !== "text" ? <div className="card-title">{nameOf(found)}</div> : null) : null}
                   {body(found)}
-                  {chosen === found.id && editing?.id !== found.id && found.type !== "file" ? <span className="card-size" aria-hidden="true" onPointerDown={(event) => drag(event, found, true)} /> : null}
+                  {chosen === found.id && editing?.id !== found.id && (found.type !== "file" || found.view === "preview") ? <span className="card-size" aria-hidden="true" onPointerDown={(event) => drag(event, found, true)} /> : null}
                 </div>
               );
             })}
@@ -316,6 +375,10 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
           {item && !busy && !moved ? (
             <div className="card-bar" role="toolbar" aria-label={nameOf(item)} style={barAt(item)}>
               {item.type === "text" || item.type === "todo" || item.type === "shape" ? <button type="button" className="bar-button" aria-label="Edit" onClick={() => write(item, null)}>{Icon.edit()}</button> : null}
+              {item.type === "file" && drawingFile(item.text) ? <>
+                <button type="button" className="bar-button" aria-label="Edit" onClick={() => write(item, null)}>{Icon.edit()}</button>
+                <button type="button" className="bar-button" aria-label={item.view === "preview" ? "Show as an icon" : "Show in full"} onClick={() => void turn(item)}>{item.view === "preview" ? Art.collapse() : Art.expand()}</button>
+              </> : null}
               {item.type === "file" ? <button type="button" className="text-button" onClick={() => void open(item)}>Open</button> : null}
               {item.type === "shape" ? <button type="button" className={item.filled ? "bar-button is-active" : "bar-button"} aria-label="Filled" aria-pressed={!!item.filled} onClick={() => put(withItem(board, item.id, { filled: !item.filled }), true)}>{Art.fill()}</button> : null}
               {item.type === "image" ? null : <button type="button" className="bar-button" aria-label="Colour" onClick={() => setSheet("colour")}><i className="card-colour" style={{ background: item.color }} /></button>}
@@ -348,8 +411,8 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
               <>
                 <button type="button" className="bar-button" aria-label="Add text" onClick={() => add("text")}>{Art.text()}</button>
                 <button type="button" className="bar-button" aria-label="Add to-dos" onClick={() => add("todo")}>{Art.todo()}</button>
-                <button type="button" className="bar-button" aria-label="Add a shape" onClick={() => setSheet("shape")}>{Art.shapes()}</button>
-                <button type="button" className="bar-button" aria-label="Add a picture" onClick={attach.open}>{Icon.image()}</button>
+                <button type="button" className="bar-button" aria-label="Add a flowchart" onClick={() => addDrawing("flowchart")}>{Art.flow()}</button>
+                <button type="button" className="bar-button" aria-label="Add something else" onClick={() => setSheet("add")}>{Icon.plus()}</button>
               </>
             )}
             {tool && pen.pencil ? <button type="button" className="bar-button" aria-label="Draw with a finger again" title="Draw with a finger again" onClick={() => { setPen({ pencil: false }); app.say("A finger draws again. Two fingers move the board."); }}>{Art.hand()}</button> : null}
@@ -361,6 +424,16 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
         )}
       </div>
       <p className={failed ? "save-state is-failed" : "save-state"} role="status">{state}</p>
+      {sheet === "add" ? <ChoiceSheet title="Add" onClose={() => setSheet(null)} choices={[
+        { label: "Picture", icon: Icon.image(), run: attach.open },
+        { label: "Shape", icon: Art.shapes(), run: () => setSheet("shape") },
+        { label: "Mind map", icon: Art.tree(), run: () => addDrawing("mindmap") },
+        { label: "File", icon: Icon.file(), run: () => setSheet("file") },
+      ]} /> : null}
+      {sheet === "file" ? <FilePicker workspace={workspace} except={path} onClose={() => setSheet(null)} onPick={addFile} /> : null}
+      {drawing?.type === "text" ? <DrawingSheet name={nameOf(drawing)} kind={drawingIn(drawing.text) ?? "flowchart"} text={drawing.text} revision={revision} inNote onClose={finishDrawing}
+        onChange={(fence) => { const next = withMapScale(fence, mapScale(drawing.text)); if (next.length > 10_000) app.say("This drawing is too large for a card. Save it as a file to go on."); else put(withItem(board, drawing.id, { text: next })); }} /> : null}
+      {drawing?.type === "file" ? <DrawingFileSheet workspace={workspace} path={drawing.text} onClose={finishDrawing} /> : null}
       {sheet === "shape" ? <ChoiceSheet title="Add a shape" onClose={() => setSheet(null)} choices={SHAPES.map((shape) => ({ label: shape.label, icon: <svg className="card-shape is-small" viewBox="0 0 100 100"><Outline shape={shape.id} /></svg>, run: () => add("shape", shape.id) }))} /> : null}
       {sheet === "colour" && item ? (
         <Menu title="Colour" onClose={() => setSheet(null)}>

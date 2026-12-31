@@ -2,17 +2,20 @@
  * A mind map file, or a flowchart: the map the desktop app draws, alone on a surface that a finger moves and two fingers zoom. The
  * editor under it holds that one block and nothing else, so a map is written and saved the same way inside a note.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { DRAWINGS, drawingContent, drawingDocument, type DrawingKind } from "../../shared/ts/drawingFile";
 import { keepPlace, readPlace } from "../../shared/ts/lastPlace";
 import { MIND_MAP_ARRANGED, stillPoint } from "../../shared/ts/mapBlock";
 
+import { More as Art } from "./icons";
+
 const SMALLEST = 0.3, LARGEST = 2;
 
-export function MindMapPage({ place, kind, text, revision, onChange }: { /** Under what its last place is remembered. */ place: string; kind: DrawingKind; text: string; revision: number; onChange: (text: string) => void }) {
+export function MindMapPage({ place = "", kind, text, revision, onChange, inNote = false }: { /** Under what its last place is remembered. */ place?: string; kind: DrawingKind; text: string; revision: number; /** It is a card of an edgeless, not a file. */ inNote?: boolean; onChange: (text: string) => void }) {
   const stage = useRef<HTMLDivElement>(null), made = useRef<Editor | null>(null), written = useRef(text), change = useRef(onChange);
+  const [steps, setSteps] = useState({ undo: false, redo: false });
   change.current = onChange;
   // A new name for the file is no reason to draw it anew.
   const seat = useRef(place); seat.current = place;
@@ -58,13 +61,14 @@ export function MindMapPage({ place, kind, text, revision, onChange }: { /** Und
     const editor = new Editor({
       element: el,
       content: drawingContent(kind, written.current),
-      extensions: [drawingDocument(kind), StarterKit.configure({ document: false, trailingNode: false }), DRAWINGS[kind].block(true)],
+      extensions: [drawingDocument(kind), StarterKit.configure({ document: false, trailingNode: false }), DRAWINGS[kind].block(true, inNote)],
       editorProps: {
         attributes: { "aria-label": DRAWINGS[kind].name, inputmode: "none" },
         // The block is the whole file: nothing typed beside it may replace it.
         handleTextInput: () => true, handlePaste: () => true, handleDrop: () => true,
         handleKeyDown: (_view, event) => !(event.ctrlKey || event.metaKey),
       },
+      onTransaction: ({ editor: now }) => setSteps((was) => { const undo = now.can().undo(), redo = now.can().redo(); return was.undo === undo && was.redo === redo ? was : { undo, redo }; }),
       onUpdate: ({ editor: now }) => {
         const map = now.state.doc.firstChild;
         if (!map) return;
@@ -102,7 +106,7 @@ export function MindMapPage({ place, kind, text, revision, onChange }: { /** Und
       el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); el.removeEventListener("pointerleave", up);
       made.current = null; editor.destroy();
     };
-  }, [kind]);
+  }, [kind, inNote]);
   // Changed on another device.
   useEffect(() => {
     if (!made.current || text === written.current) return;
@@ -110,5 +114,13 @@ export function MindMapPage({ place, kind, text, revision, onChange }: { /** Und
     made.current.commands.setContent(drawingContent(kind, text), { emitUpdate: false });
   }, [kind, text, revision]);
 
-  return <div ref={stage} className="map-stage is-mindmap" data-own-swipe />;
+  return (
+    <div className="map-page">
+      <div ref={stage} className="map-stage is-mindmap" data-own-swipe />
+      <div className="map-steps board-bar">
+        <button type="button" className="bar-button" aria-label="Undo" disabled={!steps.undo} onClick={() => made.current?.commands.undo()}>{Art.undo()}</button>
+        <button type="button" className="bar-button" aria-label="Redo" disabled={!steps.redo} onClick={() => made.current?.commands.redo()}>{Art.redo()}</button>
+      </div>
+    </div>
+  );
 }

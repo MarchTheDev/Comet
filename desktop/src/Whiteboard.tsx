@@ -67,7 +67,7 @@ import { droppedBrowserLink } from "./utils/links";
 import { noteTypingEvent } from "./utils/typingLog";
 import { keepPlace, readPlace, remembersPlaces } from "../../shared/ts/lastPlace";
 import { cleanNoteMarkdown } from "../../shared/ts/markdown";
-import { FLOWCHART_START, parseFlowchart } from "../../shared/ts/flowchart";
+import { FLOWCHART_START } from "../../shared/ts/flowchart";
 import { MIND_MAP_ARRANGED } from "../../shared/ts/mapBlock";
 import { MIND_MAP_START } from "../../shared/ts/mindMap";
 import {
@@ -86,7 +86,8 @@ import { TODO_MAX_COORD, todoId } from "./utils/todo";
 import { connectionGeometry, snapBox, snapResize, type CardRect, type Point, type SnapGuide } from "./utils/todoGeometry";
 import { routeConnection } from "./utils/connectionRoute";
 import { beginListReorder, movedInList } from "./utils/arrange";
-import { WhiteboardFileBody, WhiteboardFilePicker, findWorkspaceFile } from "./WhiteboardFileCard";
+import { drawingIn, mapScale, withMapScale } from "../../shared/ts/drawingFile";
+import { WhiteboardFileBody, WhiteboardFilePicker, drawingFileSize, findWorkspaceFile } from "./WhiteboardFileCard";
 import { WhiteboardQuickView } from "./WhiteboardQuickView";
 import { fileKind } from "./utils/fileTypes";
 import { isMarkdown, parentPath, relativePath, resolveVaultAsset, type Entry } from "./utils/vault";
@@ -888,14 +889,7 @@ const LEAST_SIZE: Partial<Record<PlacedType, { width: number; height: number }>>
 const PLACED_NAMES: Record<PlacedType, string> = { text: "note", mindmap: "mind map", flowchart: "flowchart", todo: "to-do list", link: "link box", file: "file", image: "picture", shape: "shape" };
 const JOIN_SIDES = ["top", "right", "bottom", "left"] as const;
 /** A text card that is one mind map or flowchart and nothing else: the map lies on the surface itself. */
-/** How large a map is drawn is kept with the map, in the first line of its fence. */
-const mapScale = (text: string) => Number(/^\s*```(?:mindmap|mermaid)\b[^\n]*?\sscale=([\d.]+)/.exec(text)?.[1]) || 1;
-const withMapScale = (text: string, scale: number) =>
-  text.replace(/^(\s*```(?:mindmap|mermaid)\b[^\n]*?)(?:\s+scale=[\d.]+)?([^\n]*)/, (_, head: string, rest: string) => `${(head + rest).trimEnd()}${scale === 1 ? "" : ` scale=${Math.round(scale * 1000) / 1000}`}`);
-const drawingOf = (item: WhiteboardItem): "mindmap" | "flowchart" | null => {
-  const fence = item.type === "text" ? /^\s*```(mindmap|mermaid)\b[^\n]*\n((?:(?!```)[^\n]*\n)*)```\s*$/.exec(item.text) : null;
-  return !fence ? null : fence[1] === "mindmap" ? "mindmap" : parseFlowchart(fence[2]) ? "flowchart" : null;
-};
+const drawingOf = (item: WhiteboardItem) => (item.type === "text" ? drawingIn(item.text) : null);
 const isMapCard = (item: WhiteboardItem) => drawingOf(item) !== null;
 /** After a card was dragged by a link, letting go is not a press on the link. */
 const swallowClick = () => {
@@ -1541,13 +1535,15 @@ export function Whiteboard({
   const boxSizes = useRef(new Map<string, { width: number; height: number }>());
   const iconSizes = useRef(new Map<string, { width: number; height: number }>());
   const [fileStamp, setFileStamp] = useState(0);
-  const addFiles = (files: readonly Entry[]) => {
+  const addFiles = async (files: readonly Entry[]) => {
+    // A flowchart or a mind map comes in full, any other file as an icon.
+    const sizes = await Promise.all(files.map((entry) => drawingFileSize(vault, entry)));
     let items = latest.current.items;
     let lastId = "";
-    for (const entry of files) {
-      const place = relativePath(entry.path, vault);
+    for (const [index, entry] of files.entries()) {
+      const place = relativePath(entry.path, vault), full = sizes[index];
       if (entry.kind !== "file" || !isWorkspaceFilePath(place) || entry.path === path) continue;
-      const prototype = newWhiteboardItem("file", 0, 0);
+      const prototype: WhiteboardItem = { ...newWhiteboardItem("file", 0, 0), ...(full ? { ...full, view: "preview" as const } : {}) };
       const spot = findOpenWhiteboardSpot(items, { width: prototype.width, height: prototype.height }, currentViewport());
       items = [...items, { ...prototype, x: spot.x, y: spot.y, text: place }];
       lastId = prototype.id;
@@ -2594,7 +2590,7 @@ export function Whiteboard({
           onCancel={() => setPickingFile(false)}
           onPick={(entry) => {
             setPickingFile(false);
-            hold("file", { text: relativePath(entry.path, vault) });
+            void drawingFileSize(vault, entry).then((full) => hold("file", { text: relativePath(entry.path, vault), ...(full ? { size: full, view: "preview" as const } : {}) }));
           }}
         />
       )}
@@ -2670,7 +2666,7 @@ export function Whiteboard({
           if (vault && [...event.dataTransfer.types].includes("application/x-comet-entry")) {
             event.preventDefault();
             event.stopPropagation();
-            addFiles(draggedWorkspaceFiles(event.dataTransfer));
+            void addFiles(draggedWorkspaceFiles(event.dataTransfer));
             return;
           }
           const url = droppedBrowserLink(event.dataTransfer);
@@ -3027,14 +3023,14 @@ export function Whiteboard({
                           aria-label={item.view === "preview" ? "Show as an icon" : "Show what is in the file"}
                           title={item.view === "preview" ? "Show as an icon" : "Show what is in the file, as a box"}
                           aria-pressed={item.view === "preview"}
-                          onClick={() => {
+                          onClick={async () => {
                             const target = findWorkspaceFile(entries, vault, item.text);
                             const toPreview = item.view !== "preview";
                             // The size given to the box belongs to the box: the icon keeps its
                             // own, and the box gets its size back when it is shown again.
                             // Each of the two looks keeps the size it was given.
                             (toPreview ? iconSizes : boxSizes).current.set(item.id, { width: item.width, height: item.height });
-                            const next = !toPreview ? iconSizes.current.get(item.id) ?? FILE_ICON_SIZE : boxSizes.current.get(item.id) ?? (target && fileKind(target.path) === "image" ? FILE_PICTURE_SIZE : FILE_PREVIEW_SIZE);
+                            const next = !toPreview ? iconSizes.current.get(item.id) ?? FILE_ICON_SIZE : boxSizes.current.get(item.id) ?? (target ? await drawingFileSize(vault, target) : null) ?? (target && fileKind(target.path) === "image" ? FILE_PICTURE_SIZE : FILE_PREVIEW_SIZE);
                             update(item.id, { view: toPreview ? "preview" : "icon", width: next.width, height: next.height });
                           }}
                         >

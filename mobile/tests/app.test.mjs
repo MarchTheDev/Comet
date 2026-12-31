@@ -11,6 +11,8 @@ import { standInDevice } from '../src/standIn.ts';
 import { parseDoc } from '../../shared/ts/portable.ts';
 import { parseTodo } from '../../shared/ts/todo.ts';
 import { parseWhiteboard } from '../../shared/ts/whiteboard.ts';
+import { drawingIn } from '../../shared/ts/drawingFile.ts';
+import { flowchartFence, FLOWCHART_START } from '../../shared/ts/flowchart.ts';
 
 let failures = 0;
 const check = (name, ok) => { if (ok) console.log(`  ok   ${name}`); else { failures++; console.log(`  FAIL ${name}`); } };
@@ -582,6 +584,26 @@ console.log('\na phone: a whiteboard');
   await app.tap('New');
   await app.tap('New edgeless', '.new-kind');
   check('a new edgeless is a file the desktop app opens', parseWhiteboard(await device.read('Notes', 'Edgeless.edgeless'))?.items.length === 0 && app.title().join() === 'Edgeless' && app.text().includes('Nothing on this surface yet'));
+  const onIt = async () => parseWhiteboard(await device.read('Notes', 'Edgeless.edgeless')).items;
+  await app.tap('Add a flowchart');
+  check('a flowchart is put on it and drawn on over the whole screen', app.all('.board-drawing .comet-mindmap-card').length === 4);
+  await app.tap('Done', '.board-drawing-top .button');
+  await app.settle(900);
+  check('and lies there as the card a computer draws', !app.all('.board-drawing').length && app.all('.card-drawing .comet-mindmap-card').length === 4 && (await onIt())[0].type === 'text' && drawingIn((await onIt())[0].text) === 'flowchart');
+  await device.createNote('Notes', 'Plan.flowchart', flowchartFence('', FLOWCHART_START));
+  await app.tap('Add something else'); await app.tap('File', '.choice'); await app.settle(80);
+  await app.tap('Plan', '.folder-row'); await app.settle(1000);
+  const file = async () => (await onIt()).at(-1);
+  check('a flowchart file is put on it in full', (await file()).type === 'file' && (await file()).text === 'Plan.flowchart' && (await file()).view === 'preview' && app.all('.card-on-board.is-file .comet-mindmap-card').length === 4);
+  await app.tap('Show as an icon', '.card-bar button'); await app.settle(900);
+  check('and is made an icon', (await file()).view === 'icon' && (await file()).width === 160 && !app.all('.card-on-board.is-file .comet-mindmap-card').length);
+  await app.tap('Show in full', '.card-bar button'); await app.settle(900);
+  check('and shown in full again', (await file()).view === 'preview' && (await file()).width > 160);
+  await app.tap('Edit', '.card-bar button'); await app.settle(80);
+  check('it is drawn on without leaving the board', app.all('.board-drawing .comet-mindmap-card').length === 4 && app.title().join() === 'Edgeless');
+  await act(async () => { app.window.dispatchEvent(new app.window.CustomEvent('comet-save-mind-map', { detail: { text: flowchartFence('', FLOWCHART_START), name: 'Does it work?', ending: '.flowchart' } })); });
+  await app.settle(80);
+  check('a drawing is copied into a file of its own', (await device.read('Notes', 'Does it work.flowchart'))?.startsWith('```mermaid'));
   await app.close();
 }
 

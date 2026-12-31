@@ -11,6 +11,8 @@ import { displayEntryName, isMarkdown, normalizePath, noteTitle, relativePath, t
 import { desktopAvailable, isSamplePath, readNote } from "./utils/vaultBridge";
 import { parseWhiteboard } from "./utils/whiteboard";
 import { parseSpreadsheet } from "../../shared/ts/spreadsheet";
+import type { DrawingKind } from "../../shared/ts/drawingFile";
+import { drawingCardSize, drawingSize, showDrawing } from "../../shared/ts/drawingView";
 
 /** The name a file is shown by: a note without ".md", a board without its own ending. */
 export const fileCardName = (name: string) => (isMarkdown(name) ? noteTitle(name) : displayEntryName(name));
@@ -27,6 +29,7 @@ type Preview =
   | { kind: "image"; src: string }
   | { kind: "text"; text: string }
   | { kind: "note"; text: string }
+  | { kind: "drawing"; drawing: DrawingKind; text: string }
   | { kind: "todo"; done: number; total: number; first: { text: string; done: boolean }[] }
   | { kind: "board"; width: number; height: number; boxes: { x: number; y: number; width: number; height: number; color: string; round: boolean }[] }
   | { kind: "sheet"; rows: string[][]; more: boolean };
@@ -73,6 +76,7 @@ async function loadPreview(vault: string, entry: Entry): Promise<Preview> {
       return { kind: "none" };
     }
   }
+  if (kind === "flowchart" || kind === "mindmap") return { kind: "drawing", drawing: kind, text: await readNote(vault, entry.path) };
   if (kind !== "markdown" && kind !== "text" && kind !== "todo" && kind !== "whiteboard") return { kind: "none" };
   const content = await readNote(vault, entry.path);
   if (kind === "todo") {
@@ -98,6 +102,22 @@ async function loadPreview(vault: string, entry: Entry): Promise<Preview> {
   if (kind === "markdown") return content.trim() ? { kind: "note", text: content.slice(0, 6000) } : { kind: "none" };
   const text = content.slice(0, 1500).trim();
   return text ? { kind: "text", text } : { kind: "none" };
+}
+
+/** What a card takes beside the drawing in it: its head and its edges. */
+const AROUND_DRAWING = { width: 24, height: 78 };
+/** The size a flowchart or mind map file is put on the board at, shown in full. Null for any other file: those come as an icon. */
+export async function drawingFileSize(vault: string, entry: Entry): Promise<{ width: number; height: number } | null> {
+  const kind = fileKind(entry.path);
+  if (kind !== "flowchart" && kind !== "mindmap") return null;
+  const text = await readNote(vault, entry.path).catch(() => null);
+  return text === null ? null : drawingCardSize(await drawingSize(document.body, kind, text), AROUND_DRAWING);
+}
+
+function Drawing({ kind, text }: { kind: DrawingKind; text: string }) {
+  const place = useRef<HTMLDivElement>(null);
+  useEffect(() => showDrawing(place.current!, kind, text), [kind, text]);
+  return <div ref={place} className="whiteboard-file-drawing" />;
 }
 
 /**
@@ -168,6 +188,7 @@ export function WhiteboardFileBody({ vault, place, entry, view, onQuickView, onG
       <div className={`whiteboard-file-preview is-${preview.kind}`} title="Double-click for a quick view" onDoubleClick={onQuickView}>
         {preview.kind === "image" ? <img src={preview.src} alt="" draggable={false} />
           : preview.kind === "note" ? <NoteReadOnly vault={vault} path={entry.path} markdown={preview.text} className="whiteboard-file-read" />
+          : preview.kind === "drawing" ? <Drawing kind={preview.drawing} text={preview.text} />
           : preview.kind === "text" ? <p>{preview.text}</p>
           : preview.kind === "todo" ? <div className="whiteboard-file-todo"><small>{preview.total ? `${preview.done} of ${preview.total} done` : "No to-dos yet"}</small>{preview.first.map((task, index) => <span key={index} className={task.done ? "is-done" : ""}>{task.text || "Untitled"}</span>)}</div>
           : preview.kind === "board" ? <svg viewBox={`-12 -12 ${preview.width + 24} ${preview.height + 24}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">{preview.boxes.map((box, index) => <rect key={index} x={box.x} y={box.y} width={box.width} height={box.height} rx={box.round ? Math.min(box.width, box.height) / 2 : 14} fill={box.color} fillOpacity=".28" stroke={box.color} strokeWidth="6" />)}</svg>

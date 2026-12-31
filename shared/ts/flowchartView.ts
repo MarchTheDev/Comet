@@ -10,7 +10,7 @@ import { Node, type Editor } from "@tiptap/core";
 import type { CommandProps, JSONContent, MarkdownParseHelpers, MarkdownRendererHelpers, NodeViewRendererProps } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
-import { icon, make, MapBlockView, PLUS, press, SVG_NS, undoRedoKey, type CardElement } from "./mapBlock";
+import { ALONE, icon, make, MapBlockView, PLUS, press, SVG_NS, undoRedoKey, type CardElement } from "./mapBlock";
 import { nearestOn, sideOf, type FlowSide, type RoutePoint } from "./flowRoute";
 import {
   addStep, answersLeft, arrangeAgain, arrowAt, arrowId, branchOff, flowchartFence, flowchartWords, formatFlowchart, givePlace, insertStep, isPlaced, join, keepPlaces, kindOf, layoutFlowchart, leadArrow,
@@ -675,7 +675,7 @@ class FlowchartView extends MapBlockView<FlowLayout> {
       if (!moved) return;
       // The press that a browser still makes of it, when it ends on the same button, comes first.
       this.doc.defaultView!.setTimeout(() => { this.pulled = false; });
-      const box = (this.dom.closest(".is-mindmap") ?? this.dom).getBoundingClientRect(), head = this.head.getBoundingClientRect();
+      const box = (this.dom.closest(ALONE) ?? this.dom).getBoundingClientRect(), head = this.head.getBoundingClientRect();
       const inside = (area: DOMRect) => last!.clientX >= area.left && last!.clientX <= area.right && last!.clientY >= area.top && last!.clientY <= area.bottom;
       if (last && inside(box) && !inside(head)) this.put(kind, this.placeAt(last));
     });

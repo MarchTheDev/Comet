@@ -4662,7 +4662,7 @@ button.whiteboard-file-head { touch-action: none; }
 /* In a note the map is alone in its box until it is pointed at or worked in. */
 @media (hover: hover) {
   .comet-mindmap-head { opacity: 0; transition: opacity .15s ease; }
-  :is(.comet-mindmap:is(:hover, :focus-within, .ProseMirror-selectednode), .is-mindmap) .comet-mindmap-head { opacity: 1; }
+  :is(.comet-mindmap:is(:hover, :focus-within, .ProseMirror-selectednode), .is-mindmap, .mindmap-page) .comet-mindmap-head { opacity: 1; }
 }
 .comet-mindmap-choice { display: flex; flex: 0 0 auto; gap: 1px; padding-right: 4px; margin-right: 2px; border-right: 1px solid var(--border); }
 .comet-mindmap-swatch { width: 14px; height: 14px; border: 1.5px solid #8b6fd6; border-radius: var(--radius-xs); }

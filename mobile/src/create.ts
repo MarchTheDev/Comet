@@ -59,6 +59,16 @@ export async function create(app: AppState, kind: Kind, folder = folderHere(app)
     app.open({ kind: "file", workspace, path });
   } catch (error) { app.say(error instanceof Error ? error.message : "That couldn't be made just now."); }
 }
+/** A mind map or flowchart of a note or an edgeless, copied into a file of its own beside it. */
+export async function saveDrawing(app: AppState, { text, name, ending }: { text: string; name: string; ending: string }): Promise<void> {
+  const { workspace, device } = app, folder = folderHere(app);
+  try {
+    const path = joinPath(folder, freeName(await namesIn(app, folder), name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ").replace(/^[\s.]+|[\s.]+$/g, "").slice(0, 80) || "Untitled", ending));
+    await device.createNote(workspace, path, text);
+    device.poke(workspace); app.filesChanged();
+    app.say(`Saved a copy as "${titleOf(path)}". The one here stays where it is.`);
+  } catch (error) { app.say(error instanceof Error ? error.message : "It couldn't be saved as a file."); }
+}
 /** A note that begins as this template does, called as it is called. */
 export async function fromTemplate(app: AppState, template: string, folder = folderHere(app)): Promise<void> {
   const words = await app.device.read(app.workspace, template).catch(() => null);

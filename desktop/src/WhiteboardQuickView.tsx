@@ -5,11 +5,14 @@ import { FileIcon } from "./FileIcon";
 import { fileCardName } from "./WhiteboardFileCard";
 import { fileKind, fileKindLabel, isTextFile } from "./utils/fileTypes";
 import { NoteQuickEdit } from "./NoteReadOnly";
+import { MindMapPage } from "./MindMapPage";
 import { SpreadsheetView } from "./SpreadsheetView";
 import { sampleVault } from "./utils/sampleVault";
 import { parseTodo } from "./utils/todo";
 import { relativePath, type Entry } from "./utils/vault";
 import { desktopAvailable, isSamplePath, readNote, writeNote } from "./utils/vaultBridge";
+import type { DrawingKind } from "../../shared/ts/drawingFile";
+import { readFlowchartFile } from "../../shared/ts/flowchart";
 
 const PdfView = lazy(() => import("./PdfView").then((module) => ({ default: module.PdfView })));
 
@@ -23,6 +26,8 @@ type Loaded =
   | { kind: "loading" }
   | { kind: "failed"; message: string }
   | { kind: "text"; markdown: boolean }
+  /** A flowchart or a mind map, drawn on right here. */
+  | { kind: "drawing"; drawing: DrawingKind }
   | { kind: "todo"; tasks: { text: string; done: boolean }[] }
   | { kind: "media"; media: "image" | "audio" | "video"; src: string }
   /** A document the board can lay out itself: a PDF, or a workbook of them. */
@@ -73,6 +78,13 @@ export function WhiteboardQuickView({ vault, entry, onClose, onOpen, onSaved }: 
       if (kind === "todo") {
         const board = parseTodo(await readNote(vault, entry.path));
         return board ? ({ kind: "todo", tasks: board.tasks.map((task) => ({ text: task.text, done: task.done })) } as Loaded) : ({ kind: "other" } as Loaded);
+      }
+      if (kind === "flowchart" || kind === "mindmap") {
+        const content = await readNote(vault, entry.path);
+        // One this version can't draw is left as it is.
+        if (kind === "flowchart" && !readFlowchartFile(content)) return { kind: "other" } as Loaded;
+        textRef.current = savedRef.current = content;
+        return { kind: "drawing", drawing: kind } as Loaded;
       }
       if (kind === "markdown" || (kind === "text" && isTextFile(entry.path))) {
         const content = await readNote(vault, entry.path);
@@ -128,7 +140,8 @@ export function WhiteboardQuickView({ vault, entry, onClose, onOpen, onSaved }: 
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      // While a step is being written, the key ends the writing.
+      if (event.key !== "Escape" || (event.target instanceof Element && event.target.closest(".comet-mindmap-field"))) return;
       event.preventDefault();
       event.stopPropagation();
       leave(onClose);
@@ -142,14 +155,14 @@ export function WhiteboardQuickView({ vault, entry, onClose, onOpen, onSaved }: 
   const name = fileCardName(entry.name);
   const place = relativePath(entry.path, vault);
   const folder = place.includes("/") ? place.slice(0, place.lastIndexOf("/")) : "";
-  const canEdit = loaded.kind === "text";
+  const canEdit = loaded.kind === "text" || loaded.kind === "drawing";
   return (
     <div className={`quick-view-backdrop${closing ? " is-closing" : ""}`} onPointerDown={(event) => { if (event.target === event.currentTarget) leave(onClose); }}>
       <div ref={windowRef} className={`quick-view ${loaded.kind === "media" ? `is-${loaded.media}` : loaded.kind === "document" ? `is-${loaded.document}` : `is-${loaded.kind}`}`} role="dialog" aria-modal="true" aria-label={`Quick view of ${name}`} tabIndex={-1}>
         <header className="quick-view-bar">
           <span className={`whiteboard-file-icon ${kind}`}><FileIcon entry={entry} size={17} /></span>
           <span className="quick-view-names"><strong>{name}</strong><small>{folder ? `${folder} · ` : ""}{fileKindLabel(entry.path)}</small></span>
-          {canEdit && <span className={`quick-view-saved ${saving}`} role="status">{saving === "saving" ? <LoaderCircle size={13} className="spin" /> : saving === "saved" ? <Check size={13} /> : null}{saving === "saving" ? "Saving…" : saving === "unsaved" ? "Not saved yet" : saving === "error" ? "Couldn't save" : editing ? "Saved" : ""}</span>}
+          {canEdit && <span className={`quick-view-saved ${saving}`} role="status">{saving === "saving" ? <LoaderCircle size={13} className="spin" /> : saving === "saved" ? <Check size={13} /> : null}{saving === "saving" ? "Saving…" : saving === "unsaved" ? "Not saved yet" : saving === "error" ? "Couldn't save" : editing || loaded.kind === "drawing" ? "Saved" : ""}</span>}
           {loaded.kind === "text" && loaded.markdown && (
             <button type="button" className={editing ? "active" : ""} aria-pressed={editing} title={editing ? "Back to reading" : "Write in this note here"} onClick={() => setEditing((value) => !value)}>
               {editing ? <Eye size={15} /> : <Pencil size={15} />} {editing ? "Read" : "Edit"}
@@ -165,6 +178,7 @@ export function WhiteboardQuickView({ vault, entry, onClose, onOpen, onSaved }: 
             : loaded.kind === "text" ? (editing || text.trim()
               ? <NoteQuickEdit vault={vault} path={entry.path} markdown={textRef.current} editable={editing && !closing} label={`Text of ${name}`} className="quick-view-read" onChange={change} onBlur={() => void save()} />
               : <div className="quick-view-note">This note is empty. Choose Edit to write in it.</div>)
+            : loaded.kind === "drawing" ? <MindMapPage kind={loaded.drawing} text={textRef.current} name={name} saveState={saving} onChange={change} onRename={() => {}} onRetry={() => void save()} />
             : loaded.kind === "todo" ? (
               <div className="quick-view-todo">
                 <small>{loaded.tasks.length ? `${loaded.tasks.filter((task) => task.done).length} of ${loaded.tasks.length} done` : "No to-dos yet"}</small>

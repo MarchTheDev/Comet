@@ -105,8 +105,8 @@
 .comet-flow-word:is(:focus, :focus-within) { z-index: 3; color: var(--text); outline: 2px solid var(--accent); }
 .comet-flow-word.is-empty:not(:focus, .is-writing) { opacity: 0; pointer-events: none; }
 .comet-flow-word.is-writing .comet-mindmap-text { color: transparent; }
-.mindmap-page .comet-flow-word { background: var(--panel-soft); }
 .whiteboard .comet-flow-word { background: color-mix(in srgb, var(--item-color) 7%, var(--panel-raised)); }
+.mindmap-page .comet-flow-word { background: var(--panel-soft); }
 /* On an edgeless the chart waits until its card is written in, as every card does. */
 .whiteboard-item:not(.is-editing) .comet-flow-hits path { pointer-events: none; }
 /* The step itself shows that it is being written. */

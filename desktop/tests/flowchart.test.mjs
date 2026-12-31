@@ -161,6 +161,17 @@ console.log('\nflowcharts: in a note');
   note.view.dom.querySelector('.comet-mindmap-keep').click();
   check('it can be handed over as a file of its own', saved?.ending === '.flowchart' && saved.name === 'Does it work' && readFlowchartFile(saved.text) !== null);
   note.destroy();
+
+  const { showDrawing, drawingCardSize } = await import('../../shared/ts/drawingView.ts');
+  const { drawingIn, mapScale, withMapScale } = await import('../../shared/ts/drawingFile.ts');
+  const place = document.body.appendChild(document.createElement('div')), fence = flowchartFence('outline', FLOWCHART_START);
+  const away = showDrawing(place, 'flowchart', fence);
+  check('a flowchart file is drawn to be looked at, with nothing to press', place.querySelectorAll('.comet-mindmap-card').length === 4 && place.querySelector('.comet-mindmap').classList.contains('is-read-only'));
+  away();
+  check('and taken away again', !place.childElementCount);
+  const big = drawingCardSize({ width: 2000, height: 1000 }, { width: 24, height: 78 });
+  check('on the edgeless it has its own size, or a smaller one when it is large', drawingCardSize({ width: 400, height: 300 }, { width: 24, height: 78 }).width === 424 && big.width === 760 && big.height < 620);
+  check('a card that is a drawing and nothing else is known, with how large it is shown', drawingIn(fence) === 'flowchart' && drawingIn(`${fence}\nmore`) === null && mapScale(withMapScale(fence, 1.5)) === 1.5 && withMapScale(withMapScale(fence, 1.5), 1) === fence);
 }
 
 globalThis.__cometFailures = (globalThis.__cometFailures ?? 0) + failures;

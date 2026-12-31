@@ -252,7 +252,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
 
   /** For the head: a note for the chosen card, or for the first. */
   protected buildNote(): HTMLButtonElement {
-    return press(this.doc, "comet-mindmap-press comet-mindmap-noted", "Write a note in the chosen box (Ctrl+Enter)", `${NOTE}<span>Note</span>`, () => {
+    return press(this.doc, "comet-mindmap-press comet-mindmap-noted", "Write a note in the chosen box (Ctrl+Enter)", NOTE, () => {
       const id = this.chosen() || this.layout.cards[0]?.id;
       if (id) this.writeNote(id);
     });
@@ -526,23 +526,33 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     });
   }
 
-  /** For the head: a footnote behind the words of the chosen card, or where they are being written. */
+  private numbered?: HTMLElement;
+  /** For the head: a footnote behind the selected words of a card. Without any it does nothing. */
   protected buildFootnote(): HTMLButtonElement {
-    return press(this.doc, "comet-mindmap-press comet-mindmap-numbered", "Add a footnote (Ctrl+Alt+F)", `${FOOTNOTE}<span>Footnote</span>`, () => this.addFootnote());
+    const button = this.footnoteButton();
+    button.setAttribute("aria-disabled", "true");
+    this.numbered = button;
+    return button;
   }
+  private footnoteButton(): HTMLButtonElement {
+    return press(this.doc, "comet-mindmap-press comet-mindmap-numbered", "Add a footnote to the selected words (Ctrl+Alt+F)", FOOTNOTE, () => { if (this.selects()) this.addFootnote(); });
+  }
+  private selects(): boolean { return Boolean(this.writing && this.writing.field.selectionStart !== this.writing.field.selectionEnd); }
 
   private offer?: HTMLElement;
   /** With words selected in a box, the button stands right under them, as it does in a note. */
   private offerFootnote(card: HTMLElement, field: HTMLTextAreaElement): void {
-    const button = this.offer = this.buildFootnote();
+    const button = this.offer = this.footnoteButton();
     button.classList.add("comet-mindmap-offer");
     button.tabIndex = -1;
     button.addEventListener("pointerdown", (event) => event.stopPropagation());
     const look = () => {
+      if (this.writing?.field !== field) return;
+      this.numbered?.setAttribute("aria-disabled", String(!this.selects()));
       // The words a new box comes with are selected to be written over.
-      if (this.writing?.field === field && !this.writing.fresh && field.selectionStart !== field.selectionEnd) card.append(button); else button.remove();
+      if (this.selects() && !this.writing.fresh) card.append(button); else button.remove();
     };
-    for (const on of ["select", "keyup", "pointerup", "input"]) field.addEventListener(on, look);
+    for (const on of ["select", "selectionchange", "keyup", "pointerup", "input"]) field.addEventListener(on, look);
   }
 
   private addFootnote(): void {
@@ -906,6 +916,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     if (!writing) return;
     this.writing = null;
     this.offer?.remove();
+    this.numbered?.setAttribute("aria-disabled", "true");
     const card = this.cards.get(writing.id);
     const branch = this.subject(writing.id);
     if (writing.note) {

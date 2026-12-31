@@ -44,10 +44,12 @@ button.comet-footnote-number:hover { text-decoration: underline; }
 .comet-mindmap-canvas .comet-footnote-ref { padding: 0 .2em; color: inherit; opacity: .85; }
 .comet-mindmap-canvas .comet-footnote-ref > i { display: none; }
 .comet-mindmap-canvas .comet-footnote-ref:hover { background: color-mix(in srgb, currentColor 18%, transparent); opacity: 1; }
-.comet-mindmap-head .comet-mindmap-numbered { padding: 0 8px 0 5px; margin-right: auto; }
-.comet-mindmap-card .comet-mindmap-offer { position: absolute; z-index: 7; top: calc(100% + 8px); left: 50%; height: 30px; padding: 0 10px 0 7px; border: 1px solid var(--border); background: var(--panel); box-shadow: 0 4px 14px rgb(0 0 0 / .14); color: var(--text-secondary); white-space: nowrap; transform: translateX(-50%); }
+.comet-mindmap-head .comet-mindmap-numbered { margin-right: auto; }
+.comet-mindmap-numbered[aria-disabled="true"] { opacity: .4; cursor: default; }
+.comet-mindmap-numbered[aria-disabled="true"]:hover { color: var(--text-secondary); background: none; }
+.comet-mindmap-card .comet-mindmap-offer { position: absolute; z-index: 7; top: calc(100% + 8px); left: 50%; width: 30px; height: 30px; padding: 0; border: 1px solid var(--border); background: var(--panel); box-shadow: 0 4px 14px rgb(0 0 0 / .14); color: var(--text-secondary); transform: translateX(-50%); }
 .comet-mindmap-card .comet-mindmap-offer:hover { background: color-mix(in srgb, var(--text-secondary) 10%, var(--panel)); }
-@media (pointer: coarse) { .comet-mindmap-card .comet-mindmap-offer { height: 40px; } }
+@media (pointer: coarse) { .comet-mindmap-card .comet-mindmap-offer { width: 40px; height: 40px; } }
 .comet-mindmap-numbered svg { width: 15px; height: 15px; }
 .comet-mindmap-footnotes { margin: 0 14px; padding: 6px 0 10px; font-size: 13px; }
 .comet-mindmap:not(.is-read-only) .comet-mindmap-footnotes .comet-footnote-body { cursor: text; }

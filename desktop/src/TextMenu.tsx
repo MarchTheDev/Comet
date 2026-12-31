@@ -123,7 +123,7 @@ function cardTarget(card: HTMLElement, event: MouseEvent): Target {
     word: found?.word,
     replace: found ? (word) => { const open = field(); if (open) { writeIn(open, found.start, found.end, word); open.blur(); card.focus({ preventScroll: true }); } } : undefined,
     groups: [
-      [...(more ? [{ label: flow ? "Add next step" : "Add branch", icon: <Plus size={SIZE} />, run: () => more.click() }] : []), { label: inNote ? "Edit note" : arrow ? "Edit words" : "Rename", icon: <Pencil size={SIZE} />, run: () => void field() }, ...(card.closest(".is-read-only") ? [] : [{ label: "Add footnote", icon: <Superscript size={SIZE} />, run: () => { card.focus({ preventScroll: true }); card.closest(".comet-mindmap")?.querySelector<HTMLButtonElement>(".comet-mindmap-numbered")?.click(); } }])],
+      [...(more ? [{ label: flow ? "Add next step" : "Add branch", icon: <Plus size={SIZE} />, run: () => more.click() }] : []), { label: inNote ? "Edit note" : arrow ? "Edit words" : "Rename", icon: <Pencil size={SIZE} />, run: () => void field() }, ...(card.closest(".is-read-only") ? [] : [{ label: "Add footnote", icon: <Superscript size={SIZE} />, run: () => { card.focus({ preventScroll: true }); card.dispatchEvent(new KeyboardEvent("keydown", { key: "f", code: "KeyF", ctrlKey: true, altKey: true, bubbles: true, cancelable: true })); } }])],
       [copyItem(card), pasteItem(card)],
       card.classList.contains("is-root") ? [] : [{ label: arrow ? "Delete arrow" : flow ? "Delete step" : "Delete branch", icon: <Trash2 size={SIZE} />, keys: "Del", danger: true, run: () => { card.focus({ preventScroll: true }); press("Delete"); } }],
     ],

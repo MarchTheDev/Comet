@@ -31,6 +31,7 @@ const open = (content) => new Editor({
 const saved = (editor) => editor.getMarkdown();
 const same = (name, text) => is(name, saved(open(text)), text);
 const card = () => document.querySelector('.comet-footnote-card');
+let kindOf = 0;
 const write = (text) => { const field = card().querySelector('textarea'); field.value = text; field.dispatchEvent(new dom.window.Event('input')); };
 const key = (editor, name) => editor.view.someProp('handleKeyDown', (handle) => handle(editor.view, new dom.window.KeyboardEvent('keydown', { key: name, cancelable: true, bubbles: true })));
 const caret = (editor, words) => { let at = 0; editor.state.doc.descendants((node, pos) => { if (node.isText && node.text.includes(words)) at = pos + node.text.indexOf(words) + words.length; }); editor.commands.setTextSelection(at); };
@@ -148,12 +149,15 @@ for (const [name, [text, other]] of Object.entries(graphs)) {
   graph().querySelector('.comet-footnotes-head').click();
   check('it is opened, and that is kept', saved(editor).includes('<!-- footnotes: open -->') && !graph().querySelector('.comet-footnotes').classList.contains('is-folded'));
   const box = [...graph().querySelectorAll('[data-mindmap-card]')].find((one) => one.querySelector('.comet-mindmap-text').textContent === other);
-  box.focus(); graph().querySelector('.comet-mindmap-numbered').click(); write('Cold');
+  const type = (on, how) => on.dispatchEvent(new dom.window.KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...how }));
+  const inBar = graph().querySelector('.comet-mindmap-head .comet-mindmap-numbered');
+  box.focus(); inBar.click();
+  check('with no words selected the button does nothing', !card() && inBar.getAttribute('aria-disabled') === 'true' && !saved(editor).includes('[^2]'));
+  type(box, { code: 'KeyF', ctrlKey: true, altKey: true }); write('Cold');
   check('one is added to the chosen box', saved(editor).includes(`${other}[^2]`) && saved(editor).includes('[^2]: Cold'));
-  box.focus(); graph().querySelector('.comet-mindmap-numbered').click(); card().querySelector('textarea').dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  box.focus(); type(box, { code: 'KeyF', ctrlKey: true, altKey: true }); card().querySelector('textarea').dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   check('left empty it goes again', !saved(editor).includes('[^3]') && saved(editor).includes(`${other}[^2]`));
   // While the words or the note of a box are written.
-  const type = (on, how) => on.dispatchEvent(new dom.window.KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...how }));
   const last = () => [...graph().querySelectorAll('[data-mindmap-card]')].find((one) => one.querySelector('.comet-mindmap-text').textContent.startsWith(other));
   const field = () => graph().querySelector('textarea');
   last().focus(); type(last(), { key: 'Enter', ctrlKey: true });
@@ -169,9 +173,9 @@ for (const [name, [text, other]] of Object.entries(graphs)) {
   const offer = () => graph().querySelector('.comet-mindmap-offer');
   const choose = (from, to) => { field().setSelectionRange(from, to); field().dispatchEvent(new dom.window.Event('select')); };
   check('no button stands at a box without selected words', !offer());
-  choose(0, 2); check('selected words of a box bring the button', Boolean(offer()));
+  choose(0, 2); check('selected words of a box bring the button', Boolean(offer()) && inBar.getAttribute('aria-disabled') === 'false');
   choose(2, 2); check('and it goes with the selection', !offer());
-  choose(0, other.length); offer().click(); write('Offered');
+  choose(0, other.length); (kindOf++ ? inBar : offer()).click(); write('Offered');
   check('pressed, the words have a footnote', saved(editor).includes(`${other}[^8]`) && saved(editor).includes('[^8]: Offered') && !offer());
   editor.destroy();
 }

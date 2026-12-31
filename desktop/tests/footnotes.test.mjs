@@ -7,7 +7,7 @@ import { cometLinkExtension, CometFlowchart, CometMindMap, NOTE_KIT, noteBlockEx
 import { richTextExtensions } from '../src/utils/richText.ts';
 import { CometTriggerMenus } from '../../shared/ts/triggerMenus.ts';
 import { addFootnote, insertMarkdown, writingEnd } from '../../shared/ts/footnoteBlocks.ts';
-import { splitFootnotes } from '../../shared/ts/footnotes.ts';
+import { joinGraphFootnotes, splitFootnotes, splitGraphFootnotes } from '../../shared/ts/footnotes.ts';
 import { countWords, parseBlocks } from '../../shared/ts/markdown.ts';
 
 let failures = 0;
@@ -103,6 +103,13 @@ console.log('\nwriting them');
   check('so does a template', /T\[\^3\]/.test(saved(other)) && saved(other).includes('[^3]: Template') && saved(other).includes('[^1]: Mine'));
   other.commands.selectAll(); other.commands.deleteSelection();
   is('deleting everything deletes them', saved(other).trim(), '');
+}
+
+for (const mermaid of [false, true]) {
+  const body = mermaid ? 'flowchart TD\n  s1["A[^1] B[^2]"]\n  %% comet s1 0 0' : 'Root\n- A[^1]\n- B[^2]';
+  const text = joinGraphFootnotes(body, [{ id: '2', text: 'b\nmore' }, { id: '1', text: 'a "x"' }, { id: '9', text: 'unused' }], true, mermaid);
+  const { body: rest, notes, folded } = splitGraphFootnotes(text, mermaid);
+  check(`${mermaid ? 'a flowchart' : 'a mind map'} keeps its notes at its end`, rest === body && folded && notes.map((note) => note.text).join('|') === 'a "x"|b\nmore');
 }
 
 globalThis.__cometFailures = (globalThis.__cometFailures ?? 0) + failures;

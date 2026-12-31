@@ -13,6 +13,7 @@ check('addresses, files, tags and code are left alone', words('see https://a.exa
 check('capitals inside a word and single letters are names, not mistakes', words('I use NATO iPhone GitHub x') === 'use');
 check('other scripts are not judged', words('ciao Привет 你好') === 'ciao');
 check('a sentence without a space after its stop still counts', words('one.A two') === 'one two');
+check('the number of a footnote is not a part of its word', words('recieve[^1] the mail[^12].') === 'recieve the mail' && wordAt('teh[^1]', 3)?.word === 'teh');
 const text = 'I recieve mail';
 check('each word knows its place', spellWords(text).every(({ word, start, end }) => text.slice(start, end) === word));
 check('a place at either end of a word finds it', wordAt(text, 2)?.word === 'recieve' && wordAt(text, 9)?.word === 'recieve');

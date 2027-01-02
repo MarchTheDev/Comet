@@ -50,6 +50,25 @@ console.log('\nthe notes that link to a note');
   check('the line around the link is shown without its marks', found[0]?.line === 'Book Rome soon' && found[1]?.line === 'See Rome Trip (2026).');
 }
 
+console.log('\n[[ asks for a note');
+{
+  const { CometTriggerMenus } = await import('../../shared/ts/triggerMenus.ts');
+  const getMentions = () => ['Rome', 'Italy'].map((label) => ({ id: label, label, detail: '', href: `${label}.md`, glyph: '' }));
+  const editor = new Editor({ element: document.createElement('div'), extensions: [StarterKit, CometTriggerMenus.configure({ getMentions })] });
+  const asked = (before, after = '') => {
+    editor.commands.setContent(`<p>${before}${after}</p>`);
+    editor.commands.setTextSelection(1 + before.length);
+    editor.view.dispatch(editor.state.tr.insertText(' ').delete(1 + before.length, 2 + before.length));
+    const active = editor.state['cometTriggerMenus$']?.active;
+    return active ? `${active.items.map((item) => item.label).join()} ${active.from}-${active.to}` : '';
+  };
+  check('two brackets list the notes, without dates', asked('a [[') === 'Rome,Italy 3-5');
+  check('and letters narrow them', asked('a [[it') === 'Italy 3-7');
+  check('between closed brackets the closing ones are replaced too', asked('a [[it', ']] b') === 'Italy 3-9');
+  check('a finished name is left alone', asked('a [[Rome]]') === '' && asked('a [[Rome', ']]') === '' && asked('a [[Ro', 'me]]') === '');
+  editor.destroy();
+}
+
 console.log('\n[[names]] of notes');
 {
   const { noteBlockExtensions, NOTE_KIT, cometLinkExtension } = await import('../src/utils/noteExtensions.ts');

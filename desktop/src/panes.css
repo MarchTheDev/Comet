@@ -98,7 +98,10 @@
 .tree-disclosure[aria-expanded="true"] svg { transform: rotate(90deg); }
 
 /* ---- Linked from ---- */
-.linked-from { display: grid; gap: 2px; padding: 14px 32px 22px 86px; }
+/* A part of its own under the note: the line is where the writing ends. */
+.linked-from { display: grid; gap: 2px; padding: 14px 32px 22px 86px; border-top: 1px solid var(--border); }
+.document-body:has(~ .linked-from) { min-height: 0; padding-bottom: 28px; }
+.document-body:has(~ .linked-from) .comet-editor-prose { min-height: 120px; }
 .linked-from-heading { display: flex; align-items: center; gap: 6px; justify-self: start; margin-left: -20px; padding: 4px 6px 4px 0; color: var(--text-secondary); border: 0; background: none; font-size: calc(12.5px * var(--interface-text-scale, 1)); font-weight: 700; }
 .linked-from-heading span { color: var(--text-muted); font-weight: 600; }
 .linked-from-note { display: flex; gap: 9px; max-width: 830px; padding: 8px 10px; color: var(--text-muted); border: 0; border-radius: var(--radius); background: none; text-align: left; }

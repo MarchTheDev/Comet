@@ -190,10 +190,10 @@ export function mentionDates(now = new Date()): MentionItem[] {
 
 const canShow = (item: MentionItem) => Boolean(item.href && shownKind(item.href));
 
-function mentionsFor(query: string, supplied: MentionItem[], most = 8, show = false): MenuItem[] {
+function mentionsFor(query: string, supplied: MentionItem[], most = 8, show = false, days = true): MenuItem[] {
   // Only what can be shown, and the notes after what is usually wanted in one.
   if (show) supplied = supplied.filter(canShow).sort((a, b) => Number(shownKind(a.href!) === "note") - Number(shownKind(b.href!) === "note"));
-  const dates = show ? [] : mentionDates();
+  const dates = show || !days ? [] : mentionDates();
   // Accents, the two ways a Mac and a phone spell them, and curly apostrophes don't hide a file.
   const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").replace(/[‘’]/g, "'").toLowerCase();
   const needle = plain(query.trim()), words = needle.split(/\s+/);
@@ -210,9 +210,9 @@ function mentionsFor(query: string, supplied: MentionItem[], most = 8, show = fa
 }
 
 /** The `@` list for what is typed. While it is to show files it stays open without a match, so that the choice is not lost to a typing slip. */
-function mentionList(state: EditorState, query: string, supplied: MentionItem[], most: number | undefined, wanted: boolean): Pick<ActiveTrigger, "items" | "show"> | null {
+function mentionList(state: EditorState, query: string, supplied: MentionItem[], most: number | undefined, wanted: boolean, days = true): Pick<ActiveTrigger, "items" | "show"> | null {
   const show = state.schema.nodes.image && supplied.some(canShow) ? wanted : undefined;
-  const items = mentionsFor(query, supplied, most, show);
+  const items = mentionsFor(query, supplied, most, show, days);
   return items.length || show ? { items, show } : null;
 }
 
@@ -245,6 +245,8 @@ function slashFor(query: string, hasTable: boolean, extra: MenuItem[], hasNotes:
 const SLASH = /(?:^|[\s\ufffc([{}\])"'“”‘’«»,;!?–—-])(\/)([\p{L}\p{N}_-]*(?: \d)?)$/u;
 /** `[!` asks for a callout type, as it is written in the file. */
 const CALLOUT = /(?:^|[\s\ufffc([{"'“‘«–—-])(\[!)([\p{L}\p{N}_-]*)$/u;
+/** `[[` asks for a file, as in Obsidian. */
+const NAME = /\[\[([^[\]|#\n\ufffc]{0,80})$/u;
 const MENTION = /(?:^|[\s\ufffc([{])(@)([^\n\ufffc@]{0,80})$/u;
 
 /** For a host without side menus, the rows of one stand in the list itself. */
@@ -263,6 +265,16 @@ function findTrigger(state: EditorState, getMentions?: () => MentionItem[], getT
   if (callout) {
     const query = callout[2], items = calloutsFor(query), from = $head.pos - query.length - 2;
     return items.length ? { kind: "slash", from, to: $head.pos, query, items, index: 0, form: formAt(state.doc.resolve(from)) } : null;
+  }
+  const name = NAME.exec(before);
+  if (name) {
+    const files = (getMentions?.() ?? []).filter((item) => item.href);
+    const after = $head.parent.textBetween($head.parentOffset, $head.parent.content.size, "", "\ufffc");
+    const closed = /^[^[\]\n\ufffc]*\]\]/.exec(after);
+    // Between brackets that are closed already, a whole name is a link: nothing is asked, and nothing is cut in two.
+    if (closed && (closed[0] !== "]]" || files.some((item) => item.label.toLowerCase() === name[1].trim().toLowerCase()))) return null;
+    const list = mentionList(state, name[1], files, most, show, false);
+    return list && { kind: "mention", from: $head.pos - name[0].length, to: $head.pos + (closed ? 2 : 0), query: name[1], ...list, index: 0 };
   }
   const match = SLASH.exec(before) ?? MENTION.exec(before);
   if (!match) return null;

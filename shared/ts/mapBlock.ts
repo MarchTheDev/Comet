@@ -16,6 +16,7 @@ import { openFootnoteCard } from "./footnoteCard";
 import { FOOTNOTE_REF, freshFootnote, inOrder, joinGraphFootnotes, refsIn, splitFootnotes, splitGraphFootnotes, type Footnote } from "./footnotes";
 import { parseInline } from "./markdown";
 import { MIND_MAP_LOOKS, tidyNote, type MindMapLook } from "./mindMap";
+import { notEqualIn } from "./notEqual";
 
 export const undoRedoKey = (event: KeyboardEvent): "undo" | "redo" | null => {
   if ((!event.ctrlKey && !event.metaKey) || event.altKey) return null;
@@ -335,6 +336,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     const size = (this.writing.note!.size = this.measure(id));
     this.makeWay(id, before, size);
     this.draw();
+    notEqualIn(field);
     field.addEventListener("input", () => this.changeNote(id, false, (now) => {
       const note = tidyNote(field.value);
       if (note) now.note = note; else delete now.note;
@@ -893,6 +895,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     if (branch.text.includes("[^")) { card.words.textContent = branch.text; this.arrange(); }
     card.dom.classList.add("is-writing");
     card.dom.append(field);
+    notEqualIn(field);
     field.addEventListener("input", () => {
       // A pasted line break or a stray one is a space: a branch is one line.
       if (/[\r\n]/.test(field.value)) field.value = field.value.replace(/[\r\n]+/g, " ");

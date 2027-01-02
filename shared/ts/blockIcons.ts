@@ -52,6 +52,7 @@ const ICONS = {
   board: svg('<rect x="3.6" y="3.8" width="16.8" height="16.4" rx="3.2"/><rect x="7" y="7.4" width="5.2" height="4" rx="1"/><rect x="12.4" y="13.4" width="4.6" height="3.4" rx="1"/><path d="M9.600 11.400v3.700h2.800"/>'),
   bookmark: svg('<path d="M7 4.6h10v15l-5-4.1-5 4.1z"/>'),
   notelink: svg('<path d="M13.2 4.4H7.6a2 2 0 00-2 2v11.2a2 2 0 002 2h8.8a2 2 0 002-2v-4.2"/><path d="M14 9.8l4.8-4.8M15.4 5h3.8v3.8"/>'),
+  notequal: svg('<path d="M5 9.2h14M5 14.8h14M15.6 5L8.4 19"/>'),
   date: svg('<rect x="4" y="5.6" width="16" height="13.8" rx="2.6"/><path d="M4 10.4h16M8.6 3.9v3.2M15.4 3.9v3.2"/>'),
   copy: svg('<rect x="8.4" y="8.4" width="11.2" height="11.2" rx="2.2"/><path d="M15.6 5.6H6.8a2 2 0 00-2 2v8.8"/>'),
   duplicate: svg('<rect x="8.4" y="8.4" width="11.2" height="11.2" rx="2.2"/><path d="M15.6 5.6H6.8a2 2 0 00-2 2v8.8"/><path d="M14 14h4.4M16.2 11.8v4.4"/>'),
@@ -147,6 +148,7 @@ const BY_ID: Record<string, BlockIconName> = {
   bookmark: "bookmark",
   notelink: "notelink",
   date: "date",
+  notequal: "notequal",
 };
 
 /** The picture for an item of the `/` menu, by its id. Unknown items get a

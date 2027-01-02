@@ -14,6 +14,7 @@ mod artwork;
 mod link_preview;
 mod rss;
 mod spelling;
+pub mod mcp;
 mod upload;
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
@@ -704,6 +705,9 @@ pub fn run() {
             upload::finish_dropped_upload,
             upload::abort_dropped_upload,
             search_vault,
+            mcp::assistant_access,
+            mcp::set_assistant_access,
+            mcp::take_assistant_changes,
             spelling::spell_check,
             spelling::spell_suggest,
             lan_sync::lan_sync_status,

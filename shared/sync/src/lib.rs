@@ -226,6 +226,9 @@ fn same_folder(a: &str, b: &str) -> bool { Path::new(a) == Path::new(b) }
 /// Names the sync never sends: other programs' own folders, and files still arriving.
 pub fn never_synced(name: &str) -> bool { tree::ignored(name) }
 
+/// A file name that Windows, Linux, macOS and phones all accept.
+pub fn portable_name(name: &str) -> bool { tree::portable(name) }
+
 /// A phone keeps an app's files in a folder of the app's own, and the system
 /// may move that folder when the app is updated: the place a workspace was
 /// shared from stops existing, while the workspace has only moved with

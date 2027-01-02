@@ -16,6 +16,7 @@ mkdirSync(dir, { recursive: true });
 const checks = [
   'tests/markdown.test.mjs',
   'tests/vault.test.mjs',
+  'tests/assistants.test.mjs',
   'tests/duplicates.test.mjs',
   'tests/followFiles.test.mjs',
   'tests/pathNavigation.test.mjs',

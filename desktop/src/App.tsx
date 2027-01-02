@@ -59,6 +59,7 @@ import { editableTextError } from "./utils/textSafety";
 import { useAutosizeTextarea } from "./utils/useAutosizeTextarea";
 import { deleteShortcutPaths } from "./utils/deleteShortcut";
 import { BrainExplore, TreeExplore } from "./ExploreViews";
+import { ASSISTANT_ACCESS } from "./AssistantSettings";
 import { SettingsPage, type SettingsSection } from "./SettingsPage";
 import { holdPlace, movePlaces, rememberPlaces } from "../../shared/ts/lastPlace";
 import { settleDuplicates, type Coming, type DuplicateAnswer, type DuplicatePlace, type DuplicateQuestion } from "../../shared/ts/duplicates";
@@ -136,6 +137,8 @@ import {
   restoreVaultAccess,
   searchVault,
   writeNote,
+  noteOnDisk,
+  saveNote,
 } from "./utils/vaultBridge";
 
 type ViewMode = "write" | "source" | "read";
@@ -436,14 +439,21 @@ function App() {
   // Files saved since the list was last read are newer than it says.
   const savedAt = useRef(new Map<string, number>());
   const changedTime = (entry: Entry) => Math.max(entry.modified ?? 0, savedAt.current.get(entry.path) ?? 0);
+  // Another program wrote the file while it was being written here: its version stands beside it now.
+  const keptBeside = (path: string, copy: string | null) => {
+    if (!copy) return;
+    setNotice(`"${fileName(path)}" was changed outside Comet while you were typing. Your version is kept; the other one is saved next to it as "${fileName(copy)}".`);
+    const vault = vaultRef.current;
+    void listVault(vault).then((next) => { if (vaultRef.current === vault) setEntries(next); }).catch(() => undefined);
+  };
   const saveQueue = useRef<SaveQueue | null>(null);
   if (!saveQueue.current) {
-    saveQueue.current = new SaveQueue(async (path, value) => { const vault = vaultRef.current; await writeNote(vault, path, value); pokeSync(vault); savedAt.current.set(path, Date.now()); }, setSaveState, (error) => setNotice(`Couldn't save (${errorMessage(error)}). Your changes are still here; use Retry to try again.`));
+    saveQueue.current = new SaveQueue(async (path, value) => { const vault = vaultRef.current; keptBeside(path, await saveNote(vault, path, value)); pokeSync(vault); savedAt.current.set(path, Date.now()); }, setSaveState, (error) => setNotice(`Couldn't save (${errorMessage(error)}). Your changes are still here; use Retry to try again.`));
   }
   // The file beside has a queue of its own, so neither has to wait for, or give up its place to, the other.
   const sideQueue = useRef<SaveQueue | null>(null);
   if (!sideQueue.current) {
-    sideQueue.current = new SaveQueue(async (path, value) => { const vault = vaultRef.current; await writeNote(vault, path, value); pokeSync(vault); savedAt.current.set(path, Date.now()); }, setSideSaveState, (error) => setNotice(`Couldn't save the file beside (${errorMessage(error)}). Your changes are still here; use Retry to try again.`));
+    sideQueue.current = new SaveQueue(async (path, value) => { const vault = vaultRef.current; keptBeside(path, await saveNote(vault, path, value)); pokeSync(vault); savedAt.current.set(path, Date.now()); }, setSideSaveState, (error) => setNotice(`Couldn't save the file beside (${errorMessage(error)}). Your changes are still here; use Retry to try again.`));
   }
   const loadRequest = useRef(0);
   const queueSaveRef = useRef<(path: string, value: string) => void>(() => {});
@@ -959,6 +969,7 @@ function App() {
       const text = isTextFile(path);
       const specialText = isPageFile(path);
       const next = text || specialText ? await readNote(vaultRef.current, path) : "";
+      if (text || specialText) noteOnDisk(path, next);
       if ((text || specialText) && ((isSamplePath(vaultRef.current) && isSampleDataUrl(next)) || next.includes("\0"))) throw new Error("This file contains binary data, not editable text.");
       const asset = text || specialText ? "" : isSamplePath(vaultRef.current) ? sampleVault.read(path) : convertFileSrc(path);
       if (request !== loadRequest.current) return false;
@@ -1012,7 +1023,7 @@ function App() {
           ? lastSession.note : "";
         let nextContent = "";
         if (nextPath && (isTextFile(nextPath) || isPageFile(nextPath))) {
-          try { nextContent = await readNote(lastSession.vault, nextPath); } catch { nextPath = ""; }
+          try { nextContent = await readNote(lastSession.vault, nextPath); noteOnDisk(nextPath, nextContent); } catch { nextPath = ""; }
         }
         if (!active || request !== loadRequest.current) return;
         vaultRef.current = lastSession.vault;
@@ -1146,7 +1157,7 @@ function App() {
 
   // Sync between computers. The desktop app says which files a sync changed here;
   // the list is read again, and the open file is shown as it now is.
-  const syncChanged = useCallback(async (vault: string, paths: string[]) => {
+  const syncChanged = useCallback(async (vault: string, paths: string[], from: "on another computer" | "by an assistant" = "on another computer") => {
     if (!vault || !vaultRef.current || !sameSyncPath(vaultRef.current, vault)) return;
     vault = vaultRef.current;
     // Tags, calendar, feeds and the like that arrived are put together with what is here.
@@ -1161,9 +1172,11 @@ function App() {
       try {
         const incoming = await readNote(vault, file), typed = mine();
         if (typed === null || incoming === typed) return;
-        const copy = conflictCopyPath(file, new Date());
+        const copy = conflictCopyPath(file, new Date(), from === "by an assistant" ? "from an assistant" : undefined);
+        // Said first, so that saving what was typed does not keep the same version a second time.
+        noteOnDisk(file, incoming);
         await createNote(vault, copy, incoming);
-        setNotice(`"${fileName(file)}" changed on another computer while you were typing. Your version is kept; the other one is saved next to it as "${fileName(copy)}".`);
+        setNotice(`"${fileName(file)}" was changed ${from} while you were typing. Your version is kept; the other one is saved next to it as "${fileName(copy)}".`);
         if (vaultRef.current === vault) setEntries(await listVault(vault));
       } catch { /* the other computer still has its version, put aside when ours arrives */ }
     };
@@ -1173,7 +1186,7 @@ function App() {
       else try {
         await sideQueue.current!.flushAll();
         const disk = await readNote(vault, beside), shown = besideFile();
-        if (shown && !sideQueue.current!.unsaved && disk !== shown.content) shown.load(disk);
+        if (shown && !sideQueue.current!.unsaved && disk !== shown.content) { noteOnDisk(beside, disk); shown.load(disk); }
       } catch { /* it is read again the next time the file is opened */ }
       if (vaultRef.current !== vault) return;
     }
@@ -1203,6 +1216,7 @@ function App() {
       const disk = await readNote(vault, open);
       if (selectedRef.current !== open || saveQueue.current!.unsaved || disk === contentRef.current) return;
       if ((kind === "todo" && !parseTodo(disk)) || (kind === "whiteboard" && !parseWhiteboard(disk)) || (kind === "flowchart" && !readFlowchartFile(disk))) { selectNoteRef.current(open); return; }
+      noteOnDisk(open, disk);
       contentRef.current = disk;
       setContent(disk);
       if (isMarkdown(open)) loadMarkdownNote(editorRef.current, disk);
@@ -1213,6 +1227,31 @@ function App() {
   syncChangedRef.current = syncChanged;
   // What is open and shows a file that got another name is read again too.
   useEffect(() => onFollowed((vault, paths) => syncChangedRef.current(vault, paths)), []);
+  // An assistant works in a program of its own (src-tauri/src/mcp.rs) and leaves a list of what it changed.
+  // ponytail: asked for every second and a half, and only in a workspace opened to assistants; a file watcher if other programs should show at once too.
+  const [assistants, setAssistants] = useState(false);
+  useEffect(() => {
+    setAssistants(false);
+    if (!desktopAvailable || !vaultPath || isSamplePath(vaultPath)) return;
+    let active = true;
+    const look = () => void invoke<{ access: string }>("assistant_access", { vault: vaultPath }).then((now) => { if (active) setAssistants(now.access === "write"); }, () => undefined);
+    look();
+    window.addEventListener(ASSISTANT_ACCESS, look);
+    return () => { active = false; window.removeEventListener(ASSISTANT_ACCESS, look); };
+  }, [vaultPath]);
+  useEffect(() => {
+    if (!assistants) return;
+    const timer = window.setInterval(() => {
+      const vault = vaultRef.current;
+      if (vault !== vaultPath) return;
+      void invoke<string[]>("take_assistant_changes", { vault }).then((paths) => {
+        if (!paths.length) return;
+        pokeSync(vault);
+        return syncChangedRef.current(vault, paths, "by an assistant");
+      }).catch(() => undefined);
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [assistants, vaultPath]);
   useEffect(() => {
     if (!desktopAvailable) return;
     let active = true;

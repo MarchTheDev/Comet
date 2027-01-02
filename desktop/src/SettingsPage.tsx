@@ -6,6 +6,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, Check, FolderOpen, Gem, Keyboard, Monito
 import { SPELL_LANGUAGES, type SpellLanguage } from "./utils/spelling";
 import { keyboardShortcut, shortcutLabel, SHORTCUT_ACTIONS, type ShortcutAction } from "./utils/shortcuts";
 import { UpdatesSettings } from "./UpdatesSettings";
+import { AssistantSettings } from "./AssistantSettings";
 import { SyncSettings, type SyncBridge } from "./SyncSettings";
 import {
   DEFAULT_UPDATE_PREFERENCES,
@@ -15,7 +16,7 @@ import {
 } from "./utils/updates";
 import { DEFAULT_SETTINGS, SIDEBAR_ITEMS, type Settings, type ThemePreference } from "./utils/settings";
 
-export type SettingsSection = "general" | "callouts" | "sync" | "updates";
+export type SettingsSection = "general" | "callouts" | "sync" | "assistants" | "updates";
 
 interface SettingsPageProps {
   settings: Settings;
@@ -82,8 +83,8 @@ export function SettingsPage({ settings, persisted, isSample, modifier, desktop,
       <span className="settings-saved"><Check size={14} /> {persisted ? "Saved on this device" : "For this session only"}</span>
     </div>
 
-    {onSection && <div className="settings-tabs" role="tablist" aria-label="Settings sections"><button type="button" role="tab" aria-selected={section === "general"} onClick={() => onSection("general")}>General</button><button type="button" role="tab" aria-selected={section === "callouts"} onClick={() => onSection("callouts")}>Callouts</button><button type="button" role="tab" aria-selected={section === "sync"} onClick={() => onSection("sync")}>Sync</button><button type="button" role="tab" aria-selected={section === "updates"} onClick={() => onSection("updates")}>Updates{update && <span className="update-dot" />}</button></div>}
-    {section === "callouts" ? <CalloutStudio vault={vault} focus={callout} onOpenNote={onOpenNote} /> : section === "sync" ? <SyncSettings desktop={desktop} workspace={isSample ? "" : workspace} workspaceName={workspaceName} onOpenWorkspace={onOpenWorkspace} bridge={syncBridge} /> : section === "updates" ? <UpdatesSettings version={version} built={built} update={update} status={updateStatus} installStep={updateInstallStep} checking={updateChecking} preferences={updatePreferences} onPreferencesChange={onUpdatePreferencesChange} desktop={desktop} onCheck={onCheckUpdate} onInstall={onInstallUpdate} onPage={onUpdatePage} /> : <div className="settings-layout">
+    {onSection && <div className="settings-tabs" role="tablist" aria-label="Settings sections"><button type="button" role="tab" aria-selected={section === "general"} onClick={() => onSection("general")}>General</button><button type="button" role="tab" aria-selected={section === "callouts"} onClick={() => onSection("callouts")}>Callouts</button><button type="button" role="tab" aria-selected={section === "sync"} onClick={() => onSection("sync")}>Sync</button><button type="button" role="tab" aria-selected={section === "assistants"} onClick={() => onSection("assistants")}>Assistants</button><button type="button" role="tab" aria-selected={section === "updates"} onClick={() => onSection("updates")}>Updates{update && <span className="update-dot" />}</button></div>}
+    {section === "callouts" ? <CalloutStudio vault={vault} focus={callout} onOpenNote={onOpenNote} /> : section === "sync" ? <SyncSettings desktop={desktop} workspace={isSample ? "" : workspace} workspaceName={workspaceName} onOpenWorkspace={onOpenWorkspace} bridge={syncBridge} /> : section === "assistants" ? <AssistantSettings desktop={desktop} workspace={isSample ? "" : workspace} workspaceName={workspaceName} /> : section === "updates" ? <UpdatesSettings version={version} built={built} update={update} status={updateStatus} installStep={updateInstallStep} checking={updateChecking} preferences={updatePreferences} onPreferencesChange={onUpdatePreferencesChange} desktop={desktop} onCheck={onCheckUpdate} onInstall={onInstallUpdate} onPage={onUpdatePage} /> : <div className="settings-layout">
       <div className="settings-main">
         <section className="settings-card" aria-labelledby="appearance-title">
           <div className="settings-card-heading"><div><h2 id="appearance-title">Appearance</h2><p>Set the mood for your workspace.</p></div></div>

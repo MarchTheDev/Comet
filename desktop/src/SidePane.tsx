@@ -17,7 +17,7 @@ import { noteEditorExtensions, type NoteHost } from "./utils/noteEditor";
 import type { SaveQueue, SaveState } from "./utils/saveQueue";
 import { sampleVault } from "./utils/sampleVault";
 import { displayEntryName, fileName, isMarkdown, noteTitle, type Entry } from "./utils/vault";
-import { isSamplePath, onNoteWritten, readNote } from "./utils/vaultBridge";
+import { isSamplePath, noteOnDisk, onNoteWritten, readNote } from "./utils/vaultBridge";
 
 /** Boards listen to the whole window's keys, so there is one at a time and it is in the main pane. */
 export const fitsBeside = (path: string) => !["todo", "whiteboard", "mindmap", "flowchart"].includes(fileKind(path));
@@ -51,7 +51,7 @@ export function SidePane(props: Props) {
       if (markdown) loadMarkdownNote(editorRef.current, next);
     };
     if (!text && !link) { setContent(""); return; }
-    readNote(vault, path).then((next) => { if (!current) return; if (next.includes("\0")) setError("This file contains binary data, not editable text."); else load(next); }, () => { if (current) setError("Couldn't open this file."); });
+    readNote(vault, path).then((next) => { if (!current) return; if (next.includes("\0")) setError("This file contains binary data, not editable text."); else { noteOnDisk(path, next); load(next); } }, () => { if (current) setError("Couldn't open this file."); });
     // The same file saved from elsewhere, a card on a board say, is shown as it is now, unless something newer is being typed here.
     const stop = onNoteWritten((written, next) => { if (written === path && file.current && next !== file.current.content && queue.unsaved !== path) load(next); });
     return () => { current = false; stop(); file.current = null; };

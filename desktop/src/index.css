@@ -4220,6 +4220,7 @@ button.whiteboard-file-head { touch-action: none; }
 .sync-found-item.is-chosen { border-color:var(--accent); background:var(--accent-soft); color:var(--accent-ink); }
 .sync-pair-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; margin-top:16px; padding-top:16px; border-top:1px solid var(--border); }
 .sync-pair-actions small { flex:1 1 220px; color:var(--text-secondary); font-size:calc(10.5px * var(--interface-text-scale,1)); line-height:1.5; }
+.assistant-copy pre { margin:0 0 16px; padding:12px 14px; border:1px solid var(--border); border-radius:var(--radius); background:var(--panel-soft); color:var(--text); font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:calc(11px * var(--interface-text-scale,1)); line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; }
 .sync-card .is-spinning { animation:sync-spin 1s linear infinite; }
 @keyframes sync-spin { to { transform:rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .sync-card .is-spinning { animation:none; } }

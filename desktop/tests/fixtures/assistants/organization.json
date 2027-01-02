@@ -1,0 +1,32 @@
+{
+  "format": "comet-workspace-data",
+  "kind": "organization",
+  "records": {
+    "item:Map.mindmap": {
+      "at": 1798914444357,
+      "value": {
+        "favorite": false,
+        "pinned": false,
+        "tags": [
+          "core 1",
+          "exam"
+        ]
+      }
+    },
+    "tag:core 1": {
+      "at": 1798914444357,
+      "value": {
+        "color": "#c2476f",
+        "name": "core 1"
+      }
+    },
+    "tag:exam": {
+      "at": 1798914444357,
+      "value": {
+        "color": "#c98a12",
+        "name": "Exam"
+      }
+    }
+  },
+  "version": 1
+}

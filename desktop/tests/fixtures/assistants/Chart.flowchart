@@ -1,0 +1,6 @@
+```mermaid
+flowchart TD
+  s1{"No #quot;power#quot;?"}
+  s2["Check #lt;PSU#gt; #amp; cable"]
+  s1 -->|"Yes"| s2
+```

@@ -150,13 +150,13 @@ export function touchedBy(paths: readonly string[], path: string): boolean {
   return !!path && paths.some((changed) => sameSyncPath(changed, path));
 }
 
-/** Where to keep the version another computer sent while this one was being typed in. */
-export function conflictCopyPath(path: string, when: Date): string {
+/** Where to keep the version that came from elsewhere while this one was being typed in. */
+export function conflictCopyPath(path: string, when: Date, from = "from another computer"): string {
   const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
   const folder = path.slice(0, cut + 1), name = path.slice(cut + 1);
   const dot = name.lastIndexOf(".");
   const stem = dot > 0 ? name.slice(0, dot) : name, ending = dot > 0 ? name.slice(dot) : "";
   const two = (value: number) => String(value).padStart(2, "0");
   const stamp = `${when.getFullYear()}-${two(when.getMonth() + 1)}-${two(when.getDate())} ${two(when.getHours())}.${two(when.getMinutes())}.${two(when.getSeconds())}`;
-  return `${folder}${stem} (conflict from another computer, ${stamp})${ending}`;
+  return `${folder}${stem} (conflict ${from}, ${stamp})${ending}`;
 }

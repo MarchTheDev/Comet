@@ -1,0 +1,66 @@
+{
+  "categories": [
+    {
+      "color": "#9c9fe1",
+      "id": "e4d8df97ff68c5657ec641e71231ad3d",
+      "title": "Week 1"
+    },
+    {
+      "color": "#3f7fd6",
+      "id": "7d2587fbb4fb5d9a634020cccc9be3ee",
+      "title": "Week 2"
+    }
+  ],
+  "connections": [],
+  "format": "comet-todo",
+  "legacyListConnections": [],
+  "tasks": [
+    {
+      "categoryId": "e4d8df97ff68c5657ec641e71231ad3d",
+      "done": true,
+      "id": "09508b473962755175e35173acc36770",
+      "notes": "",
+      "subtasks": [
+        {
+          "done": false,
+          "id": "a5a9adfe8e37e3d1ca0e6cdfda0db4ea",
+          "text": "Ports"
+        }
+      ],
+      "text": "Study",
+      "x": 100,
+      "y": 110.0
+    },
+    {
+      "categoryId": null,
+      "done": false,
+      "id": "1b12d460b8aa53b7b616b45e67a420f8",
+      "notes": "",
+      "subtasks": [],
+      "text": "Rest",
+      "x": 400,
+      "y": 110.0
+    },
+    {
+      "categoryId": "e4d8df97ff68c5657ec641e71231ad3d",
+      "done": false,
+      "id": "4e1585190cf3c095398559539c06cbe7",
+      "notes": "",
+      "subtasks": [],
+      "text": "Quiz",
+      "x": 100,
+      "y": 317.0
+    },
+    {
+      "categoryId": "7d2587fbb4fb5d9a634020cccc9be3ee",
+      "done": false,
+      "id": "58973b342d8825b8b031b7a557724a14",
+      "notes": "",
+      "subtasks": [],
+      "text": "Exam",
+      "x": 400,
+      "y": 285.0
+    }
+  ],
+  "version": 3
+}

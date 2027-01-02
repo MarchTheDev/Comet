@@ -1,6 +1,7 @@
 import { editableTextError } from "./textSafety";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { sampleVault, SAMPLE_ROOT } from "./sampleVault";
+import { conflictCopyPath } from "../../../shared/ts/lanSync";
 import { fileName, joinPath, type Entry, type SearchHit } from "./vault";
 
 export const desktopAvailable = isTauri();
@@ -54,7 +55,35 @@ export async function writeNote(vault: string, path: string, content: string): P
   if (error) throw new Error(error);
   if (isSamplePath(vault)) sampleVault.write(path, content);
   else await invoke("write_note", { vault, path, content });
+  if (onDisk.has(path)) onDisk.set(path, content);
   writtenListeners.forEach((listener) => listener(path, content));
+}
+
+/** What the files open for writing held when Comet last read or wrote them. Two can be open; a few more, for the ones just left. */
+const onDisk = new Map<string, string>();
+export function noteOnDisk(path: string, content: string): void {
+  onDisk.delete(path);
+  onDisk.set(path, content);
+  if (onDisk.size > 6) onDisk.delete(onDisk.keys().next().value!);
+}
+
+/**
+ * Save an open file. When another program changed it since Comet read it, that
+ * version is first kept beside it. Returns the place of that copy.
+ */
+export async function saveNote(vault: string, path: string, content: string): Promise<string | null> {
+  const known = onDisk.get(path);
+  let copy: string | null = null;
+  if (known !== undefined) {
+    const now = await readNote(vault, path).catch(() => known);
+    if (now !== known && now !== content) {
+      copy = conflictCopyPath(path, new Date(), "outside Comet");
+      await createNote(vault, copy, now);
+      noteOnDisk(path, now);
+    }
+  }
+  await writeNote(vault, path, content);
+  return copy;
 }
 
 /** Told after every file Comet saves, so that another place showing the same file, or the links to it, can follow. */
@@ -81,6 +110,8 @@ export async function restoreVaultAccess(path: string): Promise<void> {
 export async function renameEntry(vault: string, path: string, destination: string): Promise<void> {
   if (isSamplePath(vault)) sampleVault.rename(path, destination);
   else await invoke("rename_entry", { vault, path, newName: fileName(destination) });
+  const held = onDisk.get(path);
+  if (held !== undefined) { onDisk.delete(path); onDisk.set(destination, held); }
 }
 
 export async function moveEntry(vault: string, path: string, folder: string): Promise<string> {

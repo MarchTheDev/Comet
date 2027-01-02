@@ -202,7 +202,7 @@ console.log('\nsync between computers: what the window does');
   check('every command the window calls exists in the desktop app', commands.every((command) => lib.includes(`lan_sync::${command}`) && rust.includes(`fn ${command}(`)) && [...new Set([...(page + app).matchAll(/"(lan_sync_[a-z_]+)"/g)].map((match) => match[1]))].every((command) => commands.includes(command)));
   check('what is being typed is saved before a sync reads the folder, and the sync is told', /listen<[^>]*>\("lan-sync-flush"/.test(app) && app.includes('invoke("lan_sync_flushed"') && rust.includes('"lan-sync-flush"'));
   check('files a sync changed are shown again, and text typed meanwhile is never thrown away', /listen<[^>]*>\("lan-sync-changed"/.test(app) && app.includes('saveQueue.current!.unsaved === open') && app.includes('await keepBoth(open') && app.includes('await keepBoth(beside') && app.includes('conflictCopyPath(file') && rust.includes('"lan-sync-changed"'));
-  check('a save asks for a sync soon', app.includes('invoke("lan_sync_poke"') && /writeNote\(vault, path, value\); pokeSync\(vault\)/.test(app));
+  check('a save asks for a sync soon', app.includes('invoke("lan_sync_poke"') && /saveNote\(vault, path, value\)\); pokeSync\(vault\)/.test(app));
 }
 
 // ---------------------------------------------------------------------------

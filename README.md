@@ -108,6 +108,16 @@ page is open; without a connection the last ones are used.
 other directly over your home or office network, encrypted, after you pair
 them once with a code. No account, no server, nothing over the internet.
 
+**AI assistants:** In Settings, Assistants, you can let an assistant on your
+computer (Claude Desktop, Claude Code, or any other that supports MCP servers)
+search and read a workspace, and make notes, mind maps, flowcharts, to-do
+boards, tags and calendar events in it. It is off until you turn it on, for each
+workspace by itself, for reading only or for changes too. An assistant can't
+delete, rename or move files, and how a file was before it changed it is kept in
+the trash. The assistant's app starts `comet --mcp` itself and talks to it
+directly, without a network port. What an assistant reads goes to the company
+that runs it.
+
 **Make it yours:** 14 palettes plus System, interface scaling (also with
 `Ctrl/Cmd` and the mouse wheel), a width-adjustable sidebar whose entries you choose and order, and rebindable shortcuts.
 

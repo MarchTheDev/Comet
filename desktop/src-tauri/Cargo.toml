@@ -33,6 +33,8 @@ sha2 = "0.10"
 # with is listed there.
 comet-sync = { path = "../../shared/sync" }
 getrandom = "0.3"
+# Finds Comet's settings folder where there is no window (mcp.rs); the version Tauri itself uses.
+dirs = "7"
 base64 = "0.23"
 url = "2"
 # Reads the Hunspell dictionaries the front end is built with (spell check).

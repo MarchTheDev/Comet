@@ -30,6 +30,13 @@ const check = (name, ok) => {
 };
 const css = readFileSync('src/index.css', 'utf8');
 
+console.log('\nwords on the dark box of a graph');
+check(
+  'selecting the whole map keeps the colour of its words, and so does writing in it on an edgeless',
+  /\.comet-mindmap :is\(\.comet-mindmap-text, \.comet-mindmap-note-text\)::selection[^}]*color: currentcolor/.test(css) &&
+    /\.comet-mindmap \.comet-mindmap-field \{ color: inherit;/.test(readFileSync('../shared/flowchart.css', 'utf8')),
+);
+
 // ---------------------------------------------------------------------------
 console.log('\nlinks inside to-do text');
 {

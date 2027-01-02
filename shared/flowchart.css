@@ -149,7 +149,7 @@
 .comet-mindmap-card.is-noting { min-width: 200px; cursor: text; }
 .comet-mindmap-card.is-noting .comet-mindmap-note-text { min-width: 150px; color: transparent; opacity: 1; }
 /* As large as the words under it, whatever the page says of its fields. */
-.comet-mindmap .comet-mindmap-field { font: inherit; }
+.comet-mindmap .comet-mindmap-field { color: inherit; font: inherit; }
 .comet-mindmap-note .comet-mindmap-field { padding: 0; color: var(--text); }
 .comet-mindmap-note .comet-mindmap-field::placeholder { color: inherit; opacity: .55; }
 .comet-mindmap.is-flow[data-look="color"] .comet-mindmap-card[data-kind="end"] .comet-mindmap-note .comet-mindmap-field, .comet-mindmap .comet-mindmap-card.is-root .comet-mindmap-note .comet-mindmap-field { color: var(--panel); }

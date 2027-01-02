@@ -342,7 +342,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
       if (note) now.note = note; else delete now.note;
     }));
     field.addEventListener("input", () => { this.typedFootnote(); });
-    this.offerFootnote(card.dom, field);
+    this.watchSelection(field);
     field.addEventListener("blur", () => { if (this.writing?.field === field) this.finish(); });
     field.focus({ preventScroll: true });
     field.setSelectionRange(field.value.length, field.value.length);
@@ -531,29 +531,15 @@ export abstract class MapBlockView<Layout extends MapLayout> {
   private numbered?: HTMLElement;
   /** For the head: a footnote behind the selected words of a card. Without any it does nothing. */
   protected buildFootnote(): HTMLButtonElement {
-    const button = this.footnoteButton();
+    const button = press(this.doc, "comet-mindmap-press comet-mindmap-numbered", "Add a footnote to the selected words (Ctrl+Alt+F)", FOOTNOTE, () => { if (this.selects()) this.addFootnote(); });
     button.setAttribute("aria-disabled", "true");
     this.numbered = button;
     return button;
   }
-  private footnoteButton(): HTMLButtonElement {
-    return press(this.doc, "comet-mindmap-press comet-mindmap-numbered", "Add a footnote to the selected words (Ctrl+Alt+F)", FOOTNOTE, () => { if (this.selects()) this.addFootnote(); });
-  }
   private selects(): boolean { return Boolean(this.writing && this.writing.field.selectionStart !== this.writing.field.selectionEnd); }
-
-  private offer?: HTMLElement;
-  /** With words selected in a box, the button stands right under them, as it does in a note. */
-  private offerFootnote(card: HTMLElement, field: HTMLTextAreaElement): void {
-    const button = this.offer = this.footnoteButton();
-    button.classList.add("comet-mindmap-offer");
-    button.tabIndex = -1;
-    button.addEventListener("pointerdown", (event) => event.stopPropagation());
-    const look = () => {
-      if (this.writing?.field !== field) return;
-      this.numbered?.setAttribute("aria-disabled", String(!this.selects()));
-      // The words a new box comes with are selected to be written over.
-      if (this.selects() && !this.writing.fresh) card.append(button); else button.remove();
-    };
+  /** The button is dimmed while no words of the field are selected. */
+  private watchSelection(field: HTMLTextAreaElement): void {
+    const look = () => { if (this.writing?.field === field) this.numbered?.setAttribute("aria-disabled", String(!this.selects())); };
     for (const on of ["select", "selectionchange", "keyup", "pointerup", "input"]) field.addEventListener(on, look);
   }
 
@@ -907,7 +893,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
       else this.arrange();
     });
     field.addEventListener("blur", () => { if (this.writing?.field === field) this.finish(); });
-    this.offerFootnote(card.dom, field);
+    this.watchSelection(field);
     field.focus({ preventScroll: true });
     if (how === "all") field.select();
     else field.setSelectionRange(field.value.length, field.value.length);
@@ -918,7 +904,6 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     const writing = this.writing;
     if (!writing) return;
     this.writing = null;
-    this.offer?.remove();
     this.numbered?.setAttribute("aria-disabled", "true");
     const card = this.cards.get(writing.id);
     const branch = this.subject(writing.id);

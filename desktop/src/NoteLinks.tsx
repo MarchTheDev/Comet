@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { ChevronDown, ChevronRight, FileText } from "lucide-react";
 import { findBacklinks, type Backlink } from "./utils/backlinks";
@@ -54,8 +54,14 @@ export function LinkedFrom({ vault, path, entries, onOpen }: { vault: string; pa
     const timer = window.setTimeout(() => { findBacklinks(vault, path, entries).then((found) => { if (current) setLinks(found); }, () => undefined); }, 250);
     return () => { current = false; window.clearTimeout(timer); };
   }, [vault, path, entries, changed]);
-  if (!links.length) return null;
-  return <section className="linked-from" aria-label="Linked from">
+  const section = useRef<HTMLElement>(null), linked = links.length > 0;
+  useLayoutEffect(() => {
+    const around = section.current?.parentElement;
+    around?.classList.add("has-linked-from");
+    return () => around?.classList.remove("has-linked-from");
+  }, [linked]);
+  if (!linked) return null;
+  return <section ref={section} className="linked-from" aria-label="Linked from">
     <button type="button" className="linked-from-heading" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <ChevronDown size={14} /> : <ChevronRight size={14} />} Linked from <span>{links.length}</span></button>
     {open && links.map((link) => <button key={link.path} type="button" className="linked-from-note" data-open-path={link.path} onClick={(event) => onOpen(link.path, event)}><FileText size={15} /><span><strong>{noteTitle(fileName(link.path))}</strong>{link.line && <small>{link.line}</small>}</span></button>)}
   </section>;

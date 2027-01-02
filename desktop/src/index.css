@@ -1248,6 +1248,8 @@ button.tree-disclosure:hover { color: var(--accent-ink); background: var(--accen
    see. This is a plain page of text — it appears, it does not arrive. */
 .note-card, .note-card *, .note-card *::before, .note-card *::after { animation: none !important; }
 .note-card *, .note-card *::before, .note-card *::after { transition-property: color, background-color, border-color, box-shadow, opacity, transform, text-decoration-color; transition-duration: .1s; }
+/* Not the cards of a chart. They are moved frame by frame, and with this every frame began a transition, and a layer for the graphics card, on each one. */
+.comet-mindmap-map *, .comet-mindmap-map *::before, .comet-mindmap-map *::after { transition: none; }
 .nav-item, .workspace-entry, .primary-button, .secondary-button, .icon-button { transition:background-color .18s, color .18s, border-color .18s, transform .18s, box-shadow .18s; }
 @keyframes workspace-arrive { from { opacity:.55; transform:translateY(5px); } to { opacity:1; transform:translateY(0); } }
 @media (prefers-reduced-motion:reduce) { .note-card, .media-card, .overview-card, .explore-card, .settings-page, .todo-board { animation:none; } .nav-item, .workspace-entry, .primary-button, .secondary-button, .icon-button { transition:none; } }

@@ -10,7 +10,7 @@ import { Node, type Editor } from "@tiptap/core";
 import type { CommandProps, JSONContent, MarkdownParseHelpers, MarkdownRendererHelpers, NodeViewRendererProps } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
-import { ALONE, icon, make, MapBlockView, PLUS, press, SVG_NS, undoRedoKey, type CardElement } from "./mapBlock";
+import { ALONE, drawLines, icon, make, MapBlockView, PLUS, press, SVG_NS, undoRedoKey, type CardElement } from "./mapBlock";
 import { nearestOn, sideOf, type FlowSide, type RoutePoint } from "./flowRoute";
 import { withoutRefs } from "./footnotes";
 import {
@@ -209,7 +209,10 @@ class FlowchartView extends MapBlockView<FlowLayout> {
       dom.dataset.kind = kind;
       this.showNote(id, card);
       const left: string[] = answersLeft(this.chart, id);
-      for (const answer of dom.querySelectorAll<HTMLElement>("[data-said]")) answer.hidden = !left.includes(answer.dataset.said!);
+      for (const answer of dom.querySelectorAll<HTMLElement>("[data-said]")) {
+        const hide = !left.includes(answer.dataset.said!);
+        if (answer.hidden !== hide) answer.hidden = hide;
+      }
       dom.setAttribute("aria-label", `${KINDS[kind][0]}${text ? `: ${withoutRefs(text)}` : ""}${note ? `. Note: ${withoutRefs(note)}` : ""}`);
     }
     for (const arrow of this.chart.arrows) {
@@ -236,7 +239,7 @@ class FlowchartView extends MapBlockView<FlowLayout> {
     const points = arrow && this.editor.isEditable ? this.layout.links.find((link) => link.to === id)?.points : undefined;
     for (const which of ["from", "to"] as const) {
       const dom = this.ends[which];
-      dom.hidden = !points;
+      if (dom.hidden === Boolean(points)) dom.hidden = !points;
       if (!points) continue;
       const [x, y] = which === "from" ? points[0] : points[points.length - 1];
       dom.style.left = `${x + this.padX}px`;
@@ -254,11 +257,15 @@ class FlowchartView extends MapBlockView<FlowLayout> {
   };
 
   /** A question is as large as what stands in it needs inside a diamond, and a circle round it. */
-  private pad(id: string): void {
+  private pad(ids: string[]): void {
+    // All are measured before any is changed: taking turns, the page would be laid out once for every question.
+    for (const id of ids) { const style = this.cards.get(id)?.dom.style; if (style?.padding) style.padding = ""; }
+    const pads = ids.map((id) => this.padding(id));
+    ids.forEach((id, index) => { if (pads[index]) this.cards.get(id)!.dom.style.padding = pads[index]; });
+  }
+  private padding(id: string): string {
     const card = this.cards.get(id), kind = stepAt(this.chart, id)?.kind;
-    if (!card) return;
-    card.dom.style.padding = "";
-    if (kind !== "question" && kind !== "circle") return;
+    if (!card || (kind !== "question" && kind !== "circle")) return "";
     const { words } = card, note = card.note?.dom;
     let wide = words.offsetWidth, high = words.offsetHeight;
     // A note stands under the words, its sign alone beside them.
@@ -266,44 +273,39 @@ class FlowchartView extends MapBlockView<FlowLayout> {
       wide = Math.max(words.offsetLeft + wide, note.offsetLeft + note.offsetWidth) - Math.min(words.offsetLeft, note.offsetLeft);
       high = Math.max(words.offsetTop + high, note.offsetTop + note.offsetHeight) - Math.min(words.offsetTop, note.offsetTop);
     }
-    if (!wide) return;
+    if (!wide) return "";
     if (kind === "circle") {
       const across = Math.max(56, Math.hypot(wide, high) + 12);
-      card.dom.style.padding = `${Math.round((across - high) / 2)}px ${Math.round((across - wide) / 2)}px`;
-      return;
+      return `${Math.round((across - high) / 2)}px ${Math.round((across - wide) / 2)}px`;
     }
     const tall = high * 1.55 + 24;
-    card.dom.style.padding = `${Math.round((tall - high) / 2)}px ${Math.round((wide / (1 - (high * 0.92) / tall) - wide) / 2 + 6)}px`;
+    return `${Math.round((tall - high) / 2)}px ${Math.round((wide / (1 - (high * 0.92) / tall) - wide) / 2 + 6)}px`;
   }
 
   protected takesNote(id: string): boolean { const kind = stepAt(this.chart, id)?.kind; return Boolean(kind) && kind !== "join"; }
-  protected measure(id: string) { this.pad(id); return this.sizeOf(id); }
+  protected measure(id: string) { this.pad([id]); return this.sizeOf(id); }
   protected resized(id: string, before: { width: number; height: number }, after: { width: number; height: number }): void { makeRoom(this.chart, id, before, after); }
 
   protected lay(): FlowLayout {
-    for (const { id } of this.chart.steps) this.pad(id);
+    this.pad(this.chart.steps.map(({ id }) => id));
     const layout = layoutFlowchart(this.chart, this.sizeOf, this.held);
     // What stays where it is on the page while the chart changes round it.
     this.dom.dataset.origin = `${layout.origin.x} ${layout.origin.y}`;
-    this.hitPaths = new Map(layout.links.map((link) => {
-      const path = this.doc.createElementNS(SVG_NS, "path");
-      // Without the head, which is a second line of its own.
-      path.setAttribute("d", link.path.slice(0, link.path.lastIndexOf("M") || undefined));
-      path.dataset.arrow = link.to;
-      return [link.to, path];
-    }));
-    this.hits.replaceChildren(...this.hitPaths.values());
+    // Without the head, which is a second line of its own.
+    this.hitPaths = drawLines(this.hits, this.hitPaths, layout.links.map(({ to, path }) => ({ id: to, d: path.slice(0, path.lastIndexOf("M") || undefined) })));
+    for (const [id, path] of this.hitPaths) path.dataset.arrow = id;
     return layout;
   }
 
   protected arrange(...given: Parameters<MapBlockView<FlowLayout>["arrange"]>): void {
     super.arrange(...given);
     this.hits.setAttribute("viewBox", this.svg.getAttribute("viewBox") ?? "");
-    this.svg.append(this.headMark);
+    if (!this.headMark.parentNode) this.svg.append(this.headMark);
     for (const arrow of this.chart.arrows) {
       const path = this.paths.get(arrowId(arrow));
       path?.classList.toggle("is-dashed", Boolean(arrow.dashed));
       if (arrow.dashed && !arrow.open) path?.setAttribute("marker-end", `url(#${this.headMark.firstElementChild!.id})`);
+      else path?.removeAttribute("marker-end");
     }
     this.mind();
   }

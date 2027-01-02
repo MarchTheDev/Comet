@@ -43,17 +43,21 @@ export function MindMapPage({ path = "", kind, text, name, saveState, actions, o
   const stood = useRef<{ x: number; y: number; side?: string } | null>(null);
   const [fullScreen, toggleFullScreen] = useFullScreen("panel");
 
+  /** Written on the map itself, not in variables of the stage: every card would inherit those, and be styled anew at each step of a move. */
+  const put = useCallback(() => {
+    const { x, y, zoom: scale } = view.current;
+    const map = stage.current?.querySelector<HTMLElement>(".comet-mindmap-map"), canvas = map?.querySelector<HTMLElement>(".comet-mindmap-canvas");
+    if (map) map.style.transform = `translate(${x}px, ${y}px)`;
+    if (canvas) canvas.style.transform = `scale(${scale})`;
+  }, []);
   const show = useCallback((x: number, y: number, scale: number, kept = true) => {
     view.current = { x, y, zoom: scale };
-    const style = stage.current?.style;
-    style?.setProperty("--pan-x", `${x}px`);
-    style?.setProperty("--pan-y", `${y}px`);
-    style?.setProperty("--map-scale", String(scale));
+    put();
     setZoom(scale);
     // Kept from the middle of the stage to the centre of the map: neither the window nor the map need be as large next time.
     const el = stage.current, still = stood.current;
     if (kept && el?.clientWidth && still) keepPlace(path, { x: x + still.x * scale - el.clientWidth / 2, y: y + still.y * scale - el.clientHeight / 2, zoom: scale });
-  }, [path]);
+  }, [path, put]);
   /** Zoom round a place of the stage; what is there stays there. */
   const zoomAt = useCallback((wanted: number, px?: number, py?: number) => {
     const el = stage.current;
@@ -101,6 +105,8 @@ export function MindMapPage({ path = "", kind, text, name, saveState, actions, o
     // A branch added above the centre makes the map taller on that side. The
     // centre stays where it is on the screen, and the map grows round it.
     const arranged = () => {
+      // The block has written its own scale.
+      put();
       const centre = el.querySelector<HTMLElement>('[data-mindmap-card]');
       if (!centre?.offsetWidth) return;
       const now = stillPoint(centre);
@@ -229,7 +235,7 @@ export function MindMapPage({ path = "", kind, text, name, saveState, actions, o
       editorRef.current = null;
       editor.destroy();
     };
-  }, [fit, kind, path, show, zoomAt]);
+  }, [fit, kind, path, put, show, zoomAt]);
 
   // Changed on another computer.
   useEffect(() => {

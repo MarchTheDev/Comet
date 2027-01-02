@@ -70,6 +70,8 @@
 .comet-flow-dot::before { box-sizing: border-box; width: 9px; height: 9px; border: 1.5px solid var(--accent); border-radius: 50%; content: ""; background: var(--panel); }
 .comet-flow-dot:hover::before { width: 13px; height: 13px; background: var(--accent); }
 .comet-mindmap.is-flow .comet-mindmap-card:is(:hover, :focus, :focus-within):not(.is-writing) .comet-flow-dot { opacity: 1; pointer-events: auto; }
+/* Not drawn at all until a step is pointed at: they are most of what a large chart is made of. */
+@media (hover: hover) { .comet-mindmap.is-flow .comet-mindmap-card:not(:hover, :focus, :focus-within) :is(.comet-flow-dot, .comet-mindmap-grow) { display: none; } }
 .comet-flow-dot[data-out="t"] { top: -5px; left: 50%; }
 .comet-flow-dot[data-out="b"] { top: calc(100% + 5px); left: 50%; }
 .comet-flow-dot[data-out="l"] { top: 50%; left: -5px; }

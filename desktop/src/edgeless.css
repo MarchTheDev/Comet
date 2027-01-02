@@ -178,7 +178,7 @@
 .mindmap-page-stage.is-panning, .mindmap-page-stage.is-panning * { cursor: grabbing; }
 .mindmap-page-editor { height: 100%; outline: 0; }
 .mindmap-page .comet-mindmap { position: static; margin: 0; border: 0; background: none; }
-.mindmap-page .comet-mindmap-map { position: absolute; top: 0; left: 0; padding: 0; overflow: visible; cursor: inherit; transform: translate(var(--pan-x, 0), var(--pan-y, 0)); }
+.mindmap-page .comet-mindmap-map { position: absolute; top: 0; left: 0; padding: 0; overflow: visible; cursor: inherit; }
 .mindmap-page .comet-mindmap-head { position: absolute; z-index: 6; bottom: 16px; left: 50%; width: max-content; max-width: calc(100% - 28px); min-height: 42px; padding: 0 7px; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--panel-raised); box-shadow: 0 1px 3px #0b1a2414, 0 10px 30px #0b1a241f; transform: translateX(-50%); cursor: default; }
 .mindmap-page .comet-mindmap-head > button:last-child, .mindmap-page .comet-mindmap-keep { display: none; }
 .mindmap-page .comet-mindmap-choice:nth-last-child(3) { padding: 0; margin: 0; border: 0; }

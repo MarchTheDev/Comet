@@ -176,6 +176,11 @@ console.log('\nflowcharts: in a note');
   check('and removed', !card('s2>s4') && document.activeElement === card('s2'));
   key('z', { ctrlKey: true });
   check('and brought back', Boolean(card('s2>s4')));
+  // Drawing it all again for every key made large charts lag.
+  const lines = () => [...note.view.dom.querySelectorAll('.comet-mindmap-links > path, .comet-flow-hits > path')], drawn = lines(), words = card('s4').querySelector('.comet-mindmap-text').firstChild;
+  card('s2').focus(); key('F2'); type('Is it right'); key('Enter');
+  check('writing in one step leaves the other steps and the lines on the page as they are', note.getMarkdown().includes('Is it right') && drawn.length > 2 && lines().every((line, index) => line === drawn[index]) && card('s4').querySelector('.comet-mindmap-text').firstChild === words);
+  key('z', { ctrlKey: true });
   let saved = null;
   dom.window.addEventListener('comet-save-mind-map', (event) => { saved = event.detail; }, { once: true });
   note.view.dom.querySelector('.comet-mindmap-keep').click();

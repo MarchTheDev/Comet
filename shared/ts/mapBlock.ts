@@ -65,6 +65,21 @@ export const icon = (body: string) => `<svg viewBox="0 0 24 24" fill="none" stro
 export const PLUS = icon('<path d="M12 6v12M6 12h12"/>');
 const LOOKS: Record<MindMapLook, string> = { color: "Filled colours", outline: "Coloured outlines", plain: "No colours" };
 
+/** Draw the lines of a chart. One that runs as it did is left alone, so that a change costs what it changes and not the whole chart. */
+export function drawLines(svg: SVGElement, were: Map<string, SVGPathElement>, lines: { id: string; d: string }[]): Map<string, SVGPathElement> {
+  const now = new Map<string, SVGPathElement>();
+  for (const { id, d } of lines) {
+    const was = were.get(id);
+    if (was?.parentNode === svg && was.getAttribute("d") === d) { now.set(id, was); continue; }
+    const path = svg.ownerDocument.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", d);
+    svg.append(path);
+    now.set(id, path);
+  }
+  for (const [id, path] of were) if (now.get(id) !== path) path.remove();
+  return now;
+}
+
 export function make(page: Document, tag: string, className: string, html = ""): HTMLElement {
   const element = page.createElement(tag);
   element.className = className;
@@ -420,7 +435,8 @@ export abstract class MapBlockView<Layout extends MapLayout> {
 
   /** Words as they are read: with a small number where a footnote is. */
   protected fill(place: HTMLElement, text: string): void {
-    if (!text.includes("[^")) { place.textContent = text; return; }
+    // The same words are not put there again: every key that is pressed would have the whole chart measured.
+    if (!text.includes("[^")) { if (place.textContent !== text || place.firstElementChild) place.textContent = text; return; }
     // Split by a pattern with one group: every second part is the name of a footnote.
     place.replaceChildren(...text.split(FOOTNOTE_SPLIT).map((part, index) => {
       if (index % 2 === 0) return this.doc.createTextNode(part);
@@ -761,16 +777,9 @@ export abstract class MapBlockView<Layout extends MapLayout> {
       dom.dataset.tone = String(card.tone % TONES);
     }
     this.svg.setAttribute("viewBox", `${-padX} ${-padY} ${width} ${height}`);
-    const paths = new Map<string, SVGPathElement>();
-    for (const link of this.layout.links) {
-      const path = this.doc.createElementNS(SVG_NS, "path");
-      path.setAttribute("d", link.path);
-      path.dataset.tone = String(link.tone % TONES);
-      paths.set(link.to, path);
-    }
     const oldPaths = this.paths;
-    this.paths = paths;
-    this.svg.replaceChildren(...paths.values());
+    const paths = (this.paths = drawLines(this.svg, oldPaths, this.layout.links.map(({ to, path }) => ({ id: to, d: path }))));
+    for (const { to, tone } of this.layout.links) paths.get(to)!.dataset.tone = String(tone % TONES);
     this.dom.dispatchEvent(new this.doc.defaultView!.CustomEvent(MIND_MAP_ARRANGED, { bubbles: true }));
 
     const spots = new Map(this.layout.cards.map((card): [string, Spot] => [card.id, { x: card.x, y: card.y, seen: 1 }]));
@@ -831,6 +840,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
       const between = (a: number, b: number) => a + (b - a) * part;
       this.spots = new Map(cards.map(({ id, dom, rest, from: a, to: b }) => {
         const spot = { x: between(a.x, b.x), y: between(a.y, b.y), seen: between(a.seen, b.seen) };
+        if (a.seen === 1 && b.seen === 1 && Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 0.01) return [id, spot];
         dom.style.transform = `translate(${spot.x - rest.x}px, ${spot.y - rest.y}px)`;
         dom.style.opacity = spot.seen === 1 ? "" : String(spot.seen);
         // What comes and goes does so behind the cards that stay.
@@ -839,13 +849,13 @@ export abstract class MapBlockView<Layout extends MapLayout> {
       }));
       this.lines = new Map(links.map(({ id, path, line, from: a, to: b }) => {
         const at = a.map((value, index) => between(value, b[index]));
-        path.setAttribute("d", drawn(line, at));
+        if (a.some((value, index) => Math.abs(value - b[index]) > 0.01)) path.setAttribute("d", drawn(line, at));
         return [id, { shape: line.shape, at }];
       }));
     };
     const step = (time: number) => {
       const part = Math.min(1, Math.max(0, (time - start) / GLIDE));
-      if (part === 1) { this.stopGlide?.(); this.spots = spots; this.lines = lines; return; }
+      if (part === 1) { show(1); this.stopGlide?.(); this.spots = spots; this.lines = lines; return; }
       show(1 - (1 - part) ** 3);
       frame = requestAnimationFrame(step);
     };

@@ -152,9 +152,10 @@ class MindMapView extends MapBlockView<MindMapLayout> {
       if (count && id !== "0") dom.setAttribute("aria-expanded", String(!branch.folded));
       else dom.removeAttribute("aria-expanded");
       dom.setAttribute("aria-level", String(id.split(".").length));
-      fold!.hidden = !count || id === "0";
+      const leaf = !count || id === "0", sign = branch.folded ? String(count) : "–";
+      if (fold!.hidden !== leaf) fold!.hidden = leaf;
       fold!.classList.toggle("is-folded", Boolean(branch.folded));
-      fold!.textContent = branch.folded ? String(count) : "–";
+      if (fold!.textContent !== sign) fold!.textContent = sign;
       fold!.title = branch.folded ? `Show ${count === 1 ? "its branch" : `its ${count} branches`}` : "Fold its branches away";
       fold!.setAttribute("aria-label", fold!.title);
       if (this.writing?.id !== id || this.writing.note) this.fill(words, branch.text || "Central idea");

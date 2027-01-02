@@ -177,6 +177,14 @@ console.log('\nthe controls beside one line of a paragraph');
   check('as a list it has its words on the first line, and the caret there', saved(type(listed, 'X')) === 'one\n\n- Xtwo\n\nthree');
 }
 
+console.log('\nthe sign for "is not"');
+{
+  check('!= and =/= are written as it, with text around them', saved(write('a != b\nc =/= d')) === 'a ≠ b  \nc ≠ d');
+  check('and no menu is left open by the slash', !menu());
+  check('not inside code', saved(write('``` a != b')).includes('a != b'));
+  check('the / menu has it', (() => { const editor = write('a /equal'), row = document.querySelector('.comet-trigger-item'); row.dispatchEvent(new dom.window.MouseEvent('mousedown', { bubbles: true, cancelable: true })); menu(); return saved(editor) === 'a ≠'; })());
+}
+
 console.log('\nthe style the lines are drawn with');
 {
   const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');

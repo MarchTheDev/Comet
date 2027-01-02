@@ -166,6 +166,7 @@ const SLASH_ITEMS: MenuItem[] = [
   { id: "image", label: "Image", hint: "A picture from a web address", group: "Blocks", keywords: "image picture photo img media" },
   { id: "notelink", label: "Link to a note", hint: "Then pick the note, as with @", group: "Blocks", keys: "@", keywords: "note page link mention internal wikilink backlink" },
   { id: "date", label: "Today's date", hint: "The day, written out", group: "Blocks", keywords: "date today day calendar media" },
+  { id: "notequal", label: "Not equal", hint: "The sign ≠", group: "Blocks", keys: "!=", keywords: "notequal unequal different is not != =/= ≠ sign symbol maths" },
 ];
 
 /** A day written out the way the reader's own locale writes it. */
@@ -352,7 +353,7 @@ function insideList({ doc }: { doc: EditorState["doc"] }, pos: number, listName:
 }
 
 /** Items that write into the line instead of changing what it is. */
-const IN_THE_LINE = new Set(["headings46", "link", "image", "embed", "audio", "file", "notelink", "date", "footnote"]);
+const IN_THE_LINE = new Set(["headings46", "link", "image", "embed", "audio", "file", "notelink", "date", "footnote", "notequal"]);
 
 /** The line at `at` out of the list it is an item of, so that it can be something else. Says where the place is then. */
 function outOfList(tr: Transaction, at: number): number {
@@ -689,6 +690,9 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
       tr.replaceWith(active.from, active.to, schema.text(text));
       return done(active.from + text.length);
     }
+    case "notequal":
+      tr.replaceWith(active.from, active.to, schema.text("≠"));
+      return done(active.from + 1);
     case "toc": {
       if (!paragraphType) return done(active.from);
       const titles: string[] = [];

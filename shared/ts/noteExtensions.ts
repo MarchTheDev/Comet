@@ -1,4 +1,4 @@
-import { Extension, InputRule, wrappingInputRule, type Editor, type ExtendedRegExpMatchArray, type JSONContent, type MarkdownParseHelpers, type MarkdownParseResult, type MarkdownToken } from "@tiptap/core";
+import { Extension, InputRule, textInputRule, wrappingInputRule, type Editor, type ExtendedRegExpMatchArray, type JSONContent, type MarkdownParseHelpers, type MarkdownParseResult, type MarkdownToken } from "@tiptap/core";
 import type { StarterKitOptions } from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
 import { BulletList, OrderedList, TaskItem, TaskList } from "@tiptap/extension-list";
@@ -16,6 +16,7 @@ import { CodeBlockPlugins, CodeBlockTools } from "./codeBlocks";
 import { footnoteExtensions, readWithFootnotes, writeFootnoteList } from "./footnoteBlocks";
 import { CometNoteNames, keepNames } from "./noteNames";
 import { CometIndent, guardLines, readIndent, writeIndent } from "./noteIndent";
+import { NOT_EQUAL } from "./notEqual";
 import { CometNoteLines, isolateLines, lineMarker } from "./noteLines";
 
 const CODE_FENCE_LINE = /^(?:```|~~~)([a-z0-9_+-]*)?[\s\n]$/i;
@@ -1331,6 +1332,10 @@ export const ENTER_ECHO_MS = 500;
 const CometTypingGuards = Extension.create({
   name: "cometTypingGuards",
   priority: 1000,
+  // `!=` and `=/=` are written as ≠, outside code; Backspace right after gives back what was typed.
+  addInputRules() {
+    return [textInputRule({ find: NOT_EQUAL, replace: "≠" })];
+  },
   // A line break counts as one character of the text around it. Counted as
   // nothing, every typed mark (`**bold**`, `*so*`, `` `this` ``) that followed
   // one was refused: the words and their places no longer agreed.

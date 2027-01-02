@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { countWords, inlineText, parseBlocks } from "../../shared/ts/markdown";
 import { useApp } from "./App";
+import { notesByName } from "../../shared/ts/noteNames";
 import { linksOf } from "./graph";
 import { useEntries, useMarks } from "./marks";
 import { marksOf } from "./organization";
@@ -42,8 +43,7 @@ export function NotePanel({ workspace, path, shown }: { workspace: string; path:
   const headings = useMemo(() => parseBlocks(text).flatMap((block) => (block.kind === "h" ? [{ level: block.level, text: inlineText(block.inlines) }] : [])), [text]);
   const { to, from } = useMemo(() => {
     const files = new Set((entries ?? []).filter((entry) => !entry.dir).map((entry) => entry.path));
-    const byName = new Map<string, string[]>();
-    for (const file of files) if (fileKind(file) === "note") { const name = shownTitle(file).toLowerCase(); byName.set(name, [...(byName.get(name) ?? []), file]); }
+    const byName = notesByName(files);
     return { to: linksOf(path, text, files, byName), from: Object.entries(texts).filter(([source, body]) => linksOf(source, body, files, byName).includes(path)).map(([source]) => source) };
   }, [entries, texts, text, path]);
   const goTo = (index: number) => {

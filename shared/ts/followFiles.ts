@@ -5,6 +5,7 @@
  * Every path here is a place inside the workspace, with forward slashes.
  */
 import { documentKind, noteFilePlace } from "./noteMedia";
+import { noteNamed, notesByName, renameInText } from "./noteNames";
 import { isWorkspaceFilePath, parseWhiteboard, serializeWhiteboard } from "./whiteboard";
 
 /** Where something is after `from` became `to`; `from` may be the folder it is in. */
@@ -62,9 +63,13 @@ export function followInText(text: string, before: string, after: string, from: 
     if (words === label && placeOf(after, address) === (short ? now.replace(/\.md$/i, "") : now)) return whole;
     return `${words === undefined ? "" : `[${words}`}](${space}${next}${rest}`;
   });
+  return besidesCode(text, links);
+}
+
+function besidesCode(text: string, change: (part: string) => string): string {
   let done = 0, made = "";
-  for (const code of text.matchAll(CODE)) { made += links(text.slice(done, code.index)) + code[0]; done = code.index + code[0].length; }
-  return made + links(text.slice(done));
+  for (const code of text.matchAll(CODE)) { made += change(text.slice(done, code.index)) + code[0]; done = code.index + code[0].length; }
+  return made + change(text.slice(done));
 }
 
 /** The same for an edgeless: its file cards, and the links in its words. */
@@ -92,13 +97,16 @@ export async function followFiles(host: FollowHost, places: readonly string[], f
   if (from === to) return [];
   const all = new Set(places), known = (place: string) => all.has(place), written: string[] = [];
   const waiting = places.filter((place) => ["note", "board", "mindmap", "flowchart"].includes(documentKind(place) ?? ""));
+  // `[[Name]]` follows a note with another name, when it was the only one of that name.
+  const renamed = stemOf(from) !== stemOf(to) && documentKind(to) === "note" && noteNamed(stemOf(from), notesByName(places.map((place) => placeAfter(place, to, from)))) === from;
   // ponytail: reads every note at each rename; keep an index of links if that is ever slow.
   const work = async () => {
     for (let place = waiting.pop(); place !== undefined; place = waiting.pop()) {
       try {
         const text = await host.read(place);
         if (text === null) continue;
-        const next = (documentKind(place) === "board" ? followInBoard : followInText)(text, placeAfter(place, to, from), place, from, to, known);
+        let next = (documentKind(place) === "board" ? followInBoard : followInText)(text, placeAfter(place, to, from), place, from, to, known);
+        if (renamed && documentKind(place) === "note") next = besidesCode(next, (part) => renameInText(part, stemOf(from), stemOf(to)));
         if (next !== text) { await host.write(place, next); written.push(place); }
       } catch { /* it can't be read or written: it stays as it is */ }
     }

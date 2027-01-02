@@ -14,6 +14,7 @@ import { CometBlockHandle } from "./blockHandle";
 import { calloutAttributes, calloutExtensions } from "./calloutBlocks";
 import { CodeBlockPlugins, CodeBlockTools } from "./codeBlocks";
 import { footnoteExtensions, readWithFootnotes, writeFootnoteList } from "./footnoteBlocks";
+import { CometNoteNames, keepNames } from "./noteNames";
 import { CometIndent, guardLines, readIndent, writeIndent } from "./noteIndent";
 import { CometNoteLines, isolateLines, lineMarker } from "./noteLines";
 
@@ -667,7 +668,9 @@ function installCometMarkdownBlankLineRules(): void {
   };
   // The words of a callout in a sentence stand between braces, so one of their own is written `\}`.
   proto.encodeTextForMarkdown = function encodeCometText(this: InternalMarkdownManager, text, node, parentNode) {
-    const written = origEncode.call(this, text, node, parentNode);
+    const write = (part: string) => origEncode.call(this, part, node, parentNode);
+    // `[[Name]]` is a link to a note, and only without backslashes.
+    const written = node.marks?.some((mark) => mark.type === "link") ? write(text) : keepNames(text, write);
     return node.marks?.some((mark) => mark.type === "calloutWord") ? written.replace(/[{}]/g, "\\$&") : written;
   };
   // `a == b and c == d` is not a highlight.
@@ -1569,6 +1572,7 @@ export const noteBlockExtensions = [
   CometGhostText,
   CometBlockHandle,
   CometNoteLines,
+  CometNoteNames,
   ...calloutExtensions,
   ...footnoteExtensions,
 ];

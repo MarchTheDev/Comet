@@ -5,6 +5,7 @@
  * is in it around it, and so on outwards), so the same workspace always gives
  * the same map and nothing has to be kept.
  */
+import { notesByName, notesNamedIn } from "../../shared/ts/noteNames";
 import type { Entry } from "./device";
 import { pictureInWorkspace } from "./NoteView";
 import { fileKind, nameOf, parentOf, shownTitle, type FileKind } from "./paths";
@@ -25,11 +26,7 @@ export function linksOf(source: string, text: string, files: ReadonlySet<string>
     const target = place ? [place, `${place}.md`].find((candidate) => files.has(candidate)) : undefined;
     if (target && target !== source) found.add(target);
   }
-  for (const match of text.matchAll(/\[\[([^\]\n|#]+)(?:[|#][^\]]*)?\]\]/g)) {
-    const candidates = byName.get(match[1].trim().replace(/\.(?:md|markdown)$/i, "").toLowerCase()) ?? [];
-    // A name two notes share must not quietly point at the wrong one.
-    if (candidates.length === 1 && candidates[0] !== source) found.add(candidates[0]);
-  }
+  for (const target of notesNamedIn(text, byName)) if (target !== source) found.add(target);
   return [...found];
 }
 
@@ -66,8 +63,7 @@ export function workspaceMap(workspace: string, entries: readonly Entry[], texts
   });
   const edges: MapEdge[] = shown.map((entry) => ({ from: parentOf(entry.path), to: entry.path, kind: "inside" as const }));
   const files = new Set(shown.filter((entry) => !entry.dir).map((entry) => entry.path));
-  const byName = new Map<string, string[]>();
-  for (const path of files) if (fileKind(path) === "note") { const name = shownTitle(path).toLowerCase(); byName.set(name, [...(byName.get(name) ?? []), path]); }
+  const byName = notesByName(files);
   const seen = new Set<string>();
   for (const [source, text] of Object.entries(texts)) {
     if (!files.has(source)) continue;

@@ -1,14 +1,11 @@
-import { fileName, isMarkdown, normalizePath, parentPath, resolveVaultAsset, type Entry } from "./vault";
+import { notesByName, notesNamedIn } from "../../../shared/ts/noteNames";
+import { isMarkdown, normalizePath, parentPath, resolveVaultAsset, type Entry } from "./vault";
 export interface GraphEdge { from: string; to: string; kind: "hierarchy" | "link" }
 
 /** Derive links without modifying notes or following URLs outside the vault. */
 export function graphEdges(vault: string, entries: Entry[], contents: Record<string, string>): GraphEdge[] {
   const byPath = new Map(entries.map((entry) => [normalizePath(entry.path), entry]));
-  const byName = new Map<string, Entry[]>();
-  for (const entry of entries.filter((item) => item.kind === "file" && isMarkdown(item.path))) {
-    const name = fileName(entry.path).replace(/\.(?:md|markdown)$/i, "").toLowerCase();
-    byName.set(name, [...(byName.get(name) ?? []), entry]);
-  }
+  const byName = notesByName(entries.filter((item) => item.kind === "file").map((item) => item.path));
   const edges: GraphEdge[] = [];
   const seen = new Set<string>();
   const add = (from: string, to: string, kind: GraphEdge["kind"]) => {
@@ -30,12 +27,7 @@ export function graphEdges(vault: string, entries: Entry[], contents: Record<str
       const target = byPath.get(normalizePath(resolved)) ?? byPath.get(`${normalizePath(resolved)}.md`);
       if (target?.kind === "file" && isMarkdown(target.path)) add(source, target.path, "link");
     }
-    for (const match of text.matchAll(/\[\[([^\]\n|#]+)(?:[|#][^\]]*)?\]\]/g)) {
-      const name = match[1].trim().replace(/\.(?:md|markdown)$/i, "").toLowerCase();
-      const candidates = byName.get(name) ?? [];
-      // Ambiguous note titles must not silently point at the wrong document.
-      if (candidates.length === 1) add(source, candidates[0].path, "link");
-    }
+    for (const target of notesNamedIn(text, byName)) add(source, target, "link");
   }
   return edges;
 }

@@ -164,6 +164,7 @@ const SLASH_ITEMS: MenuItem[] = [
   { id: "toc", label: "Table of contents", hint: "The note's headings, as a list", group: "Blocks", keywords: "toc contents headings index outline" },
   // The media list is gone; these two are the ones a note is written with.
   { id: "image", label: "Image", hint: "A picture from a web address", group: "Blocks", keywords: "image picture photo img media" },
+  { id: "notelink", label: "Link to a note", hint: "Then pick the note, as with @", group: "Blocks", keys: "@", keywords: "note page link mention internal wikilink backlink" },
   { id: "date", label: "Today's date", hint: "The day, written out", group: "Blocks", keywords: "date today day calendar media" },
 ];
 
@@ -231,9 +232,9 @@ const itemIcon = (id: string): string => {
   return type ? `<span style="display:contents;color:${type.color}">${calloutIcon(type.icon)}</span>` : blockIcon(iconForItemId(id));
 };
 
-function slashFor(query: string, hasTable: boolean, extra: MenuItem[]): MenuItem[] {
+function slashFor(query: string, hasTable: boolean, extra: MenuItem[], hasNotes: boolean): MenuItem[] {
   const needle = query.trim().toLowerCase();
-  return [...SLASH_ITEMS.filter((item) => !extra.some((other) => other.id === item.id)), ...extra, ...(needle.length > 1 ? calloutItems() : [])].filter((item) => item.id !== "table" || hasTable)
+  return [...SLASH_ITEMS.filter((item) => !extra.some((other) => other.id === item.id)), ...extra, ...(needle.length > 1 ? calloutItems() : [])].filter((item) => (item.id !== "table" || hasTable) && (item.id !== "notelink" || hasNotes))
     .filter((item) => !needle || `${item.label} ${item.hint ?? ""} ${item.keywords ?? ""}`.toLowerCase().includes(needle));
 }
 
@@ -269,7 +270,7 @@ function findTrigger(state: EditorState, getMentions?: () => MentionItem[], getT
   const from = blockStart + triggerAt;
   const to = $head.pos;
   if (marker === "/") {
-    const items = slashFor(query, Boolean(state.schema.nodes.table), getTemplates?.() ?? []);
+    const items = slashFor(query, Boolean(state.schema.nodes.table), getTemplates?.() ?? [], Boolean(getMentions));
     if (!items.length) return null;
     return { kind: "slash", from, to, query, items, index: 0 };
   }
@@ -302,7 +303,7 @@ function openedTrigger(state: EditorState, opened: Opened, getTemplates?: () => 
     const list = mentionList(state, query, getMentions?.() ?? [], most, show);
     return list && { kind: "mention", from, to: $head.pos, query, ...list, index: 0 };
   }
-  const items = opened.kind === "callout" ? calloutsFor(query) : slashFor(query, Boolean(state.schema.nodes.table), getTemplates?.() ?? []);
+  const items = opened.kind === "callout" ? calloutsFor(query) : slashFor(query, Boolean(state.schema.nodes.table), getTemplates?.() ?? [], Boolean(getMentions));
   if (!items.length) return null;
   return { kind: "slash", form: opened.form, from, to: $head.pos, query, items, index: 0 };
 }
@@ -329,7 +330,7 @@ function templateItems(editor: Editor, list: TriggerMenuOptions["getTemplates"])
  */
 export function slashCommands(editor: Editor): { id: string; label: string; group: string; icon: string; run: () => void }[] {
   const options = editor.extensionManager.extensions.find((extension) => extension.name === "cometTriggerMenus")?.options as TriggerMenuOptions | undefined;
-  return slashFor("", Boolean(editor.state.schema.nodes.table), [...(options?.getMedia?.(editor) ?? []), ...templateItems(editor, options?.getTemplates)])
+  return slashFor("", Boolean(editor.state.schema.nodes.table), [...(options?.getMedia?.(editor) ?? []), ...templateItems(editor, options?.getTemplates)], Boolean(options?.getMentions))
     .flatMap((item) => item.submenu ?? [item])
     .map((item) => ({
       id: item.id, label: item.label, group: item.group ?? "Blocks", icon: itemIcon(item.id),
@@ -678,10 +679,10 @@ function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): bo
       return true;
     }
     case "notelink": {
-      // Hand over to the @ menu at the same spot: the slash goes, an @
-      // arrives, and the trigger recomputes as a mention menu.
-      tr.insertText("@", active.from);
-      return done(active.from + 1);
+      // Hand over to the @ menu at the same spot, with nothing typed.
+      view.dispatch(tr.setSelection(TextSelection.create(tr.doc, active.from)).setMeta(pluginKey, { openMention: active.from }));
+      view.focus();
+      return true;
     }
     case "date": {
       const text = formatMentionDate(new Date());

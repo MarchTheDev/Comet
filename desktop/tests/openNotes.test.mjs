@@ -50,6 +50,32 @@ console.log('\nthe notes that link to a note');
   check('the line around the link is shown without its marks', found[0]?.line === 'Book Rome soon' && found[1]?.line === 'See Rome Trip (2026).');
 }
 
+console.log('\n[[names]] of notes');
+{
+  const { noteBlockExtensions, NOTE_KIT, cometLinkExtension } = await import('../src/utils/noteExtensions.ts');
+  const { noteNameLinks, noteNamed, notesByName, renameInText } = await import('../../shared/ts/noteNames.ts');
+  const { followFiles } = await import('../../shared/ts/followFiles.ts');
+  const { graphEdges } = await import('../src/utils/graph.ts');
+  const { Markdown } = await import('@tiptap/markdown');
+  const byName = notesByName(['/v/Rome.md', '/v/a_b_.md', '/v/C# basics.md', '/v/x/Twice.md', '/v/y/Twice.md']);
+  const editor = new Editor({ element: document.body.appendChild(document.createElement('div')), extensions: [StarterKit.configure(NOTE_KIT), cometLinkExtension, ...noteBlockExtensions, noteNameLinks(() => (inside) => noteNamed(inside, byName)), Markdown], content: '', contentType: 'markdown' });
+  const back = (text) => { editor.commands.setContent(text, { contentType: 'markdown' }); return editor.getMarkdown(); };
+  const all = ['See [[Rome]] now', '[[_a_]] and [[a_b_|other *words*]] and [[A & B]]', '- [[Rome#Day one]]', '**[[Rome]]** ![[picture.png]]', '`[[Rome]]`', '[\\[1\\]](https://example.org/a)'];
+  check('are saved as they are written', all.every((text) => back(text) === text) || console.log(all.map(back)));
+  check('the backslashes of an older Comet go', back('See \\[\\[Rome\\]\\] now') === 'See [[Rome]] now');
+  check('other brackets keep theirs', back('a \\[b\\] c') === 'a \\[b\\] c');
+  back('[[Rome]] [[rome|there]] [[C# basics]] [[Rome#Day]] [[Twice]] [[Nobody]] `[[Rome]]`');
+  check('lead to the one note of that name', [...editor.view.dom.querySelectorAll('a')].map((link) => link.getAttribute('href')).join() === '/v/Rome.md,/v/Rome.md,/v/C# basics.md,/v/Rome.md');
+  editor.destroy();
+  const entries = ['One.md', 'Two.md'].map((name) => ({ path: `/v/${name}`, name, kind: 'file' }));
+  check('count as links, with an older Comet\'s backslashes too', graphEdges('/v', entries, { '/v/One.md': '\\[\\[Two\\]\\]', '/v/Two.md': '[[one|x]]' }).filter((edge) => edge.kind === 'link').length === 2);
+  check('follow a note with another name', renameInText('[[rome]] [[Rome|a]] [[Rome#Day|b]] [[Romeo]]', 'Rome', 'Roma') === '[[Roma]] [[Roma|a]] [[Roma#Day|b]] [[Romeo]]');
+  const files = { 'A.md': '[[Old]] `[[Old]]`', 'B.md': 'none' }, io = { read: async (place) => files[place] ?? null, write: async (place, text) => { files[place] = text; } };
+  await followFiles(io, ['A.md', 'B.md', 'New.md', 'x/Old.md'], 'Old.md', 'New.md');
+  check('but not when two notes had the old name', files['A.md'] === '[[Old]] `[[Old]]`');
+  check('in the file only where it was the one', (await followFiles(io, ['A.md', 'B.md', 'New.md'], 'Old.md', 'New.md')).join() === 'A.md' && files['A.md'] === '[[New]] `[[Old]]`');
+}
+
 console.log('\nthe open tabs, remembered');
 {
   const open = { vault: '/work', tabs: [{ view: 'all', path: '' }, { view: 'note', path: '/work/a.md' }], active: 1, side: '/work/b.md' };

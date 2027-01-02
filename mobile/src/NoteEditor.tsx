@@ -22,6 +22,7 @@ import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
 import { bodyEnd, writingEnd } from "../../shared/ts/footnoteBlocks";
 import { cleanNoteMarkdown } from "../../shared/ts/markdown";
+import { noteNamed, noteNameLinks, notesByName } from "../../shared/ts/noteNames";
 import { NOTE_KIT, cometLinkExtension, noteBlockExtensions } from "../../shared/ts/noteExtensions";
 import { CometTriggerMenus, type MentionItem } from "../../shared/ts/triggerMenus";
 import { PhoneEmbeds, type EmbedHost } from "./embeds";
@@ -145,6 +146,20 @@ function mediaIn(file: string, node: { type: unknown; attrs: Record<string, unkn
   return { dom, destroy: () => gone(), stopEvent: () => true, ignoreMutation: () => true, update: (next: { type: unknown; attrs: Record<string, unknown> }) => next.type === node.type && next.attrs.src === node.attrs.src };
 }
 
+/** Where `[[Name]]` leads, among the files `@` offers. */
+function namesOf(props: { current: NoteEditorProps }) {
+  let held: MentionItem[] | undefined, find = (_inside: string): string | null => null;
+  return () => {
+    const files = props.current.mentions;
+    if (files && files !== held) {
+      held = files;
+      const places = new Map(files.map((file) => [file.id.replace(/^doc:/, ""), file.href ?? null])), byName = notesByName(places.keys());
+      find = (inside) => places.get(noteNamed(inside, byName) ?? "") ?? null;
+    }
+    return find;
+  };
+}
+
 function extensions(props: { current: NoteEditorProps }, held: { current: Editor | null }) {
   // A picture of the workspace is read from its file; one on the web is never fetched.
   const picture = Image.extend({
@@ -196,6 +211,7 @@ function extensions(props: { current: NoteEditorProps }, held: { current: Editor
       },
     }) : extension)),
     CometTriggerMenus.configure({ flat: true, getMentions: () => props.current.mentions ?? [], getTemplates: () => props.current.templates ?? [] }),
+    noteNameLinks(namesOf(props)),
     ...richTextExtensions,
     CometMindMap.configure({ touch: true }), CometFlowchart.configure({ touch: true }),
     ...(props.current.embeds ? [PhoneEmbeds.configure({ host: {

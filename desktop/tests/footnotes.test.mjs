@@ -31,7 +31,6 @@ const open = (content) => new Editor({
 const saved = (editor) => editor.getMarkdown();
 const same = (name, text) => is(name, saved(open(text)), text);
 const card = () => document.querySelector('.comet-footnote-card');
-let kindOf = 0;
 const write = (text) => { const field = card().querySelector('textarea'); field.value = text; field.dispatchEvent(new dom.window.Event('input')); };
 const key = (editor, name) => editor.view.someProp('handleKeyDown', (handle) => handle(editor.view, new dom.window.KeyboardEvent('keydown', { key: name, cancelable: true, bubbles: true })));
 const caret = (editor, words) => { let at = 0; editor.state.doc.descendants((node, pos) => { if (node.isText && node.text.includes(words)) at = pos + node.text.indexOf(words) + words.length; }); editor.commands.setTextSelection(at); };
@@ -170,13 +169,12 @@ for (const [name, [text, other]] of Object.entries(graphs)) {
   field().value = `${other}[^2] is[^7]`; field().dispatchEvent(new dom.window.Event('input')); write('Typed');
   check('[^7] typed in a box is one too', saved(editor).includes(' is[^7]') && saved(editor).includes('[^7]: Typed'));
   if (!field()) { last().focus(); type(last(), { key: 'F2' }); }
-  const offer = () => graph().querySelector('.comet-mindmap-offer');
   const choose = (from, to) => { field().setSelectionRange(from, to); field().dispatchEvent(new dom.window.Event('select')); };
-  check('no button stands at a box without selected words', !offer());
-  choose(0, 2); check('selected words of a box bring the button', Boolean(offer()) && inBar.getAttribute('aria-disabled') === 'false');
-  choose(2, 2); check('and it goes with the selection', !offer());
-  choose(0, other.length); (kindOf++ ? inBar : offer()).click(); write('Offered');
-  check('pressed, the words have a footnote', saved(editor).includes(`${other}[^8]`) && saved(editor).includes('[^8]: Offered') && !offer());
+  const buttons = () => graph().querySelectorAll('.comet-mindmap-numbered').length;
+  choose(0, 2); check('selected words wake the button in the bar, and no other appears', inBar.getAttribute('aria-disabled') === 'false' && buttons() === 1);
+  choose(2, 2); check('and it is dimmed again without them', inBar.getAttribute('aria-disabled') === 'true');
+  choose(0, other.length); inBar.click(); write('Offered');
+  check('pressed, the words have a footnote', saved(editor).includes(`${other}[^8]`) && saved(editor).includes('[^8]: Offered'));
   editor.destroy();
 }
 {

@@ -11,6 +11,7 @@ import { Plugin, PluginKey, TextSelection, type EditorState, type Selection } fr
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { canJoin } from "@tiptap/pm/transform";
 import { CometBlockHandle } from "./blockHandle";
+import { CometPasteWhole } from "./copyBlocks";
 import { calloutAttributes, calloutExtensions } from "./calloutBlocks";
 import { CodeBlockPlugins, CodeBlockTools } from "./codeBlocks";
 import { footnoteExtensions, readWithFootnotes, writeFootnoteList } from "./footnoteBlocks";
@@ -1576,6 +1577,7 @@ export const noteBlockExtensions = [
   CometLinkEditGuard,
   CometGhostText,
   CometBlockHandle,
+  CometPasteWhole,
   CometNoteLines,
   CometNoteNames,
   ...calloutExtensions,

@@ -14,7 +14,7 @@ import { ALONE, icon, make, MapBlockView, PLUS, press, SVG_NS, undoRedoKey, type
 import { nearestOn, sideOf, type FlowSide, type RoutePoint } from "./flowRoute";
 import { withoutRefs } from "./footnotes";
 import {
-  addStep, answersLeft, arrangeAgain, arrowAt, arrowId, branchOff, flowchartFence, flowchartWords, formatFlowchart, givePlace, insertStep, isPlaced, join, keepPlaces, kindOf, layoutFlowchart, leadArrow, makeRoom,
+  addChart, addStep, answersLeft, arrangeAgain, arrowAt, arrowId, branchOff, flowchartFence, flowchartWords, formatFlowchart, givePlace, insertStep, isPlaced, join, keepPlaces, kindOf, layoutFlowchart, leadArrow, makeRoom,
   parseFlowchart, pointOn, readFlowOptions, removeArrow, removeStep, setKind, stepAt, turnArrow, writeFlowOptions, ANSWERS, FLOWCHART_LANGUAGE, FLOWCHART_START, NEW_QUESTION, NEW_STEP, STEP_KINDS,
   type Flowchart, type FlowLayout, type HeldFrame, type FlowWay, type StepKind,
 } from "./flowchart";
@@ -114,7 +114,7 @@ class FlowchartView extends MapBlockView<FlowLayout> {
       button.dataset.way = way;
       return button;
     }));
-    const file = () => ({ text: flowchartFence(writeFlowOptions(this.look), this.withFootnotes(formatFlowchart(this.chart))), name: this.name(), ending: ".flowchart" });
+    const file = () => ({ text: this.whole(), name: this.name(), ending: ".flowchart" });
     this.head.append(add, this.buildNote(), this.buildFootnote(), kinds, lines, ways, this.buildLooks(), ...this.buildEnd("flowchart", file));
     if (!this.touch) return;
     // A finger writes nothing by being put on a step: that, and taking it away, have buttons of their own.
@@ -141,6 +141,8 @@ class FlowchartView extends MapBlockView<FlowLayout> {
   protected written() {
     return this.chart.steps.length ? { words: formatFlowchart(this.chart), options: writeFlowOptions(this.look, this.scale) } : null;
   }
+
+  protected whole() { return flowchartFence(writeFlowOptions(this.look), this.withFootnotes(formatFlowchart(this.chart))); }
 
   protected subject(id: string) { return isArrow(id) ? arrowAt(this.chart, id) : stepAt(this.chart, id); }
 
@@ -438,6 +440,8 @@ class FlowchartView extends MapBlockView<FlowLayout> {
     if (event.type === "paste") {
       const brought = this.bringFootnotes(event);
       if (brought === null) return;
+      const chart = parseFlowchart(brought);
+      if (chart) { event.preventDefault(); this.change(() => addChart(this.chart, chart)); return; }
       const lines = brought.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
       // One line, pasted while writing, is simply words.
       if (!lines.length || isArrow(id) || (this.writing && lines.length === 1)) return;

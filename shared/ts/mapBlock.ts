@@ -12,6 +12,7 @@ import type { Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
+import { copyWhole } from "./copyBlocks";
 import { openFootnoteCard } from "./footnoteCard";
 import { FOOTNOTE_REF, freshFootnote, inOrder, joinGraphFootnotes, refsIn, splitFootnotes, splitGraphFootnotes, type Footnote } from "./footnotes";
 import { parseInline } from "./markdown";
@@ -82,9 +83,13 @@ export function press(page: Document, className: string, label: string, html: st
   return button;
 }
 
+/** A graph that was copied whole. */
+const GRAPH = /^\s*```(mindmap|mermaid)\b[^\n]*\n([\s\S]*?)\n?```\s*$/;
 const FOOTNOTE_SPLIT = new RegExp(FOOTNOTE_REF, "g");
 /** The sign of a note. */
 const FOOTNOTE = icon('<path d="M4 19L13 7M4 7l9 12M17 6.5L19.500 5v7"/>');
+const COPY = icon('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5.5 15H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v.5"/>');
+const COPIED = icon('<path d="M5 12.5l4.500 4.500L19 7.500"/>');
 const NOTE = icon('<path d="M4 6h16M4 12h16M4 18h9"/>');
 interface Size { width: number; height: number }
 
@@ -221,6 +226,8 @@ export abstract class MapBlockView<Layout extends MapLayout> {
   protected abstract read(node: ProseMirrorNode): void;
   /** What the block holds now, as it is saved. */
   protected abstract written(): { words: string; options: string } | null;
+  /** All of it as the fence a note holds, to be pasted into another document. */
+  protected abstract whole(): string;
   /** The thing whose words a card shows. */
   protected abstract subject(id: string): Noted | undefined;
   /** Make and fill the cards that belong on the canvas, and say which those are. */
@@ -392,7 +399,8 @@ export abstract class MapBlockView<Layout extends MapLayout> {
 
   /** The words that are pasted. Footnotes they come with are kept, under names that are free here. Null when it is done already. */
   protected bringFootnotes(event: ClipboardEvent): string | null {
-    const { body, notes } = splitFootnotes(event.clipboardData!.getData("text/plain"));
+    const text = event.clipboardData!.getData("text/plain"), fence = GRAPH.exec(text);
+    const { body, notes } = fence ? splitGraphFootnotes(fence[2], fence[1] === "mermaid") : splitFootnotes(text);
     if (!notes.length || !this.editor.isEditable) return body;
     const names = new Map<string, string>();
     for (const { id, text } of notes) {
@@ -604,8 +612,18 @@ export abstract class MapBlockView<Layout extends MapLayout> {
     return looks;
   }
 
-  /** The two at the end of the head: keep it as a file, and take the block away. */
+  /** The three at the end of the head: copy it, keep it as a file, and take the block away. */
   protected buildEnd(name: string, file: () => { text: string; name: string; ending: string }): HTMLElement[] {
+    let done: ReturnType<typeof setTimeout> | undefined;
+    const copy = press(this.doc, "comet-mindmap-press comet-mindmap-copy", `Copy the ${name}`, COPY, () => {
+      this.finish();
+      void copyWhole(this.whole()).then((copied) => {
+        if (!copied) return;
+        copy.innerHTML = COPIED;
+        clearTimeout(done);
+        done = setTimeout(() => { copy.innerHTML = COPY; }, 1400);
+      });
+    });
     const remove = press(this.doc, "comet-mindmap-press", `Delete the ${name}`, icon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'), () => {
       const { pos, node } = this.place() ?? {};
       if (pos === undefined || !node || !this.editor.isEditable) return;
@@ -616,7 +634,7 @@ export abstract class MapBlockView<Layout extends MapLayout> {
       this.finish();
       this.dom.dispatchEvent(new this.doc.defaultView!.CustomEvent(SAVE_MIND_MAP, { bubbles: true, detail: file() }));
     });
-    return [keep, remove];
+    return [copy, keep, remove];
   }
 
   /** A map in a note is made larger or smaller with the buttons on it, or with two fingers. */

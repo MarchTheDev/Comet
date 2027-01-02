@@ -210,6 +210,20 @@ export function addStep(chart: Flowchart, after: string, kind: StepKind = "step"
   return id;
 }
 
+/** Another chart put into this one, beside what is there; the name its first step has now. */
+export function addChart(chart: Flowchart, other: Flowchart): string {
+  const names = new Map<string, string>(), placed = isPlaced(chart) && other.steps.every((step) => step.x !== undefined);
+  // Under everything that is there.
+  const low = Math.max(...chart.steps.map((step) => step.y ?? 0)) + 120 - Math.min(...other.steps.map((step) => step.y ?? 0));
+  for (const { x, y, ...step } of other.steps) {
+    const id = newId(chart);
+    names.set(step.id, id);
+    chart.steps.push({ ...step, id, ...(placed ? { x, y: y! + low } : {}) });
+  }
+  for (const { out, into, ...arrow } of other.arrows) chart.arrows.push({ ...arrow, from: names.get(arrow.from)!, to: names.get(arrow.to)!, ...(placed && out ? { out } : {}), ...(placed && into ? { into } : {}) });
+  return names.get(other.steps[0].id)!;
+}
+
 /** A step put into an arrow. The answer the arrow stood for still leads to it. */
 export function insertStep(chart: Flowchart, arrow: string, step: string): void {
   const at = arrowAt(chart, arrow);

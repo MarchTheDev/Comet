@@ -27,7 +27,8 @@
  * that animation used to stay handle-less for its whole life — the `+`
  * and the line simply never appeared.
  */
-import { Extension } from "@tiptap/core";
+import { Extension, type Editor } from "@tiptap/core";
+import { blockMarkdown, copyWhole, isWhole } from "./copyBlocks";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { type EditorState, NodeSelection, Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
@@ -270,7 +271,9 @@ const moveBlock = (dir: 1 | -1): BlockAction => (view, block) => {
   view.focus();
 };
 
-const copyBlock: BlockAction = (_view, block) => {
+const copyBlock: BlockAction = (view, block) => {
+  const { editor } = view.dom as HTMLElement & { editor?: Editor };
+  if (editor && isWhole(block.node.type.name)) { void copyWhole(blockMarkdown(editor, block.node)); return; }
   void navigator.clipboard?.writeText(block.node.textBetween(0, block.node.content.size, "\n"));
 };
 
@@ -331,7 +334,7 @@ function menuFor(view: EditorView, block: TopBlock): MenuEntry[] {
   for (const [label, way] of [["Indent", 1], ["Outdent", -1]] as const) {
     if (indentBlock(view, block, way)) entries.push({ label, run: (on, fresh) => { const tr = indentBlock(on, fresh, way); if (tr) on.dispatch(tr); on.focus(); } });
   }
-  entries.push({ label: "Copy text", run: copyBlock });
+  entries.push({ label: isWhole(name) ? "Copy" : "Copy text", run: copyBlock });
   entries.push({ label: "Duplicate block", run: duplicateBlock });
   entries.push({ label: "Delete block", danger: true, run: deleteBlock });
   return entries;

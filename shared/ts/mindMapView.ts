@@ -18,6 +18,7 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
 import { icon, make, MapBlockView, PLUS, press, undoRedoKey, type CardElement } from "./mapBlock";
 import { withoutRefs } from "./footnotes";
+import { parseFlowchart } from "./flowchart";
 import {
   branchAt, foldAll, formatOutline, layoutMindMap, mindMapFence, mindMapWords, moveBranch, parentId, parseOutline, pastedBranches, placeBranch, planColumns,
   readMapOptions, shownIds, takeBranch, writeMapOptions, MIND_MAP_LANGUAGE, MIND_MAP_SIDES, MIND_MAP_START, NEW_BRANCH,
@@ -97,6 +98,9 @@ class MindMapView extends MapBlockView<MindMapLayout> {
   protected written() {
     return { words: formatOutline(this.root), options: writeMapOptions(this.side, this.look, this.root, this.scale, this.usual, this.packed) };
   }
+
+  // The side is always written out, because a note and a file each take another one for granted.
+  protected whole() { return mindMapFence([this.side === "right" ? "right" : "", writeMapOptions(this.side, this.look, this.root, "", "right", this.packed)].filter(Boolean).join(" "), this.withFootnotes(formatOutline(this.root))); }
 
   protected subject(id: string) { return branchAt(this.root, id); }
   protected near(id: string) { return parentId(id); }
@@ -298,8 +302,8 @@ class MindMapView extends MapBlockView<MindMapLayout> {
     if (to) this.focusCard(to.id);
   }
 
-  /** A card is copied as the outline of everything under it, and an outline
-   * is pasted as branches. */
+  /** A card is copied as the outline of everything under it, the centre as
+   * the whole map, and an outline is pasted as branches. */
   protected onClipboard(event: ClipboardEvent): void {
     const id = this.chosen();
     if (!id || !event.clipboardData) return;
@@ -307,7 +311,8 @@ class MindMapView extends MapBlockView<MindMapLayout> {
     if (event.type === "paste") {
       const brought = this.bringFootnotes(event);
       if (brought === null) return;
-      const branches = pastedBranches(brought);
+      const chart = parseFlowchart(brought);
+      const branches = chart ? chart.steps.filter((step) => step.text).map(({ text, note }) => ({ text, ...(note ? { note } : {}), children: [] })) : pastedBranches(brought);
       // One line, pasted while writing, is simply words.
       if (!branches.length || (this.writing && branches.length === 1 && !branches[0].children.length)) return;
       event.preventDefault();
@@ -317,7 +322,7 @@ class MindMapView extends MapBlockView<MindMapLayout> {
     const branch = branchAt(this.root, id);
     if (this.writing || !branch) return;
     event.preventDefault();
-    event.clipboardData.setData("text/plain", this.withFootnotes(formatOutline(branch)));
+    event.clipboardData.setData("text/plain", id === "0" ? this.whole() : this.withFootnotes(formatOutline(branch)));
     if (event.type === "cut") this.remove(id);
   }
 

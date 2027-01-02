@@ -104,6 +104,7 @@ const BY_LABEL: Record<string, BlockIconName> = {
   "Move down": "down",
   Indent: "indent",
   Outdent: "outdent",
+  Copy: "copy",
   "Copy text": "copy",
   "Duplicate block": "duplicate",
   "Delete block": "delete",

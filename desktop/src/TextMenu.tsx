@@ -4,9 +4,10 @@ import type { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import { BetweenHorizontalStart, BetweenVerticalStart, BookPlus, ClipboardPaste, ClipboardType, Copy, ExternalLink, ImageIcon, Link2, Pencil, Plus, Scissors, Superscript, TextSelect, Trash2 } from "lucide-react";
 import { openExternalWebUrl } from "./utils/linkEmbeds";
+import { blockMarkdown, copyWhole } from "../../shared/ts/copyBlocks";
 import { closeFootnoteCard } from "../../shared/ts/footnoteCard";
 import { correctionsFor, MARKED_FIELDS, spellWords, wordAt } from "./utils/spelling";
-import { caretSpot, deleteLine, insertLine } from "./utils/tableActions";
+import { caretSpot, deleteLine, insertLine, tableAt } from "./utils/tableActions";
 
 interface Item { label: string; icon?: ReactNode; keys?: string; danger?: boolean; correction?: boolean; run?: () => void }
 interface Menu { x: number; y: number; groups: Item[][] }
@@ -95,7 +96,9 @@ function editorTarget(editor: Editor, event: MouseEvent): Target {
     { label: "Paste as plain text", icon: <ClipboardType size={SIZE} />, keys: mac ? "⇧⌘V" : "Ctrl+Shift+V", run: () => void paste(dom, true) },
   ]);
   const spot = caretSpot(editor);
-  if (spot) target.groups.push([
+  const table = spot && tableAt(editor, spot.pos);
+  if (spot && table) target.groups.push([
+    { label: "Copy table", icon: <Copy size={SIZE} />, run: () => void copyWhole(blockMarkdown(editor, table)) },
     { label: "Insert row below", icon: <BetweenHorizontalStart size={SIZE} />, run: () => insertLine(editor, spot, "row", spot.row + 1) },
     { label: "Insert column right", icon: <BetweenVerticalStart size={SIZE} />, run: () => insertLine(editor, spot, "col", spot.col + 1) },
     { label: "Delete row", icon: <Trash2 size={SIZE} />, danger: true, run: () => deleteLine(editor, spot, "row") },
@@ -124,7 +127,7 @@ function cardTarget(card: HTMLElement, event: MouseEvent): Target {
     replace: found ? (word) => { const open = field(); if (open) { writeIn(open, found.start, found.end, word); open.blur(); card.focus({ preventScroll: true }); } } : undefined,
     groups: [
       [...(more ? [{ label: flow ? "Add next step" : "Add branch", icon: <Plus size={SIZE} />, run: () => more.click() }] : []), { label: inNote ? "Edit note" : arrow ? "Edit words" : "Rename", icon: <Pencil size={SIZE} />, run: () => void field() }, ...(card.closest(".is-read-only") ? [] : [{ label: "Add footnote", icon: <Superscript size={SIZE} />, run: () => { card.focus({ preventScroll: true }); card.dispatchEvent(new KeyboardEvent("keydown", { key: "f", code: "KeyF", ctrlKey: true, altKey: true, bubbles: true, cancelable: true })); } }])],
-      [copyItem(card), pasteItem(card)],
+      [...(card.classList.contains("is-root") ? [] : [copyItem(card)]), { label: flow ? "Copy flowchart" : "Copy mind map", icon: <Copy size={SIZE} />, run: () => card.closest(".comet-mindmap")?.querySelector<HTMLButtonElement>(".comet-mindmap-copy")?.click() }, pasteItem(card)],
       card.classList.contains("is-root") ? [] : [{ label: arrow ? "Delete arrow" : flow ? "Delete step" : "Delete branch", icon: <Trash2 size={SIZE} />, keys: "Del", danger: true, run: () => { card.focus({ preventScroll: true }); press("Delete"); } }],
     ],
   };

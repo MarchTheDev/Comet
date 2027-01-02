@@ -6,6 +6,7 @@ import {
   alignColumn, caretSpot, clearLine, columnAlign, deleteLine, deleteTable, duplicateLine, hasHeaderRow, insertLine, moveLine, tableAt, toggleHeaderRow,
   type Align, type Axis, type TableSpot,
 } from "./utils/tableActions";
+import { blockMarkdown, copyWhole } from "../../shared/ts/copyBlocks";
 
 /**
  * The controls of a table, on the table, laid out the way AFFiNE lays out its
@@ -274,6 +275,7 @@ function TableMenu({ editor, menu, count, onClose }: { editor: Editor; menu: Men
       {item("Clear contents", Eraser, () => clearLine(editor, spot, axis))}
       {item(isCol ? "Delete column" : "Delete row", Trash2, () => deleteLine(editor, spot, axis), { danger: true })}
       <hr />
+      {item("Copy table", Copy, () => void copyWhole(blockMarkdown(editor, table)))}
       {item("Delete table", Table2, () => deleteTable(editor, spot), { danger: true })}
     </div>
   );

@@ -8,6 +8,7 @@ import { Fragment, type Node as DocNode, type ResolvedPos } from "@tiptap/pm/mod
 import { Selection, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { crossWordEdge } from "../../shared/ts/calloutBlocks";
+import { copiedWhole, forgetCopied, pasteWords } from "../../shared/ts/copyBlocks";
 import { indentSelection } from "../../shared/ts/noteIndent";
 
 export type Direction = "up" | "down" | "left" | "right";
@@ -137,14 +138,17 @@ let held: { text: string; slice: ReturnType<Selection["content"]> } | null = nul
 export function copy(view: EditorView, cut = false): void {
   const { selection } = view.state;
   if (selection.empty) return;
+  forgetCopied();
   held = { text: view.serializeForClipboard(selection.content()).text, slice: selection.content() };
   view.focus();
   view.dom.ownerDocument.execCommand(cut ? "cut" : "copy");
 }
+/** What is on the clipboard. Where that may not be read, the mind map, flowchart or table copied last. */
+export const clipboardWords = async (): Promise<string | undefined> => await (navigator.clipboard?.readText?.() ?? Promise.resolve(undefined)).catch(() => undefined) ?? (copiedWhole() || undefined);
 export async function paste(view: EditorView): Promise<void> {
-  const text = await (navigator.clipboard?.readText?.() ?? Promise.resolve(undefined)).catch(() => undefined);
+  const text = await clipboardWords();
   if (view.isDestroyed) return;
   if (held && (text === undefined || text === held.text)) view.dispatch(view.state.tr.replaceSelection(held.slice).scrollIntoView());
-  else if (text) view.pasteText(text);
+  else if (text) pasteWords(view, text);
   view.focus();
 }

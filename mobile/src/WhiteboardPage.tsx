@@ -15,6 +15,8 @@ import { flushSync } from "react-dom";
 import { TODO_MAX_COORD } from "../../shared/ts/todo";
 import { connectionGeometry } from "../../shared/ts/todoGeometry";
 import { newWhiteboardTodo, parseWhiteboard, serializeWhiteboard, strokeOutline, type WhiteboardDocument, type WhiteboardItem, type WhiteboardShape, type WhiteboardStroke, type WhiteboardStrokePoint } from "../../shared/ts/whiteboard";
+import { tableColumns } from "../../shared/ts/copyBlocks";
+import { drawingSize } from "../../shared/ts/drawingView";
 import { DRAWINGS, drawingIn, mapScale, withMapScale, type DrawingKind } from "../../shared/ts/drawingFile";
 import { FLOWCHART_START } from "../../shared/ts/flowchart";
 import { MIND_MAP_START } from "../../shared/ts/mindMap";
@@ -26,6 +28,7 @@ import { DrawingCard, DrawingFileSheet, DrawingSheet, drawingFile, FileCard, Fil
 import { BoardTodos, Words } from "./BoardTodos";
 import { Icon, More as Art } from "./icons";
 import { NoteEditor } from "./NoteEditor";
+import { clipboardWords } from "./padActions";
 import { TEXT_COLOURS } from "./WritingBar";
 import { Boxes, Line, NoteView } from "./NoteView";
 import type { BoardProps } from "./TodoPage";
@@ -278,6 +281,16 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
     if (!made) { app.say("This board is full."); return; }
     lay(made); setDrawn(made.id);
   };
+  /** What was copied: a mind map, a flowchart or a table as it is, other words as a text. */
+  const pasteHere = async () => {
+    const text = (await clipboardWords())?.trim();
+    if (!text) { app.say("There is nothing to paste."); return; }
+    if (text.length > 10_000) { app.say("That is too large for a card."); return; }
+    const kind = drawingIn(text), columns = tableColumns(text), size = kind && await drawingSize(document.body, kind, text);
+    const { width, height } = size ? ownSize(size, 1) : { width: columns ? Math.min(760, columns * 130 + 40) : 260, height: columns ? 80 + 40 * text.split("\n").length : 160 };
+    const made = withDrawing(boardNow.current, text, { width: Math.round(Math.max(160, Math.min(1600, width))), height: Math.round(Math.max(110, Math.min(1200, height))) }, middle());
+    if (made) lay(made); else app.say("This board is full.");
+  };
   const addFile = (place: string) => void fullSize(device, workspace, place).then((full) => {
     const made = withFile(boardNow.current, place, full, middle());
     if (!made) { app.say("This board is full."); return; }
@@ -433,6 +446,7 @@ export function WhiteboardPage({ text, revision, onChange, state, failed, worksp
         { label: "Shape", icon: Art.shapes(), run: () => setSheet("shape") },
         { label: "Mind map", icon: Art.tree(), run: () => addDrawing("mindmap") },
         { label: "File", icon: Icon.file(), run: () => setSheet("file") },
+        { label: "Paste", icon: Art.paste(), run: () => void pasteHere() },
       ]} /> : null}
       {sheet === "file" ? <FilePicker workspace={workspace} except={path} onClose={() => setSheet(null)} onPick={addFile} /> : null}
       {drawing?.type === "text" ? <DrawingSheet name={nameOf(drawing)} kind={drawingIn(drawing.text) ?? "flowchart"} text={drawing.text} revision={revision} inNote onClose={finishDrawing}

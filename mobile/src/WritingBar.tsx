@@ -9,6 +9,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
+import { blockMarkdown, copyWhole } from "../../shared/ts/copyBlocks";
 import { alignColumn, caretSpot, columnAlign, deleteLine, deleteTable, duplicateLine, insertLine, moveLine, tableAt } from "../../shared/ts/tableActions";
 import { newNoteFileFolder } from "../../shared/ts/noteMedia";
 import { slashCommands, toggleMentionMenu } from "../../shared/ts/triggerMenus";
@@ -202,7 +203,8 @@ export function WritingBar({ editor, path, editLink, onDone }: { editor: Editor;
   ]] : spot ? [[
     key("Add a row", Art.rowAfter(), () => insertLine(editor, spot, "row", spot.row + 1)), key("Add a column", Art.colAfter(), () => insertLine(editor, spot, "col", spot.col + 1)),
     key("Duplicate the row", Art.copy(), () => duplicateLine(editor, spot, "row"))], [
-    key("Remove the row", Art.rowGone(), () => deleteLine(editor, spot, "row"), false, rows < 2), key("Remove the column", Art.colGone(), () => deleteLine(editor, spot, "col"), false, cols < 2)], [
+    key("Remove the row", Art.rowGone(), () => deleteLine(editor, spot, "row"), false, rows < 2), key("Remove the column", Art.colGone(), () => deleteLine(editor, spot, "col"), false, cols < 2),
+    key("Copy the table", Art.copyTable(), () => { if (grid) void copyWhole(blockMarkdown(editor, grid)).then((done) => app.say(done ? "Table copied." : "Couldn't copy it.")); })], [
     ...(["left", "center", "right"] as const).map((way) => key(way === "center" ? "Centre the column" : `Column to the ${way}`, way === "left" ? Art.alignLeft() : way === "center" ? Art.alignCenter() : Art.alignRight(), () => alignColumn(editor, spot, align === way ? "left" : way), align === way))],
   ] : [[
     key("List", Art.bullets(), list("bulletList"), on("bulletList")), key("Numbered list", Art.numbers(), list("orderedList"), on("orderedList")),

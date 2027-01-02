@@ -10,7 +10,8 @@
 import { Extension, InputRule, type CommandProps } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { NodeSelection, TextSelection, type Transaction } from "@tiptap/pm/state";
+import { EditorState, NodeSelection, TextSelection, type Transaction } from "@tiptap/pm/state";
+import { liftListItem } from "@tiptap/pm/schema-list";
 import { joinGraphFootnotes, type Footnote } from "./footnotes";
 import { flowchartOfLines, formatFlowchart } from "./flowchart";
 import { formatOutline, MIND_MAP_START, parseOutline } from "./mindMap";
@@ -262,3 +263,33 @@ export const CometNoteLines = Extension.create({
     return rules;
   },
 });
+
+/** The line at `at` out of the list it is an item of, so that it can be something else. Says where the place is then. */
+export function outOfList(tr: Transaction, at: number): number {
+  for (;;) {
+    const $at = tr.doc.resolve(at), item = $at.depth > 1 ? $at.node(-1) : null;
+    if ((item?.type.name !== "listItem" && item?.type.name !== "taskItem") || $at.index(-1)) return at;
+    // The command counts on a transaction with nothing in it yet, so it gets one of its own.
+    let lifted: Transaction | null = null;
+    liftListItem(item.type)(EditorState.create({ doc: tr.doc, selection: TextSelection.create(tr.doc, at) }), (made) => { lifted = made; });
+    const { steps, mapping } = (lifted ?? { steps: [], mapping: null }) as Pick<Transaction, "steps"> & { mapping: Transaction["mapping"] | null };
+    if (!steps.length || !mapping) return at;
+    for (const step of steps) tr.step(step);
+    at = mapping.map(at);
+  }
+}
+
+/**
+ * Put a block, or several, where the line at `at` is: in its place when the line is empty,
+ * under it when it has words. Something to write in always stands below: the
+ * text that is there already, or a new line. Says where the block starts.
+ */
+export function putBlock(tr: Transaction, at: number, ...blocks: ProseMirrorNode[]): number {
+  if (!tr.doc.resolve(at).parent.content.size) at = outOfList(tr, at);
+  const $at = tr.doc.resolve(at), around = $at.node(-1);
+  const instead = !$at.parent.content.size && around.canReplaceWith($at.index(-1), $at.indexAfter(-1), blocks[0].type);
+  const from = instead ? $at.before() : $at.after(), next = around.maybeChild($at.indexAfter(-1));
+  const below = next?.isTextblock && !next.type.spec.code ? [] : [tr.doc.type.schema.nodes.paragraph.create()];
+  tr.replaceWith(from, $at.after(), [...blocks, ...below]);
+  return from;
+}

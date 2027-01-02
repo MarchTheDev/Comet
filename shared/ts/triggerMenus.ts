@@ -24,8 +24,7 @@
  * same everywhere a note is edited.
  */
 import { Extension, type Editor } from "@tiptap/core";
-import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { liftListItem } from "@tiptap/pm/schema-list";
+import { Fragment } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey, TextSelection, EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { blockIcon, iconForItemId } from "./blockIcons";
@@ -36,7 +35,7 @@ import { MIND_MAP_START } from "./mindMap";
 import { convertFenceRangeToCodeBlock } from "./noteExtensions";
 import { addFootnote, insertMarkdown } from "./footnoteBlocks";
 import { joinLists } from "./noteIndent";
-import { isolateLines } from "./noteLines";
+import { isolateLines, outOfList, putBlock } from "./noteLines";
 import { shownKind } from "./noteMedia";
 
 export interface MentionItem {
@@ -366,36 +365,6 @@ function insideList({ doc }: { doc: EditorState["doc"] }, pos: number, listName:
 
 /** Items that write into the line instead of changing what it is. */
 const IN_THE_LINE = new Set(["headings46", "link", "image", "embed", "audio", "file", "notelink", "date", "footnote", "notequal"]);
-
-/** The line at `at` out of the list it is an item of, so that it can be something else. Says where the place is then. */
-function outOfList(tr: Transaction, at: number): number {
-  for (;;) {
-    const $at = tr.doc.resolve(at), item = $at.depth > 1 ? $at.node(-1) : null;
-    if ((item?.type.name !== "listItem" && item?.type.name !== "taskItem") || $at.index(-1)) return at;
-    // The command counts on a transaction with nothing in it yet, so it gets one of its own.
-    let lifted: Transaction | null = null;
-    liftListItem(item.type)(EditorState.create({ doc: tr.doc, selection: TextSelection.create(tr.doc, at) }), (made) => { lifted = made; });
-    const { steps, mapping } = (lifted ?? { steps: [], mapping: null }) as Pick<Transaction, "steps"> & { mapping: Transaction["mapping"] | null };
-    if (!steps.length || !mapping) return at;
-    for (const step of steps) tr.step(step);
-    at = mapping.map(at);
-  }
-}
-
-/**
- * Put a block where the line at `at` is: in its place when the line is empty,
- * under it when it has words. Something to write in always stands below: the
- * text that is there already, or a new line. Says where the block starts.
- */
-function putBlock(tr: Transaction, at: number, block: ProseMirrorNode): number {
-  if (!tr.doc.resolve(at).parent.content.size) at = outOfList(tr, at);
-  const $at = tr.doc.resolve(at), around = $at.node(-1);
-  const instead = !$at.parent.content.size && around.canReplaceWith($at.index(-1), $at.indexAfter(-1), block.type);
-  const from = instead ? $at.before() : $at.after(), next = around.maybeChild($at.indexAfter(-1));
-  const below = next?.isTextblock && !next.type.spec.code ? [] : [tr.doc.type.schema.nodes.paragraph.create()];
-  tr.replaceWith(from, $at.after(), [block, ...below]);
-  return from;
-}
 
 function chooseItem(view: EditorView, active: ActiveTrigger, item: MenuItem): boolean {
   const { state } = view;

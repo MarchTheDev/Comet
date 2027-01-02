@@ -89,6 +89,8 @@ import { TODO_MAX_COORD, todoId } from "./utils/todo";
 import { connectionGeometry, snapBox, snapResize, type CardRect, type Point, type SnapGuide } from "./utils/todoGeometry";
 import { routeConnection } from "./utils/connectionRoute";
 import { beginListReorder, movedInList } from "./utils/arrange";
+import { tableColumns } from "../../shared/ts/copyBlocks";
+import { drawingSize } from "../../shared/ts/drawingView";
 import { drawingIn, mapScale, withMapScale } from "../../shared/ts/drawingFile";
 import { WhiteboardFileBody, WhiteboardFilePicker, drawingFileSize, findWorkspaceFile } from "./WhiteboardFileCard";
 import { WhiteboardQuickView } from "./WhiteboardQuickView";
@@ -101,6 +103,7 @@ const NO_ENTRIES: readonly Entry[] = [];
 import { isStandaloneTextInput, UndoHistory, undoRedoKey } from "./utils/undoHistory";
 import { VideoEmbeds } from "./utils/videoEmbeds";
 import {
+  newWhiteboard,
   newWhiteboardItem,
   pictureCardSize,
   FILE_ICON_SIZE,
@@ -1598,7 +1601,7 @@ export function Whiteboard({
     }
   };
   const duplicate = (ids: readonly string[]) => addCopies(only(ids), { x: 28, y: 28 });
-  const pasteRef = useRef({ items: (_: WhiteboardDocument) => {}, picture: (_: File) => {}, text: (_: string) => {} });
+  const pasteRef = useRef({ items: (_: WhiteboardDocument) => {}, picture: (_: File) => {}, text: (_: string) => {}, block: (_: string) => {} });
   pasteRef.current = {
     items: (from) => {
       const box = boxAround([...from.items, ...from.strokes.map(strokeBox)]);
@@ -1607,6 +1610,20 @@ export function Whiteboard({
     },
     picture: (chosen) => upload(chosen),
     text: (text) => { add("text", { text }); },
+    // A mind map, a flowchart or a table that was copied lies there as large as it is, and is not written in yet.
+    block: (text) => {
+      if (text.length > 10000) { window.dispatchEvent(new CustomEvent("comet:notice", { detail: "This is too large for an edgeless. Save it as a file and add that." })); return; }
+      const kind = drawingIn(text);
+      const put = (given: { width: number; height: number } | null) => {
+        const card = { ...newWhiteboardItem("text", 0, 0), text };
+        if (given) Object.assign(card, { width: Math.round(clampRange(given.width, 160, 1600)), height: Math.round(clampRange(given.height, 110, 1200)) });
+        const spot = findOpenWhiteboardSpot(latest.current.items.map((item) => ({ ...item, ...size(item) })), card, currentViewport());
+        addCopies({ ...newWhiteboard(), items: [card] }, spot);
+        reveal({ ...card, ...spot });
+      };
+      if (kind) void drawingSize(document.body, kind, text).then(put);
+      else put({ width: Math.min(760, tableColumns(text) * 150 + 40), height: 160 });
+    },
   };
   useEffect(() => {
     const onCopy = (event: ClipboardEvent) => {
@@ -1645,6 +1662,11 @@ export function Whiteboard({
       if (copied) {
         event.preventDefault();
         pasteRef.current.items(copied);
+        return;
+      }
+      if (drawingIn(text) || tableColumns(text)) {
+        event.preventDefault();
+        pasteRef.current.block(text.trim());
         return;
       }
       const urls = extractLinksFromText(text);

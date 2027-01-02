@@ -38,6 +38,22 @@ function after(act, spot = {}, content = TABLE, type = 'markdown') {
 }
 const both = (result, want) => { const ok = result.screen === want && result.file === want; if (!ok) console.log('       ', JSON.stringify(result.screen), JSON.stringify(result.file)); return ok; };
 
+console.log('\nthe lines around a table');
+for (const [where, file] of Object.entries({
+  'between words': `one\n\n${TABLE}\n\ntwo`,
+  'with empty lines around it': `one\n\n\n\n${TABLE}\n\n\ntwo`,
+  'alone in the note': TABLE,
+  'after another table': `${TABLE}\n\n${TABLE}`,
+  'in a quote': `> one\n>\n${TABLE.replace(/^/gm, '> ')}\n>\n> two`,
+  'in a list': `- one\n\n${TABLE.replace(/^/gm, '  ')}\n- two`,
+})) {
+  const once = open(file).getMarkdown();
+  const twice = open(open(once).getMarkdown());
+  const ok = (where === 'in a list' || once.replace(/ +\|/g, ' |') === file) && twice.getMarkdown() === once && twice.view.dom.querySelectorAll('table').length === file.split('| a ').length - 1;
+  if (!ok) console.log('       ', JSON.stringify(once), JSON.stringify(twice.getMarkdown()));
+  check(`stay as they are, ${where}`, ok);
+}
+
 console.log('\nwhat the presses on a table do, on screen and in the file');
 {
   check('a row is added below', both(after((e, s) => insertLine(e, s, 'row', 2), { row: 1 }), '#a #b #c / 1 2 3 /    / 4 5 6'));

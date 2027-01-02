@@ -2,7 +2,7 @@ import { Extension, InputRule, textInputRule, wrappingInputRule, type Editor, ty
 import type { StarterKitOptions } from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
 import { BulletList, OrderedList, TaskItem, TaskList } from "@tiptap/extension-list";
-import { Table, TableKit } from "@tiptap/extension-table";
+import { renderTableToMarkdown, Table, TableKit } from "@tiptap/extension-table";
 import Paragraph from "@tiptap/extension-paragraph";
 import Heading from "@tiptap/extension-heading";
 import { MarkdownManager } from "@tiptap/markdown";
@@ -1538,6 +1538,9 @@ const CometGhostText = Extension.create({
  */
 const parseTable = Table.config.parseMarkdown as unknown as (token: MarkdownToken, helpers: MarkdownParseHelpers) => MarkdownParseResult;
 const CometTable = Table.extend({
+  // Tiptap writes a line break before and after a table. With the gap between blocks that read back as
+  // an empty line more on both sides, each time a note was opened and changed.
+  renderMarkdown: (node, helpers) => renderTableToMarkdown(node, helpers).replace(/^\n+|\n+$/g, ""),
   parseMarkdown: (token, helpers) => {
     const written = (cells?: Array<{ text?: string }>) => cells?.some((cell) => cell.text?.trim()) ?? false;
     const headless = !written(token.header) && token.rows?.some(written);
